@@ -132,9 +132,13 @@ def gui():
     import tkinter as tk
     from tkinter import filedialog, ttk
 
+    from mwmanager_theme import COLORS, apply_theme    # a copy of MWManager's, kept unchanged
+
     root = tk.Tk()
     root.title("Morrowind Conflict Tools")
     root.geometry("980x760")
+    style = apply_theme(root)
+    style.map("TEntry", fieldbackground=[("readonly", COLORS["surface"])])    # clam's readonly default is light
     book = ttk.Notebook(root)
     book.pack(fill="both", expand=True, padx=6, pady=6)
     pages = []
@@ -186,7 +190,7 @@ def gui():
                         ttk.Button(row, text="Browse...", command=lambda var=v: var.set(
                             filedialog.askdirectory() or var.get())).pack(side="left", padx=4)
                     v.trace_add("write", lambda *_: preview())
-                help_ = ttk.Label(box, text=f["help"], foreground="#555", wraplength=880, justify="left")
+                help_ = ttk.Label(box, text=f["help"], style="Muted.TLabel", wraplength=880, justify="left")
                 help_.pack(fill="x", padx=28, anchor="w")
                 vars_[key], widgets[key] = v, w
                 rows_of.append((f, row, help_, box))
@@ -271,7 +275,7 @@ def gui():
         run_in_console(script, args())
 
     ttk.Button(bottom, text="Copy", command=copy).pack(side="left")
-    ttk.Button(bottom, text="Run in a console", command=run).pack(side="left", padx=4)
+    ttk.Button(bottom, text="Run in a console", command=run, style="Primary.TButton").pack(side="left", padx=4)
     preview()
     root.mainloop()
     return 0
