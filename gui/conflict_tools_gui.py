@@ -189,6 +189,7 @@ def gui():
     from tkinter import filedialog, ttk
 
     from mwmanager_theme import COLORS, apply_theme    # a copy of MWManager's, kept unchanged
+    from plain_help import NO_DETAILS, PLAIN
 
     root = tk.Tk()
     root.title("Morrowind Conflict Tools")
@@ -285,8 +286,17 @@ def gui():
                         ttk.Button(row, text="Browse...", command=lambda var=v: var.set(
                             filedialog.askdirectory() or var.get())).pack(side="left", padx=4)
                     v.trace_add("write", lambda *_: preview())
-                help_ = ttk.Label(box, text=f["help"], style="Muted.TLabel", wraplength=880, justify="left")
+                if key in NO_DETAILS.get(name, ()):
+                    f = dict(f, help=PLAIN[name][key])  # neither shown nor searched
+                plain = PLAIN.get(name, {}).get(key, f["help"])
+                short = plain + ("   ▸ details" if plain != f["help"] else "")
+                help_ = ttk.Label(box, text=short, style="Muted.TLabel", wraplength=880, justify="left")
                 help_.pack(fill="x", padx=28, anchor="w")
+                if plain != f["help"]:                # a click swaps in the tool's own full text, and back
+                    help_.configure(cursor="hand2")
+                    help_.bind("<Button-1>", lambda e, w=help_, a=short, b=f["help"] + "   ▴ less":
+                               w.configure(text=b if w.cget("text") == a else a))
+                f = dict(f, plain=plain)
                 vars_[key], widgets[key] = v, w
                 rows_of.append((f, row, help_, box))
                 if f["group"] is not None:
@@ -326,7 +336,7 @@ def gui():
                 help_.pack_forget()
             hits = 0
             for f, row, help_, box in rows_of:
-                if not text or text in (f["flag"] + " " + f["dest"] + " " + f["help"]).lower():
+                if not text or text in " ".join((f["flag"], f["dest"], f["plain"], f["help"])).lower():
                     if box.master is adv:
                         if not (open_adv.get() or text):  # a search looks under Advanced too
                             continue

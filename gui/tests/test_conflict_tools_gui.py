@@ -43,6 +43,19 @@ class ToolsGui(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(G.TOOLS, bat)), label)
             checks[bat](switches)                                   # the switches parse
 
+    def test_plain_help_names_real_switches(self):
+        from plain_help import NO_DETAILS as G_NO_DETAILS, PLAIN
+        for name, _script, parser, _inc, _start in self.tools:
+            keys = {f["flag"] or f["dest"] for _t, rows in G.fields(parser) for f in rows}
+            self.assertLessEqual(set(PLAIN[name]), keys, name)    # a renamed or hidden switch leaves a stale line
+            for key, text in PLAIN[name].items():
+                self.assertTrue(text.strip() and len(text) < 300, key)
+                self.assertNotRegex(text, r"(?i)openmw|omw2mwse", key)     # the GUI doesn't mention conversion
+            shown = {f["flag"] or f["dest"]: f["help"] for _t, rows in G.fields(parser) for f in rows}
+            for key, full in shown.items():
+                if re.search(r"(?i)openmw|omw2mwse", full):
+                    self.assertIn(key, G_NO_DETAILS.get(name, ()), f"{name} {key}: its details mention conversion")
+
     def test_new_plans(self):
         self.assertEqual(G.new_plans({"a": 1, "b": 2}, {"a": 1, "b": 3, "c": 4}), ["b", "c"])
 
