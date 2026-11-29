@@ -26,7 +26,9 @@ class ToolsGui(unittest.TestCase):
     def test_tidy_first_hidden_switch_and_plain_defaults(self):
         self.assertEqual(self.tools[0][0], "vortex_tidy")
         tidy = [f for _t, rows in G.fields(self.tools[0][2]) for f in rows]
-        self.assertNotIn("--convert-omwscripts", [f["flag"] for f in tidy])
+        for hidden in ("--convert-omwscripts", "--no-convert-omwscripts"):
+            self.assertNotIn(hidden, [f["flag"] for f in tidy])
+        self.assertNotIn("--openmw-cfg", [f["flag"] for _t, rows in self.check for f in rows])
         for f in tidy:                           # no sentinel shown as "<object object at 0x...>"
             self.assertNotIn("object at", f["default"], f["flag"])
 
