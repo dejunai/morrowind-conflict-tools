@@ -33,6 +33,16 @@ class ToolsGui(unittest.TestCase):
         for f in tidy:                           # no sentinel shown as "<object object at 0x...>"
             self.assertNotIn("object at", f["default"], f["flag"])
 
+    def test_basic_switches_and_common_launchers_are_real(self):
+        for name, _script, parser, _inc, _start in self.tools:
+            keys = {f["flag"] or f["dest"] for _t, rows in G.fields(parser) for f in rows}
+            self.assertLessEqual(G.BASIC[name], keys, name)        # a renamed switch would silently go Advanced
+            self.assertLess(len(G.BASIC[name]), len(keys), name)
+        checks = {"mwdialog_check.bat": C.parse_check_argv, "vortex_tidy.bat": lambda a: G.tools()[0][2].parse_args(a)}
+        for label, bat, switches in G.COMMON:
+            self.assertTrue(os.path.isfile(os.path.join(G.TOOLS, bat)), label)
+            checks[bat](switches)                                   # the switches parse
+
     def test_new_plans(self):
         self.assertEqual(G.new_plans({"a": 1, "b": 2}, {"a": 1, "b": 3, "c": 4}), ["b", "c"])
 

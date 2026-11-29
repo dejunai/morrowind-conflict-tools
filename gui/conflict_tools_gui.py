@@ -39,6 +39,30 @@ def tools():
             ("mwdialog_luafix", "mwdialog_luafix.py", mwdialog_luafix.luafix_parser(), {}, set())]
 
 
+# The switches shown up front; every other one (and any a tool adds later) is under Advanced.
+BASIC = {
+    "vortex_tidy": {"--only", "--skip", "--apply", "--yes", "--undo", "--no-assets", "--no-lua", "--lua-only",
+                    "--pack-report"},
+    "mwdialog_check": {"data_dir", "--only", "--min-severity", "--fix", "--dry-run", "--yes", "--all", "--full",
+                       "--clean", "--multipatch", "--asset-check", "--cell-conflicts", "--redundant", "--auto-merge",
+                       "--unmerge", "--sort", "--restore-dates", "--undo-all", "--soundfix", "--play"},
+    "mwdialog_luafix": {"paths", "--apply", "--yes", "--undo", "--diff", "--all"},
+}
+
+# The Common menu: (label, launcher beside the tools, its switches). The launchers run as a double-click does.
+COMMON = [
+    ("Build Report", "mwdialog_check.bat", []),
+    ("Build Tidy Plan", "vortex_tidy.bat", []),
+    ("Apply Tidy Plan", "vortex_tidy.bat", ["--apply"]),
+    ("Preview Fixes and Patches", "mwdialog_check.bat", ["--all", "--dry-run"]),
+    ("Fix and Patch", "mwdialog_check.bat", ["--all"]),
+]
+
+
+def is_basic(tool, f):
+    return (f["flag"] or f["dest"]) in BASIC.get(tool, ())
+
+
 HIDDEN = {"--convert-omwscripts", "--no-convert-omwscripts", "--openmw-cfg", "--patch-esm"}        # not offered in the GUI
 
 
@@ -140,6 +164,13 @@ def run_in_console(script, args):
                      cwd=game_dir(), creationflags=flags)
 
 
+def run_launcher(bat, args):
+    """Start one of the tools' .bat launchers in its own console, as a double-click (with these switches) does."""
+    line = subprocess.list2cmdline([os.path.join(TOOLS, bat)] + args)
+    # cmd /c "<line>": the outer quotes keep a quoted launcher path (Program Files) intact
+    return subprocess.Popen(f'cmd /c "{line}"', cwd=TOOLS, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+
+
 def run_and_pause(argv):
     """--run SCRIPT ARGS: the console side of Run - run the tool, then wait for Enter."""
     script, args = argv[0], argv[1:]
@@ -169,6 +200,18 @@ def gui():
     style.configure("Tab.Toolbutton", background=COLORS["surface"], foreground=COLORS["muted"], padding=(14, 6))
     style.map("Tab.Toolbutton", background=[("selected", COLORS["surface_alt"]), ("active", COLORS["raised"])],
               foreground=[("selected", COLORS["gold"]), ("active", COLORS["text_strong"])])
+    # a themed menu button, not root's menu bar: Windows draws that bar light whatever the theme says
+    style.configure("TMenubutton", background=COLORS["surface_alt"], foreground=COLORS["text"],
+                    arrowcolor=COLORS["gold"], padding=(12, 5))
+    style.map("TMenubutton", background=[("active", COLORS["raised"])], foreground=[("active", COLORS["text_strong"])])
+    menus = ttk.Frame(root)
+    menus.pack(fill="x", padx=6, pady=(6, 0))
+    common = ttk.Menubutton(menus, text="Common")
+    common.pack(side="left")
+    drop = tk.Menu(common, tearoff=False)
+    for label, bat, switches in COMMON:
+        drop.add_command(label=label, command=lambda b=bat, s=switches: watch(run_launcher(b, s), plan_files(), {}))
+    common["menu"] = drop
     tabbar = ttk.Frame(root)
     tabbar.pack(fill="x", padx=6, pady=(6, 0))
     tab = tk.IntVar(value=0)
@@ -202,10 +245,26 @@ def gui():
 
         vars_, widgets, rows_of, own = {}, {}, [], {}
         exclusive = {}
+        basic = ttk.Frame(inner)
+        basic.pack(fill="x")
+        n_adv = sum(1 for _t, rows in groups for f in rows if not is_basic(name, f))
+        open_adv = tk.BooleanVar(value=False)
+        toggle = ttk.Button(inner, text=f"▶ Advanced ({n_adv} switches)", style="Toolbar.TButton",
+                            command=lambda: (open_adv.set(not open_adv.get()), filt()))
+        if n_adv:
+            toggle.pack(anchor="w", padx=4, pady=(8, 4))
+        adv = ttk.Frame(inner)
+        boxes = {}
+
+        def box_for(area, title):
+            if (area, title) not in boxes:
+                boxes[area, title] = ttk.LabelFrame(area, text=title)
+                boxes[area, title].pack(fill="x", padx=4, pady=4, anchor="w")
+            return boxes[area, title]
+
         for title, rows in groups:
-            box = ttk.LabelFrame(inner, text=title)
-            box.pack(fill="x", padx=4, pady=4, anchor="w")
             for f in rows:
+                box = box_for(basic if is_basic(name, f) else adv, title)
                 key = f["flag"] or f["dest"]
                 row = ttk.Frame(box)
                 row.pack(fill="x", padx=4, pady=1, anchor="w")
@@ -259,22 +318,34 @@ def gui():
 
         def filt(*_):
             text = find.get().strip().lower()
-            for box in {b for *_x, b in rows_of}:
+            for box in boxes.values():
                 box.pack_forget()
             shown = set()
             for f, row, help_, box in rows_of:
                 row.pack_forget()
                 help_.pack_forget()
+            hits = 0
             for f, row, help_, box in rows_of:
                 if not text or text in (f["flag"] + " " + f["dest"] + " " + f["help"]).lower():
+                    if box.master is adv:
+                        if not (open_adv.get() or text):  # a search looks under Advanced too
+                            continue
+                        hits += 1
                     if box not in shown:
                         box.pack(fill="x", padx=4, pady=4, anchor="w")
                         shown.add(box)
                     row.pack(fill="x", padx=4, pady=1, anchor="w")
                     help_.pack(fill="x", padx=28, anchor="w")
+            show = open_adv.get() or (text and hits)
+            toggle.configure(text=("▼" if show else "▶") + f" Advanced ({n_adv} switches)")
+            if show:
+                adv.pack(fill="x", after=toggle)
+            else:
+                adv.pack_forget()
             canvas.yview_moveto(0)
 
         find.trace_add("write", filt)
+        filt()
 
         def args():
             return argv_for(groups, values(), includes)
