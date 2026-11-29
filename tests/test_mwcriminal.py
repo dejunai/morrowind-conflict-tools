@@ -44,15 +44,17 @@ tes3 = {
   aiPackage = { follow = 3, escort = 2 },
   crimeType = { theft = 5 },
   event = setmetatable({}, { __index = function(_, k) return k end }),
-  player = { object = { inventory = { contains = function(_, id) return inventory[id] end } } },
-  mobilePlayer = { isSneaking = false, friendlyActors = {} },
+  player = { object = { inventory = { contains = function(_, id) return inventory[id] end }, reputation = 0 } },
+  mobilePlayer = { isSneaking = false, friendlyActors = {}, speechcraft = { current = 0 },
+    personality = { current = 0 }, bounty = 0 },
   iterate = function(list)
     local index = 0
     return function() index = index + 1; return list[index] end
   end,
   menuMode = function() return false end,
   findActorsInProximity = function() return {} end,
-  worldController = { hour = { value = 12 }, inputController = { isShiftDown = function() return shift end } },
+  worldController = { hour = { value = 12 }, daysPassed = 1,
+    inputController = { isShiftDown = function() return shift end } },
   refs = {},
   getLocked = function(p) return p.reference.locked == true end,
   lock = function(p)
@@ -158,6 +160,9 @@ end
 function activate(target) return handlers.activate({ target = target, activator = tes3.player }) end
 function hour(h) tes3.worldController.hour.value = h end
 function sneak(on) tes3.mobilePlayer.isSneaking = on end
+_rand = 0
+math.random = function() return _rand end
+function setRand(v) _rand = v end
 function setShift(on) shift = on end
 function check(ok, message) if not ok then error(message, 2) end end
 function reset() sounds, soundAt, notices, boxes, added, crimes = {}, {}, {}, {}, {}, {} end
@@ -388,6 +393,59 @@ handlers.cellChanged({ previousCell = house.cell })
 check(house.locked and #notices == 0 and #boxes == 0, "leaving the cell cancels a waiting knock")
 ''')
 
+
+def test_knock_answer_chance_uses_disposition_and_respects_the_cap():
+    run(r'''
+core = require("mwcriminal.core")
+local host = npc("host", { name = "Host", disposition = 50 })
+hour(12)
+local chance, p = core.knockChance(host, 12)
+check(math.abs(chance - 0.50) < 1e-9, "disp 50, no bonuses, no lateness: mid-range 50%")
+check(p.disposition == 50 and p.late == 0, "parts record disposition and lateness")
+tes3.mobilePlayer.speechcraft.current = 100
+tes3.mobilePlayer.personality.current = 100
+tes3.player.object.reputation = 100
+host.object.faction = { playerJoined = true }
+host.object.disposition = 100
+chance = core.knockChance(host, 12)
+check(chance == 0.80, "high disposition and skills are capped at 80%")
+config.knockAnswerCap = 70
+chance = core.knockChance(host, 12)
+check(chance == 0.70, "the MCM cap is applied")
+config.knockAnswerCap = 80
+host.object.disposition = 0
+tes3.mobilePlayer.speechcraft.current = 0
+tes3.mobilePlayer.personality.current = 0
+tes3.player.object.reputation = 0
+tes3.mobilePlayer.bounty = 1000
+chance, p = core.knockChance(host, 23)
+check(chance == 0.20 and p.late == 1, "a poor, late, bounty-heavy roll is floored at 20%")
+config.knockAnswerFloor = 10
+chance = core.knockChance(host, 23)
+check(chance == 0.10, "the MCM floor is applied")
+''')
+
+
+def test_knock_failed_roll_is_no_response_and_reused_in_the_same_hour():
+    run(r'''
+local host = npc("host", { name = "Host", disposition = 80 })
+local house = door(cell("Balmora, Host House", true, { host }), { locked = true })
+hour(20)
+setRand(0.99)
+check(activate(house) == false, "the knock starts")
+fireKnock()
+check(house.locked and boxes[1] == "There is no response.", "a failed roll does not open")
+check(#notices == 0, "the opener is not named")
+reset()
+setRand(0)
+check(activate(house) == false, "a second knock in the same hour starts")
+fireKnock()
+check(house.locked and boxes[1] == "There is no response.", "the same hour reuses the refusal")
+hour(21); reset()
+check(activate(house) == false, "the next hour knocks again")
+fireKnock()
+check(not house.locked and notices[1] == "Host opens the door.", "a new hour may roll again")
+''')
 
 def test_theft_books_and_paper():
     run(r'''

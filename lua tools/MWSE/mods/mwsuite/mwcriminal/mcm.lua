@@ -88,7 +88,7 @@ yesNo(locks, "lockedCrosshair", "Tint the crosshair on locked things",
 yesNo(locks, "eveningLocks", "Owned homes lock in the evening",
     "Homes lock outside opening hours (set below) and whenever their owner is away. Public places never lock, guild halls stay open to members, a dead owner's home is unlocked, and empty unowned rooms stay open. Replaces abot Door Locks.")
 yesNo(locks, "knocking", "Knock on locked doors",
-    "Using a locked door without sneaking knocks on it and waits a few seconds. If someone inside is willing, they open up and meet you at the door; if not, a brief message says there is no response. Replaces abot Door Locks knocking.")
+    "Using a locked door without sneaking knocks on it and waits a few seconds. If someone willing inside answers, they unlock the door and meet you there; if not, a brief message says there is no response. The chance is mainly their disposition toward you, plus a little for Speechcraft, Personality, reputation and a shared faction, and a little against lateness in the knock window and a bounty. It never goes above the cap or below the floor below. A second knock on the same door in the same hour gets the same answer. Replaces abot Door Locks knocking.")
 for _, s in ipairs({
     { "openHour", "Doors open at", 5, 10, "The hour homes unlock in the morning (with 'Owned homes lock in the evening')." },
     { "closeHour", "Doors lock at", 16, 23, "The hour homes lock for the night (with 'Owned homes lock in the evening')." },
@@ -97,6 +97,18 @@ for _, s in ipairs({
     locks:createSlider({ label = s[2] .. " %s:00", description = s[5], min = s[3], max = s[4], step = 1, jump = 1,
         variable = mwse.mcm.createTableVariable({ id = s[1], table = config }) })
 end
+locks:createSlider({
+    label = "Highest chance a knock is answered %s%%",
+    description = "No knock is more likely than this, even with high disposition and skills. Default 80%.",
+    min = 10, max = 100, step = 1, jump = 5,
+    variable = mwse.mcm.createTableVariable({ id = "knockAnswerCap", table = config }),
+})
+locks:createSlider({
+    label = "Lowest chance a knock is answered %s%%",
+    description = "A willing NPC is never less likely than this, even with a bounty or a late hour. Default 20%.",
+    min = 0, max = 80, step = 1, jump = 5,
+    variable = mwse.mcm.createTableVariable({ id = "knockAnswerFloor", table = config }),
+})
 
 -- built each time the page opens, so entries added in game show up
 local blacklist = template:createPage({ label = "Blacklist" })

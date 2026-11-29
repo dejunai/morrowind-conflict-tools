@@ -23,6 +23,7 @@ local ownedBookOpen = false   -- the book being opened is someone else's and the
 local opener                  -- { ref, position, facing, cell } of the NPC who answered the last knock
 local knockSound
 local pendingKnock            -- simulate timer while a knock is waiting for an answer
+local debugLog
 
 local function lockedFeedback(ref)
     local isDoor = ref.object.objectType == tes3.objectType.door
@@ -50,8 +51,40 @@ end
 -- after the wait: the NPC inside opens, or a brief message says nobody did
 local function answerKnock(door)
     if not tes3.getLocked({ reference = door }) then return end
-    local who = core.opener(door, tes3.worldController.hour.value)
+    local hour = tes3.worldController.hour.value
+    local who = core.opener(door, hour)
     if not who then
+        tes3.messageBox("There is no response.")
+        return
+    end
+    local day = core.gameDay()
+    local hourFloor = math.floor(hour)
+    local data = door.data
+    local cached = data and data.mwcriminalKnockDay == day and data.mwcriminalKnockHour == hourFloor
+        and data.mwcriminalKnockYes ~= nil
+    local yes
+    if cached then
+        yes = data.mwcriminalKnockYes
+        if config.debugMode then
+            debugLog("Knock at %s: reused %s from day %s hour %s",
+                door.object and door.object.id or "door", yes and "yes" or "no", tostring(day), tostring(hourFloor))
+        end
+    else
+        local chance, p = core.knockChance(who, hour)
+        local roll = math.random()
+        yes = roll < chance
+        if data then
+            data.mwcriminalKnockDay = day
+            data.mwcriminalKnockHour = hourFloor
+            data.mwcriminalKnockYes = yes
+        end
+        if config.debugMode then
+            debugLog("Knock at %s: chance %.0f%% (disp %d speech %d pers %d rep %d late %.2f bounty %d faction %s) roll %.3f -> %s",
+                door.object and door.object.id or "door", chance * 100, p.disposition, p.speechcraft, p.personality,
+                p.reputation, p.late, p.bounty, p.faction and "yes" or "no", roll, yes and "yes" or "no")
+        end
+    end
+    if not yes then
         tes3.messageBox("There is no response.")
         return
     end
@@ -200,7 +233,7 @@ local LOG_DIR = "Data Files\\MWSE\\logs"
 local logFile
 
 -- what debugMode asks for; warnings still go to MWSE.log
-local function debugLog(fmt, ...)
+debugLog = function(fmt, ...)
     if not logFile then
         pcall(function() lfs.mkdir(LOG_DIR) end)
         logFile = io.open(LOG_DIR .. "\\mwcriminal.log", "w")

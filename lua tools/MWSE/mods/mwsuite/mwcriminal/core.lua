@@ -229,6 +229,94 @@ function core.opener(door, hour)
     return best
 end
 
+-- Game day used to cache a knock result (same hour on a later day may roll again).
+function core.gameDay()
+    local wc = tes3.worldController
+    local d = wc and wc.daysPassed
+    if type(d) == "table" then d = d.value end
+    if type(d) == "number" then return d end
+    if tes3.getGlobal then
+        local ok, v = pcall(tes3.getGlobal, "DaysPassed")
+        if ok and type(v) == "number" then return v end
+    end
+    return 0
+end
+
+local function statCurrent(mobile, name)
+    if not mobile then return 0 end
+    local s = mobile[name]
+    if type(s) == "table" then return tonumber(s.current or s.base) or 0 end
+    return tonumber(s) or 0
+end
+
+local function clamp(x, lo, hi)
+    if x < lo then return lo end
+    if x > hi then return hi end
+    return x
+end
+
+--[[ Chance a willing NPC actually opens, after the 3 s wait.
+
+    base = knockAnswerFloor/100 + (knockAnswerCap - knockAnswerFloor)/100 * (disposition / 100)
+
+    Disposition is the main input (0-100). A typical willing resident (disposition 50) starts
+    near the middle of the floor-to-cap range. Night-only faction members can be below the
+    usual willingness of 33; the floor still gives them a chance.
+
+    Then:
+      + 0.10 * Speechcraft/100
+      + 0.10 * Personality/100
+      + 0.10 * clamp(reputation, 0, 100)/100
+      + 0.10 if the opener's faction is one the player has joined
+      - 0.15 * lateness   (0 at closeHour, 1 at knockUntilHour or later / before openHour)
+      - 0.20 * clamp(bounty, 0, 1000)/1000
+
+    The result is clamped to [floor, cap]. Defaults: floor 20%, cap 80% (both MCM sliders).
+    A second knock on the same door in the same game day and hour reuses the yes/no result.
+]]
+function core.knockLateness(hour)
+    local openH = config.openHour or 7
+    local closeH = config.closeHour or 19
+    local untilH = config.knockUntilHour or 22
+    if hour < openH or hour >= untilH then return 1 end
+    if hour < closeH then return 0 end
+    if untilH <= closeH then return 1 end
+    return (hour - closeH) / (untilH - closeH)
+end
+
+function core.knockChance(who, hour)
+    local capPct = tonumber(config.knockAnswerCap) or 80
+    local floorPct = tonumber(config.knockAnswerFloor) or 20
+    if floorPct > capPct then floorPct, capPct = capPct, floorPct end
+    local cap, floor = capPct / 100, floorPct / 100
+    local obj = who and who.object or {}
+    local disposition = tonumber(obj.disposition or obj.baseDisposition) or 0
+    local player = tes3.mobilePlayer
+    local speech = statCurrent(player, "speechcraft")
+    local pers = statCurrent(player, "personality")
+    local bounty = 0
+    if player and player.bounty ~= nil then bounty = tonumber(player.bounty) or 0 end
+    local rep = 0
+    if tes3.player and tes3.player.object and tes3.player.object.reputation ~= nil then
+        rep = tonumber(tes3.player.object.reputation) or 0
+    end
+    local faction = obj.faction ~= nil and obj.faction.playerJoined == true
+    local late = core.knockLateness(hour)
+    local span = cap - floor
+    local chance = floor + span * (clamp(disposition, 0, 100) / 100)
+    chance = chance + 0.10 * (clamp(speech, 0, 100) / 100)
+    chance = chance + 0.10 * (clamp(pers, 0, 100) / 100)
+    chance = chance + 0.10 * (clamp(rep, 0, 100) / 100)
+    if faction then chance = chance + 0.10 end
+    chance = chance - 0.15 * late
+    chance = chance - 0.20 * (clamp(bounty, 0, 1000) / 1000)
+    chance = clamp(chance, floor, cap)
+    return chance, {
+        disposition = disposition, speechcraft = speech, personality = pers, reputation = rep,
+        bounty = bounty, late = late, faction = faction, floor = floor, cap = cap,
+    }
+end
+
 function core.isBlankSheet(book)
     if book.type ~= tes3.bookType.scroll then return false end
     local raw = book.text or ""
