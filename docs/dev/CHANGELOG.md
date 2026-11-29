@@ -53,6 +53,14 @@ this rule were tested after release and are marked post-release.
   folder and an empty non-ASCII folder. A master, a model or another plugin that names the
   folder still blocks the rename. User lines say "file or folder name" when a folder is
   involved. (2026-11-29)
+- tidy no longer leaves a file or folder in place just because a plugin names the old path.
+  A `.esp` or `.omwaddon` that names it is edited in place (backed up first). A master is
+  never edited; an override is inserted into `mwdialog_check - ESM fixes.esp`, recorded in
+  `generated/mwdialog_ascii_journal.jsonl`, and reapplied each time that patch is rebuilt
+  after checking the renamed asset is still in the active load and the referencing master
+  is still in the load order. Stale journal entries are skipped and logged.
+  `vortex_tidy --undo` marks the run so the next rebuild leaves those overrides out.
+  A model that names the path still blocks the rename. (2026-11-29)
 
 ### Lua suite
 - mwpluginpatches killMertaFix: the Guild of Vampire Hunters Vivec rumor's `Journal VH_Merta 1` now

@@ -4164,6 +4164,12 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
         cell_deletes = getattr(args, "_cell_deletes", None) or {}
         for esm in cell_deletes:
             patch_sources.setdefault(esm, {})
+        try:
+            import mwdialog_ascii_journal as _AJ
+            for esm in {e.get("plugin") for e in _AJ.active_entries(kind="esm_ref") if e.get("plugin")}:
+                patch_sources.setdefault(esm, {})
+        except Exception:
+            _AJ = None
         masters = master_closure(world, plugins, patch_sources)
         extra = list(conflict_records)
         index_of = {n.lower(): i + 1 for i, (n, _p) in enumerate(masters)}
@@ -4199,6 +4205,14 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
                 patch_log.append((PATCH_NAME, f"scripts in {', '.join(sorted(set(v['users'])))} act on '{v['id']}' "
                                               f"before {v['by']} places it",
                                   f"placed a hidden copy in '{EARLY_CELL}'"))
+        if _AJ is not None:
+            def _ascii_log(msg):
+                print("  ASCII journal: " + msg)
+                patch_log.append((PATCH_NAME, msg, "reapplied from the ASCII rename journal"))
+            ascii_extra, ascii_entries, _ascii_masters, _ascii_notes = _AJ.esm_overrides(
+                plugins, args.data_dir, log=_ascii_log)
+            extra.extend(ascii_extra)
+            entries.extend(ascii_entries)
         topics, recs = write_dated(patch_path, entries, masters, patch_log, backup=not patch_built[0],
                                    extra=extra)
         patch_built[0] = True

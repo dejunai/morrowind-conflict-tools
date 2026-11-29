@@ -219,9 +219,9 @@ def test_tidy_removes_the_stand_in_fix_put_over_a_broken_model(tmp_path, monkeyp
     assert not (mod / rel).exists() and (mod / "Off" / "mod" / "broken" / rel).read_bytes() == _nif(2, 7)
 
 
-def test_I6_a_master_is_never_edited_and_a_file_it_names_keeps_its_name(tmp_path):
-    """We never edit an .esm: rename_ascii leaves the mod's master as it is, and check_folder does not plan
-    the rename of a file the mod's own master names (renaming it would leave the master without it)."""
+def test_I6_a_master_is_never_edited_and_a_file_it_names_is_still_renamed(tmp_path):
+    """We never edit an .esm: rename_ascii leaves the mod's master as it is, and journals an override
+    for the ESM fixes patch so the renamed file is still named."""
     root = tmp_path / "Mod"
     (root / "Meshes" / "x").mkdir(parents=True)
     (root / "Meshes" / "x" / "caf\u00e9.nif").write_bytes(b"NIF")
@@ -230,9 +230,14 @@ def test_I6_a_master_is_never_edited_and_a_file_it_names_keeps_its_name(tmp_path
     before = master.read_bytes()
     assert ah._own_masters_naming("x\\caf\u00e9.nif".encode("cp1252"), str(root)) == ["Mod.esm"]
     assert ah._own_masters_naming(b"x\\other\xe9.nif", str(root)) == []
+    issues, fixes = ah.check_folder(str(root), m, str(tmp_path / "Data Files"))
+    assert [f for f in fixes if f[0] == "ascii"]
+    assert any("Mod.esm" in i[2] and "ESM fixes" in i[2] for i in issues)
     ah.rename_ascii(str(root), str(root / "Meshes" / "x" / "caf\u00e9.nif"), "Meshes/x/caf\u00e9.nif",
-                    "Meshes/x/cafe.nif", lambda _t: None)
+                    "Meshes/x/cafe.nif", lambda _t: None,
+                    data_dir=str(tmp_path / "Data Files"), run_id="t-master")
     assert master.read_bytes() == before
+    assert (root / "Meshes" / "x" / "cafe.nif").exists()
 
 
 def test_write_inplace_refuses_a_master(tmp_path):
@@ -316,33 +321,40 @@ def test_I6_non_ascii_top_folder_is_planned_and_renamed(tmp_path):
     assert (root / "Textures" / "x" / "a.dds").exists() or (root / "textures" / "x" / "a.dds").exists()
 
 
-def test_I6_plugin_naming_a_folder_blocks_the_rename(tmp_path):
+def test_I6_plugin_naming_a_folder_is_edited(tmp_path):
     root = tmp_path / "Mod"
     (root / "meshes" / "caf\u00e9").mkdir(parents=True)
     (root / "meshes" / "caf\u00e9" / "a.nif").write_bytes(b"NIF")
     data = tmp_path / "Data Files"
     data.mkdir()
-    plugin(data / "Other.esp", [], [rec("MISC", sub("NAME", z("m")) + sub("MODL", z("caf\u00e9\\a.nif")))])
+    other = data / "Other.esp"
+    plugin(other, [], [rec("MISC", sub("NAME", z("m")) + sub("MODL", z("caf\u00e9\\a.nif")))])
     ah._PLUGIN_TEXT.clear()
     issues, fixes = ah.check_folder(str(root), m, str(data))
-    assert [f for f in fixes if f[0] == "ascii"] == []
+    assert [f for f in fixes if f[0] == "ascii"]
     msgs = [i[2] for i in issues if "non-ASCII" in i[2]]
-    assert any("named so by Other.esp" in msg and "left as it is" in msg for msg in msgs)
+    assert any("Other.esp changed to name it so" in msg for msg in msgs)
     assert any("file or folder name" in msg for msg in msgs)
-    assert (root / "meshes" / "caf\u00e9" / "a.nif").exists()
+    ah.apply_folder(str(root), fixes, m, str(tmp_path), "Mod", data_dir=str(data), run_id="t-esp")
+    assert (root / "meshes" / "cafe" / "a.nif").exists()
+    assert b"cafe\\a.nif" in other.read_bytes()
 
 
-def test_I6_plugin_naming_an_empty_folder_blocks_the_rename(tmp_path):
+def test_I6_plugin_naming_an_empty_folder_is_edited(tmp_path):
     root = tmp_path / "Mod"
     (root / "meshes" / "caf\u00e9").mkdir(parents=True)
     data = tmp_path / "Data Files"
     data.mkdir()
-    plugin(data / "Other.esp", [], [rec("MISC", sub("NAME", z("m")) + sub("MODL", z("caf\u00e9\\a.nif")))])
+    other = data / "Other.esp"
+    plugin(other, [], [rec("MISC", sub("NAME", z("m")) + sub("MODL", z("caf\u00e9\\a.nif")))])
     ah._PLUGIN_TEXT.clear()
     issues, fixes = ah.check_folder(str(root), m, str(data))
-    assert [f for f in fixes if f[0] == "ascii"] == []
-    assert any("named so by Other.esp" in i[2] and "left as it is" in i[2] for i in issues)
-    assert (root / "meshes" / "caf\u00e9").is_dir()
+    assert [f for f in fixes if f[0] == "ascii"]
+    assert any("Other.esp changed to name it so" in i[2] for i in issues)
+    ah.apply_folder(str(root), fixes, m, str(tmp_path), "Mod", data_dir=str(data), run_id="t-empty")
+    assert (root / "meshes" / "cafe").is_dir()
+    assert not (root / "meshes" / "caf\u00e9").exists()
+    assert b"cafe\\a.nif" in other.read_bytes()
 
 
 def test_I6_model_naming_a_folder_blocks_the_empty_folder_rename(tmp_path):
