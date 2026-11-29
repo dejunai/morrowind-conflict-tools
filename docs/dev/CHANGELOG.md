@@ -190,6 +190,13 @@ this rule were tested after release and are marked post-release.
   in the rest: the base animation (female and beast variants) and, for an actor with its own
   animation, `xname.kf` and `xname.nif` next to its mesh, each only when the game can find it.
   (2026-11-29)
+- mwfloatfix, mwcollide, mwperformers: a read-only list page in each one's Mod Config tab (Listed
+  Items, Doubled Objects List, Listed Performers) shows its `MWSE\config\*_data.json` from
+  `--cell-conflicts`: the plugin that placed each object as a header, each cell under it (indented,
+  bulleted), its objects under that (indented further), 100 objects to a page with Previous/Next as
+  on mwsoundfix's page. The file is read only when the page is opened and kept until it changes. The
+  performers page starts with a note that in a place with more than one bard, one is picked at random
+  for each playthrough. Shared code in `mwsuite\suitelistpages.lua`. (2026-11-29)
 
 ---
 
