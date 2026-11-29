@@ -66,7 +66,12 @@ tes3 = {
   unlock = function(p) p.reference.locked = false end,
   getOwner = function(p) return p.reference.owner end,
   hasOwnershipAccess = function(p) return not p.target.owner or p.target.access == true end,
+  objects = {},
   getReference = function(id) return tes3.refs[id] end,
+  getObject = function(id)
+    if not id then return nil end
+    return tes3.objects[id] or tes3.objects[tostring(id):lower()]
+  end,
   playSound = function(p)
     local s = p.sound
     sounds[#sounds + 1] = (type(s) == "table" and s.id) or s
@@ -642,7 +647,7 @@ check(activate(other) == nil, "nothing happens while the master switch is off")
 
 def test_detection():
     run(r'''
-check(config.blacklistAllCreatures == false, "blacklistAllCreatures defaults off")
+check(config.blacklistAllCreatures == true, "blacklistAllCreatures defaults on")
 local function mobile(opts)
   -- as in MWSE: isGuard is on the actor's instance, never on the base record
   local objectType = opts.creature and tes3.objectType.creature or tes3.objectType.npc
@@ -674,13 +679,18 @@ check(r == nil and e.isDetected, "guards still detect")
 r, e = detect(mobile({}))
 check(r == nil and e.isDetected, "ordinary NPCs still detect")
 
--- a saved blacklistAllCreatures=true must not pacify wild or hostile creatures
-config.blacklistAllCreatures = true
+-- default blacklistAllCreatures=true covers farm animals and other non-hostiles, never hostiles
+r, e = detect(mobile({ creature = true, fight = 10, id = "_pig_stationary" }))
+check(r == false and e.isDetected == false, "a wild farm animal is sneak-witness protected")
+r, e = detect(mobile({ creature = true, fight = 30, id = "_chicken2" }))
+check(r == false and e.isDetected == false, "a wild chicken is sneak-witness protected")
+r, e = detect(mobile({ creature = true, fight = 0, id = "scrib" }))
+check(r == false and e.isDetected == false, "a wild low-fight creature is sneak-witness protected")
+r, e = detect(mobile({ creature = true, fight = 10, hostile = true, id = "_pig_stationary" }))
+check(r == nil and unsullied(e.detector, e), "a farm animal already in combat with the player still detects")
 local steam = mobile({ creature = true, fight = 90, id = "centurion_steam" })
 r, e = detect(steam)
-check(r == nil and unsullied(steam, e), "saved blacklistAllCreatures=true still lets a wild steam centurion detect")
-r, e = detect(mobile({ creature = true, fight = 0, id = "scrib" }))
-check(r == nil and unsullied(e.detector, e), "a wild low-fight creature still detects")
+check(r == nil and unsullied(steam, e), "blacklistAllCreatures still lets a wild steam centurion detect")
 r, e = detect(mobile({ creature = true, follow = true, fight = 90 }))
 check(r == nil and unsullied(e.detector, e), "a hostile creature follower still detects")
 
@@ -688,6 +698,8 @@ config.includeCreatures = false
 r, e = detect(mobile({ creature = true, follow = true, fight = 30 }))
 check(r == false and e.isDetected == false, "blacklistAllCreatures protects creature followers when includeCreatures is off")
 config.blacklistAllCreatures = false
+r, e = detect(mobile({ creature = true, fight = 10, id = "_pig_stationary" }))
+check(r == nil and unsullied(e.detector, e), "a wild farm animal detects when the switch is off")
 r, e = detect(mobile({ creature = true, follow = true, fight = 30 }))
 check(r == nil and unsullied(e.detector, e), "creature followers can be excluded from companion handling")
 config.includeCreatures = true
@@ -712,6 +724,13 @@ check(r == false and not e.isDetected, "Attend Me interop recognizes recruited a
 config.companionBlacklist["custom_npc"] = true
 r, e = detect(mobile({ id = "CUSTOM_NPC" }))
 check(r == false and not e.isDetected, "custom blacklist IDs are case-insensitive")
+
+config.companionBlacklist["_pig_stationary"] = true
+r, e = detect(mobile({ creature = true, fight = 10, id = "_pig_stationary" }))
+check(r == false and not e.isDetected, "a listed farm animal is still protected when the switch is off")
+config.companionBlacklist["centurion_steam"] = true
+r, e = detect(mobile({ creature = true, fight = 90, id = "centurion_steam" }))
+check(r == nil and unsullied(e.detector, e), "a listed hostile creature still detects")
 
 local follower = mobile({ follow = true })
 tes3.mobilePlayer.isSneaking = true
@@ -766,14 +785,57 @@ local e = { target = tes3.mobilePlayer, detector = stranger, isDetected = true }
 check(handlers.detectSneak(e) == false and not e.isDetected and stranger.isPlayerHidden,
   "listed strangers are suppressed per detection event")
 
--- a wild creature is not, even when the saved all-creature-followers switch is on
+-- a wild farm animal is suppressed when the all-creatures switch is on; a hostile is not
 config.blacklistAllCreatures = true
-local chicken = { reference = { id = "chick00", object = { id = "chicken", objectType = tes3.objectType.creature,
-    aiConfig = { fight = 0 } }, data = {} },
-  actorType = tes3.actorType.creature, fight = 0, hostileActors = {}, isPlayerDetected = true, isPlayerHidden = false }
+local chicken = { reference = { id = "chick00", object = { id = "_chicken2", objectType = tes3.objectType.creature,
+    aiConfig = { fight = 30 } }, data = {} },
+  actorType = tes3.actorType.creature, fight = 30, hostileActors = {}, isPlayerDetected = true, isPlayerHidden = false }
 e = { target = tes3.mobilePlayer, detector = chicken, isDetected = true }
-check(handlers.detectSneak(e) == nil and e.isDetected == true and chicken.isPlayerDetected == true
-    and chicken.isPlayerHidden == false, "a wild creature is not suppressed as a listed stranger")
+check(handlers.detectSneak(e) == false and not e.isDetected and chicken.isPlayerHidden,
+  "a wild farm animal is suppressed when the switch is on")
+local steam = { reference = { id = "steam00", object = { id = "centurion_steam", objectType = tes3.objectType.creature,
+    aiConfig = { fight = 90 } }, data = {} },
+  actorType = tes3.actorType.creature, fight = 90, hostileActors = {}, isPlayerDetected = true, isPlayerHidden = false }
+e = { target = tes3.mobilePlayer, detector = steam, isDetected = true }
+check(handlers.detectSneak(e) == nil and e.isDetected == true and steam.isPlayerDetected == true
+    and steam.isPlayerHidden == false, "a hostile creature is not suppressed as a listed stranger")
+''')
+
+
+
+def test_hostile_creatures_are_scrubbed_from_the_saved_blacklist():
+    run(r'''
+tes3.objects = {
+  _pig_stationary = { id = "_pig_stationary", objectType = tes3.objectType.creature, aiConfig = { fight = 10 } },
+  centurion_steam = { id = "centurion_steam", objectType = tes3.objectType.creature, aiConfig = { fight = 90 } },
+  custom_npc = { id = "custom_npc", objectType = tes3.objectType.npc, aiConfig = { fight = 80 } },
+}
+config.companionBlacklist["_pig_stationary"] = true
+config.companionBlacklist["centurion_steam"] = true
+config.companionBlacklist["centurion_steam00000000"] = true
+config.companionBlacklist["custom_npc"] = true
+local core = require("mwcriminal.core")
+local n = core.scrubHostileCompanionBlacklist()
+check(n == 2, "hostile creature ids are dropped, including instance suffixes: " .. tostring(n))
+check(config.companionBlacklist["_pig_stationary"] == true, "farm animals stay on the list")
+check(config.companionBlacklist["custom_npc"] == true, "listed NPCs are not scrubbed")
+check(not config.companionBlacklist["centurion_steam"], "base hostile creature id is removed")
+check(not config.companionBlacklist["centurion_steam00000000"], "instance hostile creature id is removed")
+check(saved and saved.companionBlacklist and not saved.companionBlacklist["centurion_steam"], "the scrub is saved")
+''')
+
+
+def test_blacklist_entity_refuses_hostile_creatures():
+    run(r'''
+tes3.objects = {
+  _chicken2 = { id = "_chicken2", objectType = tes3.objectType.creature, aiConfig = { fight = 30 } },
+  centurion_steam = { id = "centurion_steam", objectType = tes3.objectType.creature, aiConfig = { fight = 90 } },
+}
+local interop = require("mwcriminal.interop")
+check(interop.blacklistEntity("_chicken2") == true, "farm animals can be listed")
+check(config.companionBlacklist["_chicken2"] == true, "farm animal id is saved")
+check(interop.blacklistEntity("centurion_steam") == false, "hostile creatures are refused")
+check(not config.companionBlacklist["centurion_steam"], "hostile id is not added")
 ''')
 
 

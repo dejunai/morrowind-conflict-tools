@@ -9,10 +9,10 @@ local defaults = {
     readStanding = false,       -- owned books open standing, Take is red (NAT book fix)
     plainPaper = false,         -- blank sheets skip the scroll window (mwplainpaperfix)
     plainPaperRequireSneak = true,
-    companionDetection = false, -- followers, listed actors and (optionally) creature followers; never wild or hostile creatures
+    companionDetection = false, -- followers, listed actors, and (when the switch is on) creature followers and non-hostile creatures; never hostiles
     includeCreatures = true,
     includeEscorts = true,
-    blacklistAllCreatures = false, -- sneak-witness protection for creature followers only
+    blacklistAllCreatures = true, -- creature followers and non-hostile creatures (fight below 50, not in combat); inert until companionDetection is on
     companionBlacklist = {},
     inspectorKey = {
         keyCode = tes3.scanCode.k,
@@ -100,18 +100,36 @@ if not config.companionSettingsImported then
     local sneak = mwse.loadConfig("mwcompanionsneak")
     if sneak then
         local importedAny = false
+        -- seed or import sneak-witness IDs; hostile creatures are never added (and any that
+        -- were saved earlier are dropped once tes3 is ready, in core.scrubHostileCompanionBlacklist)
+        local function importId(id)
+            id = tostring(id):lower()
+            if tes3 and type(tes3.getObject) == "function" then
+                local obj = tes3.getObject(id)
+                if not obj then
+                    local base = id:match("^(.-)%d+$")
+                    if base and base ~= "" then obj = tes3.getObject(base) end
+                end
+                if obj and obj.objectType == tes3.objectType.creature then
+                    local fight = obj.aiConfig and obj.aiConfig.fight
+                    if type(fight) == "table" then fight = tonumber(fight.current or fight.base) end
+                    if type(fight) == "number" and fight >= 50 then return false end
+                end
+            end
+            config.companionBlacklist[id] = true
+            return true
+        end
         for id, on in pairs(sneak.blacklist or {}) do
-            if on then
-                config.companionBlacklist[tostring(id):lower()] = true
+            if on and importId(id) then
                 importedAny = true
             end
         end
         if not importedAny then
-            config.companionBlacklist["_rooster300000000"] = true
-            config.companionBlacklist["_chicken_stationary00000000"] = true
+            importId("_rooster300000000")
+            importId("_chicken_stationary00000000")
             local so = mwse.loadConfig("Stealth_Overhaul")
             for id, on in pairs(so and so.blacklist or {}) do
-                if on then config.companionBlacklist[tostring(id):lower()] = true end
+                if on then importId(id) end
             end
         end
         config.includeCreatures = sneak.includeCreatures ~= false

@@ -7,9 +7,12 @@ interop.isCompanion = core.isCompanion
 interop.isBlacklisted = core.isStealthBlacklisted
 
 function interop.blacklistEntity(id)
-    if type(id) ~= "string" or id == "" then return end
-    config.companionBlacklist[id:lower()] = true
+    if type(id) ~= "string" or id == "" then return false end
+    id = id:lower()
+    if core.hostileCreatureObjectForId(id) then return false end
+    config.companionBlacklist[id] = true
     mwse.saveConfig("mwcriminal", config)
+    return true
 end
 
 function interop.unblacklistEntity(id)

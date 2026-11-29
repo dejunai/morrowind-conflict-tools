@@ -512,6 +512,7 @@ event.register(tes3.event.initialized, function()
             return shouldOpen(ref, ...)
         end
     end
+    core.scrubHostileCompanionBlacklist()
     if config.enabled then warnOverlaps() end
 end)
 event.register("keyDown", onInspectorKeyDown)

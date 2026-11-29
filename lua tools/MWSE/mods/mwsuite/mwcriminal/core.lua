@@ -440,6 +440,9 @@ local function followsPlayer(mobile)
     return package.target == tes3.player or package.target == tes3.mobilePlayer
 end
 
+-- engine fight at or above this is hostile (the usual Morrowind on-sight / attack cutoff)
+core.HOSTILE_FIGHT = 50
+
 -- engine fight, or the base AI fight if the mobile has not been stamped yet
 local function actorFight(mobile, ref)
     local fight = mobile and mobile.fight
@@ -477,17 +480,46 @@ local function isPlayerFollower(mobile)
     return false
 end
 
--- sneak-witness list only: explicit IDs, or (when the switch is on) creature followers.
--- never every creature in the cell; a saved blacklistAllCreatures=true must stay harmless
--- for wild and hostile creatures
+-- true when this object is a creature whose base fight is at or above the hostility threshold
+function core.isHostileCreatureObject(obj)
+    if not obj or obj.objectType ~= tes3.objectType.creature then return false end
+    local fight = obj.aiConfig and obj.aiConfig.fight
+    if type(fight) == "table" then fight = tonumber(fight.current or fight.base) end
+    return type(fight) == "number" and fight >= core.HOSTILE_FIGHT
+end
+
+-- look up a base or unique instance id (trailing digits) as a hostile creature object
+function core.hostileCreatureObjectForId(id)
+    if type(id) ~= "string" or id == "" or type(tes3.getObject) ~= "function" then return nil end
+    local obj = tes3.getObject(id)
+    if core.isHostileCreatureObject(obj) then return obj end
+    local base = id:match("^(.-)%d+$")
+    if base and base ~= "" and base:lower() ~= id:lower() then
+        obj = tes3.getObject(base)
+        if core.isHostileCreatureObject(obj) then return obj end
+    end
+    return nil
+end
+
+-- sneak-witness list: explicit IDs, or (when the switch is on) creature followers and
+-- non-hostile creatures (fight below HOSTILE_FIGHT and not in combat with the player).
+-- never a creature with fight >= 50, even if listed
 function core.isStealthBlacklisted(actor)
     if not actor then return false end
     local ref = actor.reference or actor
     if not ref or not ref.object then return false end
-    if core.isExplicitlyStealthBlacklisted(ref) then return true end
     local mobile = (actor.actorType and actor) or ref.mobile
-    if config.blacklistAllCreatures and mobile and isCreature(mobile, ref) and isPlayerFollower(mobile) then
-        return true
+    if mobile and actorFightsPlayer(mobile) then return false end
+    if mobile and isCreature(mobile, ref) and actorFight(mobile, ref) >= core.HOSTILE_FIGHT then
+        return false
+    end
+    if (not mobile) and ref.object.objectType == tes3.objectType.creature then
+        if core.isHostileCreatureObject(ref.object) then return false end
+    end
+    if core.isExplicitlyStealthBlacklisted(ref) then return true end
+    if config.blacklistAllCreatures then
+        if mobile and isCreature(mobile, ref) then return true end
+        if not mobile and ref.object.objectType == tes3.objectType.creature then return true end
     end
     return false
 end
@@ -551,19 +583,38 @@ function core.isCompanion(mobile)
     return false
 end
 
--- true only for real followers, pets, and explicitly listed actors.
--- never a wild creature, and never a creature with fight >= 50, even if listed
--- or if a saved config still has blacklistAllCreatures=true
+-- true for real followers, pets, explicitly listed non-hostile actors, and (when the
+-- switch is on) non-hostile creatures such as farm animals. never a creature with
+-- fight >= HOSTILE_FIGHT or already in combat with the player, even if listed
 function core.ignoredDetector(mobile)
     local ref = mobile and mobile.reference
     if not ref or mobile.isDead then return false end
     if actorFightsPlayer(mobile) or isGuard(ref) then return false end
-    if isCreature(mobile, ref) then
-        if actorFight(mobile, ref) >= 50 then return false end
-        if not isPlayerFollower(mobile) then return false end
-    end
+    if isCreature(mobile, ref) and actorFight(mobile, ref) >= core.HOSTILE_FIGHT then return false end
     if core.isExplicitlyStealthBlacklisted(ref) then return true end
+    if config.blacklistAllCreatures and isCreature(mobile, ref) then return true end
     return core.isStealthBlacklisted(mobile) or core.isCompanion(mobile)
+end
+
+-- drop hostile creatures that were imported or saved into the sneak-witness list
+function core.scrubHostileCompanionBlacklist()
+    local list = config.companionBlacklist
+    if type(list) ~= "table" then return 0 end
+    local removed = 0
+    local drop = {}
+    for id, on in pairs(list) do
+        if on and core.hostileCreatureObjectForId(id) then
+            drop[id] = true
+        end
+    end
+    for id in pairs(drop) do
+        list[id] = nil
+        removed = removed + 1
+    end
+    if removed > 0 then
+        mwse.saveConfig("mwcriminal", config)
+    end
+    return removed
 end
 
 return core

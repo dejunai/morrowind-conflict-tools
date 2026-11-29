@@ -231,14 +231,15 @@ buildInspector = function()
             if tIsBl then
                 interop.unblacklistEntity(tBaseId)
                 tes3.messageBox("Unblacklisted '%s' (%s).", tName, tBaseId)
-            else
-                interop.blacklistEntity(tBaseId)
+            elseif interop.blacklistEntity(tBaseId) then
                 if lookTarget.mobile then
                     lookTarget.mobile.isPlayerDetected = false
                     lookTarget.mobile.isPlayerHidden = true
                 end
                 interop.clearSuspicion(lookTarget)
                 tes3.messageBox("Blacklisted '%s' (%s) from stealth detection.", tName, tBaseId)
+            else
+                tes3.messageBox("Hostile creatures cannot be added to the detection blacklist.")
             end
             inspectorUI.refresh()
         end)
@@ -343,12 +344,15 @@ buildInspector = function()
 
             local bBtn = btnCol:createButton({ text = "Blacklist" })
             bBtn:register("mouseClick", function()
-                interop.blacklistEntity(baseId)
-                mob.isPlayerDetected = false
-                mob.isPlayerHidden = true
-                interop.clearSuspicion(ref)
-                tes3.messageBox("Blacklisted '%s' (%s).", name, baseId)
-                inspectorUI.refresh()
+                if interop.blacklistEntity(baseId) then
+                    mob.isPlayerDetected = false
+                    mob.isPlayerHidden = true
+                    interop.clearSuspicion(ref)
+                    tes3.messageBox("Blacklisted '%s' (%s).", name, baseId)
+                    inspectorUI.refresh()
+                else
+                    tes3.messageBox("Hostile creatures cannot be added to the detection blacklist.")
+                end
             end)
         end
     end
@@ -373,7 +377,7 @@ buildInspector = function()
     end)
 
     local summaryLbl = footer:createLabel({
-        text = string.format("(Custom Blacklisted: %d | Creature follower protection: %s)",
+        text = string.format("(Custom Blacklisted: %d | Creature protection: %s)",
             blCount, config.blacklistAllCreatures and "ON" or "OFF")
     })
     summaryLbl.childAlignY = 0.5
@@ -423,7 +427,7 @@ buildBlacklist = function()
     addHeader(mainBlock, "STEALTH DETECTION BLACKLIST")
 
     local sub = mainBlock:createLabel({
-        text = "Entities in this blacklist are completely ignored by stealth detection and cannot reveal you."
+        text = "Entities in this blacklist are ignored by stealth detection and cannot reveal you. Hostile creatures (fight 50 or more) are never ignored, even if listed."
     })
     sub.wrapText = true
     sub.borderBottom = 8
@@ -441,7 +445,7 @@ buildBlacklist = function()
     filterRow.flowDirection = "left_to_right"
 
     local filterBtn = filterRow:createButton({
-        text = string.format("Protect Creature Followers: [%s]", config.blacklistAllCreatures and "ENABLED" or "DISABLED")
+        text = string.format("Protect Non-Hostile Creatures: [%s]", config.blacklistAllCreatures and "ENABLED" or "DISABLED")
     })
     filterBtn.autoWidth = true
     filterBtn.autoHeight = true
@@ -449,17 +453,17 @@ buildBlacklist = function()
         config.blacklistAllCreatures = not config.blacklistAllCreatures
         mwse.saveConfig("mwcriminal", config)
         if config.blacklistAllCreatures then
-            tes3.messageBox("Creature followers are now sneak-witness protected. Wild and hostile creatures still detect you.")
+            tes3.messageBox("Creature followers and non-hostile creatures are now sneak-witness protected. Hostile creatures still detect you.")
         else
-            tes3.messageBox("Only listed actors and included followers are protected. Wild and hostile creatures still detect you.")
+            tes3.messageBox("Only listed actors and included followers are protected. Hostile creatures still detect you.")
         end
         inspectorUI.refreshBlacklist()
     end)
 
     local filterLbl = filterRow:createLabel({
         text = config.blacklistAllCreatures
-            and "  (Creature followers are sneak-witness protected; wild and hostile creatures still detect you.)"
-            or "  (Click to protect creature followers as sneak witnesses. Wild and hostile creatures still detect you.)"
+            and "  (Creature followers and non-hostile creatures are sneak-witness protected; hostile creatures still detect you.)"
+            or "  (Click to protect creature followers and non-hostile creatures as sneak witnesses. Hostile creatures still detect you.)"
     })
     filterLbl.childAlignY = 0.5
     filterLbl.color = config.blacklistAllCreatures
@@ -502,10 +506,13 @@ buildBlacklist = function()
     addBtn:register("mouseClick", function()
         local raw = manualInputText:match("^%s*(.-)%s*$")
         if raw and raw ~= "" then
-            interop.blacklistEntity(raw)
-            tes3.messageBox("Added '%s' to detection blacklist.", raw:lower())
-            manualInputText = ""
-            inspectorUI.refreshBlacklist()
+            if interop.blacklistEntity(raw) then
+                tes3.messageBox("Added '%s' to detection blacklist.", raw:lower())
+                manualInputText = ""
+                inspectorUI.refreshBlacklist()
+            else
+                tes3.messageBox("Hostile creatures cannot be added to the detection blacklist.")
+            end
         end
     end)
 
