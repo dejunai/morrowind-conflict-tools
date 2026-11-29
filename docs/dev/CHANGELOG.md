@@ -99,6 +99,9 @@ this rule were tested after release and are marked post-release.
   cleaned; interiors still get a full cleanup. deleteDynamicLightAttachment(true) is never
   called. Friends and Frens' Jiub delay is now a 1-second timer instead of a per-frame clock.
   (780a596, 2026-11-29)
+- mwconsole (MWS-47): selection details collapse the Variables section behind "Variables (N) [+]",
+  add a Combat target line, and list attached animation files (base and custom .nif/.kf) under
+  the Mesh line, marked loose or BSA. No per-frame work. (2026-11-29)
 
 ---
 

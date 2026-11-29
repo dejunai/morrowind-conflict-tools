@@ -1,7 +1,9 @@
 --[[
     mwconsole selection data (no UI): rows describing one reference.
-    row = { section, label, value, action = nil | "copy" | "copyjson" }
+    row = { section, label, value, action = nil | "copy" | "copyjson", group = nil | "variables" }
     Sections, in order: Object, Files, Owner, Spawned from, Script, Lock, Lua data, Actor, Placement.
+    Script variable rows have group = "variables" so the panel can collapse them; asText still includes them all.
+    Files also lists animation nifs and keyframe files attached to the actor, when there are any.
     Other mods may append rows through the event "mwconsole:selectionRows" { reference, rows }.
 ]]
 local effects = require("mwconsole.effects.collect")
@@ -70,6 +72,123 @@ function collect.textures(root)
     return list
 end
 
+--- animation nifs and keyframe files on this reference, if any
+--- Names come from niSequence.filename on animationData.keyframeLayers and the keyframe manager.
+--- animationData is taken from the reference, its animation attachment, or the mobile's animationController.
+--- For each loaded .kf, companion .nif / x*.nif / .kf files that actually exist are included too.
+function collect.animationFiles(ref)
+    local seen, list = {}, {}
+    if not ref then return list end
+
+    local function meshPath(file)
+        if type(file) ~= "string" or file == "" then return nil end
+        local p = file:gsub("/", "\\"):gsub("^\\+", "")
+        p = p:gsub("^[Dd]ata [Ff]iles\\", "")
+        if not p:lower():find("^meshes\\", 1) then
+            p = "Meshes\\" .. p
+        end
+        return p
+    end
+
+    local function exists(path)
+        local src = collect.fileSource(path)
+        return src ~= "missing" and src ~= "none"
+    end
+
+    local function addPath(path, onlyIfPresent)
+        path = meshPath(path)
+        if not path then return end
+        local low = path:lower()
+        if seen[low] then return end
+        if onlyIfPresent and not exists(path) then return end
+        seen[low] = true
+        local ext = low:match("%.([^%.]+)$") or ""
+        list[#list + 1] = { path = path, label = (ext == "kf") and "Keyframe" or "Animation" }
+    end
+
+    local function addLoaded(file)
+        local path = meshPath(file)
+        if not path then return end
+        addPath(path, false)
+        local low = path:lower()
+        if not low:find("%.kf$") then return end
+        local dir, name = path:match("^(.*)[\\/]([^\\/]+)$")
+        if not name then return end
+        local stem = name:gsub("%.[Kk][Ff]$", "")
+        local unx = stem:match("^[Xx](.+)$") or stem
+        addPath(dir .. "\\" .. unx .. ".nif", true)
+        addPath(dir .. "\\x" .. unx .. ".nif", true)
+        addPath(dir .. "\\" .. unx .. ".kf", true)
+        addPath(dir .. "\\x" .. unx .. ".kf", true)
+    end
+
+    local function addSeq(seq)
+        local name = safe(function() return seq and seq.filename end)
+        if type(name) == "string" and name ~= "" then addLoaded(name) end
+    end
+
+    local function each(list, fn)
+        if not list then return end
+        local n = 0
+        safe(function()
+            for _, item in ipairs(list) do
+                if item then fn(item); n = n + 1 end
+            end
+        end)
+        if n == 0 then
+            safe(function()
+                for _, item in pairs(list) do
+                    local ty = type(item)
+                    if (ty == "table" or ty == "userdata") and item ~= list then fn(item) end
+                end
+            end)
+        end
+    end
+
+    local function addGroup(group)
+        if not group then return end
+        addSeq(safe(function() return group.upper end))
+        addSeq(safe(function() return group.lower end))
+        addSeq(safe(function() return group.leftArm end))
+    end
+
+    local anim = safe(function() return ref.animationData end)
+        or safe(function() return ref.attachments and ref.attachments.animation end)
+        or safe(function()
+            local mob = ref.mobile
+            local ctrl = mob and mob.animationController
+            return ctrl and ctrl.animationData
+        end)
+    if not anim then return list end
+
+    each(safe(function() return anim.keyframeLayers end), addGroup)
+    -- some bindings are 0-based; ipairs may miss layer 0
+    safe(function()
+        local layers = anim.keyframeLayers
+        if layers then
+            for i = 0, 4 do addGroup(layers[i]) end
+        end
+    end)
+    each(safe(function()
+        local mgr = anim.manager
+        return mgr and mgr.sequences
+    end), addSeq)
+
+    table.sort(list, function(a, b)
+        local function key(path)
+            local p = path:lower():gsub("/", "\\")
+            local dir, file = p:match("^(.*)[\\/]([^\\/]+)$")
+            if not file then dir, file = "", p end
+            local ext = file:match("%.([^%.]+)$") or ""
+            local stem = file:gsub("%.[^%.]+$", "")
+            local unx = stem:match("^x(.+)$") or stem
+            return string.format("%s\0%s\0%d\0%d\0%s", dir, unx, (ext == "kf") and 1 or 0, stem:find("^x") and 1 or 0, stem)
+        end
+        return key(a.path) < key(b.path)
+    end)
+    return list
+end
+
 local function fmtNum(v)
     if type(v) ~= "number" then return tostring(v) end
     if v == math.floor(v) then return string.format("%d", v) end
@@ -93,6 +212,169 @@ function collect.scriptVars(ref, script)
     end
     table.sort(vars, function(a, b) return a.name:lower() < b.name:lower() end)
     return vars
+end
+
+local function actorKind(mobile)
+    local t = safe(function() return mobile.actorType end)
+    if tes3.actorType then
+        if t == tes3.actorType.creature then return "creature" end
+        if tes3.actorType.player and t == tes3.actorType.player then return "player" end
+        if t == tes3.actorType.npc then return "NPC" end
+    end
+    if tes3.mobilePlayer and mobile == tes3.mobilePlayer then return "player" end
+    if tes3.player and safe(function() return mobile.reference == tes3.player end) then return "player" end
+    local ot = safe(function()
+        local ref = mobile.reference
+        local obj = ref and (ref.baseObject or ref.object)
+        return obj and obj.objectType
+    end)
+    if tes3.objectType then
+        if ot == tes3.objectType.creature then return "creature" end
+        if ot == tes3.objectType.npc then return "NPC" end
+    end
+    return "actor"
+end
+
+local function actorId(mobile)
+    return safe(function() return mobile.reference and mobile.reference.id end)
+        or safe(function()
+            local obj = mobile.object
+            return obj and obj.id
+        end)
+        or safe(function()
+            local ref = mobile.reference
+            local obj = ref and (ref.baseObject or ref.object)
+            return obj and obj.id
+        end)
+end
+
+local function actorName(mobile)
+    return safe(function()
+        local obj = mobile.object
+        local name = obj and obj.name
+        if type(name) == "string" and name ~= "" then return name end
+        local ref = mobile.reference
+        obj = ref and (ref.object or ref.baseObject)
+        name = obj and obj.name
+        if type(name) == "string" and name ~= "" then return name end
+        obj = ref and ref.baseObject
+        name = obj and obj.name
+        if type(name) == "string" and name ~= "" then return name end
+        return nil
+    end)
+end
+
+local function distanceTo(fromMobile, toMobile)
+    return safe(function()
+        local ra = fromMobile.reference
+        local rb = toMobile.reference
+        local a = ra and ra.position
+        local b = rb and rb.position
+        if not a or not b then return nil end
+        local ac, bc = ra.cell, rb.cell
+        if ac and bc and ac ~= bc then return "other cell" end
+        if type(a.distance) == "function" then
+            local d = a:distance(b)
+            if type(d) == "number" then return d end
+        end
+        local dx = (a.x or 0) - (b.x or 0)
+        local dy = (a.y or 0) - (b.y or 0)
+        local dz = (a.z or 0) - (b.z or 0)
+        return math.sqrt(dx * dx + dy * dy + dz * dz)
+    end)
+end
+
+local function fmtDistance(d)
+    if type(d) == "string" then return d end
+    if type(d) ~= "number" then return "distance unknown" end
+    return string.format("%d units", math.floor(d + 0.5))
+end
+
+--- one compact description of a combatant, relative to fromMobile: "Name (id, kind, 42 units)"
+function collect.describeCombatant(mobile, fromMobile)
+    if not mobile then return nil end
+    local id = actorId(mobile) or "?"
+    local kind = actorKind(mobile)
+    local dist = fmtDistance(fromMobile and distanceTo(fromMobile, mobile) or nil)
+    local name = actorName(mobile)
+    if type(name) == "string" and name ~= "" and name ~= id then
+        return string.format("%s (%s, %s, %s)", name, id, kind, dist)
+    end
+    return string.format("%s (%s, %s)", id, kind, dist)
+end
+
+local function listMobiles(list)
+    local out = {}
+    if not list then return out end
+    safe(function()
+        for _, a in ipairs(list) do
+            if a then out[#out + 1] = a end
+        end
+    end)
+    if #out == 0 then
+        safe(function()
+            for _, a in pairs(list) do
+                local ty = type(a)
+                if (ty == "table" or ty == "userdata") and a ~= list then
+                    out[#out + 1] = a
+                end
+            end
+        end)
+    end
+    return out
+end
+
+local function sameActor(a, b)
+    if not a or not b then return false end
+    if a == b then return true end
+    local ra = safe(function() return a.reference end)
+    local rb = safe(function() return b.reference end)
+    return ra ~= nil and ra == rb
+end
+
+--- Combat and Hostiles rows for an NPC or creature. Out of combat: a single "none" row.
+--- Current target is mobile.actionData.target; other hostiles come from mobile.hostileActors.
+--- No size filter: a bat or moth is listed the same as any other target.
+function collect.combatRows(mobile)
+    local rows = {}
+    if not mobile then return rows end
+    local inCombat = safe(function() return mobile.inCombat end)
+    if inCombat ~= true then
+        rows[1] = { label = "Combat", value = "none" }
+        return rows
+    end
+    local target = safe(function() return mobile.actionData and mobile.actionData.target end)
+    local hostiles = listMobiles(safe(function() return mobile.hostileActors end))
+    table.sort(hostiles, function(a, b)
+        local da = distanceTo(mobile, a)
+        local db = distanceTo(mobile, b)
+        da = type(da) == "number" and da or math.huge
+        db = type(db) == "number" and db or math.huge
+        if da == db then
+            local ia = actorId(a) or ""
+            local ib = actorId(b) or ""
+            return ia < ib
+        end
+        return da < db
+    end)
+    local others = {}
+    for _, h in ipairs(hostiles) do
+        if not sameActor(h, mobile) and not sameActor(h, target) then
+            local desc = collect.describeCombatant(h, mobile)
+            if desc then others[#others + 1] = desc end
+        end
+    end
+    if target then
+        rows[1] = { label = "Combat", value = collect.describeCombatant(target, mobile) or "unknown target" }
+    elseif #others > 0 then
+        rows[1] = { label = "Combat", value = "no current target" }
+    else
+        rows[1] = { label = "Combat", value = "in combat (no target)" }
+    end
+    if #others > 0 then
+        rows[#rows + 1] = { label = "Hostiles", value = table.concat(others, "; ") }
+    end
+    return rows
 end
 
 local function luaTable(t)
@@ -119,8 +401,8 @@ end
 function collect.rows(ref, opts)
     opts = opts or {}
     local rows = {}
-    local function add(section, label, value, action)
-        rows[#rows + 1] = { section = section, label = label, value = value ~= nil and tostring(value) or "", action = action }
+    local function add(section, label, value, action, group)
+        rows[#rows + 1] = { section = section, label = label, value = value ~= nil and tostring(value) or "", action = action, group = group }
     end
     if not ref then return rows end
     local obj = ref.object
@@ -138,9 +420,15 @@ function collect.rows(ref, opts)
 
     -- Files
     local mesh = safe(function() return obj.mesh end)
+    local meshPath
     if mesh and mesh ~= "" then
-        local path = "Meshes\\" .. mesh
-        add("Files", "Mesh", string.format("%s [%s]", path, collect.fileSource(path)), "copy")
+        meshPath = "Meshes\\" .. mesh
+        add("Files", "Mesh", string.format("%s [%s]", meshPath, collect.fileSource(meshPath)), "copy")
+    end
+    for _, f in ipairs(collect.animationFiles(ref)) do
+        if not (meshPath and f.path:lower() == meshPath:lower()) then
+            add("Files", f.label, string.format("%s [%s]", f.path, collect.fileSource(f.path)), "copy")
+        end
     end
     for _, tex in ipairs(collect.textures(ref.sceneNode)) do
         local path = tex:lower():find("^textures[\\/]") and tex or ("Textures\\" .. tex)
@@ -182,7 +470,7 @@ function collect.rows(ref, opts)
     if script then
         add("Script", "Script", string.format("%s (%s)", script.id, script.sourceMod or "?"), "copy")
         for _, v in ipairs(collect.scriptVars(ref, script)) do
-            add("Script", string.format("%s (%s)", v.name, v.type), fmtNum(v.value))
+            add("Script", string.format("%s (%s)", v.name, v.type), fmtNum(v.value), nil, "variables")
         end
     end
 
@@ -203,6 +491,9 @@ function collect.rows(ref, opts)
     -- Actor (extra)
     local mobile = ref.mobile
     if mobile and safe(function() return mobile.health end) then
+        for _, r in ipairs(collect.combatRows(mobile)) do
+            add("Actor", r.label, r.value)
+        end
         add("Actor", "Health", string.format("%d/%d", mobile.health.current or 0, mobile.health.base or 0))
         add("Actor", "Magicka", string.format("%d/%d", mobile.magicka.current or 0, mobile.magicka.base or 0))
         add("Actor", "Fatigue", string.format("%d/%d", mobile.fatigue.current or 0, mobile.fatigue.base or 0))
