@@ -102,6 +102,10 @@ this rule were tested after release and are marked post-release.
 - mwconsole (MWS-47): selection details collapse the Variables section behind "Variables (N) [+]",
   add a Combat target line, and list attached animation files (base and custom .nif/.kf) under
   the Mesh line, marked loose or BSA. No per-frame work. (2026-11-29)
+- mwdialogtrace (MWS-48): a new read-only dialogue trace, off by default (Dialogue Trace tab). It
+  logs which reply each lookup picks, whether each reply's result script runs, is blocked or is
+  skipped, and the choice-button count, to `MWSE\logs\mwdialogtrace.log`. It never reads reply
+  text and changes nothing. (2026-11-29)
 
 ---
 
