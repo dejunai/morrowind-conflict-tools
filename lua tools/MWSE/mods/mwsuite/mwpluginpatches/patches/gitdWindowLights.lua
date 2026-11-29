@@ -5,13 +5,15 @@
 -- AttachLight and leaves the old one, so the window and its sunrays get
 -- brighter on every visit. Glow in the Dahrk's files are not edited.
 -- resetConfigurableState is wrapped on GlowInTheDahrk.interop (the module
--- table only). A pre-pass on referenceActivated and simulate (priority 10)
--- and a post-pass (priority -10) cover GITD's own update path as well.
--- Before a new light is created, an existing niLight under AttachLight is
--- rebound to the attachment so getOrCreate reuses it. Extra niLight children
--- are detached, leaving one. On referenceDeactivated, and when leaving a
--- cell, deleteDynamicLightAttachment(true) removes the attachment and the
--- light from the node. By dej (dejunai).
+-- table only). tes3reference.getOrCreateAttachedDynamicLight is wrapped the
+-- same way, so GITD's mid-cell update still reuses an existing light without
+-- a per-frame simulate handler. A pre-pass on referenceActivated (priority 10)
+-- and a post-pass (priority -10) cover activation; cellChanged dedupes windows
+-- still in an active cell and only cleans up a window whose cell has left the
+-- active set, or on an interior transition. Extra lights are unlinked from
+-- the nodes they light before they are detached. deleteDynamicLightAttachment
+-- is never called with true: MWSE dereferences light->parentNode with no null
+-- check, and pcall cannot catch that access violation. By dej (dejunai).
 
 local config = require("mwpluginpatches.config")
 
@@ -27,6 +29,14 @@ local function get(t, k)
     local ok, v = pcall(function() return t[k] end)
     if ok then return v end
     return nil
+end
+
+local function isLive(obj)
+    if obj == nil then return false end
+    local ok = pcall(function()
+        return get(obj, "parent") or get(obj, "parentNode") or get(obj, "name") or get(obj, "children") or obj
+    end)
+    return ok == true
 end
 
 function this.activeNow()
@@ -115,6 +125,62 @@ local function lightChildren(node)
     return found
 end
 
+local function collectAffected(light)
+    local nodes = {}
+    local list = get(light, "affectedNodes")
+    if list == nil then return nodes end
+    if type(list.iterate) == "function" then
+        pcall(function()
+            for node in list:iterate() do
+                nodes[#nodes + 1] = node
+            end
+        end)
+        if #nodes > 0 then return nodes end
+    end
+    local n = get(list, "head") or get(list, "front") or list[1]
+    local guard = 0
+    while n ~= nil and guard < 1024 do
+        guard = guard + 1
+        local node = get(n, "node") or get(n, "data") or n
+        if node ~= nil then nodes[#nodes + 1] = node end
+        n = get(n, "next") or get(n, "forward")
+    end
+    if #nodes == 0 and type(list) == "table" then
+        for _, node in pairs(list) do
+            if node ~= nil and (type(node) == "table" or type(node) == "userdata") then
+                if get(node, "updateEffects") ~= nil or get(node, "children") ~= nil or type(node.updateEffects) == "function" then
+                    nodes[#nodes + 1] = node
+                end
+            end
+        end
+    end
+    return nodes
+end
+
+-- Unlink a light from the nodes it illuminates before it is removed from the graph.
+-- Leaving a stale effect pointer is what UpdateEffectsDownward walks into.
+function this.unlinkLight(light)
+    if light == nil then return end
+    if type(light.detachAll) == "function" then
+        pcall(function() light:detachAll() end)
+    end
+    local nodes = collectAffected(light)
+    for i = 1, #nodes do
+        local node = nodes[i]
+        if type(light.detachAffectedNode) == "function" then
+            pcall(function() light:detachAffectedNode(node) end)
+        end
+        if type(node) == "table" or type(node) == "userdata" then
+            if type(node.detachEffect) == "function" then
+                pcall(function() node:detachEffect(light) end)
+            end
+            if type(node.updateEffects) == "function" then
+                pcall(function() node:updateEffects() end)
+            end
+        end
+    end
+end
+
 local function detachChild(parent, child)
     if parent == nil or child == nil then return end
     if type(parent.detachChild) == "function" then
@@ -126,9 +192,14 @@ local function detachChild(parent, child)
     for i = #children, 1, -1 do
         if children[i] == child then
             table.remove(children, i)
-            if type(child) == "table" then child.parentNode = nil end
+            if type(child) == "table" then child.parentNode = nil; child.parent = nil end
         end
     end
+end
+
+function this.lightParent(light)
+    if light == nil then return nil end
+    return get(light, "parent") or get(light, "parentNode")
 end
 
 function this.attachedLight(ref)
@@ -158,6 +229,30 @@ local function rebind(ref, light)
     end
 end
 
+function this.removeLight(light)
+    if light == nil then return end
+    this.unlinkLight(light)
+    local parent = this.lightParent(light)
+    if isLive(parent) then
+        detachChild(parent, light)
+    end
+end
+
+-- Never pass true: MWSE does light->parentNode->detachChild with no null check.
+function this.safeDeleteAttachment(ref)
+    if ref == nil then return end
+    local light = this.attachedLight(ref)
+    if light ~= nil then
+        this.removeLight(light)
+    end
+    if type(ref.detachDynamicLightFromAffectedNodes) == "function" then
+        pcall(function() ref:detachDynamicLightFromAffectedNodes() end)
+    end
+    if type(ref.deleteDynamicLightAttachment) == "function" then
+        pcall(function() ref:deleteDynamicLightAttachment(false) end)
+    end
+end
+
 -- Leave zero lights alone (GITD will create the first). If any exist, keep one
 -- and put the attachment on it so a later getOrCreate does not attach another.
 function this.prepareLight(ref)
@@ -168,7 +263,7 @@ function this.prepareLight(ref)
     if #lights == 0 then return end
     local keep = chooseKeep(lights, this.attachedLight(ref))
     for i = 1, #lights do
-        if lights[i] ~= keep then detachChild(attach, lights[i]) end
+        if lights[i] ~= keep then this.removeLight(lights[i]) end
     end
     if this.attachedLight(ref) ~= keep then
         rebind(ref, keep)
@@ -181,14 +276,12 @@ end
 
 function this.cleanup(ref)
     if ref == nil then return end
-    if type(ref.deleteDynamicLightAttachment) == "function" then
-        pcall(function() ref:deleteDynamicLightAttachment(true) end)
-    end
+    this.safeDeleteAttachment(ref)
     local attach = this.attachLightNode(ref)
     if attach == nil then return end
     local leftover = lightChildren(attach)
     for i = 1, #leftover do
-        detachChild(attach, leftover[i])
+        this.removeLight(leftover[i])
     end
 end
 
@@ -201,6 +294,29 @@ function this.forTracked(fn)
             fn(ref)
         end
     end
+end
+
+function this.isInteriorCell(cell)
+    if cell == nil then return false end
+    if get(cell, "isInterior") == true and get(cell, "behavesAsExterior") ~= true then
+        return true
+    end
+    return false
+end
+
+function this.isCellActive(cell)
+    if cell == nil then return false end
+    if type(tes3.getActiveCells) == "function" then
+        local ok, cells = pcall(tes3.getActiveCells)
+        if ok and type(cells) == "table" then
+            for i = 1, #cells do
+                if cells[i] == cell then return true end
+            end
+            return false
+        end
+    end
+    local playerCell = tes3.getPlayerCell and tes3.getPlayerCell()
+    return playerCell ~= nil and playerCell == cell
 end
 
 function this.wrapReset()
@@ -223,6 +339,28 @@ function this.wrapReset()
     return true
 end
 
+-- Covers GITD's mid-cell getOrCreate (dawn / index switch) without a simulate handler.
+function this.wrapGetOrCreate()
+    local typ = rawget(_G, "tes3reference")
+    if type(typ) ~= "table" or type(typ.getOrCreateAttachedDynamicLight) ~= "function" then
+        return false
+    end
+    if this.wrappedGetOrCreate and typ.getOrCreateAttachedDynamicLight == this.wrappedGetOrCreate then
+        return true
+    end
+    local original = typ.getOrCreateAttachedDynamicLight
+    this.originalGetOrCreate = original
+    this.wrappedGetOrCreate = function(ref, light, phase)
+        local guarded = this.activeNow() and this.isGitdWindow(ref)
+        if guarded then this.prepareLight(ref) end
+        local result = original(ref, light, phase)
+        if guarded then this.dedupeLights(ref) end
+        return result
+    end
+    typ.getOrCreateAttachedDynamicLight = this.wrappedGetOrCreate
+    return true
+end
+
 function this.onReferenceActivated(e)
     if not this.activeNow() then return end
     this.prepareLight(e and e.reference)
@@ -231,18 +369,6 @@ end
 function this.onReferenceActivatedAfter(e)
     if not this.activeNow() then return end
     this.dedupeLights(e and e.reference)
-end
-
-function this.onSimulate(e)
-    if not this.activeNow() then return end
-    if e and e.menuMode then return end
-    this.forTracked(this.prepareLight)
-end
-
-function this.onSimulateAfter(e)
-    if not this.activeNow() then return end
-    if e and e.menuMode then return end
-    this.forTracked(this.dedupeLights)
 end
 
 function this.onReferenceDeactivated(e)
@@ -257,9 +383,18 @@ end
 function this.onCellChanged(e)
     if not this.activeNow() then return end
     local newCell = e and e.cell
+    local prev = e and e.previousCell
+    local interiorTransition = this.isInteriorCell(newCell) or this.isInteriorCell(prev)
     this.forTracked(function(ref)
         local cell = get(ref, "cell")
-        if newCell ~= nil and cell ~= nil and cell ~= newCell then
+        local leftBehind
+        if interiorTransition then
+            leftBehind = newCell ~= nil and cell ~= nil and cell ~= newCell
+        else
+            -- Exteriors keep eight neighbours loaded; only clean up a window whose cell left the active set.
+            leftBehind = cell ~= nil and not this.isCellActive(cell)
+        end
+        if leftBehind then
             this.cleanup(ref)
         else
             this.dedupeLights(ref)
@@ -274,12 +409,11 @@ function this.init()
     end
     if not this.loadGitd() then return false end
     this.wrapReset()
+    this.wrapGetOrCreate()
     if type(event) ~= "table" or type(event.register) ~= "function" then return false end
     local ev = (tes3 and tes3.event) or {}
     event.register(ev.referenceActivated or "referenceActivated", this.onReferenceActivated, { priority = this.PRIO_BEFORE })
     event.register(ev.referenceActivated or "referenceActivated", this.onReferenceActivatedAfter, { priority = this.PRIO_AFTER })
-    event.register(ev.simulate or "simulate", this.onSimulate, { priority = this.PRIO_BEFORE })
-    event.register(ev.simulate or "simulate", this.onSimulateAfter, { priority = this.PRIO_AFTER })
     event.register(ev.referenceDeactivated or "referenceDeactivated", this.onReferenceDeactivated, { priority = this.PRIO_BEFORE })
     event.register(ev.cellChanged or "cellChanged", this.onCellChanged, { priority = this.PRIO_AFTER })
     active = true
