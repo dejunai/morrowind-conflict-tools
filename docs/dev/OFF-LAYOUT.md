@@ -46,7 +46,7 @@ one adds it here and to `mwdialog_offlayout.REASONS` first.
 | `broken` | an asset that can't be repaired (empty, wrong format, truncated, crashes the game); a stand-in took its place | `damaged assets` |
 | `orphaned animations` | animation files whose model exists nowhere | `orphan`, `orphaned` |
 | `unused assets` | textures and sounds nothing refers to, and empty files | `unused` |
-| `ascii` | a file whose name has non-standard (non-ASCII) characters; the original under its old name | `names`, `non-ascii`, `reprocessed filenames` |
+| `ascii` | a file or folder whose name has non-standard (non-ASCII) characters; the original under its old name | `names`, `non-ascii`, `reprocessed filenames` |
 | `shortened paths` | the original of a file whose too-long path was shortened (or that was edited to name the short path) | `long paths`, `longpaths` |
 | `converted sounds` | the original of a sound that was converted or repaired | `reprocessed sounds`, `sound` |
 | `converted textures` | the original of a texture that was converted or reduced | `reprocessed textures`, `textures` |

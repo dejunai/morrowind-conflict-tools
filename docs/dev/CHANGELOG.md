@@ -48,6 +48,11 @@ this rule were tested after release and are marked post-release.
 - luafix KB53: Animated Dialogue 2.4.0 no longer crashes on particle controllers that were freed while
   dialogue was open. Controllers are looked up again from the live scene, dead references are dropped,
   and the per-frame handler runs only while a dialogue is open. (b2a48db, 2026-11-29)
+- tidy now walks and, when safe, renames non-ASCII folder names the same way it already does
+  for files, including a top-level asset folder whose transliterated name is a known game
+  folder and an empty non-ASCII folder. A master, a model or another plugin that names the
+  folder still blocks the rename. User lines say "file or folder name" when a folder is
+  involved. (2026-11-29)
 
 ### Lua suite
 - mwpluginpatches killMertaFix: the Guild of Vampire Hunters Vivec rumor's `Journal VH_Merta 1` now

@@ -249,3 +249,115 @@ def test_write_inplace_refuses_a_master(tmp_path):
         raise AssertionError("an .esm was written")
     assert master.read_bytes() == before and not list(tmp_path.glob("*.bak*"))
 
+
+
+def _slash(p):
+    return p.replace("/", "\\").lower()
+
+
+def test_I6_file_in_non_ascii_folder_is_planned_and_folder_is_gone_after_rename(tmp_path):
+    root = tmp_path / "Mod"
+    (root / "meshes" / "caf\u00e9").mkdir(parents=True)
+    (root / "meshes" / "caf\u00e9" / "a.nif").write_bytes(b"NIF")
+    issues, fixes = ah.check_folder(str(root), m, str(root / "Data Files"))
+    ascii_fixes = [f for f in fixes if f[0] == "ascii"]
+    assert len(ascii_fixes) == 1
+    assert _slash(ascii_fixes[0][2]) == "meshes\\caf\u00e9\\a.nif"
+    assert _slash(ascii_fixes[0][3]) == "meshes\\cafe\\a.nif"
+    assert any("file or folder name" in i[2] for i in issues)
+    ah.rename_ascii(str(root), ascii_fixes[0][1], ascii_fixes[0][2], ascii_fixes[0][3], lambda _t: None)
+    assert not (root / "meshes" / "caf\u00e9").exists()
+    assert (root / "meshes" / "cafe" / "a.nif").exists()
+
+
+def test_I6_non_ascii_file_only_keeps_file_name_wording(tmp_path):
+    root = tmp_path / "Mod"
+    (root / "meshes" / "x").mkdir(parents=True)
+    (root / "meshes" / "x" / "caf\u00e9.nif").write_bytes(b"NIF")
+    issues, fixes = ah.check_folder(str(root), m, str(root / "Data Files"))
+    msgs = [i[2] for i in issues if "non-ASCII" in i[2]]
+    assert msgs and all("file or folder name" not in msg for msg in msgs)
+    assert any("non-ASCII file name" in msg for msg in msgs)
+    ascii_fixes = [f for f in fixes if f[0] == "ascii"]
+    assert len(ascii_fixes) == 1
+    assert _slash(ascii_fixes[0][3]).endswith("\\cafe.nif")
+
+
+def test_I6_empty_non_ascii_folder_is_planned_and_renamed(tmp_path):
+    root = tmp_path / "Mod"
+    (root / "meshes" / "caf\u00e9").mkdir(parents=True)
+    issues, fixes = ah.check_folder(str(root), m, str(root / "Data Files"))
+    ascii_fixes = [f for f in fixes if f[0] == "ascii"]
+    assert len(ascii_fixes) == 1
+    assert _slash(ascii_fixes[0][2]) == "meshes\\caf\u00e9"
+    assert _slash(ascii_fixes[0][3]) == "meshes\\cafe"
+    assert any("file or folder name" in i[2] for i in issues)
+    done, skipped = ah.apply_folder(str(root), fixes, m, str(tmp_path), "Mod")
+    assert skipped == [] and done == 1
+    assert not (root / "meshes" / "caf\u00e9").exists()
+    assert (root / "meshes" / "cafe").is_dir()
+    assert list((root / "meshes" / "cafe").iterdir()) == []
+
+
+def test_I6_non_ascii_top_folder_is_planned_and_renamed(tmp_path):
+    root = tmp_path / "Mod"
+    (root / "Text\u00fares" / "x").mkdir(parents=True)
+    (root / "Text\u00fares" / "x" / "a.dds").write_bytes(b"DDS")
+    issues, fixes = ah.check_folder(str(root), m, str(root / "Data Files"))
+    ascii_fixes = [f for f in fixes if f[0] == "ascii"]
+    assert len(ascii_fixes) == 1
+    assert _slash(ascii_fixes[0][2]) == "text\u00fares\\x\\a.dds"
+    assert _slash(ascii_fixes[0][3]) == "textures\\x\\a.dds"
+    assert any("file or folder name" in i[2] for i in issues)
+    walked = [(t, _slash(r)) for t, r, _f in ah._walk(str(root), ah.ASSET_DIRS)]
+    assert ("textures", "text\u00fares\\x\\a.dds") in walked
+    ah.rename_ascii(str(root), ascii_fixes[0][1], ascii_fixes[0][2], ascii_fixes[0][3], lambda _t: None)
+    assert not (root / "Text\u00fares").exists()
+    assert (root / "Textures" / "x" / "a.dds").exists() or (root / "textures" / "x" / "a.dds").exists()
+
+
+def test_I6_plugin_naming_a_folder_blocks_the_rename(tmp_path):
+    root = tmp_path / "Mod"
+    (root / "meshes" / "caf\u00e9").mkdir(parents=True)
+    (root / "meshes" / "caf\u00e9" / "a.nif").write_bytes(b"NIF")
+    data = tmp_path / "Data Files"
+    data.mkdir()
+    plugin(data / "Other.esp", [], [rec("MISC", sub("NAME", z("m")) + sub("MODL", z("caf\u00e9\\a.nif")))])
+    ah._PLUGIN_TEXT.clear()
+    issues, fixes = ah.check_folder(str(root), m, str(data))
+    assert [f for f in fixes if f[0] == "ascii"] == []
+    msgs = [i[2] for i in issues if "non-ASCII" in i[2]]
+    assert any("named so by Other.esp" in msg and "left as it is" in msg for msg in msgs)
+    assert any("file or folder name" in msg for msg in msgs)
+    assert (root / "meshes" / "caf\u00e9" / "a.nif").exists()
+
+
+def test_I6_plugin_naming_an_empty_folder_blocks_the_rename(tmp_path):
+    root = tmp_path / "Mod"
+    (root / "meshes" / "caf\u00e9").mkdir(parents=True)
+    data = tmp_path / "Data Files"
+    data.mkdir()
+    plugin(data / "Other.esp", [], [rec("MISC", sub("NAME", z("m")) + sub("MODL", z("caf\u00e9\\a.nif")))])
+    ah._PLUGIN_TEXT.clear()
+    issues, fixes = ah.check_folder(str(root), m, str(data))
+    assert [f for f in fixes if f[0] == "ascii"] == []
+    assert any("named so by Other.esp" in i[2] and "left as it is" in i[2] for i in issues)
+    assert (root / "meshes" / "caf\u00e9").is_dir()
+
+
+def test_I6_model_naming_a_folder_blocks_the_empty_folder_rename(tmp_path):
+    root = tmp_path / "Mod"
+    (root / "meshes" / "caf\u00e9").mkdir(parents=True)
+    (root / "meshes" / "x").mkdir(parents=True)
+    (root / "meshes" / "x" / "a.nif").write_bytes(b"NetImmerse\x00\x00\x00meshes\\caf\xe9\\a.nif\x00")
+    ah._MODEL_TEXT.clear()
+    issues, fixes = ah.check_folder(str(root), m, str(root / "Data Files"))
+    assert [f for f in fixes if f[0] == "ascii"] == []
+    assert any("named so by a model" in i[2] and "left as it is" in i[2] for i in issues)
+    assert (root / "meshes" / "caf\u00e9").is_dir()
+
+
+def test_I6_bug_report_strips_the_folder_rename_decision():
+    message = ("non-ASCII file or folder name, named so by Other.esp; left as it is "
+               "(renaming it would break that plugin)")
+    assert ah.asset_bug_message(message) == "non-ASCII file or folder name"
