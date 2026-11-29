@@ -343,6 +343,24 @@ itSaveCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "immersiveTravelAutosaveEnabled", table = config }),
 })
 
+-- Immersive Travel + Sorry We're Closed: Take me to... follows service hours
+local itHoursCategory = behavior:createCategory(string.format("Immersive Travel: Night Service Hours%s",
+    getStatusText(config.isImmersiveTravelInstalled() and config.isSorryWereClosedActive())))
+
+itHoursCategory:createYesNoButton({
+    label = "Make Take me to... Follow Shop Hours",
+    description = "Sorry We're Closed (Povuh) stops vanilla travel, barter, and other services at night "
+        .. "through Service Refusal dialogue, with witty closed lines and exceptions (friends, some "
+        .. "night classes, healers when you are hurt, and a Night Travel switch in later versions). "
+        .. "Immersive Travel (rfuzzo) adds its own Take me to... option, which stays available at "
+        .. "those hours. With this on, a click on that option uses Sorry We're Closed's own refusal "
+        .. "rules for that NPC at the current hour. If service would be refused, its refusal line is "
+        .. "shown and the travel menu does not open. Vanilla Travel, greetings, and mid-trip saving "
+        .. "are left to those mods and to the Saving While Travelling option above. Neither mod's "
+        .. "files are edited. Off unless both mods are installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "immersiveTravelHoursEnabled", table = config }),
+})
+
 -- Potion drinking sound: gulp samples, or the game's Drink sound
 local potionDrinkStatus = potionDrinkSound.hasGulpSamples() and " [Gulp samples detected]" or " [Vanilla Drink]"
 local potionDrinkCategory = behavior:createCategory("Potion Drinking Sound" .. potionDrinkStatus)

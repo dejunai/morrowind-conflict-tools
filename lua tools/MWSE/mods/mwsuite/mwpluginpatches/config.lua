@@ -208,9 +208,34 @@ function config.isGuildOfVampireHuntersActive()
         or tes3.getScript("GoVH_disableIminda") ~= nil
 end
 
--- Immersive Travel (patches/immersiveTravelAutosave): hide its mid-travel save warning for autosaves
+-- Immersive Travel (patches/immersiveTravelAutosave, immersiveTravelHours): hide its mid-travel save warning for autosaves,
+-- and make Take me to... follow Sorry We're Closed service hours
 function config.isImmersiveTravelInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/rfuzzo/ImmersiveTravel/main.lua")) or false
+end
+
+-- Sorry We're Closed (Povuh): night-time Service Refusal dialogue, including its Tamriel_Data add-on
+function config.isSorryWereClosedActive()
+    if tes3.isModActive and (
+        tes3.isModActive("Sorry We're Closed.ESP")
+        or tes3.isModActive("Sorry We're Closed.esp")
+    ) then
+        return true
+    end
+    local data = tes3.dataHandler
+    local list = data and data.nonDynamicData and (data.nonDynamicData.activeMods or data.nonDynamicData.plugins)
+    if type(list) == "table" then
+        for _, plugin in ipairs(list) do
+            local name = plugin.filename or plugin.name or plugin
+            if type(name) == "string" and string.find(string.lower(name), "sorry we're closed", 1, true) then
+                return true
+            end
+        end
+    end
+    return (lfs and lfs.fileexists and (
+        lfs.fileexists("Data Files/Sorry We're Closed.ESP")
+        or lfs.fileexists("Data Files/Sorry We're Closed.esp")
+    )) or false
 end
 
 -- true when a mod's Lua file (path under Data Files/MWSE/mods) contains text; used to see an old luafix edit
@@ -375,6 +400,9 @@ local function getDynamicDefaults()
 
         -- Immersive Travel: hide "You cannot save the game while travelling" for autosaves only
         immersiveTravelAutosaveEnabled = config.isImmersiveTravelInstalled(),
+
+        -- Immersive Travel + Sorry We're Closed: Take me to... follows service hours
+        immersiveTravelHoursEnabled = config.isImmersiveTravelInstalled() and config.isSorryWereClosedActive(),
 
         -- Potion drinking sound: gulp from CSO or Impact Sounds when present, else Drink
         potionDrinkSoundEnabled = true,

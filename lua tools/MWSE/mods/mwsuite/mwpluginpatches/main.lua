@@ -35,6 +35,7 @@ local storeEntranceChimesExit = require("mwpluginpatches.patches.storeEntranceCh
 local affreshShippingLog = require("mwpluginpatches.patches.affreshShippingLog")
 local killMertaFix = require("mwpluginpatches.patches.killMertaFix")
 local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravelAutosave")
+local immersiveTravelHours = require("mwpluginpatches.patches.immersiveTravelHours")
 local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
@@ -157,6 +158,12 @@ local function onInitialized()
     end
     if config.killMertaFixEnabled and config.isGuildOfVampireHuntersActive() then
         killMertaFix.init()
+    end
+    -- Immersive Travel creates its Take me to... button in a default-priority
+    -- MenuDialog hook; this registers afterward at priority -100 so the button exists.
+    if config.immersiveTravelHoursEnabled and config.isImmersiveTravelInstalled() and config.isSorryWereClosedActive() then
+        local ok, err = pcall(immersiveTravelHours.init)
+        if not ok then mwse.log("[mwpluginpatches] Immersive Travel hours intercept failed to start: %s", tostring(err)) end
     end
 
     if (config.mrMapTravelVisitedEnabled and config.isMechanicsRemasteredInstalled())
