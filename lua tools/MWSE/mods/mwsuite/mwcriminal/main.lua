@@ -56,22 +56,30 @@ local function answerKnock(door)
         return
     end
     restoreOpener()
-    local marker = door.destination and door.destination.marker
+    local dest = door.destination
+    local marker = dest and dest.marker
     if marker then
-        opener = { ref = tes3.makeSafeObjectHandle(who), position = who.position:copy(), facing = who.facing,
-            cell = door.destination.cell }
-        who.position = marker.position + marker.forwardDirection * 72
+        local pos = marker.position + marker.forwardDirection * 72
         local facing = marker.facing + math.pi
-        who.facing = facing > math.pi and facing - 2 * math.pi or facing
+        if facing > math.pi then facing = facing - 2 * math.pi end
+        opener = { ref = tes3.makeSafeObjectHandle(who), position = who.position:copy(), facing = who.facing,
+            cell = dest.cell }
+        -- set the in-memory reference first; positionCell keeps it if the interior is not loaded
+        who.position = pos
+        who.facing = facing
+        local orientation = { 0, 0, facing }
+        if tes3vector3 and tes3vector3.new then orientation = tes3vector3.new(0, 0, facing) end
+        pcall(tes3.positionCell, { reference = who, cell = dest.cell, position = pos, orientation = orientation })
     end
     core.unlock(door)
+    if door.data then door.data.mwcriminalKnockOpened = true end
     tes3ui.showNotifyMenu(who.object.name .. " opens the door.")
 end
 
 -- play a knock at the door and wait 3 s of game time for someone willing to open
 local function knock(door)
     if pendingKnock then return end
-    tes3.playSound({ sound = knockSound or "LockedDoor", reference = door })
+    if knockSound then tes3.playSound({ sound = knockSound, reference = door }) end
     local handle = tes3.makeSafeObjectHandle(door)
     pendingKnock = timer.start({
         type = timer.simulate,
@@ -91,11 +99,21 @@ local function onDoor(door)
         end
         return
     end
-    if config.eveningLocks then
+    -- a knock that just opened this door must stay unlocked so a standing use can go in; sneaking may lock again
+    local knockOpened = door.data and door.data.mwcriminalKnockOpened
+    if config.eveningLocks and not (knockOpened and not core.isSneaking()) then
         local verdict = core.lockVerdict(door, tes3.worldController.hour.value)
-        if verdict then core.applyVerdict(door, verdict) end
+        if verdict then
+            core.applyVerdict(door, verdict)
+            if door.data and tes3.getLocked({ reference = door }) then door.data.mwcriminalKnockOpened = nil end
+        end
     end
-    if not tes3.getLocked({ reference = door }) or core.hasKey(door) or core.isSneaking() then return end
+    if not tes3.getLocked({ reference = door }) or core.hasKey(door) or core.isSneaking() then
+        if knockOpened and door.data and not tes3.getLocked({ reference = door }) then
+            door.data.mwcriminalKnockOpened = nil
+        end
+        return
+    end
     if config.knocking and door.destination and not door.object.script then
         knock(door)
         return false
@@ -288,10 +306,18 @@ local function warnOverlaps()
 end
 
 event.register(tes3.event.initialized, function()
-    knockSound = tes3.getSound("ab01KnockKnockSND")
+    local function makeSound(id, file)
+        local existing = tes3.getSound(id)
+        if existing then return existing end
+        return tes3.createObject({ objectType = tes3.objectType.sound, id = id, filename = file, volume = 1 })
+    end
+    -- our own knock: LockedDoor is the same rattle as a failed open, so it is not used as a fallback
+    if tes3.getFileExists("Sound\\mwcriminal\\knock.wav") then
+        knockSound = makeSound("mwcKnock", "mwcriminal\\knock.wav")
+    end
+    if not knockSound then knockSound = tes3.getSound("ab01KnockKnockSND") end
     if not knockSound and tes3.getFileExists("Sound\\abot\\knockdoor.wav") then
-        knockSound = tes3.createObject({ objectType = tes3.objectType.sound, id = "ab01KnockKnockSND",
-            filename = "abot\\knockdoor.wav", volume = 1 })
+        knockSound = makeSound("ab01KnockKnockSND", "abot\\knockdoor.wav")
     end
     event.register(tes3.event.activate, onActivate, { priority = 9300 })
     event.register(tes3.event.uiActivated, onBookMenu, { filter = "MenuBook" })

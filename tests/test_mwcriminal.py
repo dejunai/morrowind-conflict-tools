@@ -11,7 +11,7 @@ MODS = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite")
 pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
 
 HARNESS = r'''
-handlers, sounds, soundAt, notices, boxes, added, crimes, timers, logs = {}, {}, {}, {}, {}, {}, {}, {}, {}
+handlers, sounds, soundAt, notices, boxes, added, crimes, timers, logs, createdSounds = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
 legacyConfigs, installed = {}, {}
 local shift = false
 local saved
@@ -65,13 +65,32 @@ tes3 = {
   getOwner = function(p) return p.reference.owner end,
   hasOwnershipAccess = function(p) return not p.target.owner or p.target.access == true end,
   getReference = function(id) return tes3.refs[id] end,
-  playSound = function(p) sounds[#sounds + 1] = p.sound; soundAt[#soundAt + 1] = p.reference end,
+  playSound = function(p)
+    local s = p.sound
+    sounds[#sounds + 1] = (type(s) == "table" and s.id) or s
+    soundAt[#soundAt + 1] = p.reference
+  end,
   addItem = function(p) added[#added + 1] = p end,
   setItemIsStolen = function() end,
   triggerCrime = function(p) crimes[#crimes + 1] = p end,
   makeSafeObjectHandle = function(r) return { valid = function() return true end, getObject = function() return r end } end,
-  getSound = function() return nil end,
-  getFileExists = function() return false end,
+  getSound = function(id) return createdSounds[id] end,
+  getFileExists = function(path)
+    path = path:gsub("/", "\\"):lower()
+    return path == "sound\\mwcriminal\\knock.wav"
+  end,
+  createObject = function(p)
+    local obj = { id = p.id, filename = p.filename }
+    createdSounds[p.id] = obj
+    return obj
+  end,
+  positionCell = function(p)
+    p.reference.position = p.position
+    if p.orientation then
+      local z = p.orientation[3] or p.orientation.z
+      if z then p.reference.facing = z end
+    end
+  end,
   messageBox = function(fmt, ...) boxes[#boxes + 1] = string.format(fmt, ...) end,
 }
 timer = {
@@ -334,7 +353,7 @@ local house = door(cell("Balmora, Host House", true, { host }))
 host.object.disposition = 50
 hour(20)
 check(activate(house) == false and house.locked, "the knock waits before anyone opens")
-check(sounds[1] == "LockedDoor" and soundAt[1] == house, "LockedDoor plays at the door at once")
+check(sounds[1] == "mwcKnock" and soundAt[1] == house, "the mwcriminal knock plays at the door at once")
 check(#notices == 0 and #boxes == 0, "no answer yet")
 check(timers[#timers].duration == 3 and timers[#timers].type == timer.simulate, "the wait is 3 s of game time")
 fireKnock()
@@ -345,7 +364,7 @@ handlers.cellChanged({ previousCell = house.destination.cell })
 check(host.position.x == 100 and host.position.y == 0, "the opener goes back when the player leaves")
 house.locked = true; reset()
 hour(23)
-check(activate(house) == false and sounds[1] == "LockedDoor", "the knock still plays late at night")
+check(activate(house) == false and sounds[1] == "mwcKnock", "the knock still plays late at night")
 check(house.locked and #boxes == 0, "no response yet")
 local waiting = #timers
 activate(house)
@@ -711,6 +730,7 @@ local theirs = door(home, { owner = host.object })
 hour(20); sneak(false); activate(theirs)                               -- locked for the evening, knocked open
 fireKnock()
 check(not theirs.locked, "knocked open")
+check(activate(theirs) == nil and not theirs.locked, "a standing use after a knock does not lock the door again")
 sneak(true); activate(theirs)
 check(theirs.locked, "what mwcriminal opened itself may lock again")
 
