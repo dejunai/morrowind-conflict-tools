@@ -4,7 +4,9 @@
     Off by default. While off, nothing but the settings page is registered. While on, it only listens: it never
     sets passes, block, claim or text, never reads an info's text (that would raise infoGetText for every other
     mod) and never changes the dialogue menu. Everything goes to Data Files\MWSE\logs\mwdialogtrace.log (new each
-    session, capped at 5 MB), flushed line by line.
+    session, capped at 5 MB). Lines during a choice click, lines about watched infos and the dialogue open/close,
+    click, verdict and warning lines are flushed at once; other lines (lookups, results and walks outside a click)
+    are buffered and flushed with the next flushed line, when a menu is left and when the log is closed.
 
     What it logs, each line stamped with the clock, seconds since the trace started and a running number:
       - LOOKUP: every dialogue lookup (MWSE's dialogueFiltered): why it ran (clickAnswer, clickTopic, greeting,
@@ -12,7 +14,8 @@
         speaker, and the Lua file that asked for it when it came from Lua (dialogue:getInfo, such as UI
         Expansion's topic recolour) rather than from the engine.
       - WALK: a filter walk started from Lua (infoFilter, one summary per walk): topic, candidates tried, caller.
-      - TEXT: an info's text was fetched (infoGetText, seen last, read-only).
+      - TEXT: an info's text was fetched (infoGetText, seen last, read-only), only during a choice click or for
+        a watched info. Other text fetches (a save load fetches thousands) are ignored without reading their id.
       - RESULT>: a reply's result script reached infoResponse at the highest priority; RESULT<: the same event
         at the lowest priority, with block; RESULT RAN: postInfoResponse (the game ran it). A result seen
         first but not last was stopped by a handler in between; seen last with block set was blocked; seen
@@ -25,7 +28,7 @@
     Lookups are tagged with where they fall: [click #n, before its result] / [click #n, after its result].
 ]]
 
-local VERSION = "1.0.0"
+local VERSION = "1.0.1"
 local CONFIG_NAME = "mwdialogtrace"
 local LOG_DIR = "Data Files\\MWSE\\logs"
 local LOG_PATH = LOG_DIR .. "\\mwdialogtrace.log"
@@ -68,7 +71,7 @@ local function openLog()
     return logFile
 end
 
-local function log(fmt, ...)
+local function writeLine(flush, fmt, ...)
     local fh = openLog()
     if not fh or logBytes > LOG_CAP then return end
     local ok, msg = pcall(string.format, fmt, ...)
@@ -77,10 +80,20 @@ local function log(fmt, ...)
     local line = string.format("%s %+9.3f #%d %s\n", os.date("%H:%M:%S"), os.clock() - t0, seq, msg)
     logBytes = logBytes + #line
     pcall(fh.write, fh, line)
-    if logBytes > LOG_CAP then pcall(fh.write, fh, "log size cap reached, no more lines this session\n") end
-    pcall(fh.flush, fh)
+    if logBytes > LOG_CAP then
+        pcall(fh.write, fh, "log size cap reached, no more lines this session\n")
+        flush = true
+    end
+    if flush then pcall(fh.flush, fh) end
 end
+
+-- written and flushed at once
+local function log(fmt, ...) writeLine(true, fmt, ...) end
 M.log = log
+
+local function flushLog()
+    if logFile then pcall(logFile.flush, logFile) end
+end
 
 local function closeLog()
     if logFile then pcall(logFile.close, logFile) end
@@ -207,6 +220,13 @@ local resp = nil         -- { info, id, sawFirst, sawLast, block, ran, settled }
 local lastButtons = nil    -- the last "count: texts" logged
 local walk = nil         -- { dial, ref, count, caller, t }
 
+local function inClick()
+    return click ~= nil and not click.done
+end
+
+-- buffered unless a choice click is in progress or the line is about a watched info
+local function logQuiet(important, fmt, ...) writeLine(important or inClick(), fmt, ...) end
+
 local function phase()
     if not click or click.done then return "" end
     if click.response then return string.format(" [click #%d, after its result]", click.n) end
@@ -266,7 +286,7 @@ local function endWalk()
     local w = walk
     walk = nil
     if w and w.caller and config.logLuaWalks then
-        log("WALK topic '%s' speaker %s: %d candidate(s) tried, asked by %s%s", objId(w.dial), objId(w.ref),
+        logQuiet(false, "WALK topic '%s' speaker %s: %d candidate(s) tried, asked by %s%s", objId(w.dial), objId(w.ref),
             w.count, w.caller, w.phase)
     end
 end
@@ -303,13 +323,16 @@ local function onDialogueFiltered(e)
     local wanted = config.logEveryLookup or isAnswer or w or caller or contextIs(ctx, "clickTopic")
         or contextIs(ctx, "greeting")
     if not wanted then return end
-    log("LOOKUP %s topic '%s' -> %s (%s) speaker %s%s%s%s", contextName(ctx), objId(e.dialogue), infoId(e.info),
+    logQuiet(w ~= nil or isAnswer, "LOOKUP %s topic '%s' -> %s (%s) speaker %s%s%s%s", contextName(ctx), objId(e.dialogue), infoId(e.info),
         infoSource(e.info), speakerOf(e), caller and (", asked by " .. caller) or "",
         w and (" WATCHED: " .. w.label) or "", phase())
 end
 
 local function onInfoGetText(e)
+    -- only during a choice click or for a watched info; anything else (a save load fetches thousands of texts)
+    -- returns before info.id, which reads the plugin from disk
     local w = watchOf(e.info)
+    if not w and not inClick() then return end
     log("TEXT %s (%s)%s%s", infoId(e.info), infoSource(e.info), w and (" WATCHED: " .. w.label) or "", phase())
 end
 
@@ -322,7 +345,7 @@ local function onResponseFirst(e)
         click.chosen = click.chosen or e.info
     end
     local w = watchOf(e.info)
-    log("RESULT> %s (%s) topic '%s' speaker %s block=%s%s: %s%s", resp.id, infoSource(e.info), objId(e.dialogue),
+    logQuiet(w ~= nil, "RESULT> %s (%s) topic '%s' speaker %s block=%s%s: %s%s", resp.id, infoSource(e.info), objId(e.dialogue),
         speakerOf(e), tostring(e.block == true), w and (" WATCHED: " .. w.label) or "", oneLine(e.command, 240),
         phase())
 end
@@ -331,7 +354,7 @@ local function onResponseLast(e)
     if resp and resp.info == e.info then
         resp.sawLast, resp.block = true, e.block == true
     end
-    log("RESULT< %s block=%s", infoId(e.info), tostring(e.block == true))
+    logQuiet(watchOf(e.info) ~= nil, "RESULT< %s block=%s", infoId(e.info), tostring(e.block == true))
 end
 
 local function onPostResponse(e)
@@ -339,7 +362,7 @@ local function onPostResponse(e)
         resp.ran = true
         resp.settled = true
     end
-    log("RESULT RAN %s (%s)", infoId(e.info), infoSource(e.info))
+    logQuiet(watchOf(e.info) ~= nil, "RESULT RAN %s (%s)", infoId(e.info), infoSource(e.info))
 end
 
 -- choice buttons ------------------------------------------------------------------------------------------
@@ -422,6 +445,7 @@ local function onMenuExit()
     settleResponse()
     if lastButtons ~= nil then log("DIALOGUE CLOSED (menus left)") end
     lastButtons = nil
+    flushLog()
 end
 
 ---------------------------------------------------------------------------------------------------------------

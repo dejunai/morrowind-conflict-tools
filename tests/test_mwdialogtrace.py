@@ -77,12 +77,13 @@ timers = {}
 timer = { real = "real", start = function(o) timers[#timers + 1] = o; return o end }
 function runTimers() local list = timers; timers = {}; for _, o in ipairs(list) do o.callback() end end
 
-local textReads = 0
+local textReads, idReads = 0, 0
 function textCount() return textReads end
+function idCount() return idReads end
 local function info(id, mod)
   return setmetatable({}, { __index = function(_, k)
     if k == "text" then textReads = textReads + 1; return "some words" end
-    if k == "id" then return id end
+    if k == "id" then idReads = idReads + 1; return id end
     if k == "sourceMod" then return mod end
   end })
 end
@@ -138,6 +139,21 @@ function respond(inf, dial, cmd, ran)
   local e = engine("infoResponse", { info = inf, dialogue = dial, command = cmd, reference = raril })
   if ran and not e.block then engine("postInfoResponse", { info = inf, dialogue = dial, reference = raril }) end
   return e
+end
+
+-- count flushes of the trace's log file
+flushes = 0
+do
+  local realOpen = io.open
+  io.open = function(p, m)
+    local f, err = realOpen(p, m)
+    if not f then return f, err end
+    local proxy = {}
+    function proxy.write(_, ...) return f:write(...) end
+    function proxy.flush(_) flushes = flushes + 1; return f:flush() end
+    function proxy.close(_) return f:close() end
+    return proxy
+  end
 end
 
 T = dofile(MAIN)
@@ -213,7 +229,7 @@ assert(n2 == 1 and names == "modConfigReady|", names)
 print("OK")
 """)
     log = trace_log(tmp_path)
-    assert "mwdialogtrace 1.0.0 on" in log and "mwdialogtrace off" in log
+    assert "mwdialogtrace 1.0.1 on" in log and "mwdialogtrace off" in log
     assert "WATCH sell skooma" in log and "INFO 823125861218767791 (sell_skooma_v1.0.ESP)" in log
 
 
@@ -348,6 +364,46 @@ print("OK")
     log = trace_log(tmp_path)
     assert "WATCH filter 823125861218767791 (sell skooma: price reply (Choice 1)) for raril giral: passes=true" in log
     assert "WALK topic 'skooma' speaker raril giral: 2 candidate(s) tried, asked by SomeMod\\main.lua:2" in log
+
+
+@need_lua
+def test_text_only_in_a_click_or_for_watched_infos_and_quiet_lines_are_buffered(tmp_path):
+    run(tmp_path, r"""
+-- a save load: thousands of unrelated text fetches outside any click
+local ids0 = idCount()
+for i = 1, 2000 do engine("infoGetText", { info = topicInfo }) end
+assert(idCount() == ids0, "read info.id for unrelated text fetches")
+-- unrelated lookups outside a click are written but not flushed one by one
+local f0 = flushes
+for i = 1, 50 do lookup("script", dialOther, topicInfo) end
+assert(flushes == f0, "flushed quiet lines one by one: " .. (flushes - f0))
+-- a watched info's text is logged (and flushed) even outside a click
+engine("infoGetText", { info = skoomaPrice })
+assert(flushes == f0 + 1, "watched line not flushed")
+-- inside a choice click every text fetch is logged and flushed
+fire("uiActivated", { element = menu, newlyCreated = true }, "MenuDialog")
+content.children = { block("How much?") }
+update()
+local f1 = flushes
+clickOn(content.children[1], function()
+  lookup("clickAnswer", dialSkooma, skoomaPrice)
+  engine("infoGetText", { info = merta })
+end)
+assert(flushes >= f1 + 3, "click lines not flushed")
+runTimers()
+-- leaving the menu flushes whatever is buffered
+local f2 = flushes
+lookup("script", dialOther, topicInfo)
+fire("menuExit", {})
+assert(flushes > f2, "menuExit did not flush")
+assert(textCount() == 0, "the trace read an info's text")
+print("OK")
+""", cfg="enabled = true")
+    log = trace_log(tmp_path)
+    assert log.count("TEXT 2222") == 0, "unrelated text outside a click was logged"
+    assert "TEXT 823125861218767791 (sell_skooma_v1.0.ESP) WATCHED" in log
+    assert "TEXT 1111 (GoVH.esp) [click #1, before its result]" in log
+    assert log.count("LOOKUP script topic 'latest rumors'") == 51
 
 
 def test_files_are_utf8_lf_without_bom():

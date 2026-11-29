@@ -2,8 +2,10 @@
 (patches/emptyBarterHide.lua).
 
 Some NPCs offer Barter with no barter gold and nothing the engine would
-put in the buy list, so the menu opens empty. This intercept removes
-the Barter button in that case, without editing third-party Lua.
+put in the buy list, so the menu opens empty. This intercept hides
+the Barter button in that case, without editing third-party Lua. The
+button belongs to the engine, so it is only hidden, never destroyed
+(destroying it crashed ui_updateDialogueTopics on a missing element).
 """
 import os
 import subprocess
@@ -17,7 +19,7 @@ SUITE = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite").replace("\\",
 pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
 
 BOOT = r"""
-local handlers, logs, destroyed, cellRefs = {}, {}, 0, {}
+local handlers, logs, destroyed, destroyCalls, cellRefs = {}, {}, 0, 0, {}
 event = {
   register = function(name, fn, opts)
     local n = tostring(name)
@@ -122,6 +124,7 @@ local function trader(opts)
     inventory = opts.inventory or {},
     equipment = opts.equipment or {},
     barterGold = opts.baseGold,
+    aiConfig = opts.aiConfig,
     isInstance = opts.isInstance,
     tradesItemType = function(_, typ)
       local allow = opts.trades or { [OT.alchemy] = true, [OT.clothing] = true, [OT.miscItem] = true, [OT.weapon] = true, [OT.leveledItem] = true }
@@ -155,6 +158,7 @@ local function makeMenu(mobile, existing)
     disabled = false,
     destroy = function(self)
       destroyed = destroyed + 1
+      destroyCalls = destroyCalls + 1
       self.destroyed = true
       self.visible = false
     end,
@@ -187,14 +191,17 @@ local function makeMenu(mobile, existing)
   return menu
 end
 
+local function hid(m) return m.button.visible == false and not m.button.destroyed end
+
 -- Empty like Saralis: no gold, no stock, only (or no) equipped clothes.
 local mobile = trader({ gold = 0, inventory = {}, equipment = { { object = shirt } } })
 -- The shirt is not also sitting as an unequipped stack.
 local menu = makeMenu(mobile)
 destroyed = 0
 fire("uiActivated", { element = menu })
-check(destroyed == 1 and menu.button.destroyed == true, "hides Barter when gold and stock are both zero")
-check(menu.laidOut == true, "layout is updated after destroy")
+check(hid(menu), "hides Barter when gold and stock are both zero")
+check(destroyed == 0 and menu.button.destroyed ~= true, "the engine's Barter button is never destroyed")
+check(menu.laidOut ~= true, "no updateLayout from this patch")
 check(#menu.updates == 1, "update hook installed")
 check(menu.hookFlag() == true, "update hook marked")
 
@@ -203,21 +210,21 @@ destroyed = 0
 mobile = trader({ gold = 50, inventory = {} })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 0 and menu.button.visible == true, "keeps Barter when the merchant has gold but no stock")
+check(not hid(menu) and menu.button.visible == true, "keeps Barter when the merchant has gold but no stock")
 
 -- Items but no gold: keep Barter (the player can buy).
 destroyed = 0
 mobile = trader({ gold = 0, inventory = { { object = potion, count = 3 } } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 0, "keeps Barter when there is stock but no gold")
+check(not hid(menu), "keeps Barter when there is stock but no gold")
 
 -- Both: keep.
 destroyed = 0
 mobile = trader({ gold = 10, inventory = { { object = potion, count = 1 } } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 0, "keeps Barter when both gold and stock are present")
+check(not hid(menu), "keeps Barter when both gold and stock are present")
 
 -- Equipped-only copy is not sold; extras beyond the equipped one are.
 destroyed = 0
@@ -228,7 +235,7 @@ mobile = trader({
 })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "hides Barter when the only item is equipped")
+check(hid(menu), "hides Barter when the only item is equipped")
 
 destroyed = 0
 mobile = trader({
@@ -238,27 +245,27 @@ mobile = trader({
 })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 0, "keeps Barter when an extra unequipped copy exists")
+check(not hid(menu), "keeps Barter when an extra unequipped copy exists")
 
 -- Gold coins are currency, not stock.
 destroyed = 0
 mobile = trader({ gold = 0, inventory = { { object = gold, count = 12 } } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "gold_001 does not count as stock")
+check(hid(menu), "gold_001 does not count as stock")
 
 destroyed = 0
 mobile = trader({ gold = 0, inventory = { { object = goldLoose, count = 1 } } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1 and patch.isGoldItem(goldLoose) == true, "gold_100 does not count as stock")
+check(hid(menu) and patch.isGoldItem(goldLoose) == true, "gold_100 does not count as stock")
 
 -- Bound items are not bought.
 destroyed = 0
 mobile = trader({ gold = 0, inventory = { { object = boundSword, count = 1 } } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "bound items do not count as stock")
+check(hid(menu), "bound items do not count as stock")
 
 -- A type the merchant does not trade is skipped.
 destroyed = 0
@@ -269,7 +276,7 @@ mobile = trader({
 })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "items of a type the merchant does not trade are skipped")
+check(hid(menu), "items of a type the merchant does not trade are skipped")
 
 -- Sold-out restock slot (count 0) is not current stock.
 destroyed = 0
@@ -280,7 +287,7 @@ mobile = trader({
 })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "a sold-out restock slot is not current stock")
+check(hid(menu), "a sold-out restock slot is not current stock")
 
 -- Unopened (uninstanced) chest with a negative restock count is full stock.
 destroyed = 0
@@ -289,7 +296,7 @@ local chestRef = { object = chestObj, owner = { id = "saralis golmis" } }
 mobile = trader({ gold = 0, inventory = {}, cellRefs = { chestRef } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 0, "an unopened owned chest with restock counts as stock")
+check(not hid(menu), "an unopened owned chest with restock counts as stock")
 
 -- Instanced owned chest that is empty does not count; same-cell only.
 destroyed = 0
@@ -298,7 +305,7 @@ chestRef = { object = emptyChest, owner = { id = "saralis golmis" } }
 mobile = trader({ gold = 0, inventory = {}, cellRefs = { chestRef } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "an empty instanced owned chest is not stock")
+check(hid(menu), "an empty instanced owned chest is not stock")
 
 -- A chest in another cell is ignored.
 destroyed = 0
@@ -308,7 +315,7 @@ mobile = trader({ gold = 0, inventory = {}, cellRefs = {} })
 -- The foreign chest is not in this cell's refs.
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "stock in another cell does not keep Barter")
+check(hid(menu), "stock in another cell does not keep Barter")
 
 -- Faction-owned container is not this merchant's stock.
 destroyed = 0
@@ -321,7 +328,7 @@ chestRef = { object = facChest, owner = { id = "hlaalu", objectType = OT.faction
 mobile = trader({ gold = 0, inventory = {}, cellRefs = { chestRef } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "a faction-owned container is not this merchant's stock")
+check(hid(menu), "a faction-owned container is not this merchant's stock")
 
 -- A loose owned item in the same cell counts.
 destroyed = 0
@@ -329,21 +336,21 @@ local loose = { object = potion, owner = { id = "saralis golmis" }, count = 1 }
 mobile = trader({ gold = 0, inventory = {}, cellRefs = { loose } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 0, "a loose owned item in the same cell counts as stock")
+check(not hid(menu), "a loose owned item in the same cell counts as stock")
 
 -- A leveled item in current inventory counts (unresolved merchant stock).
 destroyed = 0
 mobile = trader({ gold = 0, inventory = { { object = leveled, count = 1 } } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 0, "a leveled item counts as current stock")
+check(not hid(menu), "a leveled item counts as current stock")
 
 -- Nil gold is not treated as zero: keep Barter.
 destroyed = 0
 mobile = trader({ gold = nil, inventory = {} })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 0, "missing barterGold does not hide Barter")
+check(not hid(menu), "missing barterGold does not hide Barter")
 
 -- Toggle off leaves the button.
 cfg.emptyBarterHideEnabled = false
@@ -351,22 +358,73 @@ destroyed = 0
 mobile = trader({ gold = 0, inventory = {} })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 0 and #menu.updates == 0, "toggle off leaves the Barter button alone")
+check(not hid(menu) and #menu.updates == 0, "toggle off leaves the Barter button alone")
 cfg.emptyBarterHideEnabled = true
 
--- A later dialogue update re-checks, for example after the service list is rebuilt.
-destroyed = 0
+-- The decision is made once per activation; later updates of the same
+-- menu use it without scanning stock again.
 mobile = trader({ gold = 20, inventory = {} })
 menu = makeMenu(mobile)
+local scans0 = patch.scans
 fire("uiActivated", { element = menu })
-check(destroyed == 0, "button kept while the merchant still has gold")
+check(not hid(menu), "button kept while the merchant still has gold")
+check(patch.scans == scans0 + 1, "one stock check on activation")
 check(#menu.updates == 1, "update hook is in place")
 mobile.barterGold = 0
--- Recreate the button as if the service list was rebuilt, then fire update.
-menu.button.destroyed = nil
+menu.updates[1]()
+menu.updates[1]()
+check(not hid(menu), "updates in the same activation keep the cached decision")
+check(patch.scans == scans0 + 1, "updates do not scan stock again")
+-- A new activation (dialogue reopened or returned to) decides again.
+fire("uiActivated", { element = menu })
+check(hid(menu), "a new activation hides Barter once gold and stock are both zero")
+check(patch.scans == scans0 + 2, "one more stock check for the new activation")
+-- The engine shows the button again while rebuilding topics; the update
+-- hook re-hides it from the cached decision, without destroying it.
 menu.button.visible = true
 menu.updates[1]()
-check(destroyed == 1, "a later update hides Barter once gold and stock are both zero")
+check(hid(menu), "the update hook re-hides the button the engine showed again")
+check(patch.scans == scans0 + 2, "re-hiding uses the cached decision")
+check(patch.currentDecision() and patch.currentDecision().hide == true, "decision cached as hide")
+
+-- NPCs that do not offer Barter are never touched.
+local scans1 = patch.scans
+mobile = trader({ gold = 0, inventory = {}, aiConfig = {
+  bartersAlchemy = false, bartersApparatus = false, bartersArmor = false, bartersBooks = false,
+  bartersClothing = false, bartersEnchantedItems = false, bartersIngredients = false,
+  bartersLights = false, bartersLockpicks = false, bartersMiscItems = false, bartersProbes = false,
+  bartersRepairTools = false, bartersWeapons = false, merchantFlags = 0x4000,
+} })
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+menu.updates[1]()
+check(menu.button.visible == true and not menu.button.destroyed, "a non-barter NPC's button is left alone")
+check(patch.scans == scans1, "no stock scan for an NPC that does not barter")
+check(patch.offersBarter(mobile, menu.button) == false, "AI config without barter flags is not barter")
+
+-- Only merchantFlags readable: training only (0x4000) is not barter, potions (0x2000) is.
+mobile = trader({ gold = 0, inventory = {}, aiConfig = { merchantFlags = 0x4000 } })
+check(patch.aiOffersBarter(mobile) == false, "training-only merchant flags are not barter")
+mobile = trader({ gold = 0, inventory = {}, aiConfig = { merchantFlags = 0x2000 } })
+check(patch.aiOffersBarter(mobile) == true, "potion merchant flags are barter")
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(hid(menu), "a barter NPC with no gold and no stock is hidden")
+
+-- AI config offering barter decides even when the engine has the button hidden for now.
+mobile = trader({ gold = 0, inventory = {}, aiConfig = { bartersAlchemy = true } })
+menu = makeMenu(mobile)
+menu.button.visible = false
+fire("uiActivated", { element = menu })
+check(patch.currentDecision().hide == true, "AI barter flags decide when they can be read")
+
+-- No AI config readable and the button already hidden by the engine: untouched, no scan.
+local scans2 = patch.scans
+mobile = trader({ gold = 0, inventory = {} })
+menu = makeMenu(mobile)
+menu.button.visible = false
+fire("uiActivated", { element = menu })
+check(patch.scans == scans2 and patch.currentDecision().hide == false, "a hidden button with no AI config is not treated as barter")
 
 -- A second update does not hook twice.
 local hooksBefore = #menu.updates
@@ -391,7 +449,7 @@ mobile = trader({
 })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "sold-out instance stock is used instead of the base restock amount")
+check(hid(menu), "sold-out instance stock is used instead of the base restock amount")
 
 local src = assert(io.open([[MOD/patches/emptyBarterHide.lua]], "r")):read("*a")
 check(not src:find("simulate", 1, true), "no per-frame simulate handler")
@@ -399,6 +457,8 @@ check(src:find("MenuDialog_service_barter", 1, true), "targets the vanilla Barte
 check(src:find("barterGold", 1, true) and src:find("getOwner", 1, true), "uses barter gold and owned containers")
 check(src:find("registerAfter", 1, true) and src:find("update", 1, true), "rechecks on a dialogue update")
 check(src:find("emptyBarterHideEnabled", 1, true), "respects the MCM toggle")
+check(not src:find(":destroy(", 1, true) and not src:find("updateLayout", 1, true), "never destroys the button or forces a layout")
+check(destroyCalls == 0, "destroy was never called in any case")
 
 print("ok")
 """

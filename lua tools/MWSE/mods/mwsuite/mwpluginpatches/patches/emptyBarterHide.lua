@@ -5,9 +5,14 @@
 -- the speaker owns in the same cell are included. Sold-out restock
 -- slots do not count; stock is judged as it stands now, so a later
 -- restock can bring the button back. A merchant with gold but no
--- stock, or stock but no gold, still offers Barter. The check runs
--- when MenuDialog opens and if that menu later updates, not every
--- frame. By dej (dejunai).
+-- stock, or stock but no gold, still offers Barter. Only NPCs whose
+-- AI services offer Barter are touched. The button belongs to the
+-- engine, which shows and hides it whenever the topic list is rebuilt,
+-- so it is only ever hidden (visible = false), never destroyed. The
+-- decision is made once each time MenuDialog is activated; later
+-- updates of that menu only re-hide the button from the cached
+-- decision, with no container scan. Nothing runs every frame.
+-- By dej (dejunai).
 
 local config = require("mwpluginpatches.config")
 
@@ -366,17 +371,82 @@ function this.shouldHideBarter(mobileOrRef)
     return true
 end
 
-local function removeButton(menu, button)
-    if not button then return end
-    if type(button.destroy) == "function" then
-        pcall(function() button:destroy() end)
-        if type(menu.updateLayout) == "function" then
-            pcall(function() menu:updateLayout() end)
-        end
-        return
+-- Every AI merchant flag that puts an item type in the barter list:
+-- weapons 0x1 .. misc items 0x400, magic items 0x1000, potions 0x2000.
+-- Spells, training, spellmaking, enchanting and repair are not barter.
+this.BARTER_MASK = 0x37FF
+this.BARTER_FLAGS = {
+    "bartersAlchemy", "bartersApparatus", "bartersArmor", "bartersBooks",
+    "bartersClothing", "bartersEnchantedItems", "bartersIngredients",
+    "bartersLights", "bartersLockpicks", "bartersMiscItems", "bartersProbes",
+    "bartersRepairTools", "bartersWeapons",
+}
+
+local function readField(obj, key)
+    if obj == nil then return nil end
+    local ok, v = pcall(function() return obj[key] end)
+    if ok then return v end
+    return nil
+end
+
+local function bandMask(flags, mask)
+    if bit and type(bit.band) == "function" then return bit.band(flags, mask) end
+    local result, place = 0, 1
+    while flags > 0 and mask > 0 do
+        if flags % 2 == 1 and mask % 2 == 1 then result = result + place end
+        flags, mask, place = math.floor(flags / 2), math.floor(mask / 2), place * 2
     end
-    button.visible = false
-    button.disabled = true
+    return result
+end
+
+-- true or false from the speaker's AI services, or nil when no AI
+-- config can be read.
+function this.aiOffersBarter(mobileOrRef)
+    if not mobileOrRef then return nil end
+    local actor, reference = this.actorFrom(mobileOrRef)
+    local candidates = {
+        actor,
+        readField(actor, "baseObject"),
+        reference and readField(reference, "baseObject"),
+    }
+    for _, obj in ipairs(candidates) do
+        local ai = readField(obj, "aiConfig")
+        if ai ~= nil then
+            local known = false
+            for _, key in ipairs(this.BARTER_FLAGS) do
+                local v = readField(ai, key)
+                if type(v) == "boolean" then
+                    known = true
+                    if v then return true end
+                end
+            end
+            if known then return false end
+            local flags = readField(ai, "merchantFlags")
+            if type(flags) == "number" then
+                return bandMask(flags, this.BARTER_MASK) ~= 0
+            end
+        end
+    end
+    return nil
+end
+
+-- The AI config decides when it can be read; otherwise the engine's
+-- own visibility of the button is used.
+function this.offersBarter(mobileOrRef, button)
+    local ai = this.aiOffersBarter(mobileOrRef)
+    if ai ~= nil then return ai end
+    return button ~= nil and readField(button, "visible") == true
+end
+
+-- Hide only. The engine owns MenuDialog_service_barter and sets its
+-- visibility while rebuilding the topic list; a destroyed button makes
+-- that engine code crash on a missing element.
+local function hideButton(button)
+    if not button then return false end
+    if readField(button, "visible") ~= false then
+        pcall(function() button.visible = false end)
+    end
+    return true
 end
 
 function this.findBarterButton(menu)
@@ -388,24 +458,50 @@ function this.findBarterButton(menu)
     return nil
 end
 
-function this.hideBarterIfEmpty(menu, mobile)
-    if not this.activeNow() then return false end
-    if not menu then return false end
+-- One decision per MenuDialog activation: { mobile = speaker, hide = bool }.
+-- Only one dialogue menu exists at a time.
+local decision = nil
+this.scans = 0   -- number of full stock checks, for the tests
+
+function this.resetDecision()
+    decision = nil
+end
+
+function this.currentDecision()
+    return decision
+end
+
+local function speakerOf(menu, mobile)
     if mobile == nil and type(menu.getPropertyObject) == "function" then
         local ok, got = pcall(function() return menu:getPropertyObject("PartHyperText_actor") end)
         if ok then mobile = got end
     end
+    return mobile
+end
+
+function this.hideBarterIfEmpty(menu, mobile)
+    if not this.activeNow() then return false end
+    if not menu then return false end
+    mobile = speakerOf(menu, mobile)
     local button = this.findBarterButton(menu)
     if not button then return false end
-    if not this.shouldHideBarter(mobile) then return false end
-    removeButton(menu, button)
-    return true
+    if decision == nil or decision.mobile ~= mobile then
+        local hide = false
+        if this.offersBarter(mobile, button) then
+            this.scans = this.scans + 1
+            hide = this.shouldHideBarter(mobile) == true
+        end
+        decision = { mobile = mobile, hide = hide }
+    end
+    if not decision.hide then return false end
+    return hideButton(button)
 end
 
 function this.onMenuDialog(e)
     if not this.activeNow() then return end
     if not e or not e.element then return end
     local menu = e.element
+    decision = nil   -- a fresh decision for each activation
     this.hideBarterIfEmpty(menu)
     if type(menu.registerAfter) == "function" then
         local hooked = false

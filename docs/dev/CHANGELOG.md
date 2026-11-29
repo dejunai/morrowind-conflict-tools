@@ -123,6 +123,18 @@ this rule were tested after release and are marked post-release.
   QoL Improvements' turn is put back; pickpocketing still works), and MCA eaters are lifted onto
   their stool when Danae's Edits' or Repopulated Morrowind's seat-rooted `AM\xAM_Eater.kf` wins over
   MCA's own; with MCA's version deployed nothing changes. (2026-11-29)
+- mwpluginpatches (MWS-49): fixed a crash when talking to an NPC with no barter gold and no stock
+  (Augustus Severinus, 10:04 PT). The Barter button belongs to the engine, which shows or hides it
+  whenever the topic list is rebuilt; the patch destroyed it, so `ui_updateDialogueTopics` hit a missing
+  element. The button is now only hidden, never destroyed, and no layout is forced. Only NPCs whose AI
+  services offer Barter are checked; the decision is made once each time the dialogue menu is
+  activated, and later menu updates only re-hide the button from that decision without scanning
+  containers again. (2026-11-29)
+- mwdialogtrace 1.0.1: TEXT lines are written only during a choice click or for a watched info; other
+  text fetches (about 10,500 during one save load) return before reading the info's id from disk.
+  Lookups, results and walks outside a click are buffered instead of flushed line by line; click,
+  watched, verdict and warning lines are still flushed at once, and the buffer is flushed when a menu
+  is left and when the log is closed. (2026-11-29)
 
 ---
 
