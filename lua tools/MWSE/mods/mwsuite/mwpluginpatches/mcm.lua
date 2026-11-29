@@ -280,6 +280,21 @@ gitdLightsCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "gitdWindowLightsEnabled", table = config }),
 })
 
+-- Store Entrance Chimes: ring on exit
+local chimesCategory = behavior:createCategory(string.format("Store Entrance Chimes: Exit Ring%s",
+    getStatusText(config.isStoreEntranceChimesActive())))
+
+chimesCategory:createYesNoButton({
+    label = "Ring Store Entrance Chimes When Leaving",
+    description = "Store Entrance Chimes (R-Zero) rings a shop bell when you walk into a tradehouse or tavern, "
+        .. "and when you activate the chime by hand. The Alternative version no longer rings when you leave. "
+        .. "With this on, walking out through a door near a chime plays one of the same four chime sounds once, "
+        .. "at the door you came out of or beside you. Loads, recall, intervention, and fast travel do not ring it, "
+        .. "and walking in still uses the original chime. Store Entrance Chimes' files are not edited. Off unless "
+        .. "that mod is installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "storeEntranceChimesExitEnabled", table = config }),
+})
+
 -- AFFresh: Warehouse Shipping Log aliases
 local affreshLogCategory = behavior:createCategory(string.format("AFFresh: Warehouse Shipping Log%s",
     getStatusText(config.isAFFreshActive())))

@@ -169,6 +169,18 @@ function config.isGlowInTheDahrkInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/GlowInTheDahrk/interop.lua")) or false
 end
 
+-- Store Entrance Chimes (patches/storeEntranceChimesExit): leaving a chimed shop through a door rings the chime
+function config.isStoreEntranceChimesActive()
+    return tes3.isModActive("Store Entrance Chimes - Alt Ver.ESP")
+        or tes3.isModActive("Store Entrance Chimes - TR Mainland.ESP")
+        or tes3.isModActive("Store Entrance Chimes - Cyrodiil.ESP")
+        or tes3.getObject("R0_furn_com_doorchime_01") ~= nil
+        or tes3.getObject("R0_furn_com_doorchime_02") ~= nil
+        or tes3.getObject("R0_furn_com_doorchime_03") ~= nil
+        or tes3.getScript("R0_doorchime_scr") ~= nil
+        or (tes3.getSound and tes3.getSound("R0_snd_doorchime_01") ~= nil)
+end
+
 -- AFFresh (patches/affreshShippingLog): any Warehouse Shipping Log counts for Raflod's book fetch
 function config.isAFFreshActive()
     return tes3.isModActive("AFFresh.esm")
@@ -320,6 +332,9 @@ local function getDynamicDefaults()
 
         -- Glow in the Dahrk: interior window lights are kept to one per window so they do not stack
         gitdWindowLightsEnabled = config.isGlowInTheDahrkInstalled(),
+
+        -- Store Entrance Chimes: leaving a chimed shop through a door rings the same chime once
+        storeEntranceChimesExitEnabled = config.isStoreEntranceChimesActive(),
 
         -- AFFresh: any book named Warehouse Shipping Log counts for Raflod's fetch-a-book quest
         affreshShippingLogEnabled = config.isAFFreshActive(),
