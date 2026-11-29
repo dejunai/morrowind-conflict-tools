@@ -39,7 +39,7 @@ def tools():
             ("mwdialog_luafix", "mwdialog_luafix.py", mwdialog_luafix.luafix_parser(), {}, set())]
 
 
-HIDDEN = {"--convert-omwscripts", "--no-convert-omwscripts", "--openmw-cfg"}        # not offered in the GUI
+HIDDEN = {"--convert-omwscripts", "--no-convert-omwscripts", "--openmw-cfg", "--patch-esm"}        # not offered in the GUI
 
 
 def plan_files():

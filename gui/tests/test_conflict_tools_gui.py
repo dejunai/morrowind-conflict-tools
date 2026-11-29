@@ -28,7 +28,8 @@ class ToolsGui(unittest.TestCase):
         tidy = [f for _t, rows in G.fields(self.tools[0][2]) for f in rows]
         for hidden in ("--convert-omwscripts", "--no-convert-omwscripts"):
             self.assertNotIn(hidden, [f["flag"] for f in tidy])
-        self.assertNotIn("--openmw-cfg", [f["flag"] for _t, rows in self.check for f in rows])
+        for hidden in ("--openmw-cfg", "--patch-esm"):
+            self.assertNotIn(hidden, [f["flag"] for _t, rows in self.check for f in rows])
         for f in tidy:                           # no sentinel shown as "<object object at 0x...>"
             self.assertNotIn("object at", f["default"], f["flag"])
 
