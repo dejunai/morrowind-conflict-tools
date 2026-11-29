@@ -200,6 +200,8 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 | `--clean` | *(flag)* | Cleans `.esp` plugins like `tes3cmd clean`: duplicate object instances, redundant `AMBI`/`WHGT`, records duplicated from masters, Evil GMSTs, junk cells. `.esm` files are not rewritten. |
 | `--patch-esm` | *(flag)* | Same as `--fix` (kept for older batch notes). `--fix` already writes master fixes into `mwdialog_check - ESM fixes.esp`. |
 | `--no-placeholders` | *(flag)* | With `--fix`: don't add stand-in gold coins for objects that scripts name but no mod defines. |
+| `--cross-cell` | `clamp` or `move` | With `--fix`: references a later plugin put outside their outdoor cell without a move record (always listed) are pulled back inside, height and rotation kept (`clamp`, up to 1024 units over), or filed in the cell they stand in (`move`). |
+| `--cross-cell-unmove` | *(flag)* | With `--fix`: cancels, in Cell Fixes, another plugin's move into another outdoor cell of something scripts or dialogue name (always listed). For "Unable to find referenced object" warnings after a load; the cause is unproven, so check in the game. |
 | `--restore-dates` | *(flag)* | Undo the last `--sort` (put the old dates back). |
 | `--header` | `<FILE ...>` | Show a plugin's Author and Description, or set them with `--set-author` / `--set-description`. |
 | `--set-author` | `<TEXT>` | With `--header`: new Author (`+text` appends). |

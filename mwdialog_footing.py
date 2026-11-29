@@ -552,6 +552,24 @@ ADRIFT_STASH = 4                                # this many of one plugin's obje
 ADRIFT_TAGS = frozenset(("STAT", "ACTI", "CONT", "DOOR", "LIGH") + tuple(FLOAT_ITEM_TAGS))
 
 
+def ref_history(world, patched=None):
+    """ref key -> [(plugin index, grid, group, block)] in load order, for every exterior reference of every plugin;
+    the patch's versions (patched: cell key -> {ref key: (group, block)}) last, as plugin index len(world.names).
+    Shared by find_adrift and mwdialog_crosscell."""
+    n = len(world.names)
+    hist = defaultdict(list)
+    for g in list(world.ext_recs):
+        for pi, bk, cell, grp, blk in world.cell(g):
+            hist[bk].append((pi, cell, grp, blk))
+    for ck, refs in (patched or {}).items():
+        if ck[0] == "e":
+            for bk, (grp, blk) in refs.items():
+                hist[bk].append((n, tuple(ck[1:]), grp, blk))
+    for vs in hist.values():
+        vs.sort(key=lambda v: v[0])
+    return hist
+
+
 def find_adrift(world, patched, tag_of, model_of, scripted, named, shapes, gap=ADRIFT_GAP, note=ADRIFT_NOTE):
     """(gone, left) for the exterior objects left hanging in the sky: the model's lowest point more than `gap` over
     the highest thing under it (the land, the sea at 0, or another object's collision), in every exterior cell;
@@ -562,18 +580,10 @@ def find_adrift(world, patched, tag_of, model_of, scripted, named, shapes, gap=A
       gone: (ref key, cell key, group, object id, line) to delete in the patch
       left: what looks adrift and is not deleted, as text
     patched: what the patch already changes, cell key -> {ref key: (group, block)}."""
-    land, n = world.land(), len(world.names)
-    hist = defaultdict(list)                       # ref key -> [(plugin index, grid, group, block)]
-    for g in list(world.ext_recs):
-        for pi, bk, cell, grp, blk in world.cell(g):
-            hist[bk].append((pi, cell, grp, blk))
-    for ck, refs in patched.items():
-        if ck[0] == "e":
-            for bk, (grp, blk) in refs.items():
-                hist[bk].append((n, tuple(ck[1:]), grp, blk))
+    land = world.land()
+    hist = ref_history(world, patched)
     high = []
     for bk, vs in hist.items():
-        vs.sort(key=lambda v: v[0])
         if any(v[3][0][0] == "MVRF" for v in vs):
             continue                               # moved between cells: left to the game
         pos, scale, oid, dele = _state([v[3] for v in vs])

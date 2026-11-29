@@ -142,7 +142,9 @@ from mwdialog_restore import (  # noqa: E402,F401
     BAK_RE, CLEANUP_BAK_RE, DATES_UNDO_FILE, restore_all, restore_backups, restore_dates, run_clean_up, run_clean_up_undo)
 from mwdialog_ownership import door_owner_verdicts, item_owner_verdicts  # noqa: E402,F401
 from mwdialog_footing import (  # noqa: E402,F401
-    ADRIFT_GAP, find_adrift, find_float_drops, find_footing, ModelShapes, Placements, RESCUE_DATA, SUNK as ACTOR_SUNK, write_rescue_data)
+    ADRIFT_GAP, find_adrift, find_float_drops, find_footing, ModelShapes, Placements, RESCUE_DATA, SUNK as ACTOR_SUNK, write_rescue_data,
+    ref_history)
+import mwdialog_crosscell as XC  # noqa: E402
 from mwdialog_anthology_override import (  # noqa: E402
     absolute_script_positions, find_moves, incompatible_land_plugins)
 from mwdialog_pathgrid import (PATHGRID_CACHE_FILE, PATHGRID_FIXES_FILE, load_pathgrid_cache,  # noqa: E402
@@ -6692,6 +6694,8 @@ def fix_cell_winners(args, plugins, report=None):
     npc_class, npc_name, npc_refs = {}, {}, {}  # NPC id -> class / name; ref key -> (cell key, NPC id) placed
     npc_dead = set()                             # NPC ids placed as bodies
     all_script_text = []                         # every script's source and dialogue result, as bytes
+    script_src = []                              # (script id, or "dialogue", its text): who names what, for cross-cell
+    active_scripts = set()                       # start scripts and scripts on objects: they run on their own
     heads = {}                                   # cell key -> latest head
     xheads = defaultdict(list)                   # chosen interior -> [(plugin, head)] in load order
     xver = defaultdict(list)                     # (interior, ref key) -> [(plugin, group, block)]
@@ -6718,6 +6722,14 @@ def fix_cell_winners(args, plugins, report=None):
                 continue
             if tag in ("SCPT", "INFO"):              # what scripts and dialogue name: never adrift by mistake
                 all_script_text.append(first_sub(body, b"SCTX" if tag == "SCPT" else b"BNAM") or b"")
+                script_src.append((cstr((first_sub(body, b"SCHD") or b"")[:32]).lower() if tag == "SCPT"
+                                   else "dialogue", all_script_text[-1]))
+            elif tag == "SSCR":
+                active_scripts.add(cstr(first_sub(body, b"NAME") or b"").lower())
+            elif tag not in ("CELL", "DIAL", "PGRD", "TES3"):
+                scri = first_sub(body, b"SCRI")
+                if scri:
+                    active_scripts.add(cstr(scri).lower())
             if tag in ("MISC", "BOOK", "WEAP", "ARMO", "CLOT", "ALCH", "INGR", "APPA", "LOCK", "PROB", "REPA",
                        "LEVI"):
                 nm = first_sub(body, b"NAME")
@@ -7435,6 +7447,56 @@ def fix_cell_winners(args, plugins, report=None):
         print(f"  Objects adrift: {len(adrift_left)} high up and left as they are (check them in the game):")
         for line in adrift_left:
             print(f"      {line}")
+
+    # outdoor references a later plugin put in another cell (mwdialog_crosscell). Listed on every --fix; changed
+    # only with --cross-cell-unmove (moves of things scripts or dialogue name) or --cross-cell=clamp|move.
+    print("  Cross-cell references: checking outdoor references other plugins put in another cell...",
+          file=sys.stderr, flush=True)
+    xc_namers = defaultdict(set)
+    for sid, text in script_src:
+        for oid in MC.script_ids(text.decode(ENC, MW_ERRORS)):
+            xc_namers[oid].add(sid)
+    slot_of = {n.lower(): i + 1 for i, (n, _p) in enumerate(plugins)}
+    xc_moved, xc_out = XC.find_cross_cell(world, ref_history(world), {k: sorted(v) for k, v in xc_namers.items()},
+                                          active_scripts, slot_of, out)
+    xc_mode, xc_unmove = getattr(args, "cross_cell", None), getattr(args, "cross_cell_unmove", False)
+    if xc_moved:
+        print(f"  Moved by another plugin: {len(xc_moved)} that scripts or dialogue name, moved to another cell by a "
+              f"plugin other than their owner (a save may not find them again):")
+        for r in xc_moved[:20]:
+            print(f"      {XC.moved_line(r)}")
+        if len(xc_moved) > 20:
+            print(f"      ... and {len(xc_moved) - 20} more")
+        if xc_unmove:
+            for r in xc_moved:
+                ck = ("e",) + r["src"]
+                put(ck, r["group"], r["key"], r["fix"])
+                out_heads.setdefault(ck, heads.get(ck))
+            print(f"  Moved by another plugin: {len(xc_moved)} move(s) cancelled in the patch (--cross-cell-unmove). "
+                  f"Unproven fix: check in the game that each is there once and that a new save loads without "
+                  f"'Unable to find referenced object' warnings.")
+        else:
+            print("      (not changed; --cross-cell-unmove cancels these moves in the patch, then check them in the game)")
+    if xc_out:
+        print(f"  Outside their cell: {len(xc_out)} put outside their cell by a later plugin without being moved there "
+              f"({sum(1 for r in xc_out if r['names'])} named by scripts or dialogue):")
+        for r in xc_out[:20]:
+            print(f"      {XC.outside_line(r)}")
+        if len(xc_out) > 20:
+            print(f"      ... and {len(xc_out) - 20} more")
+        if xc_mode in ("clamp", "move"):
+            done = 0
+            for r in xc_out:
+                if r[xc_mode] is not None:
+                    ck = ("e",) + r["src"]
+                    put(ck, r["group"], r["key"], r[xc_mode])
+                    out_heads.setdefault(ck, heads.get(ck))
+                    done += 1
+            print(f"  Outside their cell: {done} " + ("pulled back inside" if xc_mode == "clamp" else
+                  "filed in the cell they stand in") + f" (--cross-cell={xc_mode}); {len(xc_out) - done} left")
+        else:
+            print("      (not changed; --cross-cell=clamp pulls them back inside, --cross-cell=move files them where "
+                  "they stand)")
 
     # pathgrids walking people into what a mod their plugin doesn't know built. Runs after all that moves objects.
     # --full runs this only on the last --fix (FULL_FINAL_PASS), after --clean and the last --sort.
@@ -10406,6 +10468,14 @@ def check_parser():
                          "in place, masters (.esm) through the patch plugin '" + PATCH_NAME + "'")
     fx.add_argument("--dry-run", action="store_true", help="with --fix: show the plan but change nothing")
     fx.add_argument("--yes", action="store_true", help="with --fix: apply without asking")
+    fx.add_argument("--cross-cell", choices=("clamp", "move"), default=None,
+                    help="with --fix: outdoor references a later plugin put outside their cell without moving them "
+                         "there (always listed): clamp pulls them back inside, keeping height and rotation; move "
+                         "files them in the cell they stand in (MVRF)")
+    fx.add_argument("--cross-cell-unmove", action="store_true",
+                    help="with --fix: cancel, in the Cell Fixes patch, another plugin's move into another cell of "
+                         "something scripts or dialogue name (always listed). Unproven fix for 'Unable to find "
+                         "referenced object' warnings after a load: check in the game")
     fx.add_argument("--patch-esm", action="store_true",
                     help="same as --fix (kept for older batch notes)")
     fx.add_argument("--restore", nargs="+", metavar="FILE", help="undo: put each plugin's newest .bak back (keeps the file date) and exit")
