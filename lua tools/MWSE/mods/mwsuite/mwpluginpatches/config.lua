@@ -150,6 +150,11 @@ function config.isHudCompanionInstalled()
         or false
 end
 
+-- Keep This (patches/keepThisSale): marked items stay out of a barter offer
+function config.isKeepThisInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/KeepThis/main.lua")) or false
+end
+
 -- true when a mod's Lua file (path under Data Files/MWSE/mods) contains text; used to see an old luafix edit
 -- ("-- local fix (KPn)") so an intercept doing the same job stands down. Read only, once per intercept at start.
 function config.modFileHas(relativePath, text)
@@ -284,6 +289,9 @@ local function getDynamicDefaults()
 
         -- HUD Companion Health Bar: its blacklist and mwcompanions' never-followers list kept the same
         hudCompanionMirrorEnabled = config.isHudCompanionInstalled(),
+
+        -- Keep This: marked items cannot be placed in a barter offer, and an offer that already has one is blocked
+        keepThisSaleEnabled = config.isKeepThisInstalled(),
     }
 end
 

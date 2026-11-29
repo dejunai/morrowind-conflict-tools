@@ -492,6 +492,19 @@ hudCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "hudCompanionMirrorEnabled", table = config }),
 })
 
+local keepThisCategory = interface:createCategory(string.format("Keep This: Marked Sales%s",
+    getStatusText(config.isKeepThisInstalled())))
+
+keepThisCategory:createYesNoButton({
+    label = "Block Selling Marked Items",
+    description = "Keep This marks items so you don't drop or sell them, but its own sale block often misses an item "
+        .. "once it is in the offer, because it looks for an exact charge and condition. With this on, a marked item "
+        .. "cannot be put into a barter offer, and an offer that already includes one is refused. Marks are Keep This's "
+        .. "own (the star and the mark key). Buying from a merchant is untouched, and so is dropping. Keep This's files "
+        .. "are not edited. Off unless Keep This is installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "keepThisSaleEnabled", table = config }),
+})
+
 local voicesCategory = interface:createCategory(string.format("Voices of Vvardenfell: Console%s",
     getStatusText(config.isAiVoicesActive())))
 
