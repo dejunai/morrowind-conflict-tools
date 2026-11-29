@@ -24,7 +24,8 @@ this rule were tested after release and are marked post-release.
 ### Added
 - A checkbox GUI in `gui/` (`Conflict Tools GUI.bat`) with a tab per tool (mwdialog_check,
   vortex_tidy, mwdialog_luafix). The switches come from each tool's own parser; Run opens the
-  command in its own console. (d37ad75, 2026-11-29)
+  command in its own console. It deploys to the Steam `conflict-tools` folder;
+  it stays out of the release zip until tested. (d37ad75, 2026-11-29)
 - `--fix` checks outdoor references a later plugin put in another cell (`mwdialog_crosscell.py`).
   Things scripts or dialogue name that a plugin other than their owner moves to another cell (MVRF)
   are listed, ranked higher past load order slot 255 or when a running script names them (Relyn

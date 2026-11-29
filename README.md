@@ -544,7 +544,7 @@ It reads `README.md` and `docs\*.md` (not `docs\dev\`, and not a local `docs\CHA
 
 ### release.py
 
-`python release.py [VERSION]` builds `dist\conflict-tools-<VERSION>.zip` for a GitHub release: a `conflict-tools\` folder holding exactly what `deploy.py` ships, taken from the last commit (`git archive`, so `.bat` files are CRLF and everything else LF). VERSION defaults to `git describe --tags --always`. It warns when shipped files have uncommitted changes. It is never deployed.
+`python release.py [VERSION]` builds `dist\conflict-tools-<VERSION>.zip` for a GitHub release: a `conflict-tools\` folder holding what `deploy.py` ships, taken from the last commit (`git archive`, so `.bat` files are CRLF and everything else LF), except paths in `RELEASE_EXCLUDE` (the checkbox GUI in `gui/` stays out of the zip until tested). VERSION defaults to `git describe --tags --always`. It warns when shipped files have uncommitted changes. It is never deployed.
 
 ### tes3diff.py
 
