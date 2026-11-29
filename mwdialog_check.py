@@ -1321,22 +1321,37 @@ class World:
 
     def _missing_texture_stand_ins(self, v, missing, blamed, blamed_dir):
         """Stand-ins for the textures `missing` (paths under Textures, as model v names them): the file from
-        .Orphaned or an undeployed Vortex folder, else a placeholder (a flat one for a normal map)."""
+        .Orphaned or an undeployed Vortex folder, else a real texture of the same name in another Data Files
+        folder, Vortex staging or a BSA, else a placeholder (a flat one for a normal map)."""
         A = self.assets
         for t in missing:
             rel_t = re.sub(r"^[\\/]+", "", t)
+            dest_stem = os.path.splitext(rel_t)[0]
             orphan = A.find_orphaned("textures", rel_t, any_ext=True)
             if orphan:
-                self.generated.append((os.path.join("Textures", os.path.splitext(rel_t)[0] + os.path.splitext(orphan)[1]),
+                self.generated.append((os.path.join("Textures", dest_stem + os.path.splitext(orphan)[1]),
                                        f"model '{v}' ({blamed})", orphan, blamed, blamed_dir))
                 continue
             hit = self.vortex.find("textures", rel_t, any_ext=True) if self.vortex is not None else None
             if hit:
-                rel = os.path.join("Textures", os.path.splitext(rel_t)[0] + os.path.splitext(hit[0])[1].lower())
+                rel = os.path.join("Textures", dest_stem + os.path.splitext(hit[0])[1].lower())
                 self.generated.append((rel, f"model '{v}' ({blamed}) from Vortex mod '{hit[1]}'",
                                        hit[0], blamed, blamed_dir))
+                continue
+            same = A.same_name_texture(rel_t)
+            if same:
+                ext = same[4] if isinstance(same, tuple) else same
+                rel = os.path.join("Textures", dest_stem + os.path.splitext(ext)[1].lower())
+                self.generated.append((rel, f"model '{v}' ({blamed})", same, blamed, blamed_dir))
+                continue
+            vhit = (self.vortex.find_same_name("textures", rel_t, any_ext=True)
+                    if self.vortex is not None else None)
+            if vhit:
+                rel = os.path.join("Textures", dest_stem + os.path.splitext(vhit[0])[1].lower())
+                self.generated.append((rel, f"model '{v}' ({blamed}) from Vortex mod '{vhit[1]}' (same name)",
+                                       vhit[0], blamed, blamed_dir))
             else:
-                self.generated.append((os.path.join("Textures", os.path.splitext(rel_t)[0] + ".dds"),
+                self.generated.append((os.path.join("Textures", dest_stem + ".dds"),
                                        f"model '{v}' ({blamed})", None, blamed, blamed_dir))
 
     def _texture_found_by_game(self, t):
@@ -1394,7 +1409,7 @@ class World:
                        f"{len(models)} model(s) it ships (e.g. Meshes\\{ex}) name {len(miss)} texture(s) that exist "
                        f"nowhere ({', '.join(names[:3])}{' ...' if len(names) > 3 else ''}); the game warns "
                        f"\"tex not found\" for each: --fix puts a stand-in in place (the file from a Vortex mod "
-                       f"folder, else a placeholder)")
+                       f"folder or a same-name texture in another folder, else a placeholder)")
 
     def _fallback_pool(self):
         """Working files by (record type, subtype, field), counted over the winning records."""
@@ -3990,10 +4005,13 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
               f"no mod has (listed in {GENERATED_RECORD}; --remove-generated deletes them):")
         for item in generated[:12]:
             rel, why, source = (item + (None,))[:3]
-            kind = (("back from .Orphaned" if ".orphaned" in source.lower() else
-                     "stand-in model, " + os.path.basename(source) if os.path.basename(source).lower().startswith(
-                         DUMMY_SOURCE_PREFIX) else "copy of " + source) if source
-                    else ("placeholder texture" if rel.lower().endswith(".dds") else "silent"))
+            if isinstance(source, tuple) and source and source[0] == "bsa":
+                kind = "copy of %s (%s)" % (os.path.basename(source[1]), source[4])
+            else:
+                kind = (("back from .Orphaned" if ".orphaned" in source.lower() else
+                         "stand-in model, " + os.path.basename(source) if os.path.basename(source).lower().startswith(
+                             DUMMY_SOURCE_PREFIX) else "copy of " + source) if source
+                        else ("placeholder texture" if rel.lower().endswith(".dds") else "silent"))
             print(f"    + {rel}   ({kind}; {why})")
         if len(generated) > 12:
             print(f"    ... and {len(generated) - 12} more")

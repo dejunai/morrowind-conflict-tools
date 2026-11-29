@@ -259,6 +259,7 @@ class ModelAssets:
 
     def __init__(self, data_dirs, bsa_paths, tree=None, cache=None, generated=None):
         self.mesh_loose, self.mesh_bsa = {}, {}
+        self.tex_loose, self.tex_bsa = {}, {}  # rel under textures -> full path / (bsa, off, size)
         self.files = defaultdict(set)              # folder -> relative paths (lowercase, backslashes)
         self.stems, self.bases = defaultdict(set), defaultdict(set)   # image folders: names without extension
         self._tex_cache = {}
@@ -309,6 +310,8 @@ class ModelAssets:
                     top, _, rel = name.partition("\\")
                     if top == "meshes":
                         self.mesh_bsa.setdefault(rel, (b,) + where)
+                    elif top == "textures":
+                        self.tex_bsa.setdefault(rel, (b,) + where)
                     if top in self.FOLDERS and rel:
                         self._add(top, rel)
             except (OSError, struct.error, FormatError) as e:
@@ -317,13 +320,15 @@ class ModelAssets:
     def _add_loose(self, top, rel, full):
         if top == "meshes":
             self.mesh_loose.setdefault(rel, full)
-        elif top == "textures" and rel.endswith(".dds"):
-            try:
-                size = self.tree.stat(full).st_size if self.tree is not None else os.path.getsize(full)
-            except OSError:
-                size = 0
-            if size > 1_000_000:           # a DDS over 2048 on an edge is at least ~1.4 MB
-                self.big_textures.append((full, rel, size))
+        elif top == "textures":
+            self.tex_loose.setdefault(rel, full)
+            if rel.endswith(".dds"):
+                try:
+                    size = self.tree.stat(full).st_size if self.tree is not None else os.path.getsize(full)
+                except OSError:
+                    size = 0
+                if size > 1_000_000:           # a DDS over 2048 on an edge is at least ~1.4 MB
+                    self.big_textures.append((full, rel, size))
         self._add(top, rel)
 
     def _add(self, top, rel):
@@ -474,6 +479,38 @@ class ModelAssets:
         rel = rel.replace("/", "\\").lower().strip("\\")
         return self.orphaned.get((top, rel)) or (self.orphaned.get((top, os.path.splitext(rel)[0])) if any_ext else None)
 
+    _TEX_EXTS = (".dds", ".tga", ".bmp")
+    _TEX_EXT_RANK = {".dds": 0, ".tga": 1, ".bmp": 2}
+
+    def same_name_texture(self, rel_t):
+        """A real texture with the same file name as rel_t, in another folder: a loose Data Files file,
+        else a BSA copy, or None. The exact path is skipped (the game already missed it), and so is a
+        stand-in this tool made. The game itself never looks in another subfolder; this is only a better
+        stand-in than a grey placeholder."""
+        want = os.path.splitext(rel_t.replace("/", "\\").lower().strip("\\"))[0]
+        base = os.path.basename(want)
+        loose, archived = [], []
+        for rel, full in self.tex_loose.items():
+            stem, ext = os.path.splitext(rel)
+            if ext not in self._TEX_EXTS or os.path.basename(stem) != base or stem == want:
+                continue
+            if ("textures\\" + rel).lower() in self.generated:
+                continue
+            loose.append((self._TEX_EXT_RANK.get(ext, 9), rel.count("\\"), rel, full))
+        if loose:
+            loose.sort()
+            return loose[0][3]
+        for rel, where in self.tex_bsa.items():
+            stem, ext = os.path.splitext(rel)
+            if ext not in self._TEX_EXTS or os.path.basename(stem) != base or stem == want:
+                continue
+            archived.append((self._TEX_EXT_RANK.get(ext, 9), rel.count("\\"), rel,
+                             ("bsa", where[0], where[1], where[2], rel)))
+        if archived:
+            archived.sort()
+            return archived[0][3]
+        return None
+
     @staticmethod
     def placeholder(path):
         """The Construction Set's 'Add World Art' / 'Add Art File' text: no file was ever chosen."""
@@ -600,6 +637,40 @@ class VortexRepo:
                 continue
             if best is None or (score, len(low)) < best[0]:
                 best = ((score, len(low)), full)
+        if not best:
+            return None
+        full = best[1]
+        mod = os.path.relpath(full, self.root).split(os.sep)[0]
+        return full, mod
+
+    def find_same_name(self, top, rel, any_ext=True):
+        """(full path, mod folder name) of a file with the same name as rel in some other folder
+        under top, or None. The exact path is left to find(); a normal map vortex_tidy put in Off
+        is never offered."""
+        if self._by_name is None:
+            self._index()
+        rel = rel.replace("/", "\\").lower().strip("\\")
+        stem, ext = os.path.splitext(rel)
+        base = os.path.basename(stem)
+        normal_map = bool(IGNORED_MAP_RE.search(base))
+        best = None
+        needle = "\\" + top + "\\"
+        for full in self._by_name.get(base, ()):
+            low = full.replace("/", "\\").lower()
+            if normal_map and "\\off\\" in "\\" + os.path.relpath(full, self.root).replace("/", "\\").lower():
+                continue
+            fstem, fext = os.path.splitext(low)
+            if not (fext == ext or (any_ext and fext in self.SAME_KIND.get(top, (ext,)))):
+                continue
+            i = low.rfind(needle)
+            if i == -1:
+                continue
+            after = low[i + len(needle):]
+            if os.path.splitext(after)[0] == stem:
+                continue
+            score = (ModelAssets._TEX_EXT_RANK.get(fext, 9), after.count("\\"), after)
+            if best is None or score < best[0]:
+                best = (score, full)
         if not best:
             return None
         full = best[1]
