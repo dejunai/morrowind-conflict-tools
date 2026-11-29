@@ -1296,6 +1296,23 @@ def test_apply_in_place_keeps_hard_link_and_undo_restores(tmp_path):
     assert (root / "main.lua").read_bytes() == crlf and os.path.samefile(root / "main.lua", linked)
 
 
+def test_apply_during_staged_run_keeps_hard_link_so_the_live_copy_is_patched(tmp_path):
+    """tidy --apply runs luafix inside a staged_run. Replacing the staged file broke the Vortex hard
+    link into Data Files, so the live copy stayed unpatched and a later repair restored the old staged
+    file (Tamriel Data (HD) magic.lua lost KB52 after every apply). The write must go through the link."""
+    data, root = mod_tree(tmp_path, {"main.lua": PUDDLE})
+    live = tmp_path / "Data Files" / "MWSE" / "mods" / "testmod" / "main.lua"
+    live.parent.mkdir(parents=True)
+    os.link(root / "main.lua", live)
+    j, bk = tmp_path / "j.jsonl", tmp_path / "bk"
+    rep = lf.check_paths([str(data)], CFG, checker=OkChecker(), use_cache=False)
+    with lf.MS.staged_run(str(data), str(tmp_path)):
+        w, refused = lf.apply_report(rep, journal=str(j), backup_root=str(bk), log=lambda s: 0)
+    assert w == 1 and not refused
+    new = (root / "main.lua").read_bytes()
+    assert live.read_bytes() == new and os.path.samefile(root / "main.lua", live)
+
+
 def test_backup_and_journal_reach_the_disk_before_the_original_changes(tmp_path, monkeypatch):
     data, root = mod_tree(tmp_path, {"main.lua": PUDDLE})
     j, bk = tmp_path / "j.jsonl", tmp_path / "bk"

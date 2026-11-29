@@ -4439,14 +4439,12 @@ def sha(b):
 
 
 def write_in_place(path, data):
-    """Rewrite the file through the same handle (r+b, then truncate): the file keeps its identity (deploy-time use,
-    --core-only). Before deploy (a staged run, mwdialog_staged) a staged file is replaced by a new one instead, so
-    a Vortex hard link into Data Files is broken, never written through, and a write into Data Files is refused."""
+    """Rewrite the file through the same handle (r+b, then truncate): the file keeps its identity, so a Vortex
+    hard link between staging and Data Files stays shared and both copies receive the patch. During a staged run
+    a write whose path is under Data Files is still refused (check_write). Replacing the staged file used to
+    break the link, leave the live copy unpatched, and a later Vortex repair put the old staged file back."""
     if MS.active():
         MS.check_write(path)
-        if MS.must_replace(path):
-            MS.replace_bytes(path, data)               # writes, reads back, then replaces
-            return
     with open(path, "r+b") as f:
         f.seek(0)
         f.write(data)
