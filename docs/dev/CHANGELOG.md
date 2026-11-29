@@ -47,6 +47,12 @@ this rule were tested after release and are marked post-release.
   are not modified. (2026-11-29)
 
 ### Fixed
+- luafix KB53: Animated Dialogue's particle service starts again. The first KB53 listened for a
+  `uiUnactivated` event that MWSE doesn't have, so the handler table got a nil key ("table index
+  is nil", particlecontroller.lua:60) and particles never initialized. The dialogue window closing
+  is now caught the way the mod itself does it: `uiActivated` for MenuDialog, then that window's
+  `destroy` event. A file the first KB53 already patched is corrected on the next luafix run. A new
+  test checks that every Known Bugs patch names only events in MWSE's own event list. (2026-11-29)
 - luafix KB14: Nocturnal Moths no longer restarts its moth loop on every cell change, load and
   night/weather change. Its guard asked `tes3.getSoundPlaying`, which says a playing loop on a
   light isn't (mwsoundguard.log RUNAWAY on `light_com_lantern_02`); the mod now keeps its own

@@ -406,7 +406,7 @@ REF_FIELDS = {"reference", "target", "mobile", "attacker", "attackerReference", 
               "targetReference", "targetMobile", "actor", "current", "previous"}
 NON_ACTOR_TYPES = {"activator", "alchemy", "ammunition", "apparatus", "armor", "book", "clothing", "container",
                    "door", "ingredient", "light", "lockpick", "miscItem", "probe", "repairItem", "static", "weapon"}
-RULES_REV = 7                  # bump when a rule changes, so cached findings are worked out again
+RULES_REV = 8                  # bump when a rule changes, so cached findings are worked out again
                                # (6: the I1 image-path rule is gone: icons and textures stay as the mod ships them)
 # console-only commands; replacement suggestions follow the guide's table where it has one
 CONSOLE_ONLY = {"togglepov": "tes3.togglePOV() (or tes3.force1stPerson() / tes3.force3rdPerson())",
@@ -465,6 +465,7 @@ def load_config(game_dir=HERE, data_dir=None):
 def cfg_hash(cfg):
     keep = {k: v for k, v in cfg.items() if not k.startswith("_")}
     keep["_known_bugs"] = globals().get("KNOWN_BUGS", [])
+    keep["_known_upgrades"] = globals().get("KNOWN_BUG_UPGRADES", [])
     keep["_rules"] = RULES_REV
     keep["_shim"] = hashlib.sha1(f"{SHIM_V}:{LOG_SHIM_LUA}".encode("latin-1", "replace"), usedforsecurity=False).hexdigest()[:8]
     return hashlib.sha1(json.dumps(keep, sort_keys=True).encode(), usedforsecurity=False).hexdigest()[:12] + f"v{VERSION}"
@@ -1228,6 +1229,7 @@ class FileAnalysis:
                     rule=rule, line=1, what=f"{plugin}: {what}. Only {n} of its {len(got)} parts match: this file "
                     "is neither the version the fix was written for nor the fixed one, so it is left as it is",
                     fix="", conf="report", edits=[], needs=set()))
+        self.findings += known_upgrade_findings(self.src, rel, skip)
 
     def r_sound_query(self):
         """S1: tes3.getSoundPlaying asked about a reference that is not the player. For a loop on a non-actor
@@ -3787,6 +3789,28 @@ KB53 = ("Animated Dialogue's particle pass (particleController.onRender, every t
         "access-violate; only this module can re-resolve from the live tes3reference.sceneNode and "
         "unregister on dialogue end, MenuDialog close, load and cell change; mwpluginpatches cannot "
         "see the entry list)")
+# MenuDialog close: MWSE has no uiUnactivated event (core/lib/tes3/event.lua), so tes3.event.uiUnactivated is nil and
+# the first KB53 (2026-11-29) made Animated Dialogue's particle service fail to initialize ("table index is nil",
+# particlecontroller.lua:60). The mod's own dialogueController does it this way: uiActivated filtered on MenuDialog,
+# then registerAfter(tes3.uiEvent.destroy) on the new element. Event-driven: one registration per created MenuDialog.
+_KB53_MENU_HANDLER_OLD = "            [tes3.event.uiUnactivated] = this.onMenuDialogClosed,\n"
+_KB53_MENU_HANDLER_NEW = ("            [tes3.event.uiActivated] = { this.onMenuDialogActivated, { filter = \"MenuDialog\" } },"
+                          " -- local fix (KB53): MenuDialog close\n")
+_KB53_MENU_FUNC_OLD = ("function this.onMenuDialogClosed(e)\n"
+                       "    if e and e.element and e.element.name == \"MenuDialog\" then\n"
+                       "        this.stopDialogueParticles()\n"
+                       "    end\n"
+                       "end\n")
+_KB53_MENU_FUNC_NEW = ("function this.onMenuDialogActivated(e)\n"
+                       "    -- local fix (KB53): watch this MenuDialog's destroy (MWSE has no uiUnactivated event)\n"
+                       "    if e and e.newlyCreated and e.element then\n"
+                       "        e.element:registerAfter(tes3.uiEvent.destroy, this.onMenuDialogClosed)\n"
+                       "    end\n"
+                       "end\n"
+                       "\n"
+                       "function this.onMenuDialogClosed(_)\n"
+                       "    this.stopDialogueParticles()\n"
+                       "end\n")
 KNOWN_BUGS += [
     ("KB53", "Animated Dialogue", "tauer/animated-dialogue/services/particles/particlecontroller.lua",
      "        lifetime = {\n"
@@ -3798,7 +3822,7 @@ KNOWN_BUGS += [
      "            [events.dialogueEnded]   = this.onDialogueEnded,\n"
      "            [tes3.event.loaded] = this.stopDialogueParticles, -- local fix (KB53): drop cached particle controllers on load\n"
      "            [tes3.event.cellChanged] = this.stopDialogueParticles,\n"
-     "            [tes3.event.uiUnactivated] = this.onMenuDialogClosed,\n"
+     + _KB53_MENU_HANDLER_NEW +
      "        },\n", KB53),
     ("KB53", "Animated Dialogue", "tauer/animated-dialogue/services/particles/particlecontroller.lua",
      "function this.uninitialize()\n"
@@ -3839,11 +3863,7 @@ KNOWN_BUGS += [
      "    this.dialogueState = nil\n"
      "end\n"
      "\n"
-     "function this.onMenuDialogClosed(e)\n"
-     "    if e and e.element and e.element.name == \"MenuDialog\" then\n"
-     "        this.stopDialogueParticles()\n"
-     "    end\n"
-     "end\n"
+     + _KB53_MENU_FUNC_NEW +
      "\n"
      "function this.liveSceneNode(reference)\n"
      "    -- Never probe cached Ni controllers: a freed pointer access-violates (MWSE.log 2026-11-29).\n"
@@ -3963,6 +3983,21 @@ KNOWN_BUGS += [
      "end\n", KB53),
 ]
 KNOWN_BUGS_WHOLE |= {"KB53"}
+
+# Our own earlier Known Bugs output that was wrong and is already on disk (luafix patches in place, so a file it
+# patched before no longer holds the original text a rule looks for). (rule, owner, path, exact earlier output,
+# current output, why). Every part of a rule must match or none is applied; the rule keeps its name, so the
+# localpatch header is unchanged. The current output never contains the earlier text, so a second run does nothing.
+KB53_UPGRADE = ("an earlier KB53 registered tes3.event.uiUnactivated, which MWSE does not have: the nil key made "
+                "Animated Dialogue's particle service fail to initialize ('table index is nil', "
+                "particlecontroller.lua:60, MWSE.log 2026-11-29); MenuDialog close now comes from uiActivated "
+                "(filter MenuDialog) and that element's destroy event")
+KNOWN_BUG_UPGRADES = [
+    ("KB53", "Animated Dialogue", "tauer/animated-dialogue/services/particles/particlecontroller.lua",
+     _KB53_MENU_HANDLER_OLD, _KB53_MENU_HANDLER_NEW, KB53_UPGRADE),
+    ("KB53", "Animated Dialogue", "tauer/animated-dialogue/services/particles/particlecontroller.lua",
+     _KB53_MENU_FUNC_OLD, _KB53_MENU_FUNC_NEW, KB53_UPGRADE),
+]
 
 # ---- Timer safe handles (KR), asked for site by site (2026-11-25). skipKnown (mwguard.json "luafix") turns one off.
 # (KP1-KP4, the frame-drain patches, were removed on 2026-11-26: not bugs; mwpluginpatches has intercepts for KP1, KP2 and KP4.)
@@ -4668,6 +4703,29 @@ def _cache(game_dir):
         return None, None
 
 
+def known_upgrade_findings(src, rel, skip=()):
+    """Findings that replace our own earlier, wrong Known Bugs output (KNOWN_BUG_UPGRADES) on a file luafix already
+    patched. A rule's parts apply together or not at all; skipKnown rules are reported, not applied."""
+    groups = {}
+    for rule, plugin, path, old, new, what in KNOWN_BUG_UPGRADES:
+        if rel != path:
+            continue
+        if "\r\n" in src:
+            old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
+        groups.setdefault(rule, []).append((plugin, old, new, what, src.find(old)))
+    out = []
+    for rule, got in groups.items():
+        if not all(i >= 0 for *_x, i in got):
+            continue
+        off = rule in skip
+        for plugin, old, new, what, i in got:
+            out.append(Finding(rule=rule, line=src.count("\n", 0, i) + 1,
+                               what=f"{plugin}: {what}" + (" (skipKnown: not applied)" if off else ""),
+                               fix="" if off else new, conf="report" if off else "high",
+                               edits=[] if off else [(i, i + len(old), new)], needs=set()))
+    return out
+
+
 def known_text_repair(src, rel, cfg=None):
     """(text, findings): src with the Known Bugs rules for rel applied as plain text, for a file this tool's
     parser rejects (a rule can be what repairs the syntax). Rules in KNOWN_BUGS_WHOLE apply only when every part
@@ -4692,6 +4750,12 @@ def known_text_repair(src, rel, cfg=None):
                                      what=f"{plugin}: {what}", fix=new, conf="high", edits=[(0, 0, "")],
                                      needs=set()))
                 out = out.replace(old, new)
+    ups = [f for f in known_upgrade_findings(out, rel, skip) if f["edits"]]
+    for f in sorted(ups, key=lambda f: f["edits"][0][0], reverse=True):    # from the end: offsets stay valid
+        s, e, t = f["edits"][0]
+        out = out[:s] + t + out[e:]
+        found.append(Finding(rule=f["rule"], line=f["line"], what=f["what"], fix=f["fix"], conf="high",
+                             edits=[(0, 0, "")], needs=set()))
     return out, found
 
 
