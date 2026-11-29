@@ -391,6 +391,77 @@ assert(paths["meshes\\xbase_anim.kf"], "controller animationData is used")
 """)
 
 
+def test_sequence_name_is_used_when_filename_is_empty_and_only_kf_names_count():
+    run_lua(COLLECT + r"""
+tes3.getFileSource = function(path)
+    local p = path:lower()
+    if p == "meshes\\mca\\xbarsit.kf" or p == "meshes\\mca\\barsit.nif" then return "file" end
+    return nil
+end
+local ref = actor({ id = "bar_sitter00000001" })
+ref.animationData = { keyframeLayers = {
+    { upper = { filename = "", name = "MCA\\xbarsit.kf" }, lower = { filename = nil, name = "Idle8" } },
+} }
+local byPath = {}
+for _, f in ipairs(collect.animationFiles(ref)) do byPath[f.path:lower()] = f end
+assert(byPath["meshes\\mca\\xbarsit.kf"] and byPath["meshes\\mca\\xbarsit.kf"].label == "Keyframe", "name used")
+assert(byPath["meshes\\mca\\barsit.nif"], "companion of the named kf")
+for p in pairs(byPath) do assert(not p:find("idle8", 1, true), "a group name is not a file: " .. p) end
+""")
+
+
+def test_in_game_empty_sequences_fall_back_to_naming_rules():
+    # in game niSequence.filename and .name can be empty or a group name: Farys (Danae's Edits eater, a Breton
+    # woman with AM\AM_Eater.nif) showed no animation line at 11:2x PT
+    run_lua(COLLECT + r"""
+local present = {
+    ["meshes\\base_anim.nif"] = "bsa", ["meshes\\xbase_anim.kf"] = "bsa", ["meshes\\xbase_anim.nif"] = "bsa",
+    ["meshes\\base_anim_female.nif"] = "bsa", ["meshes\\xbase_anim_female.kf"] = "bsa",
+    ["meshes\\base_animkna.nif"] = "bsa", ["meshes\\xbase_animkna.kf"] = "bsa",
+    ["meshes\\am\\am_eater.nif"] = "file", ["meshes\\am\\xam_eater.nif"] = "file", ["meshes\\am\\xam_eater.kf"] = "file",
+}
+tes3.getFileSource = function(path) return present[path:lower():gsub("/", "\\")] end
+local function labels(ref)
+    local out = {}
+    for _, f in ipairs(collect.animationFiles(ref)) do out[f.path:lower()] = f.label end
+    return out
+end
+local empty = { upper = { filename = "", name = "" }, lower = { name = "Idle2" } }
+local farys = actor({ id = "AM_EaterNight07" })
+farys.object.mesh = "AM\\AM_Eater.nif"
+farys.object.female = true
+farys.object.race = { id = "Breton", isBeast = false }
+farys.animationData = { hasOverrideAnimations = true, keyframeLayers = { empty, empty, empty } }
+local got = labels(farys)
+assert(got["meshes\\xbase_anim.kf"] == "Keyframe", "base kf")
+assert(got["meshes\\xbase_anim_female.kf"] == "Keyframe", "female kf")
+assert(got["meshes\\am\\xam_eater.kf"] == "Keyframe", "custom kf from the mesh")
+assert(got["meshes\\am\\xam_eater.nif"] == "Animation", "custom x-nif from the mesh")
+assert(not got["meshes\\xbase_animkna.kf"], "not a beast")
+
+-- a beast race uses the kna file instead; a derived file the game cannot find is left out
+local khajiit = actor({ id = "khajiit_eater" })
+khajiit.object.mesh = "AM\\AM_Missing.nif"
+khajiit.object.race = { id = "Khajiit", isBeast = true }
+khajiit.animationData = { keyframeLayers = { empty } }
+got = labels(khajiit)
+assert(got["meshes\\xbase_animkna.kf"] == "Keyframe" and not got["meshes\\xbase_anim.kf"], "beast base kf")
+for p in pairs(got) do assert(not p:find("missing", 1, true), "missing file listed: " .. p) end
+
+-- a vanilla NPC (no animation mesh) gets only the base files; nil pieces do not raise
+local plain = actor({ id = "fargoth" })
+plain.animationData = { keyframeLayers = {} }
+got = labels(plain)
+assert(got["meshes\\xbase_anim.kf"] and not got["meshes\\am\\xam_eater.kf"], "plain NPC")
+local odd = actor({ id = "odd" })
+odd.object.race = setmetatable({}, { __index = function() error("race boom") end })
+odd.object.mesh = 42
+odd.animationData = {}
+local ok = pcall(collect.animationFiles, odd)
+assert(ok, "odd object raised")
+""")
+
+
 def test_the_objects_own_mesh_is_not_repeated_as_an_animation_row():
     run_lua(COLLECT + r"""
 tes3.getFileSource = function(path)

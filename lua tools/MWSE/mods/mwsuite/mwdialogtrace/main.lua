@@ -15,7 +15,8 @@
         Expansion's topic recolour) rather than from the engine.
       - WALK: a filter walk started from Lua (infoFilter, one summary per walk): topic, candidates tried, caller.
       - TEXT: an info's text was fetched (infoGetText, seen last, read-only), only during a choice click or for
-        a watched info. Other text fetches (a save load fetches thousands) are ignored without reading their id.
+        a watched info, with the Lua file and line that read it ("read by engine" when no Lua asked). Other text
+        fetches (a save load fetches thousands) are ignored without reading their id.
       - RESULT>: a reply's result script reached infoResponse at the highest priority; RESULT<: the same event
         at the lowest priority, with block; RESULT RAN: postInfoResponse (the game ran it). A result seen
         first but not last was stopped by a handler in between; seen last with block set was blocked; seen
@@ -23,12 +24,17 @@
       - CLICK / CLICK DONE: a choice button was pressed / the game's own click handler returned.
       - BUTTONS: the number of choice buttons (and their labels) after a dialogue menu update, when it changes.
       - VERDICT: for each choice click, whether the reply it picked got its result run, skipped or blocked.
+        A verdict also warns when, during the click and before the result, Lua read the text of an INFO other
+        than the picked one (that load can replace the result the game is about to run), and when the result's
+        command is word for word the one an earlier, different INFO ran (a result buffer left over from another
+        INFO). The trace never reads a result itself: it only compares the e.command values infoResponse hands
+        it. A Lua read of another INFO's result does not raise an event, so only text reads can be named.
       - WATCH: every filter verdict for the watched infos (config "watch": topic + INFO id), by default the
         Imperial Employment Office register reply and the skooma seller's price reply.
     Lookups are tagged with where they fall: [click #n, before its result] / [click #n, after its result].
 ]]
 
-local VERSION = "1.0.1"
+local VERSION = "1.0.2"
 local CONFIG_NAME = "mwdialogtrace"
 local LOG_DIR = "Data Files\\MWSE\\logs"
 local LOG_PATH = LOG_DIR .. "\\mwdialogtrace.log"
@@ -37,6 +43,8 @@ local FIRST = 1000000                        -- infoResponse: before anything el
 local LAST = -1000000                        -- infoResponse and the observers: after everything else
 local VERDICT_DELAY = 1.5                    -- real seconds after a choice click before its verdict is written
 local WALK_GAP = 0.02                        -- seconds: a quieter gap than this between candidates starts a new walk
+local FOREIGN_MAX = 5                        -- other INFOs' text reads remembered per click
+local COMMANDS_MAX = 2000                    -- distinct result commands remembered per session
 
 local DEFAULT_WATCH = {
     { label = "Imperial Employment Office: register (Choice 1)",
@@ -215,8 +223,10 @@ end
 ---------------------------------------------------------------------------------------------------------------
 local active = false
 local clicks = 0
-local click = nil        -- { n, text, chosen, response, lookups, luaLookups, done }
-local resp = nil         -- { info, id, sawFirst, sawLast, block, ran, settled }
+local click = nil        -- { n, text, chosen, response, lookups, luaLookups, done, foreign = { "id by caller" } }
+local resp = nil         -- { info, id, sawFirst, sawLast, block, ran, settled, sameAs }
+local commands = {}      -- result command (as handed to infoResponse) -> the first INFO id seen with it
+local commandCount = 0
 local lastButtons = nil    -- the last "count: texts" logged
 local walk = nil         -- { dial, ref, count, caller, t }
 
@@ -248,6 +258,21 @@ local function settleResponse()
     end
 end
 
+local function clickWarnings(c)
+    local parts = {}
+    if c.foreign and #c.foreign > 0 then
+        parts[#parts + 1] = string.format("; WARNING: Lua read another INFO's text during the click before its "
+            .. "result (%s); that load can replace the result the game runs", table.concat(c.foreign, ", "))
+    end
+    local r = c.response
+    if r and r.sameAs then
+        parts[#parts + 1] = string.format("; WARNING: its result command is the same as INFO %s's (a result "
+            .. "left over from another INFO?)", r.sameAs)
+    end
+    return table.concat(parts)
+end
+M.clickWarnings = clickWarnings
+
 local function settleClick()
     local c = click
     if not c or c.done then return end
@@ -260,14 +285,15 @@ local function settleClick()
             .. "dialogueFiltered); lookups during it: %d, from Lua: %d", c.n, c.text, c.lookups, c.luaLookups)
     elseif not c.response then
         log("VERDICT click #%d '%s': picked %s (%s)%s but its result never reached infoResponse%s; lookups "
-            .. "during it: %d, from Lua: %d", c.n, c.text, infoId(c.chosen), infoSource(c.chosen), tag,
-            w and " although it has one: SKIPPED" or " (fine if it has no result script)", c.lookups, c.luaLookups)
+            .. "during it: %d, from Lua: %d%s", c.n, c.text, infoId(c.chosen), infoSource(c.chosen), tag,
+            w and " although it has one: SKIPPED" or " (fine if it has no result script)", c.lookups, c.luaLookups,
+            clickWarnings(c))
     else
         local r = c.response
         local how = r.ran and "RAN" or (not r.sawLast and "STOPPED by a handler") or (r.block and "BLOCKED")
             or "NOT RUN by the game"
-        log("VERDICT click #%d '%s': picked %s (%s)%s, result %s; lookups during it: %d, from Lua: %d",
-            c.n, c.text, infoId(c.chosen), infoSource(c.chosen), tag, how, c.lookups, c.luaLookups)
+        log("VERDICT click #%d '%s': picked %s (%s)%s, result %s; lookups during it: %d, from Lua: %d%s",
+            c.n, c.text, infoId(c.chosen), infoSource(c.chosen), tag, how, c.lookups, c.luaLookups, clickWarnings(c))
     end
 end
 M.settleClick = settleClick
@@ -333,21 +359,40 @@ local function onInfoGetText(e)
     -- returns before info.id, which reads the plugin from disk
     local w = watchOf(e.info)
     if not w and not inClick() then return end
-    log("TEXT %s (%s)%s%s", infoId(e.info), infoSource(e.info), w and (" WATCHED: " .. w.label) or "", phase())
+    local caller = luaCaller()
+    local id = infoId(e.info)
+    local c = click
+    -- another INFO's text loaded by Lua inside a click, before the picked reply's result was handed out
+    if caller and inClick() and c.response == nil and e.info ~= c.chosen then
+        c.foreign = c.foreign or {}
+        if #c.foreign < FOREIGN_MAX then c.foreign[#c.foreign + 1] = id .. " by " .. caller end
+    end
+    log("TEXT %s (%s)%s%s, read by %s", id, infoSource(e.info), w and (" WATCHED: " .. w.label) or "", phase(),
+        caller or "engine")
 end
 
 local function onResponseFirst(e)
     endWalk()
     settleResponse()
     resp = { info = e.info, id = infoId(e.info), sawLast = false, block = nil, ran = false, settled = false }
+    -- compare with the commands other INFOs were handed: e.command only, never a result read from an info
+    local cmd = type(e.command) == "string" and e.command:gsub("%s+$", "") or ""
+    if cmd ~= "" then
+        local first = commands[cmd]
+        if first == nil then
+            if commandCount < COMMANDS_MAX then commands[cmd], commandCount = resp.id, commandCount + 1 end
+        elseif first ~= resp.id then
+            resp.sameAs = first
+        end
+    end
     if click and not click.done and click.response == nil and (click.chosen == nil or click.chosen == e.info) then
         click.response = resp
         click.chosen = click.chosen or e.info
     end
     local w = watchOf(e.info)
-    logQuiet(w ~= nil, "RESULT> %s (%s) topic '%s' speaker %s block=%s%s: %s%s", resp.id, infoSource(e.info), objId(e.dialogue),
+    logQuiet(w ~= nil, "RESULT> %s (%s) topic '%s' speaker %s block=%s%s: %s%s%s", resp.id, infoSource(e.info), objId(e.dialogue),
         speakerOf(e), tostring(e.block == true), w and (" WATCHED: " .. w.label) or "", oneLine(e.command, 240),
-        phase())
+        resp.sameAs and (" (same command as INFO " .. resp.sameAs .. ")") or "", phase())
 end
 
 local function onResponseLast(e)
@@ -470,6 +515,7 @@ function M.start()
     if active then return true end
     active = true
     click, resp, walk, lastButtons = nil, nil, nil, nil
+    commands, commandCount = {}, 0
     log("mwdialogtrace %s on (read-only). MWSE build %s", VERSION, tostring(mwse.buildNumber or "?"))
     resolveWatch()
     for _, h in ipairs(HOOKS) do

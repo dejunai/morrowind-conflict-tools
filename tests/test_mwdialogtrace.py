@@ -229,7 +229,7 @@ assert(n2 == 1 and names == "modConfigReady|", names)
 print("OK")
 """)
     log = trace_log(tmp_path)
-    assert "mwdialogtrace 1.0.1 on" in log and "mwdialogtrace off" in log
+    assert "mwdialogtrace 1.0.2 on" in log and "mwdialogtrace off" in log
     assert "WATCH sell skooma" in log and "INFO 823125861218767791 (sell_skooma_v1.0.ESP)" in log
 
 
@@ -347,6 +347,62 @@ print("OK")
     assert re.search(r"VERDICT click #1 'Yes': picked 97804943224158099 .*\(watched: Imperial Employment Office: "
                      r"register \(Choice 1\)\), result RAN", log), log
     assert "DIALOGUE CLOSED" in log
+
+
+@need_lua
+def test_another_infos_text_read_by_lua_in_a_click_is_named_and_flagged(tmp_path):
+    run(tmp_path, r"""
+fire("uiActivated", { element = menu, newlyCreated = true }, "MenuDialog")
+content.children = { block("Yes"), block("No") }
+update()
+-- stands in for the old AFFresh patch: an infoFilter handler that loads every candidate's text
+local reader = load([[
+  fire("infoGetText", { info = topicInfo })
+]], "@C:/Morrowind/Data Files/MWSE/mods/mwsuite/mwpluginpatches/patches/affreshShippingLog.lua")
+clickOn(content.children[1], function()
+  lookup("clickAnswer", dialRegister, register)
+  engine("infoGetText", { info = register })          -- the game shows the picked reply: fine
+  reader()
+  respond(register, dialRegister, "Journal AF_BraggingRights 10", true)
+end)
+fire("menuExit", {})
+assert(textCount() == 0, "the trace read an info's text")
+print("OK")
+""", cfg="enabled = true")
+    log = trace_log(tmp_path)
+    assert re.search(r"TEXT 97804943224158099 .*\[click #1, before its result\], read by engine", log), log
+    assert re.search(r"TEXT 2222 \(Morrowind\.esm\) \[click #1, before its result\], read by "
+                     r"mwsuite\\mwpluginpatches\\patches\\affreshShippingLog\.lua:1", log), log
+    assert re.search(r"VERDICT click #1 'Yes': picked 97804943224158099 .*result RAN; .*WARNING: Lua read another "
+                     r"INFO's text during the click before its result \(2222 by mwsuite\\mwpluginpatches"
+                     r"\\patches\\affreshShippingLog\.lua:1\)", log), log
+
+
+@need_lua
+def test_a_result_command_another_info_already_ran_is_flagged(tmp_path):
+    run(tmp_path, r"""
+respond(topicInfo, dialOther, "Journal AF_BraggingRights 10", true)    -- a greeting, say
+respond(topicInfo, dialOther, "Journal AF_BraggingRights 10", true)    -- the same INFO again: fine
+respond(merta, dialOther, "Goodbye", true)
+fire("uiActivated", { element = menu, newlyCreated = true }, "MenuDialog")
+content.children = { block("Yes") }
+update()
+clickOn(content.children[1], function()
+  lookup("clickAnswer", dialRegister, register)
+  respond(register, dialRegister, "Journal AF_BraggingRights 10\n", true)
+end)
+fire("menuExit", {})
+-- a fresh session forgets the commands
+T.config.enabled = false; T.apply(); T.config.enabled = true; T.apply()
+respond(merta, dialOther, "Journal AF_BraggingRights 10", true)
+fire("menuExit", {})
+print("OK")
+""", cfg="enabled = true")
+    log = trace_log(tmp_path)
+    assert log.count("(same command as INFO") == 1, log
+    assert "RESULT> 97804943224158099" in log and "(same command as INFO 2222)" in log
+    assert re.search(r"VERDICT click #1 'Yes': .*result RAN; .*WARNING: its result command is the same as "
+                     r"INFO 2222's", log), log
 
 
 @need_lua

@@ -7,6 +7,13 @@
 -- "Did you find it?" line is offered at stage 10 when the combined count is at
 -- least one, and the aliases are converted to bk_Warehouse_log before the result
 -- script so RemoveItem succeeds and the two-copy bonus uses that combined count.
+--
+-- The three lines are recognised by their INFO id only (checked against
+-- AFFresh.esm 1.3b). Never read an info's text or result here: on a real
+-- tes3dialogueInfo, info.text loads the line from the plugin into the engine's
+-- shared buffer and raises infoGetText. Done for every candidate of every walk,
+-- that replaced the result the game was about to run, so greetings and Choice
+-- answers ran "Journal AF_BraggingRights 10" instead of their own scripts.
 -- By dej (dejunai).
 
 local config = require("mwpluginpatches.config")
@@ -20,13 +27,29 @@ local QUEST = "AF_BraggingRights"
 local STAGE = 10
 local CANONICAL = "bk_Warehouse_log"
 local DISPLAY_NAME = "Warehouse Shipping Log"
-local GIVE_BOOK = "Give him the book"
-local REMOVE_ONE = "RemoveItem bk_Warehouse_log 1"
-local REMOVE_TWO = "RemoveItem bk_Warehouse_log 2"
+local SPEAKER = "raflod the braggart"
 
-local function resultText(info)
-    if not info then return "" end
-    return tostring(info.result or info.command or info.script or "")
+-- AFFresh.esm, topic "fetch a book", speaker raflod the braggart
+this.PROMPT_INFO = "2088928468298011999"    -- "Did you find it?" with Choice "Give him the book" 1 "Say no" 2
+this.GIVE_ONE_INFO = "1344432387246429689"  -- Choice 1, RemoveItem bk_Warehouse_log 1
+this.GIVE_TWO_INFO = "118519011561118105"   -- Choice 1, RemoveItem bk_Warehouse_log 2
+
+local function idOf(info)
+    if not info then return nil end
+    local ok, id = pcall(function() return info.id end)
+    if ok and id ~= nil then return tostring(id) end
+    return nil
+end
+
+-- the prompt is only forced for its own speaker: e.passes can be false because
+-- someone else is being asked
+local function isSpeaker(e)
+    local ok, id = pcall(function()
+        local ref = e.reference
+        local obj = ref and (ref.baseObject or ref.object)
+        return obj and obj.id
+    end)
+    return ok and type(id) == "string" and id:lower() == SPEAKER
 end
 
 local function isFetchTopic(dialogue)
@@ -34,19 +57,20 @@ local function isFetchTopic(dialogue)
 end
 
 function this.isPromptInfo(info)
-    if not info then return false end
-    local text = tostring(info.text or "")
-    if not text:find("Did you find it?", 1, true) then return false end
-    return resultText(info):find(GIVE_BOOK, 1, true) ~= nil
+    return idOf(info) == this.PROMPT_INFO
 end
 
 function this.isGiveTwoInfo(info)
-    return resultText(info):find(REMOVE_TWO, 1, true) ~= nil
+    return idOf(info) == this.GIVE_TWO_INFO
 end
 
 function this.isGiveOneInfo(info)
-    if this.isGiveTwoInfo(info) then return false end
-    return resultText(info):find(REMOVE_ONE, 1, true) ~= nil
+    return idOf(info) == this.GIVE_ONE_INFO
+end
+
+local function isOurs(info)
+    local id = idOf(info)
+    return id == this.PROMPT_INFO or id == this.GIVE_ONE_INFO or id == this.GIVE_TWO_INFO
 end
 
 local function collectAliases()
@@ -113,31 +137,27 @@ local function journalReady()
     return (tes3.getJournalIndex({ id = QUEST }) or 0) == STAGE
 end
 
+-- cheapest test first: the topic, then the journal stage, and only then the info's id
 local function onInfoFilter(e)
     if not isFetchTopic(e.dialogue) then return end
-    local info = e.info
-    if not (this.isPromptInfo(info) or this.isGiveOneInfo(info) or this.isGiveTwoInfo(info)) then
-        return
-    end
     if not journalReady() then return end
+    local info = e.info
+    if not isOurs(info) then return end
     if this.combinedCount() >= 1 then
         this.convertAliases()
     end
     if e.passes then return end
     -- only the prompt: the give-one / give-two lines also require Choice == 1,
     -- which this handler does not test. After convert, those lines pass on their own.
-    if this.isPromptInfo(info) and this.combinedCount() >= 1 then
+    if this.isPromptInfo(info) and isSpeaker(e) and this.combinedCount() >= 1 then
         e.passes = true
     end
 end
 
 local function onInfoResponse(e)
     if not isFetchTopic(e.dialogue) then return end
-    local info = e.info
-    if not (this.isPromptInfo(info) or this.isGiveOneInfo(info) or this.isGiveTwoInfo(info)) then
-        return
-    end
     if not journalReady() then return end
+    if not isOurs(e.info) then return end
     this.convertAliases()
 end
 

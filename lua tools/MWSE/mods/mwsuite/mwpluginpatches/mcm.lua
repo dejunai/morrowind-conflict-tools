@@ -197,15 +197,17 @@ mcaSittersCategory:createYesNoButton({
 
 mcaSittersCategory:createYesNoButton({
     label = "Lift MCA Eaters onto Their Stool",
-    description = "MCA's eaters (AM\\AM_Eater.nif) are placed on the floor next to an MCA stool or "
-        .. "bench, for the original Animated Morrowind eating pose, which raises the body onto the "
-        .. "seat. Animated Morrowind - Danae's Edits and Repopulated Morrowind ship another "
-        .. "xAM_Eater.kf under the same name that sits at the actor's own height, so when it wins "
-        .. "MCA's eaters sit on the floor with the stool through them. With this on, an MCA eater "
-        .. "using that version is moved up onto the top of the nearest stool or bench within "
-        .. "16 units, once, and plays only its seated idle. If MCA's own eater animation is "
-        .. "deployed, nothing changes. Drinkers are left alone. MCA's files are not edited. "
-        .. "Off unless MCA is active. Needs a restart.",
+    description = "Eaters (AM\\AM_Eater.nif: MCA's, and Animated Morrowind - Danae's Edits' own, such "
+        .. "as Farys in Pelagiad) are placed on the floor next to a stool or bench, for the original "
+        .. "Animated Morrowind eating pose, which raises the body onto the seat. Danae's Edits and "
+        .. "Repopulated Morrowind also ship another xAM_Eater.kf under the same name that sits at the "
+        .. "actor's own height, so when it wins those eaters sit on the floor with the stool through "
+        .. "them. Which file is deployed is read from the file itself. With this on and that version "
+        .. "deployed, an eater is moved up onto the top of the nearest stool or bench within 16 units, "
+        .. "once, and plays only its seated idle; Repopulated's own eaters are left alone. If MCA's own "
+        .. "eater animation is deployed, nothing changes. MCA's bar drinkers, whose animation has no "
+        .. "resting pose and so stand up between drinks, keep their seated drink as their resting pose "
+        .. "until a fight starts. No mod's files are edited. Off unless MCA is active. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "mcaSitterSeatEnabled", table = config }),
 })
 

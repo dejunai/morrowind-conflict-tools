@@ -73,9 +73,14 @@ function collect.textures(root)
 end
 
 --- animation nifs and keyframe files on this reference, if any
---- Names come from niSequence.filename on animationData.keyframeLayers and the keyframe manager.
+--- Names come from niSequence.filename (or, when that is empty, as it is in game, niSequence.name) on
+--- animationData.keyframeLayers and the keyframe manager; only names ending in .kf are taken.
 --- animationData is taken from the reference, its animation attachment, or the mobile's animationController.
 --- For each loaded .kf, companion .nif / x*.nif / .kf files that actually exist are included too.
+--- The game's naming rules fill in what the sequences do not name: an NPC's base animation (xbase_anim.kf,
+--- plus xbase_anim_female.kf for a woman or xbase_animkna.kf for a beast race), and, for an actor with its
+--- own animation (hasOverrideAnimations, an NPC animation mesh, or a creature's mesh), dir\xname.kf and
+--- dir\xname.nif from the object's mesh. Every derived file is listed only if the game can find it.
 function collect.animationFiles(ref)
     local seen, list = {}, {}
     if not ref then return list end
@@ -122,9 +127,18 @@ function collect.animationFiles(ref)
         addPath(dir .. "\\x" .. unx .. ".kf", true)
     end
 
+    local function kfName(v)
+        if type(v) ~= "string" then return nil end
+        v = v:gsub("^%s+", ""):gsub("%s+$", "")
+        if v:lower():find("%.kf$") then return v end
+        return nil
+    end
+
     local function addSeq(seq)
-        local name = safe(function() return seq and seq.filename end)
-        if type(name) == "string" and name ~= "" then addLoaded(name) end
+        if not seq then return end
+        local name = kfName(safe(function() return seq.filename end))
+            or kfName(safe(function() return seq.name end))
+        if name then addLoaded(name) end
     end
 
     local function each(list, fn)
@@ -173,6 +187,42 @@ function collect.animationFiles(ref)
         local mgr = anim.manager
         return mgr and mgr.sequences
     end), addSeq)
+
+    -- naming rules, for what the sequences did not name
+    local obj = safe(function() return ref.baseObject end) or safe(function() return ref.object end)
+    local isNpc = safe(function() return obj.objectType == tes3.objectType.npc end) == true
+    if isNpc then
+        local beast = safe(function() return obj.race.isBeast end) == true
+        local female = safe(function() return obj.female end) == true
+        local function addIfPresent(kf)
+            if exists(meshPath(kf)) then addLoaded(kf) end
+        end
+        if beast then
+            addIfPresent("xbase_animkna.kf")
+        else
+            addIfPresent("xbase_anim.kf")
+            if female then addIfPresent("xbase_anim_female.kf") end
+        end
+    end
+    local mesh = safe(function() return obj.mesh end)
+    if (type(mesh) ~= "string" or mesh == "") then mesh = safe(function() return ref.object.mesh end) end
+    if type(mesh) == "string" and mesh ~= "" then
+        local custom = safe(function() return anim.hasOverrideAnimations end) == true
+        local lowMesh = mesh:lower():gsub("/", "\\")
+        local baseMesh = lowMesh:find("^base_anim") or lowMesh:find("\\base_anim")
+        -- an NPC with an animation mesh, a creature (its mesh is its own skeleton), or an override
+        if custom or not baseMesh then
+            local p = meshPath(mesh)
+            local dir, name = p:match("^(.*)\\([^\\]+)$")
+            local stem = name and name:gsub("%.[Nn][Ii][Ff]$", "")
+            if stem and stem ~= name then
+                local unx = stem:match("^[Xx](.+)$") or stem
+                local kf = dir .. "\\x" .. unx .. ".kf"
+                if exists(kf) then addLoaded(kf) end
+                addPath(dir .. "\\x" .. unx .. ".nif", true)
+            end
+        end
+    end
 
     table.sort(list, function(a, b)
         local function key(path)

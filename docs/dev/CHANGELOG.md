@@ -47,6 +47,10 @@ this rule were tested after release and are marked post-release.
   are not modified. (2026-11-29)
 
 ### Fixed
+- luafix KB14: Nocturnal Moths no longer restarts its moth loop on every cell change, load and
+  night/weather change. Its guard asked `tes3.getSoundPlaying`, which says a playing loop on a
+  light isn't (mwsoundguard.log RUNAWAY on `light_com_lantern_02`); the mod now keeps its own
+  record of the loops it started. Restore the mod's release files and re-run luafix. (2026-11-29)
 - luafix now writes through Vortex hard links when it patches a file in place, so the staged file that
   wins in Data Files keeps its patch. Before this, a patched file could be split from its Vortex copy and
   the old version kept loading (the repeated Tamriel Data / KB52 errors). (2c9af6c, 2026-11-28)
@@ -148,6 +152,30 @@ this rule were tested after release and are marked post-release.
   Lookups, results and walks outside a click are buffered instead of flushed line by line; click,
   watched, verdict and warning lines are still flushed at once, and the buffer is flushed when a menu
   is left and when the log is closed. (2026-11-29)
+- mwpluginpatches affreshShippingLog: fixed greetings and Choice answers running
+  `Journal AF_BraggingRights 10` instead of their own result scripts (Augustus Severinus' register
+  step, the skooma seller's "Yes"). The patch read each candidate's text and result in infoFilter;
+  on a real info that loads the line into the engine's shared buffer and replaced the result the game
+  was about to run. The three AFFresh lines are now recognised by INFO id only, after the topic and
+  the stage-10 check, and the prompt is only forced for Raflod. A new test fails if any mwsuite module
+  that handles a dialogue event reads an info's text or result; no other module did. (2026-11-29)
+- mwdialogtrace 1.0.2: TEXT lines name the Lua file and line that read the text ("read by engine"
+  otherwise). A verdict warns when Lua read another INFO's text during the click before the result,
+  and when the result's command is the same as one a different INFO already ran; RESULT> lines mark
+  the latter too. The trace still never reads text or results itself. (2026-11-29)
+- mwpluginpatches (MWS-50) mcaSitters: which `AM\xAM_Eater.kf` is deployed is now read from the file's
+  own idles, once per session, and logged with its size; the actor's animation layers also carry the
+  base animation's Idle3/Idle4, which gave a false "MCA's own eater animation is deployed" at 10:53 PT.
+  Danae's Edits' own eaters (such as Farys in Pelagiad's Halfway Tavern) are lifted onto their stool
+  too; Repopulated Morrowind's own eaters are left alone. MCA's bar drinkers, whose animation has only
+  Idle8/Idle9 and no Idle, loop their seated drink as their resting pose instead of standing up
+  between drinks; a fight hands their AI back. Lowering eaters when MCA's file wins is not done.
+  (2026-11-29)
+- mwconsole (MWS-47): selection details list animation files in game again. niSequence.filename is
+  empty at runtime, so the sequence name is used when it ends in .kf, and the game's naming rules fill
+  in the rest: the base animation (female and beast variants) and, for an actor with its own
+  animation, `xname.kf` and `xname.nif` next to its mesh, each only when the game can find it.
+  (2026-11-29)
 
 ---
 

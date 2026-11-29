@@ -106,27 +106,40 @@ local patch = require("mwpluginpatches.patches.affreshShippingLog")
 check(patch.init() == true, "init with AFFresh")
 check(#(handlers["infoFilter"] or {}) == 1 and #(handlers["infoResponse"] or {}) == 1, "hooks registered")
 
-local prompt = { text = "Did you find it?", result = 'Choice "Give him the book" 1 "Say no" 2' }
-local fallback = { text = "Did you find it?", result = "" }
-local give2 = { text = "Ha! You got both of them!", result = "Player->RemoveItem bk_Warehouse_log 2\nJournal AF_BraggingRights 20" }
-local give1 = { text = "Good work, %PCName.", result = "Player->RemoveItem bk_Warehouse_log 1\nJournal AF_BraggingRights 20" }
+-- real infos load text and result from the plugin when read; any such read here is the bug that made
+-- greetings and Choice answers run "Journal AF_BraggingRights 10"
+local forbidden, idReads = 0, 0
+local function info(id)
+  return setmetatable({}, { __index = function(_, k)
+    if k == "id" then idReads = idReads + 1; return id end
+    if k == "text" or k == "result" or k == "command" or k == "script" then forbidden = forbidden + 1 end
+    return nil
+  end })
+end
+local prompt = info("2088928468298011999")
+local fallback = info("40558370926511824")
+local give2 = info("118519011561118105")
+local give1 = info("1344432387246429689")
+local start = info("918103312084326409")
+local raflod = { baseObject = { id = "raflod the braggart" } }
+local other = { baseObject = { id = "fargoth" } }
 local topic = { id = "fetch a book" }
 
 stage = 10
 inventory["AM_Warehouse_log"] = 1
-local e = fire("infoFilter", { dialogue = topic, info = prompt, passes = false })
+local e = fire("infoFilter", { dialogue = topic, info = prompt, passes = false, reference = raflod })
 check(e.passes == true, "prompt offered for the office AM copy")
 check((inventory["bk_Warehouse_log"] or 0) == 1 and inventory["AM_Warehouse_log"] == nil, "AM copy converted on the prompt")
 
 inventory = { ["AM_Warehouse_log"] = 1 }
 stage = 0
-e = fire("infoFilter", { dialogue = topic, info = prompt, passes = false })
+e = fire("infoFilter", { dialogue = topic, info = prompt, passes = false, reference = raflod })
 check(e.passes ~= true, "prompt not forced before the quest is at 10")
 check(inventory["AM_Warehouse_log"] == 1, "no convert before stage 10")
 
 stage = 10
 inventory = { ["T_BkGen_ShippingLog_02"] = 1 }
-e = fire("infoFilter", { dialogue = topic, info = prompt, passes = false })
+e = fire("infoFilter", { dialogue = topic, info = prompt, passes = false, reference = raflod })
 check(e.passes ~= true, "a generic Shipping Log does not count")
 check(inventory["T_BkGen_ShippingLog_02"] == 1, "generic log left alone")
 
@@ -145,8 +158,24 @@ e = fire("infoFilter", { dialogue = { id = "Greeting 1" }, info = prompt, passes
 check(e.passes ~= true, "other topics untouched")
 check(inventory["AM_Warehouse_log"] == 1, "no convert on another topic")
 
-e = fire("infoFilter", { dialogue = topic, info = fallback, passes = false })
+e = fire("infoFilter", { dialogue = topic, info = fallback, passes = false, reference = raflod })
 check(e.passes ~= true, "the fallback Did you find it? line is not forced")
+
+inventory = { ["AM_Warehouse_log"] = 1 }
+e = fire("infoFilter", { dialogue = topic, info = prompt, passes = false, reference = other })
+check(e.passes ~= true, "the prompt is not forced for another speaker")
+
+-- outside stage 10 the info is not even asked for its id; nothing ever reads text or result
+stage = 20
+local ids0 = idReads
+for _, inf in ipairs({ prompt, give1, give2, start, fallback }) do
+  fire("infoFilter", { dialogue = topic, info = inf, passes = true, reference = raflod })
+  fire("infoResponse", { dialogue = topic, info = inf, command = "Journal AF_BraggingRights 10" })
+end
+check(idReads == ids0, "info.id read outside stage 10")
+e = fire("infoFilter", { dialogue = { id = "Greeting 0" }, info = start, passes = true })
+check(e.passes == true and idReads == ids0, "other topics: the info is not touched")
+check(forbidden == 0, "an info's text or result was read: " .. forbidden)
 
 package.loaded["mwpluginpatches.config"] = nil
 package.loaded["mwpluginpatches.patches.affreshShippingLog"] = nil
