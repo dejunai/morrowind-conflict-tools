@@ -561,6 +561,43 @@ keepThisCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "keepThisSaleEnabled", table = config }),
 })
 
+-- Mechanics Remastered and Improved Global Map Markers: world-map fast travel
+local mrTravelCategory = interface:createCategory(string.format("Mechanics Remastered: Map Fast Travel%s",
+    getStatusText(config.isMechanicsRemasteredInstalled())))
+
+mrTravelCategory:createYesNoButton({
+    label = "Fast Travel Only to Places You Have Visited",
+    description = "Mechanics Remastered lets you click a place on the world map to fast travel there. Its 'Require "
+        .. "Visited' check also passes for places you only heard about or saw revealed on the map, so it offers travel to "
+        .. "places you have never been. With this on, every outdoor place you walk into is remembered (and the places "
+        .. "Improved Global Map Markers already lists as visited), and travel is only offered to those. Anywhere else gets "
+        .. "'You have not visited this location yet.' Turning off Require Visited in Mechanics Remastered still lets you "
+        .. "travel anywhere. Its files are not edited. Off unless Mechanics Remastered is installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "mrMapTravelVisitedEnabled", table = config }),
+})
+
+local igmmTravelCategory = interface:createCategory(string.format("Improved Global Map Markers: Fast Travel from Icons%s",
+    getStatusText(config.isImprovedGlobalMapMarkersInstalled())))
+
+igmmTravelCategory:createYesNoButton({
+    label = "Clicking a Map Icon Fast Travels",
+    description = "Improved Global Map Markers puts an icon over each place you have visited on the world map. The icon "
+        .. "takes the mouse click, so a map fast-travel mod such as Mechanics Remastered never sees it and the place "
+        .. "cannot be travelled to. With this on, a click on the icon (not a drag) is passed on to the map, as if the "
+        .. "place under it had been clicked. The icons look the same and keep their own tooltip. If Improved Global Map "
+        .. "Markers' own 'Fast travel' option is on, its icon asks instead, and places you have not visited are refused. "
+        .. "Its files are not edited. Off unless Improved Global Map Markers is installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "igmmIconTravelEnabled", table = config }),
+})
+
+igmmTravelCategory:createYesNoButton({
+    label = "Only Fast Travel to Places with a Map Icon",
+    description = "With both Mechanics Remastered and Improved Global Map Markers, fast travel is allowed exactly where "
+        .. "an icon is shown: a visited place that has one. Off: any place you have visited, icon or not (a region you "
+        .. "have walked through, for example). Used only while the icon option above is on. Default: on.",
+    variable = mwse.mcm.createTableVariable({ id = "mapTravelIconOnlyEnabled", table = config }),
+})
+
 local voicesCategory = interface:createCategory(string.format("Voices of Vvardenfell: Console%s",
     getStatusText(config.isAiVoicesActive())))
 

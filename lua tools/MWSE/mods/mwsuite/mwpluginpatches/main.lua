@@ -30,6 +30,7 @@ local ruinesRelicsJournal = require("mwpluginpatches.patches.ruinesRelicsJournal
 local hudCompanionMirror = require("mwpluginpatches.patches.hudCompanionMirror")
 local keepThisSale = require("mwpluginpatches.patches.keepThisSale")
 local gitdWindowLights = require("mwpluginpatches.patches.gitdWindowLights")
+local mapFastTravel = require("mwpluginpatches.patches.mapFastTravel")
 local storeEntranceChimesExit = require("mwpluginpatches.patches.storeEntranceChimesExit")
 local affreshShippingLog = require("mwpluginpatches.patches.affreshShippingLog")
 
@@ -146,6 +147,12 @@ local function onInitialized()
     end
     if config.affreshShippingLogEnabled and config.isAFFreshActive() then
         affreshShippingLog.init()
+    end
+
+    if (config.mrMapTravelVisitedEnabled and config.isMechanicsRemasteredInstalled())
+        or (config.igmmIconTravelEnabled and config.isImprovedGlobalMapMarkersInstalled()) then
+        local ok, err = pcall(mapFastTravel.init)
+        if not ok then mwse.log("[mwpluginpatches] Map fast travel intercept failed to start: %s", tostring(err)) end
     end
 
     mwse.log("[mwpluginpatches] Unified plugin compatibility patches initialized.")

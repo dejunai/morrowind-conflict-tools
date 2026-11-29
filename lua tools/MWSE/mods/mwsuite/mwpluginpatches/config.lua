@@ -169,6 +169,18 @@ function config.isGlowInTheDahrkInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/GlowInTheDahrk/interop.lua")) or false
 end
 
+-- Mechanics Remastered (patches/mapFastTravel): world-map fast travel only to places visited
+function config.isMechanicsRemasteredInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/MechanicsRemastered/mechanics/fasttravel.lua"))
+        or false
+end
+
+-- Improved Global Map Markers on mapMarkerLib (patches/mapFastTravel): a click on its map icon reaches map fast travel
+function config.isImprovedGlobalMapMarkersInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/Improved Global Map Markers/main.lua")
+        and lfs.fileexists("Data Files/MWSE/mods/diject/mapMarkerLib/interop.lua")) or false
+end
+
 -- Store Entrance Chimes (patches/storeEntranceChimesExit): leaving a chimed shop through a door rings the chime
 function config.isStoreEntranceChimesActive()
     return tes3.isModActive("Store Entrance Chimes - Alt Ver.ESP")
@@ -332,6 +344,12 @@ local function getDynamicDefaults()
 
         -- Glow in the Dahrk: interior window lights are kept to one per window so they do not stack
         gitdWindowLightsEnabled = config.isGlowInTheDahrkInstalled(),
+
+        -- Mechanics Remastered and Improved Global Map Markers: map fast travel only to visited places,
+        -- and a click on a map icon reaches it (where both are installed: places that show an icon)
+        mrMapTravelVisitedEnabled = config.isMechanicsRemasteredInstalled(),
+        igmmIconTravelEnabled = config.isImprovedGlobalMapMarkersInstalled(),
+        mapTravelIconOnlyEnabled = true,
 
         -- Store Entrance Chimes: leaving a chimed shop through a door rings the same chime once
         storeEntranceChimesExitEnabled = config.isStoreEntranceChimesActive(),
