@@ -44,7 +44,7 @@ tes3 = {
   aiPackage = { follow = 3, escort = 2 },
   crimeType = { theft = 5 },
   event = setmetatable({}, { __index = function(_, k) return k end }),
-  player = { object = { inventory = { contains = function(_, id) return inventory[id] end }, reputation = 0 } },
+  player = { object = { inventory = { contains = function(_, id) return inventory[id] end }, reputation = 0 }, position = vec(10, 10, 0) },
   mobilePlayer = { isSneaking = false, friendlyActors = {}, speechcraft = { current = 0 },
     personality = { current = 0 }, bounty = 0 },
   iterate = function(list)
@@ -88,6 +88,7 @@ tes3 = {
   end,
   positionCell = function(p)
     p.reference.position = p.position
+    if p.cell then p.reference.cell = p.cell end
     if p.orientation then
       local z = p.orientation[3] or p.orientation.z
       if z then p.reference.facing = z end
@@ -144,6 +145,7 @@ function npc(id, opts)
   return r
 end
 local town = cell("Balmora", false, {}, "Balmora")
+tes3.player.cell = town
 function door(dest, opts)
   opts = opts or {}
   return { object = { id = "door", objectType = tes3.objectType.door, script = opts.script }, cell = opts.from or town,
@@ -364,8 +366,12 @@ check(timers[#timers].duration == 3 and timers[#timers].type == timer.simulate, 
 fireKnock()
 check(not house.locked, "a willing resident opens the door")
 check(notices[1] == "Host opens the door.", "the opener is named")
-check(host.position.y == 72 and math.abs(host.facing) > 3, "the opener waits at the door, facing the player")
+check(host.position.y == 192 and math.abs(host.facing) > 3, "the opener stands back from the door, facing the player")
+check(tes3.player.cell == house.destination.cell, "a successful knock takes the player inside")
+check(tes3.player.position.x == 0 and tes3.player.position.y == 0, "the player arrives at the destination marker")
 handlers.cellChanged({ previousCell = house.destination.cell })
+tes3.player.cell = town
+tes3.player.position = vec(10, 10, 0)
 check(host.position.x == 100 and host.position.y == 0, "the opener goes back when the player leaves")
 house.locked = true; reset()
 hour(23)
@@ -376,12 +382,14 @@ activate(house)
 check(#timers == waiting and #sounds == 1, "a second knock is ignored while one is waiting")
 fireKnock()
 check(house.locked and boxes[1] == "There is no response.", "after 3 s, nobody answers late at night")
+check(tes3.player.cell == town, "a refused knock does not take the player inside")
 local rude = npc("rude", { disposition = 10 })
 local cold = door(cell("Balmora, Rude House", true, { rude }), { locked = true })
 hour(20); reset()
 check(activate(cold) == false and #notices == 0, "an unfriendly resident does not open at once")
 fireKnock()
 check(cold.locked and #notices == 0 and boxes[1] == "There is no response.", "an unfriendly resident does not open")
+check(tes3.player.cell == town, "an unfriendly refusal also leaves the player outside")
 house.locked = true; reset()
 hour(20)
 activate(house)
@@ -436,16 +444,50 @@ check(activate(house) == false, "the knock starts")
 fireKnock()
 check(house.locked and boxes[1] == "There is no response.", "a failed roll does not open")
 check(#notices == 0, "the opener is not named")
+check(tes3.player.cell == town, "a failed roll does not take the player inside")
 reset()
 setRand(0)
 check(activate(house) == false, "a second knock in the same hour starts")
 fireKnock()
 check(house.locked and boxes[1] == "There is no response.", "the same hour reuses the refusal")
+check(tes3.player.cell == town, "a reused refusal still leaves the player outside")
 hour(21); reset()
 check(activate(house) == false, "the next hour knocks again")
 fireKnock()
 check(not house.locked and notices[1] == "Host opens the door.", "a new hour may roll again")
+check(tes3.player.cell == house.destination.cell, "a later successful roll also takes the player inside")
 ''')
+
+
+def test_knock_opener_stands_back_from_a_blocked_doorway():
+    run(r"""
+local host = npc("host", { name = "Host", disposition = 80 })
+local house = door(cell("Balmora, Host House", true, { host }))
+-- a wall 120 units inward of the marker; the opener should stop short of it
+local wallY = 120
+tes3.rayTest = function(p)
+  local dir, pos = p.direction, p.position
+  if dir.z and dir.z < -0.9 then
+    return { intersection = vec(pos.x, pos.y, 0), normal = vec(0, 0, 1), distance = pos.z }
+  end
+  if dir.z and dir.z > 0.9 then return nil end
+  if dir.y and dir.y > 0.5 then
+    local dist = wallY - pos.y
+    if dist > 0 and dist <= (p.maxDistance or 1e9) then
+      return { intersection = vec(pos.x, wallY, pos.z), distance = dist, normal = vec(0, -1, 0) }
+    end
+  end
+  return nil
+end
+hour(20)
+activate(house)
+fireKnock()
+check(not house.locked, "the door still opens")
+check(tes3.player.cell == house.destination.cell, "the player still goes in")
+check(math.abs(host.position.y - 80) < 1e-9, "a wall 120 units in leaves the opener at 80 (40-unit pad)")
+check(math.abs(host.facing) > 3, "they still face the arriving player")
+""")
+
 
 def test_theft_books_and_paper():
     run(r'''

@@ -48,6 +48,127 @@ local function cancelPendingKnock()
     pendingKnock = nil
 end
 
+-- inward stand-back from the destination marker: prefer ~192 units, step closer if a
+-- wall or a missing floor is in the way. Rays run only against a loaded dest cell
+-- (its staticObjectsRoot, or the player's current/active cells) so an unloaded
+-- interior is not tested against the exterior the player is still in.
+local STAND_FAR = 192
+local STAND_NEAR = 72
+local STAND_STEP = 32
+local WALL_PAD = 40
+
+local function cellCanRay(cell)
+    if not tes3.rayTest or not cell then return false end
+    if cell.staticObjectsRoot then return true end
+    if tes3.player and tes3.player.cell == cell then return true end
+    if tes3.getActiveCells then
+        local ok, active = pcall(tes3.getActiveCells)
+        if ok and active then
+            for _, c in ipairs(active) do
+                if c == cell then return true end
+            end
+        end
+    end
+    return false
+end
+
+local function ray(cell, from, dir, maxDistance, wantNormal)
+    if not cellCanRay(cell) or not from or not dir then return nil end
+    local p = { position = from, direction = dir, maxDistance = maxDistance }
+    if wantNormal then p.returnNormal = true end
+    if cell.staticObjectsRoot then p.root = cell.staticObjectsRoot end
+    local ok, hit = pcall(tes3.rayTest, p)
+    if ok then return hit end
+    return nil
+end
+
+local function faceToward(fromPos, toPos)
+    if not fromPos or not toPos then return nil end
+    local dx = (toPos.x or 0) - (fromPos.x or 0)
+    local dy = (toPos.y or 0) - (fromPos.y or 0)
+    if dx * dx + dy * dy < 1 then return nil end
+    return math.atan2(dx, dy)
+end
+
+local function doorFacing(marker)
+    local facing = (marker.facing or 0) + math.pi
+    if facing > math.pi then facing = facing - 2 * math.pi end
+    return facing
+end
+
+-- a tes3vector3 built from an existing vector, so tests that only stub :copy() still work
+local function vecCopy(base, x, y, z)
+    local v = base:copy()
+    v.x, v.y, v.z = x, y, z
+    return v
+end
+
+local function standBack(marker, cell)
+    local fwd = marker.forwardDirection
+    local origin = marker.position
+    local facing = doorFacing(marker)
+    local far = STAND_FAR
+    if fwd then
+        local wall = ray(cell, origin + fwd * 8, fwd, STAND_FAR, false)
+        if wall and wall.distance then
+            local clear = wall.distance + 8 - WALL_PAD
+            if clear < far then far = clear end
+        end
+    end
+    if far < STAND_NEAR then far = STAND_NEAR end
+    if not fwd then return origin, facing end
+    local dist = far
+    while dist >= STAND_NEAR do
+        local candidate = origin + fwd * dist
+        local from = candidate:copy()
+        from.z = (from.z or 0) + 80
+        local floor = ray(cell, from, vecCopy(fwd, 0, 0, -1), 240, true)
+        if floor and floor.intersection and (not floor.normal or (floor.normal.z or 0) >= 0.7) then
+            local roof = ray(cell, vecCopy(candidate, candidate.x, candidate.y, floor.intersection.z + 8),
+                vecCopy(fwd, 0, 0, 1), 120, false)
+            if not roof then
+                local pos = candidate:copy()
+                pos.z = floor.intersection.z
+                return pos, facing
+            end
+        elseif not floor and not cellCanRay(cell) then
+            break
+        end
+        dist = dist - STAND_STEP
+    end
+    return origin + fwd * far, facing
+end
+
+local function placeOpener(who, dest, marker, towardPos)
+    local pos, facing = standBack(marker, dest.cell)
+    local toward = towardPos and faceToward(pos, towardPos)
+    if toward then facing = toward end
+    who.position = pos
+    who.facing = facing
+    local orientation = { 0, 0, facing }
+    if tes3vector3 and tes3vector3.new then orientation = tes3vector3.new(0, 0, facing) end
+    pcall(tes3.positionCell, { reference = who, cell = dest.cell, position = pos, orientation = orientation })
+end
+
+-- the same arrival as walking through: the destination marker, companions included
+local function enterDoor(door)
+    local dest = door.destination
+    local marker = dest and dest.marker
+    if not dest or not marker then return end
+    local facing = marker.facing or 0
+    local orientation = marker.orientation or { 0, 0, facing }
+    if not marker.orientation and tes3vector3 and tes3vector3.new then
+        orientation = tes3vector3.new(0, 0, facing)
+    end
+    pcall(tes3.positionCell, {
+        reference = tes3.player,
+        cell = dest.cell,
+        position = marker.position,
+        orientation = orientation,
+        teleportCompanions = true,
+    })
+end
+
 -- after the wait: the NPC inside opens, or a brief message says nobody did
 local function answerKnock(door)
     if not tes3.getLocked({ reference = door }) then return end
@@ -92,20 +213,18 @@ local function answerKnock(door)
     local dest = door.destination
     local marker = dest and dest.marker
     if marker then
-        local pos = marker.position + marker.forwardDirection * 72
-        local facing = marker.facing + math.pi
-        if facing > math.pi then facing = facing - 2 * math.pi end
         opener = { ref = tes3.makeSafeObjectHandle(who), position = who.position:copy(), facing = who.facing,
             cell = dest.cell }
-        -- set the in-memory reference first; positionCell keeps it if the interior is not loaded
-        who.position = pos
-        who.facing = facing
-        local orientation = { 0, 0, facing }
-        if tes3vector3 and tes3vector3.new then orientation = tes3vector3.new(0, 0, facing) end
-        pcall(tes3.positionCell, { reference = who, cell = dest.cell, position = pos, orientation = orientation })
+        -- stand back first so they are already clear of the doorway when the cell loads
+        placeOpener(who, dest, marker)
     end
     core.unlock(door)
     if door.data then door.data.mwcriminalKnockOpened = true end
+    enterDoor(door)
+    -- the interior is loaded now: snap to a clear floor if a ray can see one, and face the player
+    if marker then
+        placeOpener(who, dest, marker, tes3.player and tes3.player.position)
+    end
     tes3ui.showNotifyMenu(who.object.name .. " opens the door.")
 end
 
