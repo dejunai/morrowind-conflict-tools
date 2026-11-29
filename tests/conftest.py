@@ -146,16 +146,31 @@ def _fresh_caches():
 
 
 @pytest.fixture(autouse=True)
-def _no_real_locks(tmp_path, monkeypatch):
-    """The tools' own lock and the game's are the user's: tests run while Tidy does, and never hold it up."""
+def _no_real_locks(tmp_path):
+    """The tools' own lock and the game's are the user's: tests run while Tidy does, and never hold it up.
+    A MonkeyPatch of its own, so a test that calls monkeypatch.undo() (to act as a new process) still never
+    takes the real mwdialog.lock, or waits on one a running tool or MWManager holds."""
     paths = sys.modules["mwdialog_paths"]
     if not hasattr(paths, "GAME_LOCK_DIR"):
         yield                                  # MW_SRC points at scripts from before the game lock
         return
-    monkeypatch.setitem(paths._RUN_LOCKS, paths._tool_lock_file(), None)
-    monkeypatch.setattr(paths, "GAME_LOCK_DIR", str(tmp_path / "game-locks"))
-    yield
-    paths.release_game_locks()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setitem(paths._RUN_LOCKS, paths._tool_lock_file(), None)
+        mp.setattr(paths, "GAME_LOCK_DIR", str(tmp_path / "game-locks"))
+        yield
+        paths.release_game_locks()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_generated_dir(tmp_path):
+    """The checkout's generated\\ is this machine's (lua_fingerprint's cache, and vortex_paths.json, the Vortex
+    folders a real run remembered): a test gets its own, not yet created, under tmp_path. Otherwise a staging
+    folder remembered on this machine answers resolve_staging and the "cannot find Vortex" errors never show.
+    Own MonkeyPatch, so monkeypatch.undo() keeps it; tests that point GENERATED_DIR elsewhere still can."""
+    paths = sys.modules["mwdialog_paths"]
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(paths, "GENERATED_DIR", str(tmp_path / "generated"))
+        yield
 
 
 @pytest.fixture(autouse=True)
