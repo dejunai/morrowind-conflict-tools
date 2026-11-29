@@ -47,6 +47,20 @@ this rule were tested after release and are marked post-release.
   are not modified. (2026-11-29)
 
 ### Fixed
+- The floating-items list (`mwfloatfix_data.json`) no longer lists items `--fix` already handled
+  or that still rest. An item was judged by its author plugin but placed where Cell Fixes put it,
+  and its support was compared with where the author saw it, never with how far the item itself
+  moved: items carried along with their support or lowered with the land were listed as
+  floating. Now a support (or the land) counts only when it moved differently from the item,
+  the support is looked for where the item's author put it, and a deleted support doesn't
+  count while an equal one (the same object or model, scale and height, within 16 units: a
+  doubled-object deletion's kept copy, Repopulated Morrowind's re-placed furniture) still
+  stands under the item. `--fix` records the outdoor items its floating-items pass put down or
+  found resting (`mwdialog_float_settled.json`, tied to that build of Cell Fixes by size and
+  FNV-1a) and the list leaves them out, so outdoors the game only checks what that pass left.
+  On the current load order the list goes from 3323 items (2993 inside, 330 outside) to 3180
+  (2831 inside, 349 outside) before that record exists; the next `--fix` drops the outdoor
+  items it put down. (2026-11-29)
 - Doubled objects (`mwcollide_data.json`, and what `--fix` deletes in Cell Fixes) no longer pair
   different things that just sit close together. Anything of the earlier mod within 32 units of
   anything of the later mod's counted, so va_imperialbank's ivy, shelf, ledgers and bookend in

@@ -462,7 +462,7 @@ FLOAT_REST = 0.5                                # left this far over the floor, 
 
 
 def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name, esm_only=frozenset(),
-                     tol=FLOAT_TOLERANCE, max_drop=FLOAT_MAX_DROP):
+                     tol=FLOAT_TOLERANCE, max_drop=FLOAT_MAX_DROP, settled=None):
     """(drops, left) for the loose items in the exterior cells `grids` left hanging over what a plugin their own
     plugin doesn't know took away (float_items, with the patch's versions as the last word): each is put down on
     the highest surface under it, the land or a placed model's collision, when that is between tol and max_drop
@@ -470,6 +470,8 @@ def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name,
     the game, made once in the patch, so it holds in every save and needs no ray test.
       drops: (ref key, cell key, group, block) to write in the patch, with the new height
       left:  what was found and not moved, as text
+    settled: if a list, filled with (cell "#x,y", id, x, y, z) of each item put down (where it is now) or found resting
+    after all, so write_float_data leaves them out of mwfloatfix's list (only `left` is still for the game to check).
     patched: what the patch already changes, cell key -> {ref key: (group, block)}; ours_name: the patch (lower).
     Interiors aren't looked at: Placements reads only the exterior cells."""
     n = len(world.names)
@@ -501,7 +503,7 @@ def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name,
         if len(lv) > 1:
             land_v[g] = [(pi, world.names[pi], first_sub(world._record(pi, off), b"VHGT")) for pi, _d, off in lv]
     found = float_items(ref_hist, land_v, world.knows, tag_of, tol=tol, ours=frozenset({ours_name}),
-                        esm_only=frozenset(esm_only))
+                        esm_only=frozenset(esm_only), model_of=model_of)
     surfaces = surfaces_of(world, patched, tag_of, model_of, shapes)
     drops, left = [], []
     for ck, hits in sorted(found.items()):
@@ -524,6 +526,8 @@ def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name,
             h, what, _tag = max((now.floor(px, py, bottom + tol) for px, py in probes), key=lambda f: f[0])
             gap = bottom - h
             if gap <= tol:
+                if settled is not None:
+                    settled.append((ck,) + k)
                 continue                                  # resting on something after all
             cant_tell = now.unreadable(x, y)
             if cant_tell:
@@ -536,6 +540,8 @@ def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name,
                 left.append(f"{where}: what is under it ({what}) is under water")
                 continue
             new_z = z - gap + FLOAT_REST
+            if settled is not None:
+                settled.append((ck, k[0], k[1], k[2], int(math.floor(new_z + 0.5))))
             data = next(d for s_, d in blk if s_ == "DATA" and len(d) >= 24)
             data = data[:8] + struct.pack("<f", new_z) + data[12:]
             new = [[s_, data if s_ == "DATA" and len(d) >= 24 else d] for s_, d in blk]

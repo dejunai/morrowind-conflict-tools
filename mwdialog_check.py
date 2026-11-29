@@ -115,6 +115,7 @@ from mwdialog_cellmods import (  # noqa: E402,F401
     COLLIDE_SWAP_RADIUS, COLLIDE_DATA, COLLIDE_RADIUS, COLLIDE_SKIP_TAGS, COLLIDE_STRUCTURE_RE, INVISIBLE_RE, _OBJECT_INFO,
     object_info, RELOCATE_MIN_NEW, report_rearranged, REWORK_FRACTION, REWORK_MIN_DELETED, STRANDED_DATA, STRANDED_DISTANCE,
     STRANDED_KEEP_TAGS, STRANDED_MOVE_TAGS, doubled_objects, write_collide_data, write_float_data, write_stranded_data,
+    FLOAT_SETTLED_FILE, read_float_settled, write_float_settled,
     PERFORMERS_DATA, write_performer_data)
 from mwdialog_datatree import (  # noqa: E402,F401
     asset_health_module, asset_owner_folder, collect_sound_files, DataTree, GENERATED_RECORD, generated_rels, hard_link_names,
@@ -7432,6 +7433,7 @@ def fix_cell_winners(args, plugins, report=None):
     # loose items left hanging over what a later mod took away (a bucket on a dock another mod rebuilt lower): put
     # down on what is under them now, as mwfloatfix would in the game. Exteriors only. Runs after all that moves
     # or deletes objects, before the pathgrids.
+    float_settled = []                     # put down or resting after all: left out of mwfloatfix_data.json
     float_grids = ({g for g, recs in ext_recs.items() if len({pi for pi, _o in recs}) >= 2}
                    | {g for g, v in land_vers.items() if len(v) >= 2}
                    | {k[1:] for k in out if k[0] == "e"}) - old_moved_land
@@ -7443,7 +7445,8 @@ def fix_cell_winners(args, plugins, report=None):
               file=sys.stderr, flush=True)
         drops, float_left = find_float_drops(world, float_grids, out, tag_of, model_of, shapes,
                                              CELL_WINNER_PATCH.lower(),
-                                             esm_only={n.lower() for n, _p in order if n.lower().endswith(".esm")})
+                                             esm_only={n.lower() for n, _p in order if n.lower().endswith(".esm")},
+                                             settled=float_settled)
         for bk, ck, grp, blk, _line in drops:
             put(ck, grp, bk, blk)
             out_heads.setdefault(ck, heads.get(ck))
@@ -7769,6 +7772,10 @@ def fix_cell_winners(args, plugins, report=None):
         shutil.copy2(out_path, backup_path(out_path))
     write_plugin_bytes(out_path, new_data)
     note_patch_inputs(out_path, plugins)
+    try:
+        write_float_settled(game_dir, out_path, float_settled)
+    except OSError as e:
+        print(f"  (could not write {FLOAT_SETTLED_FILE}: {e})", file=sys.stderr)
     when = max(os.path.getmtime(os.path.join(data_dir, m)) for m in masters) + 60
     os.utime(out_path, (when, when))
     cur = read_load_order(args) or []

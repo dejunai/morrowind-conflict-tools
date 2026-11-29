@@ -87,8 +87,33 @@ FLOAT_REACH, FLOAT_BELOW, FLOAT_ABOVE = 128.0, -32.0, 256.0
 
 FLOAT_ON_LAND = 32.0                           # an item at most this far above the land it was placed on rests on it
 
+# a support deleted while an equal one (the same object or model, scale and height) stands at most this far across
+# from it still holds the item up: the copy a doubled-object deletion keeps, or a mod's own re-placed copy
+# (Repopulated Morrowind's barstools: 5 to 14 units off)
+FLOAT_SAME_SPOT = 16.0
 
-def float_items(ref_hist, land_v, deps, tag_of, tol=FLOAT_TOLERANCE, ours=frozenset(), esm_only=frozenset()):
+
+def _still_like(sid, seen, standing, x, y, z, model_of, tol):
+    """A support the item stood on was deleted, but an equal one (the same object or model, the same scale and height,
+    within FLOAT_SAME_SPOT: the copy a doubled-object deletion keeps) is still there, under the item."""
+    sx, sy, sz = seen[3]
+    model = model_of.get(sid.lower(), "")
+    gx, gy = int(sx // FLOAT_REACH), int(sy // FLOAT_REACH)
+    for oid, fin in (s for dx in (-1, 0, 1) for dy in (-1, 0, 1) for s in standing.get((gx + dx, gy + dy), ())):
+        if oid.lower() != sid.lower() and not _same_model(model, model_of.get(oid.lower(), "")):
+            continue
+        fx, fy, fz = fin[3]
+        if (fx - sx) ** 2 + (fy - sy) ** 2 > FLOAT_SAME_SPOT * FLOAT_SAME_SPOT or abs(fz - sz) > tol \
+                or abs(fin[4] - seen[4]) > 0.01:
+            continue
+        reach = min(FLOAT_REACH * max(fin[4], 0.1), 2 * FLOAT_REACH)
+        if (x - fx) ** 2 + (y - fy) ** 2 <= reach * reach and FLOAT_BELOW <= z - fz <= FLOAT_ABOVE:
+            return True
+    return False
+
+
+def float_items(ref_hist, land_v, deps, tag_of, tol=FLOAT_TOLERANCE, ours=frozenset(), esm_only=frozenset(),
+                model_of=None):
     """What write_float_data lists: cell key ("name" / "#x,y") -> {(id, x, y, z): (plugin, why)} for loose items
     whose final version sits on something changed by a plugin the item's plugin doesn't know about: a static,
     container or activator within reach below it moved, rescaled or deleted, or, outside, the land under it
@@ -99,7 +124,13 @@ def float_items(ref_hist, land_v, deps, tag_of, tol=FLOAT_TOLERANCE, ours=frozen
     ours: this tool's own patches (Cell Fixes, the auto-merge, ...). Their versions are the final word on where a
     thing is or whether it is gone, but they "know" every plugin, so an item whose last version is one of them is
     judged by what its real author knew (the last version not from `ours`); an item only `ours` ever placed (an
-    auto-merged plugin's) is judged against the .esm files alone (`esm_only`)."""
+    auto-merged plugin's) is judged against the .esm files alone (`esm_only`).
+    What rests is judged by movement, not position: the item is looked for on what was under it where its author
+    put it, and a support (or the land) counts as gone from under it only when it moved differently from the item
+    itself - an item a patch carried along with its support, or one on land raised or lowered with it, still rests.
+    A deleted support doesn't count while an equal one (the same object or model, scale and height: the copy a
+    doubled-object deletion keeps) is still under the item. model_of: object id -> model, for that."""
+    model_of = model_of or {}
     lands = {g: sorted(v, key=lambda t: t[0]) for g, v in land_v.items() if len(v) > 1}
     heights = {}
 
@@ -110,7 +141,7 @@ def float_items(ref_hist, land_v, deps, tag_of, tol=FLOAT_TOLERANCE, ours=frozen
 
     found = defaultdict(dict)
     for key, refs in ref_hist.items():
-        items, grid = [], defaultdict(list)
+        items, grid, standing = [], defaultdict(list), defaultdict(list)
         for vs in refs.values():
             vs.sort(key=lambda t: t[0])
             oid = next((v[2] for v in vs if v[2]), "")
@@ -118,18 +149,24 @@ def float_items(ref_hist, land_v, deps, tag_of, tol=FLOAT_TOLERANCE, ours=frozen
             if tag in FLOAT_ITEM_TAGS:
                 if not vs[-1][5] and vs[-1][3]:
                     items.append((oid, vs[-1], vs))
-            elif tag in FLOAT_SUPPORT_TAGS and len(vs) > 1:
-                for v in vs:                       # filed under every spot it was ever at
-                    if v[3]:
-                        grid[(int(v[3][0] // FLOAT_REACH), int(v[3][1] // FLOAT_REACH))].append((oid, vs))
+            elif tag in FLOAT_SUPPORT_TAGS:
+                fin = vs[-1]
+                if not fin[5] and fin[3]:          # what stands there in the end, for _still_like
+                    standing[(int(fin[3][0] // FLOAT_REACH), int(fin[3][1] // FLOAT_REACH))].append((oid, fin))
+                if len(vs) > 1:
+                    for v in vs:                   # filed under every spot it was ever at
+                        if v[3]:
+                            grid[(int(v[3][0] // FLOAT_REACH), int(v[3][1] // FLOAT_REACH))].append((oid, vs))
         if not items:
             continue
         for oid, last, ivs in items:
             author = next((v for v in reversed(ivs) if v[1] not in ours), None)
             known = (deps(author[1]) | {author[1]}) if author else set(esm_only)
             x, y, z = last[3]
+            ax, ay, az = author[3] if author and author[3] else last[3]     # where its author put it
+            moved = (x - ax, y - ay, z - az)          # what a patch did to it since (carried, put down)
             why, looked = None, set()
-            gx, gy = int(x // FLOAT_REACH), int(y // FLOAT_REACH)
+            gx, gy = int(ax // FLOAT_REACH), int(ay // FLOAT_REACH)
             for sid, vs in (s for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2) for s in grid.get((gx + dx, gy + dy), ())):
                 if id(vs) in looked:
                     continue
@@ -139,27 +176,37 @@ def float_items(ref_hist, land_v, deps, tag_of, tol=FLOAT_TOLERANCE, ours=frozen
                     continue                       # not there when the item was put down
                 sx, sy, sz = seen[3]
                 reach = min(FLOAT_REACH * max(seen[4], 0.1), 2 * FLOAT_REACH)
-                if (x - sx) ** 2 + (y - sy) ** 2 > reach * reach or not FLOAT_BELOW <= z - sz <= FLOAT_ABOVE:
+                if (ax - sx) ** 2 + (ay - sy) ** 2 > reach * reach or not FLOAT_BELOW <= az - sz <= FLOAT_ABOVE:
                     continue
                 fin = vs[-1]
-                if fin[1] != seen[1] and (fin[5] or not fin[3] or abs(fin[4] - seen[4]) > 0.01
-                                          or max(abs(a - b) for a, b in zip(fin[3], seen[3])) > tol):
-                    why = f"{sid} {'deleted' if fin[5] else 'moved'} by {fin[1]}"
+                if fin[1] == seen[1]:
+                    continue
+                if fin[5] or not fin[3]:
+                    if _still_like(sid, seen, standing, x, y, z, model_of, tol):
+                        continue                   # the doubled copy that stays holds it up
+                    why = f"{sid} deleted by {fin[1]}"
+                    break
+                if abs(fin[4] - seen[4]) > 0.01 or \
+                        max(abs((a - b) - m) for a, b, m in zip(fin[3], seen[3], moved)) > tol:
+                    if abs(fin[4] - seen[4]) > 0.01 or max(abs(a - b) for a, b in zip(fin[3], seen[3])) > tol:
+                        why = f"{sid} moved by {fin[1]}"
+                    else:                          # the support stayed; the item was moved off it
+                        why = f"moved off {sid} by {last[1]}"
                     break
             if why is None and key[0] == "e":
                 g = (int(math.floor(x / 8192)), int(math.floor(y / 8192)))
                 lv = lands.get(g)
                 si = next((i for i in range(len(lv) - 1, -1, -1) if lv[i][1] in known), None) if lv else None
-                if si is not None and si != len(lv) - 1:
-                    was, now = height(g, si, x, y), height(g, len(lv) - 1, x, y)
-                    if was is not None and now is not None and z - was <= FLOAT_ON_LAND and was - now > tol:
-                        why = f"land lowered {was - now:.0f} by {lv[-1][1]}"
+                if si is not None and si != len(lv) - 1 and g == (int(math.floor(ax / 8192)), int(math.floor(ay / 8192))):
+                    was, now = height(g, si, ax, ay), height(g, len(lv) - 1, x, y)
+                    if was is not None and now is not None and az - was <= FLOAT_ON_LAND \
+                            and (z - now) - (az - was) > tol:
+                        why = f"land lowered {(z - now) - (az - was):.0f} by {lv[-1][1]}"
             if why:
                 ck = key[1] if key[0] == "i" else f"#{int(math.floor(x / 8192))},{int(math.floor(y / 8192))}"
                 found[ck][(oid, int(math.floor(x + 0.5)), int(math.floor(y + 0.5)), int(math.floor(z + 0.5)))] = \
                     ((author or last)[1], why)
     return found
-
 
 # the patch whose contents the MWSE side hashes too: the last word on what is where (mwdialog_state.CELL_WINNER_PATCH)
 HASHED_SOURCES = frozenset({"mwdialog_check cell fixes.esp"})
@@ -199,15 +246,58 @@ def patch_sources(data_dir, names):
     return out
 
 
+FLOAT_SETTLED_FILE = "mwdialog_float_settled.json"   # --fix: the outdoor items Cell Fixes put down or found resting
+
+
+def write_float_settled(game_dir, patch_path, settled):
+    """--fix, right after writing Cell Fixes: the outdoor items its floating-items pass put down or found resting
+    after all ((cell "#x,y", id, x, y, z) where each is now), stamped with the patch's size and FNV-1a so a rebuilt
+    or replaced patch makes the list void."""
+    path = MP.state_path(game_dir, FLOAT_SETTLED_FILE)
+    payload = {"patch": os.path.basename(patch_path), "size": os.path.getsize(patch_path),
+               "fnv1a": fnv1a_file(patch_path), "items": sorted({tuple(s) for s in settled})}
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def read_float_settled(game_dir, data_dir, sources=None):
+    """The items write_float_settled listed, as {(cell, id lower, x, y, z)} - empty unless the patch it was written
+    for is still the one in Data Files (same size and FNV-1a). sources: patch_sources' result, to reuse its hashes."""
+    try:
+        with open(MP.state_path(game_dir, FLOAT_SETTLED_FILE), encoding="utf-8") as f:
+            saved = json.load(f)
+        name = saved["patch"]
+        now = (sources or {}).get(name) or {}
+        if "fnv1a" not in now:
+            path = os.path.join(data_dir, name)
+            now = {"size": os.path.getsize(path), "fnv1a": fnv1a_file(path)}
+        if now.get("size") != saved.get("size") or now.get("fnv1a") != saved.get("fnv1a"):
+            return set()
+        return {(str(c), str(i).lower(), int(x), int(y), int(z)) for c, i, x, y, z in saved["items"]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return set()
+
+
 def write_float_data(args, order, ref_hist, land_v, labels, name_of, deps, ours=(), ours_names=()):
     """For the mwfloatfix MWSE mod: the loose items that could float (float_items), so it checks only those.
+    Outdoor items --fix's floating-items pass already put down or found resting (read_float_settled) are left out:
+    the game only gets what that pass left as it was.
     ours / ours_names: this tool's patches that were read as history (lower-case / as on disk)."""
     data_dir = os.path.abspath(args.data_dir)
-    tag_of, _model_of, _scripted = object_info(order)
+    tag_of, model_of, _scripted = object_info(order)
     esm_only = {n.lower() for n, _p in order if n.lower().endswith(".esm")}
-    found = float_items(ref_hist, land_v, deps, tag_of, ours=frozenset(ours), esm_only=frozenset(esm_only))
+    found = float_items(ref_hist, land_v, deps, tag_of, ours=frozenset(ours), esm_only=frozenset(esm_only),
+                        model_of=model_of)
+    sources = patch_sources(data_dir, ours_names)
+    settled = read_float_settled(os.path.dirname(data_dir), data_dir, sources) if ours_names else set()
     cells, count = {}, 0
     for ck, hits in sorted(found.items()):
+        if settled and ck.startswith("#"):
+            hits = {k: v for k, v in hits.items() if (ck, k[0].lower(), k[1], k[2], k[3]) not in settled}
+            if not hits:
+                continue
         name = ck if ck.startswith("#") else (labels.get(("i", ck)) or ck).lower()
         cells[name] = [{"id": k[0], "pos": [k[1], k[2], k[3]], "from": name_of.get(v[0], v[0]), "why": v[1]}
                        for k, v in sorted(hits.items())]
@@ -215,7 +305,7 @@ def write_float_data(args, order, ref_hist, land_v, labels, name_of, deps, ours=
     out_dir = os.path.join(data_dir, "MWSE", "config")
     os.makedirs(out_dir, exist_ok=True)
     payload = {"version": 1, "generated": time.strftime("%Y-%m-%d %H:%M:%S"), "count": count, "cells": cells,
-               "sources": patch_sources(data_dir, ours_names)}
+               "sources": sources}
     tmp = os.path.join(out_dir, FLOAT_DATA + ".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=1)
