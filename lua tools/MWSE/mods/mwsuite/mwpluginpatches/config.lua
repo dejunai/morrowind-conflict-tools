@@ -169,6 +169,13 @@ function config.isGlowInTheDahrkInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/GlowInTheDahrk/interop.lua")) or false
 end
 
+-- AFFresh (patches/affreshShippingLog): any Warehouse Shipping Log counts for Raflod's book fetch
+function config.isAFFreshActive()
+    return tes3.isModActive("AFFresh.esm")
+        or tes3.isModActive("AFFresh.ESP")
+        or tes3.findDialogue("fetch a book") ~= nil
+end
+
 -- true when a mod's Lua file (path under Data Files/MWSE/mods) contains text; used to see an old luafix edit
 -- ("-- local fix (KPn)") so an intercept doing the same job stands down. Read only, once per intercept at start.
 function config.modFileHas(relativePath, text)
@@ -313,6 +320,9 @@ local function getDynamicDefaults()
 
         -- Glow in the Dahrk: interior window lights are kept to one per window so they do not stack
         gitdWindowLightsEnabled = config.isGlowInTheDahrkInstalled(),
+
+        -- AFFresh: any book named Warehouse Shipping Log counts for Raflod's fetch-a-book quest
+        affreshShippingLogEnabled = config.isAFFreshActive(),
     }
 end
 

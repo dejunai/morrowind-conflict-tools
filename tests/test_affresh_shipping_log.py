@@ -1,0 +1,199 @@
+"""mwpluginpatches: AFFresh Warehouse Shipping Log aliases (patches/affreshShippingLog.lua).
+
+Raflod's fetch-a-book quest only accepts bk_Warehouse_log. Books named exactly
+Warehouse Shipping Log under another id (AM_Warehouse_log) are converted to that
+id and counted together, including the two-copy bonus.
+"""
+import os
+import subprocess
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LUAJIT = os.environ.get("MWMANAGER_LUAJIT", os.path.join(ROOT, "tools", "luajit", "luajit.exe"))
+MOD = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite", "mwpluginpatches").replace("\\", "/")
+SUITE = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite").replace("\\", "/")
+pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
+
+BOOT = r"""
+local handlers, inventory, stage, logs, mods = {}, {}, 0, {}, { ["AFFresh.esm"] = true }
+event = {
+  register = function(name, fn)
+    local n = tostring(name)
+    handlers[n] = handlers[n] or {}
+    handlers[n][#handlers[n] + 1] = fn
+  end,
+  unregister = function(name, fn)
+    local list = handlers[tostring(name)] or {}
+    for i = #list, 1, -1 do if list[i] == fn then table.remove(list, i) end end
+  end,
+}
+function fire(name, e)
+  e = e or {}
+  for _, fn in ipairs(handlers[tostring(name)] or {}) do fn(e) end
+  return e
+end
+mwse = { log = function(fmt, ...) logs[#logs + 1] = string.format(fmt, ...) end, loadConfig = function() return nil end }
+local books = {
+  { id = "bk_Warehouse_log", name = "Warehouse Shipping Log" },
+  { id = "AM_Warehouse_log", name = "Warehouse Shipping Log" },
+  { id = "T_BkGen_ShippingLog_02", name = "Shipping Log" },
+}
+local function countOf(id)
+  local key = tostring(id):lower()
+  local n = 0
+  for k, v in pairs(inventory) do if k:lower() == key then n = n + (v or 0) end end
+  return n
+end
+tes3 = {
+  event = setmetatable({}, { __index = function(_, k) return k end }),
+  objectType = { book = "book" },
+  player = {},
+  isModActive = function(name) return mods[name] == true end,
+  findDialogue = function() return { id = "fetch a book" } end,
+  getJournalIndex = function() return stage end,
+  iterateObjects = function(typ)
+    local i = 0
+    return function()
+      if typ ~= "book" then return nil end
+      i = i + 1
+      return books[i]
+    end
+  end,
+  getObject = function(id)
+    if not id then return nil end
+    local key = tostring(id):lower()
+    for _, b in ipairs(books) do if b.id:lower() == key then return b end end
+    return nil
+  end,
+  getItemCount = function(p) return countOf(p.item) end,
+  removeItem = function(p)
+    local key = tostring(p.item):lower()
+    for k, v in pairs(inventory) do
+      if k:lower() == key then
+        inventory[k] = (v or 0) - (p.count or 1)
+        if inventory[k] <= 0 then inventory[k] = nil end
+        return
+      end
+    end
+  end,
+  addItem = function(p)
+    local id = p.item
+    for k, v in pairs(inventory) do
+      if k:lower() == tostring(id):lower() then
+        inventory[k] = (v or 0) + (p.count or 1)
+        return
+      end
+    end
+    inventory[id] = (p.count or 1)
+  end,
+  isInitialized = function() return false end,
+  findGlobal = function() return nil end,
+  getScript = function() return nil end,
+  getSound = function() return nil end,
+}
+package.path = [[SUITE/?.lua;]] .. package.path
+lfs = { fileexists = function() return false end }
+
+local function check(ok, what) if not ok then error(what, 2) end end
+
+package.loaded["mwpluginpatches.config"] = nil
+package.loaded["mwpluginpatches.patches.affreshShippingLog"] = nil
+local cfg = require("mwpluginpatches.config")
+check(cfg.isAFFreshActive() == true and cfg.affreshShippingLogEnabled == true, "default on when AFFresh.esm is active")
+
+local patch = require("mwpluginpatches.patches.affreshShippingLog")
+check(patch.init() == true, "init with AFFresh")
+check(#(handlers["infoFilter"] or {}) == 1 and #(handlers["infoResponse"] or {}) == 1, "hooks registered")
+
+local prompt = { text = "Did you find it?", result = 'Choice "Give him the book" 1 "Say no" 2' }
+local fallback = { text = "Did you find it?", result = "" }
+local give2 = { text = "Ha! You got both of them!", result = "Player->RemoveItem bk_Warehouse_log 2\nJournal AF_BraggingRights 20" }
+local give1 = { text = "Good work, %PCName.", result = "Player->RemoveItem bk_Warehouse_log 1\nJournal AF_BraggingRights 20" }
+local topic = { id = "fetch a book" }
+
+stage = 10
+inventory["AM_Warehouse_log"] = 1
+local e = fire("infoFilter", { dialogue = topic, info = prompt, passes = false })
+check(e.passes == true, "prompt offered for the office AM copy")
+check((inventory["bk_Warehouse_log"] or 0) == 1 and inventory["AM_Warehouse_log"] == nil, "AM copy converted on the prompt")
+
+inventory = { ["AM_Warehouse_log"] = 1 }
+stage = 0
+e = fire("infoFilter", { dialogue = topic, info = prompt, passes = false })
+check(e.passes ~= true, "prompt not forced before the quest is at 10")
+check(inventory["AM_Warehouse_log"] == 1, "no convert before stage 10")
+
+stage = 10
+inventory = { ["T_BkGen_ShippingLog_02"] = 1 }
+e = fire("infoFilter", { dialogue = topic, info = prompt, passes = false })
+check(e.passes ~= true, "a generic Shipping Log does not count")
+check(inventory["T_BkGen_ShippingLog_02"] == 1, "generic log left alone")
+
+inventory = { ["AM_Warehouse_log"] = 2 }
+e = fire("infoFilter", { dialogue = topic, info = give2, passes = false })
+check(e.passes ~= true, "give-two is not forced (it still needs Choice == 1)")
+check((inventory["bk_Warehouse_log"] or 0) == 2 and inventory["AM_Warehouse_log"] == nil, "two AM copies become two canonical logs")
+check(patch.combinedCount() == 2, "combined count is 2 after convert")
+
+inventory = { ["AM_Warehouse_log"] = 1, ["bk_Warehouse_log"] = 1 }
+fire("infoResponse", { dialogue = topic, info = give1 })
+check((inventory["bk_Warehouse_log"] or 0) == 2 and inventory["AM_Warehouse_log"] == nil, "canonical plus alias become two for the bonus")
+
+inventory = { ["AM_Warehouse_log"] = 1 }
+e = fire("infoFilter", { dialogue = { id = "Greeting 1" }, info = prompt, passes = false })
+check(e.passes ~= true, "other topics untouched")
+check(inventory["AM_Warehouse_log"] == 1, "no convert on another topic")
+
+e = fire("infoFilter", { dialogue = topic, info = fallback, passes = false })
+check(e.passes ~= true, "the fallback Did you find it? line is not forced")
+
+package.loaded["mwpluginpatches.config"] = nil
+package.loaded["mwpluginpatches.patches.affreshShippingLog"] = nil
+mods["AFFresh.esm"] = false
+tes3.findDialogue = function() return nil end
+local off = require("mwpluginpatches.config")
+check(off.isAFFreshActive() == false and off.affreshShippingLogEnabled == false, "default off when AFFresh is missing")
+print("ok")
+"""
+
+
+def test_affresh_shipping_log_aliases(tmp_path):
+    script = BOOT.replace("SUITE", SUITE)
+    out = subprocess.run([LUAJIT, "-"], input=script, capture_output=True, text=True, cwd=str(tmp_path), timeout=60)
+    assert out.returncode == 0 and out.stdout.strip().endswith("ok"), out.stdout + out.stderr
+
+
+def test_wired_into_main_mcm_and_metadata():
+    def read(*parts):
+        with open(os.path.join(*parts), encoding="utf-8") as f:
+            return f.read()
+    main = read(MOD, "main.lua")
+    assert 'require("mwpluginpatches.patches.affreshShippingLog")' in main
+    assert "affreshShippingLog" in main
+    assert 'id = "affreshShippingLogEnabled"' in read(MOD, "mcm.lua")
+    assert "isAFFreshActive" in read(MOD, "config.lua")
+    assert "Gameplay" in read(MOD, "mcm.lua")
+    meta = read(ROOT, "lua tools", "mwpluginpatches-metadata.toml")
+    assert "Warehouse Shipping Log" in meta
+    assert "affreshShippingLog" in read(ROOT, "docs", "MORE_INFO.md")
+
+
+def test_files_are_utf8_lf_without_bom():
+    for rel in ("patches/affreshShippingLog.lua", "config.lua", "main.lua", "mcm.lua"):
+        with open(os.path.join(MOD, rel), "rb") as f:
+            data = f.read()
+        assert not data.startswith(b"\xef\xbb\xbf") and b"\r\n" not in data, rel
+        data.decode("utf-8")
+    for rel in (os.path.join(ROOT, "lua tools", "mwpluginpatches-metadata.toml"),
+                os.path.join(ROOT, "docs", "MORE_INFO.md")):
+        with open(rel, "rb") as f:
+            data = f.read()
+        assert not data.startswith(b"\xef\xbb\xbf") and b"\r\n" not in data, rel
+
+
+def test_luajit_loadfile_patch():
+    path = os.path.join(MOD, "patches", "affreshShippingLog.lua")
+    out = subprocess.run([LUAJIT, "-e", "assert(loadfile([[%s]]))" % path.replace("\\", "/")],
+                         capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stdout + out.stderr

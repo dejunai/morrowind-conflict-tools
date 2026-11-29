@@ -280,6 +280,22 @@ gitdLightsCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "gitdWindowLightsEnabled", table = config }),
 })
 
+-- AFFresh: Warehouse Shipping Log aliases
+local affreshLogCategory = behavior:createCategory(string.format("AFFresh: Warehouse Shipping Log%s",
+    getStatusText(config.isAFFreshActive())))
+
+affreshLogCategory:createYesNoButton({
+    label = "Any Warehouse Shipping Log Counts for Raflod's Book Fetch",
+    description = "AFFresh's fetch-a-book quest from Raflod the Braggart only accepts the vanilla "
+        .. "Warehouse Shipping Log (bk_Warehouse_log). Other mods put a book of the same name in the "
+        .. "Census and Excise Office or the warehouse under a different id, so that copy does not count. "
+        .. "With this on, any book named exactly Warehouse Shipping Log is accepted: the turn-in line is "
+        .. "offered at journal stage 10, and those copies are treated as bk_Warehouse_log so RemoveItem "
+        .. "and the two-copy bonus use the combined count. AFFresh's files are not edited. Off unless "
+        .. "AFFresh is installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "affreshShippingLogEnabled", table = config }),
+})
+
 -- SECTION 14: SEYDA NEEN COAST GUARD: CONTRABAND
 local cgCategory = quests:createCategory(string.format("Seyda Neen Coast Guard: Contraband%s",
     getStatusText(config.isCoastGuardContrabandActive())))

@@ -30,6 +30,7 @@ local ruinesRelicsJournal = require("mwpluginpatches.patches.ruinesRelicsJournal
 local hudCompanionMirror = require("mwpluginpatches.patches.hudCompanionMirror")
 local keepThisSale = require("mwpluginpatches.patches.keepThisSale")
 local gitdWindowLights = require("mwpluginpatches.patches.gitdWindowLights")
+local affreshShippingLog = require("mwpluginpatches.patches.affreshShippingLog")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -138,6 +139,9 @@ local function onInitialized()
     if config.hudCompanionMirrorEnabled and config.isHudCompanionInstalled() then
         local ok, err = pcall(hudCompanionMirror.init)
         if not ok then mwse.log("[mwpluginpatches] HUD Companion Health Bar mirror failed to start: %s", tostring(err)) end
+    end
+    if config.affreshShippingLogEnabled and config.isAFFreshActive() then
+        affreshShippingLog.init()
     end
 
     mwse.log("[mwpluginpatches] Unified plugin compatibility patches initialized.")
