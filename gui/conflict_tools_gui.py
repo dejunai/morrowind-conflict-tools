@@ -33,10 +33,32 @@ def tools():
     import mwdialog_check
     import mwdialog_luafix
     import vortex_tidy
-    return [("mwdialog_check", "mwdialog_check.py", mwdialog_check.check_parser(), mwdialog_check.INCLUDES,
+    return [("vortex_tidy", "vortex_tidy.py", vortex_tidy.tidy_parser(), {}, set()),      # a Vortex user runs it first
+            ("mwdialog_check", "mwdialog_check.py", mwdialog_check.check_parser(), mwdialog_check.INCLUDES,
              {"--dry-run"}),
-            ("vortex_tidy", "vortex_tidy.py", vortex_tidy.tidy_parser(), {}, set()),
             ("mwdialog_luafix", "mwdialog_luafix.py", mwdialog_luafix.luafix_parser(), {}, set())]
+
+
+HIDDEN = {"--convert-omwscripts"}        # not offered in the GUI
+
+
+def plan_files():
+    """{plan file: mtime} for the plans the tools write (tidy's and luafix's, mwdialog_check's merge plan)."""
+    import glob
+    import mwdialog_paths as MP
+    out = {}
+    for d in {MP.PLANS_DIR, MP.GENERATED_DIR, game_dir()}:
+        for p in glob.glob(os.path.join(d, "*_plan.txt")):
+            try:
+                out[p] = os.path.getmtime(p)
+            except OSError:
+                pass
+    return out
+
+
+def new_plans(before, now):
+    """The plans written or rewritten since `before`, both {path: mtime}."""
+    return sorted(p for p, t in now.items() if before.get(p) != t)
 
 
 def fields(parser):
@@ -51,7 +73,8 @@ def fields(parser):
     for group in parser._action_groups:
         rows = []
         for a in group._group_actions:
-            if isinstance(a, (argparse._HelpAction, argparse._VersionAction)) or a.help == argparse.SUPPRESS:
+            if isinstance(a, (argparse._HelpAction, argparse._VersionAction)) or a.help == argparse.SUPPRESS \
+                    or (a.option_strings and a.option_strings[-1] in HIDDEN):
                 continue
             if a.nargs == 0:
                 kind = "check"
@@ -59,7 +82,9 @@ def fields(parser):
                 kind = "choice"
             else:
                 kind = "text"
-            default = a.default if a.default not in (None, False, argparse.SUPPRESS) else ""
+            # only a plain value is a default to show; a sentinel such as object() means "not given"
+            plain = isinstance(a.default, (str, int, float)) and not isinstance(a.default, bool)
+            default = a.default if plain and a.default != argparse.SUPPRESS else ""
             rows.append({"flag": a.option_strings[-1] if a.option_strings else "", "dest": a.dest, "kind": kind,
                          "help": a.help or "",
                          # a blank first choice when there is no default: leaves the switch out
@@ -111,7 +136,7 @@ def run_in_console(script, args):
     if os.path.basename(exe).lower() == "pythonw.exe" and os.path.exists(console):
         exe = console
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-    subprocess.Popen([exe, os.path.abspath(__file__), "--run", os.path.join(TOOLS, script)] + args,
+    return subprocess.Popen([exe, os.path.abspath(__file__), "--run", os.path.join(TOOLS, script)] + args,
                      cwd=game_dir(), creationflags=flags)
 
 
@@ -139,13 +164,24 @@ def gui():
     root.geometry("980x760")
     style = apply_theme(root)
     style.map("TEntry", fieldbackground=[("readonly", COLORS["surface"])])    # clam's readonly default is light
-    book = ttk.Notebook(root)
-    book.pack(fill="both", expand=True, padx=6, pady=6)
+    # own tab bar, so the advanced luafix tab can sit apart on the right; the notebook's tabs are hidden
+    style.layout("Bare.TNotebook.Tab", [])
+    style.configure("Tab.Toolbutton", background=COLORS["surface"], foreground=COLORS["muted"], padding=(14, 6))
+    style.map("Tab.Toolbutton", background=[("selected", COLORS["surface_alt"]), ("active", COLORS["raised"])],
+              foreground=[("selected", COLORS["gold"]), ("active", COLORS["text_strong"])])
+    tabbar = ttk.Frame(root)
+    tabbar.pack(fill="x", padx=6, pady=(6, 0))
+    tab = tk.IntVar(value=0)
+    book = ttk.Notebook(root, style="Bare.TNotebook")
+    book.pack(fill="both", expand=True, padx=6, pady=(0, 6))
     pages = []
 
     def page(name, script, parser, includes, start):
         frame = ttk.Frame(book)
         book.add(frame, text=name)
+        ttk.Radiobutton(tabbar, text=name, variable=tab, value=len(pages), style="Tab.Toolbutton",
+                        command=lambda: book.select(tab.get())).pack(
+            side="right" if name == "mwdialog_luafix" else "left", padx=(0, 2))
         groups = fields(parser)
         top = ttk.Frame(frame)
         top.pack(fill="x", padx=4, pady=4)
@@ -270,9 +306,39 @@ def gui():
         root.clipboard_clear()
         root.clipboard_append(cmd.get())
 
+    def show_plan(path):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            return
+        if all(not ln.strip() or ln.lstrip().startswith("#") for ln in text.splitlines()):
+            return                               # blank, or only the "# applied" note an --apply leaves
+        win = tk.Toplevel(root)
+        win.title(os.path.basename(path))
+        win.geometry("900x640")
+        bar = ttk.Scrollbar(win, orient="vertical")
+        box = tk.Text(win, wrap="none", font="TkFixedFont", yscrollcommand=bar.set)
+        bar.configure(command=box.yview)
+        bar.pack(side="right", fill="y")
+        box.pack(fill="both", expand=True)
+        box.insert("1.0", text)
+        box.configure(state="disabled")
+
+    def watch(proc, before, last):
+        """Every 2 s while the console is open: open each plan written since Run, once its file stops changing."""
+        now = plan_files()
+        for p in new_plans(before, now):
+            if last.get(p) == now[p]:            # unchanged since the last look: finished writing
+                before[p] = now[p]
+                show_plan(p)
+        if proc.poll() is None or new_plans(before, now):
+            root.after(2000, watch, proc, before, now)
+
     def run():
         script, args, _c = current()
-        run_in_console(script, args())
+        before = plan_files()
+        watch(run_in_console(script, args()), before, {})
 
     ttk.Button(bottom, text="Copy", command=copy).pack(side="left")
     ttk.Button(bottom, text="Run in a console", command=run, style="Primary.TButton").pack(side="left", padx=4)

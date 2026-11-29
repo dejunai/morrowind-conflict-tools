@@ -21,7 +21,17 @@ def values_of(groups, **over):
 class ToolsGui(unittest.TestCase):
     def setUp(self):
         self.tools = G.tools()
-        self.check = G.fields(self.tools[0][2])
+        self.check = G.fields(dict((t[0], t[2]) for t in self.tools)["mwdialog_check"])
+
+    def test_tidy_first_hidden_switch_and_plain_defaults(self):
+        self.assertEqual(self.tools[0][0], "vortex_tidy")
+        tidy = [f for _t, rows in G.fields(self.tools[0][2]) for f in rows]
+        self.assertNotIn("--convert-omwscripts", [f["flag"] for f in tidy])
+        for f in tidy:                           # no sentinel shown as "<object object at 0x...>"
+            self.assertNotIn("object at", f["default"], f["flag"])
+
+    def test_new_plans(self):
+        self.assertEqual(G.new_plans({"a": 1, "b": 2}, {"a": 1, "b": 3, "c": 4}), ["b", "c"])
 
     def test_every_tool_gives_switches(self):
         for name, _script, parser, _inc, _start in self.tools:
