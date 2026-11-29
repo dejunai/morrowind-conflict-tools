@@ -6668,6 +6668,9 @@ def fix_cell_winners(args, plugins, report=None):
     if defer_generated_fixes(args):
         print("  Cell Fixes: deferred to --full's last --fix (after --clean and the last sort).")
         return
+    if getattr(args, "cross_cell_moves", False) and getattr(args, "cross_cell_unmove", False):
+        print("  Cell Fixes: ERROR - --cross-cell-moves and --cross-cell-unmove can't both be used; nothing built.")
+        return 2
     data_dir = os.path.abspath(args.data_dir)
     game_dir = os.path.dirname(data_dir)
     print("\n" + "=" * 70 + "\nCELL FIXES: rebuilt interiors, door arrivals, objects on reshaped land\n" + "=" * 70)
@@ -7474,6 +7477,7 @@ def fix_cell_winners(args, plugins, report=None):
     xc_moved, xc_out = XC.find_cross_cell(world, ref_history(world), {k: sorted(v) for k, v in xc_namers.items()},
                                           active_scripts, slot_of, out)
     xc_mode, xc_unmove = getattr(args, "cross_cell", None), getattr(args, "cross_cell_unmove", False)
+    xc_keep = getattr(args, "cross_cell_moves", False)
     if xc_moved:
         print(f"  Moved by another plugin: {len(xc_moved)} that scripts or dialogue name, moved to another cell by a "
               f"plugin other than their owner (a save may not find them again):")
@@ -7481,8 +7485,22 @@ def fix_cell_winners(args, plugins, report=None):
             print(f"      {XC.moved_line(r)}")
         if len(xc_moved) > 20:
             print(f"      ... and {len(xc_moved) - 20} more")
-        if xc_unmove:
+        if xc_keep:
+            own = CELL_WINNER_PATCH.lower()
+            kept = XC.keep_moves(xc_moved, own)
+            for (sck, sgrp, skey, sblk), (dck, dgrp, dkey, dblk) in kept:
+                put(sck, sgrp, skey, sblk)
+                out_heads.setdefault(sck, heads.get(sck))
+                put(dck, dgrp, dkey, dblk)
+                out_heads.setdefault(dck, heads.get(dck) or [["NAME", b"\0"], ["DATA", struct.pack("<Iii", 0, *dck[1:])]])
+            print(f"  Moved by another plugin: {len(kept)} kept where the mod put them (--cross-cell-moves): the moved "
+                  f"reference deleted and an equal one of {CELL_WINNER_PATCH}'s own placed in the cell it was moved to, "
+                  f"with no move record. Check in the game that each is there once and that a new save loads without "
+                  f"'Unable to find referenced object' warnings.")
+        elif xc_unmove:
             for r in xc_moved:
+                if r["parked"]:
+                    continue
                 ck = ("e",) + r["src"]
                 put(ck, r["group"], r["key"], r["fix"])
                 out_heads.setdefault(ck, heads.get(ck))
@@ -7490,7 +7508,8 @@ def fix_cell_winners(args, plugins, report=None):
                   f"Unproven fix: check in the game that each is there once and that a new save loads without "
                   f"'Unable to find referenced object' warnings.")
         else:
-            print("      (not changed; --cross-cell-unmove cancels these moves in the patch, then check them in the game)")
+            print("      (not changed; --cross-cell-moves keeps them where the mod put them, --cross-cell-unmove "
+                  "cancels the moves; then check them in the game)")
     if xc_out:
         print(f"  Outside their cell: {len(xc_out)} put outside their cell by a later plugin without being moved there "
               f"({sum(1 for r in xc_out if r['names'])} named by scripts or dialogue):")
@@ -7664,6 +7683,7 @@ def fix_cell_winners(args, plugins, report=None):
     lookup = index_dir(data_dir)
     needed = used | {w for _c, w, _l in cells.values()} | losers \
         | {world.names[ext_pathgrids[g][0]].lower() for g in new_pgrds}
+    needed.discard(CELL_WINNER_PATCH.lower())     # its own new references (--cross-cell-moves) need no master
     masters = [os.path.basename(lookup[m]) for m in sorted(needed, key=lambda m: pos.get(m, -1)) if m in lookup]
     if len(masters) > 250:
         print(f"  WARNING: the fixes touch objects of {len(masters)} plugins, more than a plugin can name as "
@@ -7683,9 +7703,12 @@ def fix_cell_winners(args, plugins, report=None):
             for (owner, idx), (g, blk) in refs.items():
                 if g != grp:
                     continue
-                if owner not in midx:
+                if owner == CELL_WINNER_PATCH.lower():    # a reference of its own (--cross-cell-moves)
+                    ref = struct.pack("<I", idx)
+                elif owner not in midx:
                     continue
-                ref = struct.pack("<I", (midx[owner] << 24) | idx)
+                else:
+                    ref = struct.pack("<I", (midx[owner] << 24) | idx)
                 if blk[0][0] == "MVRF":          # moved to another cell: the MVRF and its FRMR name it
                     blk[:] = [[s_, ref if s_ in ("MVRF", "FRMR") else d] for s_, d in blk]
                 else:
@@ -10250,7 +10273,7 @@ def run_full(args):
         ("clean (merged)", ["--clean"]),
         ("sort again (after --clean's changes)", ["--sort", "--no-follow-up"]),
         # generated patches once, after this --clean and sort: earlier --fix skips them
-        ("fix and Multipatch (generated patches, after sort)", ["--fix", "--multipatch"]),
+        ("fix and Multipatch (generated patches, after sort)", ["--fix", "--multipatch", "--cross-cell-moves"]),
     ]
     if args.dry_run:
         print("--full --dry-run: each step only shows its plan, so later steps see the load order as it is now.")
@@ -10454,9 +10477,9 @@ def parse_check_argv(argv=None, parser=None):
 # What the layered switches run: --all sets these; --full's steps (run_full) use these (a test keeps them in step).
 # conflict_tools_gui shows them as included when the layered switch is ticked.
 INCLUDES = {
-    "--all": ("--clean", "--fix", "--multipatch"),
+    "--all": ("--clean", "--fix", "--multipatch", "--cross-cell-moves"),
     "--full": ("--unmerge", "--redundant", "--cell-conflicts", "--sort", "--clean", "--fix", "--asset-check",
-               "--auto-merge", "--multipatch"),
+               "--auto-merge", "--multipatch", "--cross-cell-moves"),
 }
 
 
@@ -10490,6 +10513,11 @@ def check_parser():
                     help="with --fix: cancel, in the Cell Fixes patch, another plugin's move into another cell of "
                          "something scripts or dialogue name (always listed). Unproven fix for 'Unable to find "
                          "referenced object' warnings after a load: check in the game")
+    fx.add_argument("--cross-cell-moves", action="store_true",
+                    help="with --fix: keep another plugin's move into another cell of something scripts or dialogue "
+                         "name where the mod put it, findable after a save and load: Cell Fixes deletes the moved "
+                         "reference and places an equal one of its own there, with no move record (--all and --full "
+                         "include it; not with --cross-cell-unmove). Check in the game")
     fx.add_argument("--patch-esm", action="store_true",
                     help="same as --fix (kept for older batch notes)")
     fx.add_argument("--restore", nargs="+", metavar="FILE", help="undo: put each plugin's newest .bak back (keeps the file date) and exit")
@@ -10734,6 +10762,9 @@ def _main(argv=None):
     global ENC
     ap = check_parser()
     args = parse_check_argv(argv, ap)
+    if getattr(args, "cross_cell_unmove", False) and (getattr(args, "cross_cell_moves", False) or args.all or args.full):
+        ap.error("--cross-cell-unmove can't be used with --cross-cell-moves (--all and --full include "
+                 "--cross-cell-moves): one keeps another plugin's moves into another cell, the other cancels them")
     if MAIN_DEPTH == 1:
         print(mwdialog_version.version_label("mwdialog_check"))
     if args.no_reduce_textures or args.no_reduce_splash:

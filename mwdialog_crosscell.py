@@ -4,13 +4,19 @@ Two checks, both listed on every --fix; nothing is changed unless asked for:
 
   Moved by another plugin: an object or person that scripts or dialogue name, which a plugin other than its owner
   moves to another exterior cell with a moved-reference record (MVRF/CNDT). Once the game saves such a reference
-  it can fail to find it again on load ("Unable to find referenced object ... in script ..."), seen with Relyn
-  Sarano, whom Concept_Arts_plantations.esp (load order slot 396) moves from Arvel Plantation (2,-6) into Dren
-  Plantation (2,-7). The cause isn't proven; references from plugins past slot 255 (more than an 8-bit master
-  index holds) and ones an active script names (a start script, or one on an object) are ranked first.
-  --cross-cell-unmove writes an override in the Cell Fixes patch that cancels the move: the reference in its
-  source cell, without the MVRF, back where its owner put it (or pulled just inside the cell). It is opt-in and
-  needs a check in the game: that the reference is there once, and that a save made after it loads cleanly.
+  it can fail to find it again on load ("Unable to find referenced object ... in script ..."): Relyn Sarano, moved
+  by Concept_Arts_plantations.esp (slot 396) from Arvel Plantation (2,-6) into Dren Plantation (2,-7), and Adondasi
+  Sadalvel, moved by Vivec Striderport.ESP (slot 178) from Vivec (3,-9) to its strider port in (4,-9). The load
+  order slot doesn't matter (one is past 255, one isn't). Ranked: HIGH when a script names it and it is the only
+  outdoor reference of its object (scripts find it by its object ID), MEDIUM for one of the two, LOW otherwise.
+  Two opt-in repairs, which can't both be used:
+    --cross-cell-moves keeps it where the mod put it: the Cell Fixes patch deletes the moved reference (as a
+      consistent move, MVRF/CNDT, to the same cell) and places an equal new reference of its own, with no move
+      record, in the cell it was moved to. Scripts name it by object ID, so they find the new one; a reference
+      that is simply in its own cell is what the game saves and loads without trouble. --all and --full include it.
+    --cross-cell-unmove cancels the move instead: the reference back in its source cell, without the MVRF, where
+      its owner put it (or pulled just inside the cell).
+  Both need a check in the game: that the reference is there once, and that a save made after it loads cleanly.
 
   Outside its cell: a reference a later plugin positions outside the exterior cell it is filed under, without a
   moved-reference record. Ones scripts or dialogue name are listed first. --cross-cell=clamp pulls the position
@@ -24,6 +30,8 @@ import math
 import os
 import struct
 import sys
+import zlib
+from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mwdialog_footing import _state  # noqa: E402
@@ -31,7 +39,8 @@ from mwdialog_footing import _state  # noqa: E402
 CELL_SIZE = 8192.0
 CLAMP_MARGIN = 64.0           # a clamped reference ends up this far inside its cell
 CLAMP_REACH = 1024.0          # further over than this, clamping would visibly move it: only --cross-cell=move
-SLOT_LIMIT = 255              # an 8-bit master index; past this slot (1-based) a plugin needs MWSE's larger saves
+SLOT_LIMIT = 255              # an 8-bit master index; shown, not ranked on (Adondasi's mover is at slot 178)
+NEW_BASE = 0x700000           # --cross-cell-moves: the patch's own new references are numbered from here
 ORIGIN_PARK = 1.0             # within this of (0, 0): parked out of the way on purpose
 
 
@@ -85,7 +94,7 @@ def find_cross_cell(world, hist, namers, active, slot_of, patched=None):
     patched: what the patch already changes, cell key -> {ref key: ...}; those are left to that fix."""
     taken = {bk for refs in (patched or {}).values() for bk in refs}
     n = len(world.names)
-    moved, outside = [], []
+    moved, outside, placed = [], [], Counter()
     for bk, vs in hist.items():
         vs = [v for v in vs if v[0] < n]          # the plugins as they are, not this patch
         if not vs or bk in taken:
@@ -94,6 +103,7 @@ def find_cross_cell(world, hist, namers, active, slot_of, patched=None):
         pos, _scale, oid, dele = _state([v[3] for v in vs])
         if dele or not pos or not oid:
             continue
+        placed[oid] += 1
         last = vs[-1]
         lpi, lcell, lgrp, lblk = last
         mover = world.names[lpi]
@@ -114,9 +124,9 @@ def find_cross_cell(world, hist, namers, active, slot_of, patched=None):
             back = own_pos if own_pos and grid_of(own_pos[0], own_pos[1]) == tuple(lcell) else \
                 clamp_into(pos, tuple(lcell))
             moved.append({"key": bk, "oid": oid, "owner": owner, "mover": mover, "slot": slot,
-                          "src": tuple(lcell), "dst": to, "group": lgrp, "names": list(names),
-                          "active": runs, "rank": (slot > SLOT_LIMIT) + bool(runs),
-                          "fix": _with_pos(lblk, back), "back": back})
+                          "src": tuple(lcell), "dst": to, "group": lgrp, "names": list(names), "pos": pos,
+                          "active": runs, "parked": abs(pos[0]) <= ORIGIN_PARK and abs(pos[1]) <= ORIGIN_PARK,
+                          "fix": _with_pos(lblk, back), "back": back, "block": lblk})
             continue
         if any(v[3][0][0] == "MVRF" for v in vs) or mover == owner:
             continue
@@ -131,7 +141,11 @@ def find_cross_cell(world, hist, namers, active, slot_of, patched=None):
                         "parked": parked, "owner_inside": bool(own_pos and grid_of(own_pos[0], own_pos[1]) == g),
                         "clamp": None if parked or over > CLAMP_REACH else _with_pos(lblk, clamp_into(pos, g)),
                         "move": None if parked else _with_pos(lblk, pos, at)})
-    moved.sort(key=lambda r: (-r["rank"], -r["slot"], r["oid"]))
+    for r in moved:
+        r["scripted"] = any(x != "dialogue" for x in r["names"])
+        r["unique"] = placed[r["oid"]] == 1
+        r["rank"] = r["scripted"] + r["unique"]
+    moved.sort(key=lambda r: (-r["rank"], not r["active"], r["oid"]))
     outside.sort(key=lambda r: (not r["names"], r["parked"], -r["over"], r["oid"]))
     return moved, outside
 
@@ -142,15 +156,38 @@ def _ref(r):
 
 def moved_line(r):
     tag = ("LOW", "MEDIUM", "HIGH")[min(r["rank"], 2)]
-    why = []
-    if r["slot"] > SLOT_LIMIT:
-        why.append(f"slot {r['slot']} > {SLOT_LIMIT}")
+    why = ["a script names it" if r["scripted"] else "only dialogue names it",
+           "its only outdoor reference" if r["unique"] else "one of several outdoor references of it"]
     if r["active"]:
         why.append("run by " + ", ".join(r["active"][:3]))
+    if r["parked"]:
+        why.append("parked at the world's origin: left")
     return (f"[{tag}] '{r['oid']}' ({_ref(r)}) moved by {r['mover']} (slot {r['slot']}) from "
-            f"({r['src'][0]}, {r['src'][1]}) to ({r['dst'][0]}, {r['dst'][1]}); named by "
-            + ", ".join(r["names"][:5]) + (f" and {len(r['names']) - 5} more" if len(r["names"]) > 5 else "")
-            + (f" [{'; '.join(why)}]" if why else ""))
+            f"({r['src'][0]}, {r['src'][1]}) to ({r['dst'][0]}, {r['dst'][1]}) at ({r['pos'][0]:.0f}, "
+            f"{r['pos'][1]:.0f}); named by " + ", ".join(r["names"][:5])
+            + (f" and {len(r['names']) - 5} more" if len(r["names"]) > 5 else "") + f" [{'; '.join(why)}]")
+
+
+def keep_moves(moved, own):
+    """--cross-cell-moves: for each moved reference (not one parked at the origin), what the patch `own` (lower
+    case) writes so it stays where the mod put it:
+      (source cell key, group, ref key, block): the moved reference deleted, as a move to the same cell
+      (target cell key, group, new ref key, block): an equal new reference of the patch's own there, no move record
+    New references are numbered from NEW_BASE by a hash of the original, so a rebuild gives them the same numbers."""
+    out, used = [], set()
+    for r in moved:
+        if r["parked"]:
+            continue
+        idx = NEW_BASE + zlib.crc32(f"{r['key'][0]}:{r['key'][1]}".encode("utf-8")) % 0x0FFFFF
+        while idx in used:
+            idx = NEW_BASE + (idx - NEW_BASE + 1) % 0x0FFFFF
+        used.add(idx)
+        gone = [["MVRF", b""], ["CNDT", struct.pack("<ii", *r["dst"])], ["FRMR", b""],
+                ["NAME", r["oid"].encode("cp1252", "replace") + b"\0"], ["DELE", struct.pack("<I", 0)]]
+        new = _with_pos(r["block"], r["pos"])
+        out.append(((("e",) + r["src"], r["group"], r["key"], gone),
+                    (("e",) + r["dst"], r["group"], (own, idx), new)))
+    return out
 
 
 def outside_line(r):

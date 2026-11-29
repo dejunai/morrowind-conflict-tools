@@ -28,12 +28,17 @@ this rule were tested after release and are marked post-release.
   it stays out of the release zip until tested. (d37ad75, 2026-11-29)
 - `--fix` checks outdoor references a later plugin put in another cell (`mwdialog_crosscell.py`).
   Things scripts or dialogue name that a plugin other than their owner moves to another cell (MVRF)
-  are listed, ranked higher past load order slot 255 or when a running script names them (Relyn
-  Sarano, moved by Concept_Arts_plantations.esp, gave "Unable to find referenced object" after a
-  load). `--cross-cell-unmove` cancels such moves in Cell Fixes; the cause is unproven, so check
+  are listed, ranked by whether a script names them and whether it is their only outdoor
+  reference, not by load order slot (Relyn Sarano, moved by Concept_Arts_plantations.esp at slot
+  396, and Adondasi Sadalvel, moved by Vivec Striderport.ESP at slot 178, both gave "Unable to
+  find referenced object" after a load). `--cross-cell-unmove` cancels such moves in Cell Fixes; the cause is unproven, so check
   in the game. References put outside their cell without a move record are listed too;
   `--cross-cell=clamp` pulls them back inside (height and rotation kept), `--cross-cell=move`
   files them in the cell they stand in. Nothing changes without those switches. (2026-11-29)
+- `--cross-cell-moves` (with `--fix`; `--all` and `--full` include it) keeps such moves where the
+  mod put them: Cell Fixes deletes the moved reference and places an equal one of its own in the
+  target cell, with no move record. Unproven, so check in the game. It can't be used with
+  `--cross-cell-unmove`. (2026-11-29)
 - A read-only Lua duplicate-function report (`python lua_fingerprint.py [--lua-dupes] [data_dir]`).
   Parallel copy of MWManager's lua_fingerprint (759249f), to be unified later. It fingerprints
   MWSE functions and event hooks, names remakes or superseded mods (for example Impact Sounds

@@ -203,6 +203,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 | `--no-placeholders` | *(flag)* | With `--fix`: don't add stand-in gold coins for objects that scripts name but no mod defines. |
 | `--cross-cell` | `clamp` or `move` | With `--fix`: references a later plugin put outside their outdoor cell without a move record (always listed) are pulled back inside, height and rotation kept (`clamp`, up to 1024 units over), or filed in the cell they stand in (`move`). |
 | `--cross-cell-unmove` | *(flag)* | With `--fix`: cancels, in Cell Fixes, another plugin's move into another outdoor cell of something scripts or dialogue name (always listed). For "Unable to find referenced object" warnings after a load; the cause is unproven, so check in the game. |
+| `--cross-cell-moves` | *(flag)* | With `--fix`: keeps another plugin's move into another outdoor cell of something scripts or dialogue name where the mod put it, so a save can find it again: Cell Fixes deletes the moved reference and places an equal one of its own in that cell, with no move record (unproven: check in the game). `--all` and `--full` include it; not with `--cross-cell-unmove`. |
 | `--restore-dates` | *(flag)* | Undo the last `--sort` (put the old dates back). |
 | `--header` | `<FILE ...>` | Show a plugin's Author and Description, or set them with `--set-author` / `--set-description`. |
 | `--set-author` | `<TEXT>` | With `--header`: new Author (`+text` appends). |
