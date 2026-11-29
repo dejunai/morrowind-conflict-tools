@@ -15,7 +15,7 @@ The format loosely follows Keep a Changelog. Newest first.
 Keeping this file current: every change that ships gets an entry here, under [Unreleased] until it is
 released. Each release section has a Tests line with the results of the test suites for what went into
 that release zip (Python 3.15 and 3.9, run on the released code), not per commit. Releases from before
-this rule say "not recorded" where no count was kept at the time.
+this rule were tested after release and are marked post-release.
 
 ---
 
@@ -82,7 +82,7 @@ this rule say "not recorded" where no count was kept at the time.
 
 ## [0.95-beta] - 2026-11-28 (published 19:46 PT)
 
-Tests (release zip): not recorded.
+Tests (post-release): 3.15 1739 passed, 85 skipped; 3.9 1767 passed, 57 skipped.
 
 ### Fixed
 - Asset check: when a model names a texture the game cannot find, `--fix` first looks for a real texture
@@ -101,7 +101,7 @@ Tests (release zip): not recorded.
 
 ## [0.94-beta] - 2026-11-28 (published 17:43 PT)
 
-Tests (release zip): not recorded.
+Tests (post-release): 3.15 1731 passed, 85 skipped; 3.9 1759 passed, 57 skipped.
 
 ### Added
 - luafix A6: a `cell.region` read is guarded when the value is provably a cell (a cell's region is nil in
@@ -120,7 +120,7 @@ Tests (release zip): not recorded.
 
 ## [0.93-beta] - 2026-11-27 (published 22:42 PT)
 
-Tests (release zip): not recorded.
+Tests (post-release): 3.15 1719 passed, 82 skipped; 3.9 1745 passed, 56 skipped.
 
 ### Added
 - A version string (`0.93-beta`): `--version` prints it, and it appears in each tool's run header and
@@ -140,12 +140,12 @@ Tests (release zip): not recorded.
 
 ## [0.92-beta] - 2026-11-27 (published 20:20 PT)
 
-Tests (release zip): not recorded.
+Tests (post-release): 3.15 1710 passed, 82 skipped; 3.9 1736 passed, 56 skipped.
 
 ### Added
 - Default `vortex_tidy_blacklist.txt` and `mwdialog_auto-merge.blacklist.txt` are generated when
   missing. An existing file is never overwritten or added to. (b45e6cc)
-- `docs\dev` ships in the package and in a deploy. (b45e6cc)
+- `docs\dev` ships in a deploy too (it was already in the 0.91 zip). (b45e6cc)
 
 ### Fixed
 - README: the tes3conv line now says tes3conv is bundled under `tools\tes3conv\`; `tes3diff.py` is a
@@ -155,9 +155,10 @@ Tests (release zip): not recorded.
 
 ## [0.91-beta] - 2026-11-27 (published 19:46 PT)
 
-Tests (release zip): not recorded.
+Tests (post-release): 3.15 1708 passed, 82 skipped; 3.9 1734 passed, 56 skipped.
 
 ### Changed
+- `docs\dev` ships in the package for the first time.
 - Lua suite settings menus refreshed and a player guide added. (07a6fd0)
 - The Lua suite guide moved into `docs\`. (9067855)
 
@@ -165,7 +166,7 @@ Tests (release zip): not recorded.
 
 ## [0.9-beta] - 2026-11-27 (published 19:12 PT) - first public beta
 
-Tests (release zip): not recorded.
+Tests (post-release): 3.15 1706 passed, 83 skipped; 3.9 1732 passed, 57 skipped.
 
 The first packaged release (`conflict-tools-v0.9-beta.zip`, tag on 6a1c227). Everything in the weekly
 sections below is in it. The main commits of the release day (24 in all):
