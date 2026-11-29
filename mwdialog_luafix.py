@@ -3529,32 +3529,35 @@ KNOWN_BUGS += [
      "\t\tend)", KB13),
 ]
 
-KB14 = ("util.playSound starts a looped R0_moths_fluttering without tes3.getSoundPlaying, and EffectManager:reset() "
+KB14 = ("util.playSound starts a looped R0_moths_fluttering however often it is called, and EffectManager:reset() "
         "(added by KB11) drops activeEffects without tes3.removeSound, so a load or in-game new game plus later "
         "uncull/cellChanged stacks another copy on each lantern (mwsoundguard.log 2026-11-24: dozens of duplicate "
-        "R0_moths_fluttering starts)")
+        "R0_moths_fluttering starts). The mod keeps its own record of the loops it started: tes3.getSoundPlaying "
+        "says a playing loop on a light isn't (mwsoundguard.log 2026-11-29: RUNAWAY on light_com_lantern_02)")
+NM_SOUND_TAIL = ("\ttes3.playSound({\n"
+                 "\t\treference = reference,\n"
+                 "\t\tsound = sound,\n"
+                 "\t\tloop = true,\n"
+                 "\t\tvolume = config.soundVolume,\n"
+                 "\t})\n"
+                 "end\n\n"
+                 "---@param reference tes3reference\n"
+                 "function util.stopSound(reference)\n")
+NM_SOUND_HEAD = ("---@param reference tes3reference\n"
+                 "function util.playSound(reference)\n"
+                 "\tif not config.enableSound then return end\n")
+# the mod's own state: the engine answers "not playing" for a playing loop on a light (mwsoundguard.log 2026-11-29)
+NM_SOUND_FIXED = ("-- local fix: lanterns whose moth loop this mod started; tes3.getSoundPlaying says a playing loop isn't\n"
+                  "local mothLoops = setmetatable({}, { __mode = \"k\" })\n\n"
+                  + NM_SOUND_HEAD
+                  + "\tif not reference or reference.disabled or reference.deleted then return end\n"
+                  "\tif mothLoops[reference] then return end -- local fix: don't stack moth loops\n"
+                  "\tmothLoops[reference] = true\n"
+                  + NM_SOUND_TAIL
+                  + "\tmothLoops[reference] = nil -- local fix: stopped, so it may start again\n")
 KNOWN_BUGS += [
     ("KB14", "Nocturnal Moths", "nocturnal moths/util/init.lua",
-     "function util.playSound(reference)\n"
-     "\tif not config.enableSound then return end\n"
-     "\ttes3.playSound({\n"
-     "\t\treference = reference,\n"
-     "\t\tsound = sound,\n"
-     "\t\tloop = true,\n"
-     "\t\tvolume = config.soundVolume,\n"
-     "\t})\n"
-     "end",
-     "function util.playSound(reference)\n"
-     "\tif not config.enableSound then return end\n"
-     "\tif not reference or reference.disabled or reference.deleted then return end\n"
-     "\tif tes3.getSoundPlaying({ reference = reference, sound = sound }) then return end -- local fix: don't stack moth loops\n"
-     "\ttes3.playSound({\n"
-     "\t\treference = reference,\n"
-     "\t\tsound = sound,\n"
-     "\t\tloop = true,\n"
-     "\t\tvolume = config.soundVolume,\n"
-     "\t})\n"
-     "end", KB14),
+     NM_SOUND_HEAD + NM_SOUND_TAIL, NM_SOUND_FIXED, KB14),
     ("KB14", "Nocturnal Moths", "nocturnal moths/effectmanager.lua",
      "function EffectManager:reset()\n"
      "\tself.activeEffects = {}\n"

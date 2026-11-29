@@ -2100,6 +2100,7 @@ def test_kb14_to_kb19_never_touch_line_1_and_are_whole_where_parts_depend():
 NM14_UTIL = """local config = { enableSound = true, soundVolume = 0.7 }
 local sound = "R0_moths_fluttering"
 local util = {}
+---@param reference tes3reference
 function util.playSound(reference)
 \tif not config.enableSound then return end
 \ttes3.playSound({
@@ -2109,6 +2110,8 @@ function util.playSound(reference)
 \t\tvolume = config.soundVolume,
 \t})
 end
+
+---@param reference tes3reference
 function util.stopSound(reference)
 \tif not config.enableSound then return end
 \ttes3.removeSound({ reference = reference, sound = sound })
@@ -2131,12 +2134,16 @@ return EffectManager
 def test_KB14_nocturnal_moths_does_not_stack_loops_and_stops_them_on_reset(eol):
     util = kb_patch(NM14_UTIL, "nocturnal moths/util/init.lua", "KB14", "Nocturnal Moths", 1, eol)
     manager = kb_patch(NM14_MANAGER, "nocturnal moths/effectmanager.lua", "KB14", "Nocturnal Moths", 1, eol)
-    run_lua(r"""
-local playing, plays, removes = {}, 0, 0
+    run_lua(NM14_BEHAVIOUR, {"@UTIL@": util, "@MANAGER@": manager})
+
+
+# the engine on this install: a playing loop on a light is reported as not playing (mwsoundguard.log 2026-11-29)
+NM14_BEHAVIOUR = r"""
+local plays, removes = 0, 0
 tes3 = {
-  getSoundPlaying = function(p) return playing[p.reference] == true end,
-  playSound = function(p) plays = plays + 1 playing[p.reference] = true end,
-  removeSound = function(p) removes = removes + 1 playing[p.reference] = nil end,
+  getSoundPlaying = function(p) return false end,
+  playSound = function(p) plays = plays + 1 end,
+  removeSound = function(p) removes = removes + 1 end,
 }
 NM_UTIL = assert(loadstring([==[@UTIL@]==]))()
 local mgr = assert(loadstring([==[@MANAGER@]==]))()
@@ -2145,10 +2152,14 @@ NM_UTIL.playSound(lantern) NM_UTIL.playSound(lantern) NM_UTIL.playSound(lantern)
 assert(plays == 1, "moth loop stacked: " .. plays)
 NM_UTIL.playSound({ disabled = true })
 assert(plays == 1, "played on a disabled reference")
+NM_UTIL.stopSound(lantern) NM_UTIL.playSound(lantern)
+assert(plays == 2, "not started again after a stop: " .. plays)
 mgr.activeEffects[lantern] = true
 mgr:reset()
-assert(removes == 1 and next(mgr.activeEffects) == nil and mgr.nextUpdateTimestamp == -1)
-""", {"@UTIL@": util, "@MANAGER@": manager})
+assert(removes == 2 and next(mgr.activeEffects) == nil and mgr.nextUpdateTimestamp == -1)
+NM_UTIL.playSound(lantern)
+assert(plays == 3, "not started again after a load's reset: " .. plays)
+"""
 
 
 AURA15 = """local this = {}
