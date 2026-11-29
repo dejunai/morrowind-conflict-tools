@@ -35,6 +35,7 @@ local storeEntranceChimesExit = require("mwpluginpatches.patches.storeEntranceCh
 local affreshShippingLog = require("mwpluginpatches.patches.affreshShippingLog")
 local killMertaFix = require("mwpluginpatches.patches.killMertaFix")
 local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravelAutosave")
+local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -53,9 +54,11 @@ end
 -- window-light intercept wraps its interop table at start and registers before and after those events.
 -- Immersive Travel registers its save block when a trip starts; the wrap and the priority-100
 -- autosave silence are in place from the start so they see that register.
+-- Potion drinking registers playItemSound and addSound at priority 1000 so they
+-- run before Character Sound Overhaul and Impact Sounds (default priority 0).
 -- All of that happens after this file loads, so the intercepts go in now and see every one.
 for _, patch in ipairs({ wtsMetadataLog, partyAlchemyModuleBox, kegDripCadence, essentialAttackerFilter, magicantMenuGuard,
-    attendMeRays, attendMeRecruitLabel, g7ContainersLinkCache, ruinesRelicsJournal, keepThisSale, gitdWindowLights, immersiveTravelAutosave }) do
+    attendMeRays, attendMeRecruitLabel, g7ContainersLinkCache, ruinesRelicsJournal, keepThisSale, gitdWindowLights, immersiveTravelAutosave, potionDrinkSound }) do
     local ok, err = pcall(patch.init)
     if not ok then
         mwse.log("[mwpluginpatches] An intercept failed to start: %s", tostring(err))

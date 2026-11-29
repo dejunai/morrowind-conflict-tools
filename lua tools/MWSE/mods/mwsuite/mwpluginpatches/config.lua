@@ -375,6 +375,9 @@ local function getDynamicDefaults()
 
         -- Immersive Travel: hide "You cannot save the game while travelling" for autosaves only
         immersiveTravelAutosaveEnabled = config.isImmersiveTravelInstalled(),
+
+        -- Potion drinking sound: gulp from CSO or Impact Sounds when present, else Drink
+        potionDrinkSoundEnabled = true,
     }
 end
 

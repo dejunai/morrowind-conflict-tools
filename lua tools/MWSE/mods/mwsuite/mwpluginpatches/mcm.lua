@@ -1,4 +1,5 @@
 local config = require("mwpluginpatches.config")
+local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
 
 local template = mwse.mcm.createTemplate("Plugin Compatibility Patches")
 template.onClose = function() config.save() end   -- not saveOnClose: config holds functions
@@ -340,6 +341,24 @@ itSaveCategory:createYesNoButton({
         .. "quicksave still shows it. Immersive Travel's files are not edited. Off unless Immersive Travel is "
         .. "installed. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "immersiveTravelAutosaveEnabled", table = config }),
+})
+
+-- Potion drinking sound: gulp samples, or the game's Drink sound
+local potionDrinkStatus = potionDrinkSound.hasGulpSamples() and " [Gulp samples detected]" or " [Vanilla Drink]"
+local potionDrinkCategory = behavior:createCategory("Potion Drinking Sound" .. potionDrinkStatus)
+
+potionDrinkCategory:createYesNoButton({
+    label = "Play a Gulp When Drinking a Potion",
+    description = "Drinking a potion from the inventory paper doll, by using it in the inventory, or with a "
+        .. "quick key should play a gulp, not the same glass clink used when you pick the bottle up. "
+        .. "Character Sound Overhaul and Impact Sounds already include gulp samples, but they play the "
+        .. "pickup or put-down clink on that path and stop the game's Drink sound. With this on, that "
+        .. "consume is claimed first and a random gulp is played from Sound\\4NM\\PotionDrink or "
+        .. "Sound\\CSO\\items\\potions\\us when those files are present. If they are not, the "
+        .. "game's Drink sound is used instead. Ingredients, pickup, and drop are left alone. Works "
+        .. "with Character Sound Overhaul, Impact Sounds, both, or neither. Those mods' files are not "
+        .. "edited. On by default. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "potionDrinkSoundEnabled", table = config }),
 })
 
 -- SECTION 14: SEYDA NEEN COAST GUARD: CONTRABAND
