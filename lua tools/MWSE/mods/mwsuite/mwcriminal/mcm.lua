@@ -86,7 +86,7 @@ yesNo(locks, "lockedNotification", "Show a notice for locked things",
 yesNo(locks, "lockedCrosshair", "Tint the crosshair on locked things",
     "With Essential Indicators installed, the crosshair turns orange over a locked door or container you have no key for.")
 yesNo(locks, "eveningLocks", "Owned homes lock in the evening",
-    "Homes lock outside opening hours (set below) and whenever their owner is away. Public places never lock, guild halls stay open to members, a dead owner's home is unlocked, and empty unowned rooms stay open. Replaces abot Door Locks.")
+    "Homes and shops lock outside opening hours (set below) and whenever their owner is away, including doors from a public interior such as a Vivec waistworks or canalworks. Public places never lock, guild halls stay open to members, a dead owner's home is unlocked, and empty unowned rooms stay open. The door back out of a shop or home is never locked by this, so you are not trapped inside. Replaces abot Door Locks.")
 yesNo(locks, "knocking", "Knock on locked doors",
     "Using a locked door without sneaking knocks on it and waits a few seconds. If someone willing inside answers, they open the door and you go in; they stand back from the doorway to let you through. If not, a brief message says there is no response. The chance is mainly their disposition toward you, plus a little for Speechcraft, Personality, reputation and a shared faction, and a little against lateness in the knock window and a bounty. It never goes above the cap or below the floor below. A second knock on the same door in the same hour gets the same answer. Replaces abot Door Locks knocking.")
 for _, s in ipairs({

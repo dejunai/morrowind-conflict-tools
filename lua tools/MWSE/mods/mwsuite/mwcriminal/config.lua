@@ -36,7 +36,7 @@ local defaults = {
     lockLevel = 38,
     highLockLevel = 58,
     publicNames = { "tavern", "inn", "club", "cornerclub", "temple", "shrine", "chapel", "guild", "plaza",
-        "district", "market", "waistworks", "underworks", "canton", "council", "hall", "fort" },
+        "district", "market", "waistworks", "underworks", "canalworks", "canton", "council", "hall", "fort" },
     highSecurityNames = { "bank", "vault" },
     blacklist = {},             -- key -> label; "obj:<id>" or "ref:<cell>|<id>|<x>,<y>"
     imported = false,
@@ -124,6 +124,24 @@ if not config.companionSettingsImported then
             config.companionDetection = true
         end
     end
+    shouldSave = true
+end
+
+-- a saved word list is kept, and any new default words are added
+local function mergeNames(key)
+    local have = {}
+    config[key] = config[key] or {}
+    for _, w in ipairs(config[key]) do have[w] = true end
+    local added = false
+    for _, w in ipairs(defaults[key]) do
+        if not have[w] then
+            config[key][#config[key] + 1] = w
+            added = true
+        end
+    end
+    return added
+end
+if mergeNames("publicNames") or mergeNames("highSecurityNames") then
     shouldSave = true
 end
 

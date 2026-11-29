@@ -379,6 +379,22 @@ local function onDetectSneak(e)
     return false   -- Stealth Overhaul (priority 1000) never sees it
 end
 
+local lastEvening
+
+local function applyEveningLocks()
+    if not config.enabled or not config.eveningLocks or not tes3.player then return end
+    local hour = tes3.worldController.hour.value
+    lastEvening = core.isEvening(hour)
+    core.applyCellLocks(tes3.player.cell, hour)
+end
+
+-- when opening hours start or end while the player is standing in a street or hall
+local function onEveningTick()
+    if not config.enabled or not config.eveningLocks or not tes3.worldController then return end
+    local evening = core.isEvening(tes3.worldController.hour.value)
+    if lastEvening ~= evening then applyEveningLocks() end
+end
+
 -- Only the player's friendly actors are swept: blacklisted strangers are handled per check by onDetectSneak.
 local function onCompanionSweep()
     if not (config.enabled and config.companionDetection) or tes3.menuMode() then return end
@@ -433,6 +449,7 @@ end
 local function onCellChanged(e)
     cancelPendingKnock()
     if opener and e.previousCell == opener.cell then restoreOpener() end
+    applyEveningLocks()
 end
 
 -- one MWSE.log line per switch that duplicates an original mod still switched on
@@ -503,11 +520,19 @@ event.register("keyDown", onInspectorKeyDown)
 event.register(tes3.event.loaded, function()
     opener = nil
     cancelPendingKnock()
+    lastEvening = nil
+    applyEveningLocks()
     timer.start({
         type = timer.simulate,
         duration = 0.35,
         iterations = -1,
         callback = onCompanionSweep,
+    })
+    timer.start({
+        type = timer.simulate,
+        duration = 1,
+        iterations = -1,
+        callback = onEveningTick,
     })
 end)
 event.register(tes3.event.modConfigReady, function() require("mwcriminal.mcm") end)

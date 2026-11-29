@@ -353,6 +353,59 @@ check(activate(wild) == nil and not wild.locked, "wilderness interiors aren't an
 ''')
 
 
+def test_evening_locks_interior_to_interior():
+    run(r'''
+local keeper = npc("jobasha")
+local shop = cell("Vivec, Jobasha's Rare Books", true, { keeper })
+local hall = cell("Vivec, Foreign Quarter Lower Waistworks", true)
+local shopDoor = door(shop, { from = hall })
+hour(21)
+check(activate(shopDoor) == false and shopDoor.locked, "a waistworks shop door locks after hours")
+fireKnock()
+hour(8)
+check(activate(shopDoor) == nil and not shopDoor.locked, "the same door unlocks in the morning")
+
+local saved = config.publicNames
+config.publicNames = { "tavern", "inn" }
+local canal = cell("Vivec, St. Delyn Canalworks", true)
+local canalDoor = door(cell("Vivec, St. Delyn Trader", true, { npc("trader") }), { from = canal })
+hour(21)
+check(activate(canalDoor) == false and canalDoor.locked, "a canalworks shop door locks even if the word is missing from publicNames")
+fireKnock()
+config.publicNames = saved
+
+local exitDoor = door(hall, { from = shop })
+hour(21)
+check(activate(exitDoor) == nil and not exitDoor.locked, "the door back to the waistworks is not locked")
+
+local unseen = cell("Vivec, Unvisited Shop", true)
+local unseenDoor = door(unseen, { from = hall })
+tes3.getActiveCells = function() return { hall } end
+tes3.player.cell = hall
+hour(21)
+check(activate(unseenDoor) == false and unseenDoor.locked, "an unowned shop whose NPCs are not loaded still locks after hours")
+fireKnock()
+tes3.getActiveCells = nil
+tes3.player.cell = town
+
+local keeper2 = npc("simine")
+local scanShop = cell("Vivec, Simine Fralinie: Bookeller", true, { keeper2 })
+local scanDoor = door(scanShop, { from = hall })
+hall.actors = { scanDoor }
+tes3.player.cell = hall
+hour(21)
+handlers.cellChanged({ cell = hall })
+check(scanDoor.locked and scanDoor.data.mwcriminalLocked, "entering the waistworks locks shop doors without activating them")
+
+local back = door(hall, { from = scanShop })
+scanShop.actors = { back }
+tes3.player.cell = scanShop
+handlers.cellChanged({ cell = scanShop })
+check(not back.locked, "entering the shop does not lock the door back to the hall")
+tes3.player.cell = town
+''')
+
+
 def test_knocking_moves_the_opener():
     run(r'''
 local host = npc("host", { name = "Host" })
@@ -606,8 +659,12 @@ local follower = mobile({ follow = true })
 tes3.mobilePlayer.isSneaking = true
 tes3.mobilePlayer.friendlyActors = { follower }
 handlers.loaded()
-check(timers[1] and timers[1].duration == 0.35 and timers[1].iterations == -1, "sweep repeats every 0.35 seconds")
-timers[1].callback()
+local sweep
+for _, t in ipairs(timers) do
+  if t.duration == 0.35 and t.iterations == -1 then sweep = t end
+end
+check(sweep, "sweep repeats every 0.35 seconds")
+sweep.callback()
 check(follower.isPlayerHidden and not follower.isPlayerDetected, "sweep keeps followers hidden while sneaking")
 ''')
 
@@ -622,7 +679,11 @@ local follower = { reference = { object = { id = "f" }, data = {} }, actorType =
 tes3.mobilePlayer.isSneaking = true
 tes3.mobilePlayer.friendlyActors = { follower }
 handlers.loaded()
-local sweep = timers[#timers].callback
+local sweep
+for _, t in ipairs(timers) do
+  if t.duration == 0.35 and t.iterations == -1 then sweep = t.callback end
+end
+check(sweep, "sweep repeats every 0.35 seconds")
 for _ = 1, 1000 do sweep() end
 check(proximityCalls == 0, "sweep called findActorsInProximity " .. proximityCalls .. " times")
 check(follower.isPlayerHidden and not follower.isPlayerDetected, "followers are still kept hidden")

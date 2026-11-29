@@ -85,7 +85,10 @@ end
 
 function core.isPublic(cell)
     if not cell then return false end
-    if core.matchesAny(cell.id, config.publicNames) then return true end
+    local id = cell.id or ""
+    if core.matchesAny(id, config.publicNames) then return true end
+    -- waistworks, canalworks, underworks: public canton halls even if a saved list lacks the word
+    if id:lower():find("works%f[%W]") then return true end
     for _, ref in ipairs(core.livingNPCs(cell)) do
         local class = ref.object.class
         if class and class.id:lower():find("publican", 1, true) then return true end
@@ -114,6 +117,23 @@ end
 
 function core.isEvening(hour)
     return hour < config.openHour or hour >= config.closeHour
+end
+
+-- a dest we can inspect (the player's cell, or one still in the active set). Unloaded
+-- interiors often yield no NPCs from iterateReferences, which is not the same as empty.
+local function cellIsActive(cell)
+    if not cell then return false end
+    if tes3.player and tes3.player.cell == cell then return true end
+    if tes3.getActiveCells then
+        local ok, active = pcall(tes3.getActiveCells)
+        if ok and type(active) == "table" then
+            for _, c in ipairs(active) do
+                if c == cell then return true end
+            end
+            return false
+        end
+    end
+    return true
 end
 
 -- the keyring's container, looked up once and then kept as a safe handle: hasKey runs each time the crosshair
@@ -166,7 +186,11 @@ function core.lockVerdict(door, hour)
     end
     local here = place(src)
     if not here or place(dest) ~= here or core.matchesAny(dest.id, SKIP_NAMES) then return nil end
-    if #core.livingNPCs(dest) == 0 then return "unlock" end
+    if #core.livingNPCs(dest) == 0 then
+        -- an empty room we can see stays open; a dest that is not loaded may still
+        -- have people inside, so after hours it is locked (Vivec shops off a hall)
+        if cellIsActive(dest) then return "unlock" end
+    end
     return core.isEvening(hour) and "lock" or "unlock"
 end
 
@@ -208,6 +232,18 @@ function core.applyVerdict(door, verdict)
     end
     if not locked then if door.data then door.data.mwcriminalLocked = nil end end
     return locked
+end
+
+-- lock or unlock every load door in a cell for the evening rule (a street or a public hall)
+function core.applyCellLocks(cell, hour)
+    if not cell or not cell.iterateReferences then return end
+    for ref in cell:iterateReferences(tes3.objectType.door) do
+        if ref.destination and ref.object and ref.object.objectType == tes3.objectType.door
+            and not (ref.data and ref.data.mwcriminalKnockOpened) then
+            local verdict = core.lockVerdict(ref, hour)
+            if verdict then core.applyVerdict(ref, verdict) end
+        end
+    end
 end
 
 -- who opens when the player knocks: awake hours, friendly enough, nearest to the arrival marker
