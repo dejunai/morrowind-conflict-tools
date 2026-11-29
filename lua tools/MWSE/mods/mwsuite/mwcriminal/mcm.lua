@@ -33,13 +33,13 @@ yesNo(theft, "plainPaperRequireSneak", "Require sneaking for owned plain paper",
 
 local sneak = page:createCategory("Detection")
 yesNo(sneak, "companionDetection", "Ignore detections from followers and listed actors",
-    "Prevents followers and actors on the companion detection list from spotting you. Use the switches below to include escorts, creature followers or all creatures.")
+    "Sneak-witness protection: followers and actors on the companion detection list do not spot you. Hostile creatures and creatures that are not following you still detect you and can attack. Use the switches below for escorts and creature followers.")
 yesNo(sneak, "includeCreatures", "Include creature followers",
-    "Counts creature followers (pack guars, pets) as followers for the option above.")
+    "Counts creature followers (pack guars, pets) as followers for sneak-witness protection.")
 yesNo(sneak, "includeEscorts", "Include escort quest targets",
     "Counts NPCs you are escorting on a quest as followers for the option above.")
-yesNo(sneak, "blacklistAllCreatures", "Blacklist all creatures",
-    "With detection protection on, all creatures count as blacklisted, including creatures that do not follow you.")
+yesNo(sneak, "blacklistAllCreatures", "Protect all creature followers",
+    "Sneak-witness protection for every creature that is following you, even if 'Include creature followers' is off. This never applies to wild or hostile creatures (fight 50 or more), so it cannot turn off combat.")
 yesNo(sneak, "debugMode", "Log detection suppressions",
     "For troubleshooting: writes a line to MWSE\\logs\\mwcriminal.log each time a follower or blacklisted actor is stopped from noticing you.")
 sneak:createKeyBinder({

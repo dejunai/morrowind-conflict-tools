@@ -392,14 +392,15 @@ local function onEveningTick()
     if lastEvening ~= evening then applyEveningLocks() end
 end
 
--- Only the player's friendly actors are swept: blacklisted strangers are handled per check by onDetectSneak.
+-- Only friendly actors that ignoredDetector allows: wild or hostile creatures are never hidden
+-- here. Strangers are handled per check by onDetectSneak.
 local function onCompanionSweep()
     if not (config.enabled and config.companionDetection) or tes3.menuMode() then return end
     local player = tes3.mobilePlayer
     if not player or not player.isSneaking then return end
 
     for mobile in tes3.iterate(player.friendlyActors or {}) do
-        if core.isCompanion(mobile) or interop.isBlacklisted(mobile) then
+        if core.ignoredDetector(mobile) then
             mobile.isPlayerDetected = false
             mobile.isPlayerHidden = true
             interop.clearSuspicion(mobile.reference)

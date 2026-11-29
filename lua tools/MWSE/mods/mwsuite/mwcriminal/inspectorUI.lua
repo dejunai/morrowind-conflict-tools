@@ -373,7 +373,7 @@ buildInspector = function()
     end)
 
     local summaryLbl = footer:createLabel({
-        text = string.format("(Custom Blacklisted: %d | Creature Auto-Blacklist: %s)",
+        text = string.format("(Custom Blacklisted: %d | Creature follower protection: %s)",
             blCount, config.blacklistAllCreatures and "ON" or "OFF")
     })
     summaryLbl.childAlignY = 0.5
@@ -441,7 +441,7 @@ buildBlacklist = function()
     filterRow.flowDirection = "left_to_right"
 
     local filterBtn = filterRow:createButton({
-        text = string.format("Blacklist All Creatures: [%s]", config.blacklistAllCreatures and "ENABLED" or "DISABLED")
+        text = string.format("Protect Creature Followers: [%s]", config.blacklistAllCreatures and "ENABLED" or "DISABLED")
     })
     filterBtn.autoWidth = true
     filterBtn.autoHeight = true
@@ -449,17 +449,17 @@ buildBlacklist = function()
         config.blacklistAllCreatures = not config.blacklistAllCreatures
         mwse.saveConfig("mwcriminal", config)
         if config.blacklistAllCreatures then
-            tes3.messageBox("All creatures are now blacklisted from stealth detection.")
+            tes3.messageBox("Creature followers are now sneak-witness protected. Wild and hostile creatures still detect you.")
         else
-            tes3.messageBox("Creatures will now detect sneaking normally.")
+            tes3.messageBox("Only listed actors and included followers are protected. Wild and hostile creatures still detect you.")
         end
         inspectorUI.refreshBlacklist()
     end)
 
     local filterLbl = filterRow:createLabel({
         text = config.blacklistAllCreatures
-            and "  (All animals, monsters, roosters, and ambient critters are ignored)"
-            or "  (Creatures detect sneaking normally. Click to ignore all creatures.)"
+            and "  (Creature followers are sneak-witness protected; wild and hostile creatures still detect you.)"
+            or "  (Click to protect creature followers as sneak witnesses. Wild and hostile creatures still detect you.)"
     })
     filterLbl.childAlignY = 0.5
     filterLbl.color = config.blacklistAllCreatures

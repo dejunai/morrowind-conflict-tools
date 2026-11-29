@@ -642,36 +642,56 @@ check(activate(other) == nil, "nothing happens while the master switch is off")
 
 def test_detection():
     run(r'''
+check(config.blacklistAllCreatures == false, "blacklistAllCreatures defaults off")
 local function mobile(opts)
   -- as in MWSE: isGuard is on the actor's instance, never on the base record
-  local base = { id = opts.id or "x", objectType = tes3.objectType.npc }
+  local objectType = opts.creature and tes3.objectType.creature or tes3.objectType.npc
+  local base = { id = opts.id or "x", objectType = objectType, aiConfig = { fight = opts.fight or 30 } }
   local ref = { baseObject = base, object = setmetatable({ isGuard = opts.guard }, { __index = base }), data = {} }
   return { reference = ref, actorType = opts.creature and tes3.actorType.creature or tes3.actorType.npc,
+    fight = opts.fight or 30,
+    isPlayerDetected = true, isPlayerHidden = false,
     hostileActors = opts.hostile and { { reference = tes3.player } } or {},
     inCombat = opts.hostile,
     aiPlanner = opts.follow and { getActivePackage = function() return { type = tes3.aiPackage.follow, targetActor = tes3.mobilePlayer } end } or nil }
 end
 local function detect(m)
+  m.isPlayerDetected, m.isPlayerHidden = true, false
   local e = { target = tes3.mobilePlayer, detector = m, isDetected = true }
   return handlers.detectSneak(e), e
 end
-local r, e = detect(mobile({ creature = true }))
-check(r == false and e.isDetected == false and e.detector.isPlayerHidden, "creatures don't detect")
+local function unsullied(m, e)
+  return e.isDetected == true and m.isPlayerDetected == true and m.isPlayerHidden == false
+end
+local r, e = detect(mobile({ creature = true, fight = 90, id = "centurion_steam" }))
+check(r == nil and unsullied(e.detector, e), "a wild hostile creature still detects")
 r, e = detect(mobile({ follow = true }))
 check(r == false and e.isDetected == false, "followers don't detect")
-r, e = detect(mobile({ creature = true, hostile = true }))
-check(r == nil and e.isDetected, "an attacker still detects")
+r, e = detect(mobile({ creature = true, hostile = true, fight = 90 }))
+check(r == nil and unsullied(e.detector, e), "an attacker still detects")
 r, e = detect(mobile({ guard = true, follow = true }))
 check(r == nil and e.isDetected, "guards still detect")
 r, e = detect(mobile({}))
 check(r == nil and e.isDetected, "ordinary NPCs still detect")
 
-config.blacklistAllCreatures = false
+-- a saved blacklistAllCreatures=true must not pacify wild or hostile creatures
+config.blacklistAllCreatures = true
+local steam = mobile({ creature = true, fight = 90, id = "centurion_steam" })
+r, e = detect(steam)
+check(r == nil and unsullied(steam, e), "saved blacklistAllCreatures=true still lets a wild steam centurion detect")
+r, e = detect(mobile({ creature = true, fight = 0, id = "scrib" }))
+check(r == nil and unsullied(e.detector, e), "a wild low-fight creature still detects")
+r, e = detect(mobile({ creature = true, follow = true, fight = 90 }))
+check(r == nil and unsullied(e.detector, e), "a hostile creature follower still detects")
+
 config.includeCreatures = false
-r, e = detect(mobile({ creature = true, follow = true }))
-check(r == nil and e.isDetected, "creature followers can be excluded from companion handling")
+r, e = detect(mobile({ creature = true, follow = true, fight = 30 }))
+check(r == false and e.isDetected == false, "blacklistAllCreatures protects creature followers when includeCreatures is off")
+config.blacklistAllCreatures = false
+r, e = detect(mobile({ creature = true, follow = true, fight = 30 }))
+check(r == nil and unsullied(e.detector, e), "creature followers can be excluded from companion handling")
 config.includeCreatures = true
-r, e = detect(mobile({ creature = true, follow = true }))
+r, e = detect(mobile({ creature = true, follow = true, fight = 30 }))
 check(r == false and not e.isDetected, "creature followers can be included")
 
 config.includeEscorts = false
@@ -726,15 +746,9 @@ for _ = 1, 1000 do sweep() end
 check(proximityCalls == 0, "sweep called findActorsInProximity " .. proximityCalls .. " times")
 check(follower.isPlayerHidden and not follower.isPlayerDetected, "followers are still kept hidden")
 
--- a blacklisted stranger (not a friendly actor) is still suppressed through the detectSneak event
-local chicken = { reference = { id = "chick00", object = { id = "chicken", objectType = tes3.objectType.creature }, data = {} },
-  actorType = tes3.actorType.creature, hostileActors = {} }
-local e = { target = tes3.mobilePlayer, detector = chicken, isDetected = true }
-check(handlers.detectSneak(e) == false and not e.isDetected and chicken.isPlayerHidden,
-  "blacklisted strangers are suppressed per detection event")
-
 -- cost guard: a sweep while standing returns before touching any actor list and allocates nothing
 tes3.mobilePlayer.isSneaking = false
+collectgarbage("collect")
 collectgarbage("collect")
 collectgarbage("stop")
 local before = collectgarbage("count")
@@ -743,6 +757,23 @@ local grown = collectgarbage("count") - before
 collectgarbage("restart")
 check(grown < 1, string.format("10000 standing sweeps allocated %.1f KB", grown))
 check(proximityCalls == 0, "no proximity scan at all")
+
+-- an explicitly listed NPC stranger (not a friendly actor) is still suppressed through detectSneak
+config.companionBlacklist["listed_npc"] = true
+local stranger = { reference = { id = "listed00", object = { id = "listed_npc", objectType = tes3.objectType.npc }, data = {} },
+  actorType = tes3.actorType.npc, fight = 30, hostileActors = {}, isPlayerDetected = true, isPlayerHidden = false }
+local e = { target = tes3.mobilePlayer, detector = stranger, isDetected = true }
+check(handlers.detectSneak(e) == false and not e.isDetected and stranger.isPlayerHidden,
+  "listed strangers are suppressed per detection event")
+
+-- a wild creature is not, even when the saved all-creature-followers switch is on
+config.blacklistAllCreatures = true
+local chicken = { reference = { id = "chick00", object = { id = "chicken", objectType = tes3.objectType.creature,
+    aiConfig = { fight = 0 } }, data = {} },
+  actorType = tes3.actorType.creature, fight = 0, hostileActors = {}, isPlayerDetected = true, isPlayerHidden = false }
+e = { target = tes3.mobilePlayer, detector = chicken, isDetected = true }
+check(handlers.detectSneak(e) == nil and e.isDetected == true and chicken.isPlayerDetected == true
+    and chicken.isPlayerHidden == false, "a wild creature is not suppressed as a listed stranger")
 ''')
 
 
@@ -950,10 +981,11 @@ io.open = function(path)
 end
 config.debugMode = true
 handlers.detectSneak({ target = tes3.mobilePlayer, isDetected = true, detector = {
-  reference = { id = "chicken00", object = { id = "chicken", objectType = tes3.objectType.creature }, data = {} },
-  actorType = tes3.actorType.creature, hostileActors = {} } })
+  reference = { id = "follower00", object = { id = "follower", objectType = tes3.objectType.npc }, data = {} },
+  actorType = tes3.actorType.npc, fight = 30, hostileActors = {},
+  aiPlanner = { getActivePackage = function() return { type = tes3.aiPackage.follow, targetActor = tes3.mobilePlayer } end } } })
 check(#logs == 0, "suppressions must stay out of MWSE.log")
-check(table.concat(written):find("chicken00", 1, true), "the suppression is not in mwcriminal.log")
+check(table.concat(written):find("follower00", 1, true), "the suppression is not in mwcriminal.log")
 ''')
 
 
@@ -1070,3 +1102,11 @@ check(config.factionOwnership == false, "a fresh install starts off")
 local config = require("mwcriminal.config")
 check(config.factionOwnership == false, "a choice made in the MCM is kept")
 ''', "{ sneakToSteal = true, factionOwnership = false, imported = true }")
+
+
+def test_luajit_loadfile_mwcriminal():
+    for name in ("config.lua", "core.lua", "main.lua", "mcm.lua", "inspectorUI.lua", "interop.lua"):
+        path = os.path.join(MODS, "mwcriminal", name)
+        out = subprocess.run([LUAJIT, "-e", "assert(loadfile([[%s]]))" % path.replace("\\", "/")],
+                             capture_output=True, text=True, cwd=ROOT)
+        assert out.returncode == 0, name + "\n" + out.stdout + out.stderr

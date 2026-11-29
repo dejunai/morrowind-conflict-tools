@@ -440,12 +440,56 @@ local function followsPlayer(mobile)
     return package.target == tes3.player or package.target == tes3.mobilePlayer
 end
 
+-- engine fight, or the base AI fight if the mobile has not been stamped yet
+local function actorFight(mobile, ref)
+    local fight = mobile and mobile.fight
+    if type(fight) == "number" then return fight end
+    if type(fight) == "table" then return tonumber(fight.current or fight.base) or 0 end
+    local ai = ref and ref.object and ref.object.aiConfig
+    if ai and type(ai.fight) == "number" then return ai.fight end
+    return 0
+end
+
+-- actually following the player: AI follow/escort, Attend Me, or a friendly-actor slot.
+-- not gated on includeCreatures, so a pack guar still counts as a follower here
+local function isPlayerFollower(mobile)
+    if not mobile or mobile == tes3.mobilePlayer then return false end
+    local ref = mobile.reference
+    if not ref or mobile.isDead or ref.disabled or ref.deleted then return false end
+    if type(ref.isValid) == "function" and not ref:isValid() then return false end
+    if followsPlayer(mobile) then return true end
+    if ref.data and (ref.data.attendMeCompanion == true or ref.data.attendMe == true) then return true end
+    local hasAttendMe, attendMe = pcall(require, "AttendMeMWSE.followers")
+    if hasAttendMe and attendMe and type(attendMe.isFollower) == "function" then
+        local ok, isFollower = pcall(attendMe.isFollower, ref)
+        if ok and isFollower then return true end
+    end
+    local friendlies = tes3.mobilePlayer and tes3.mobilePlayer.friendlyActors or {}
+    if tes3.iterate then
+        for friendly in tes3.iterate(friendlies) do
+            if friendly == mobile then return true end
+        end
+    else
+        for _, friendly in ipairs(friendlies) do
+            if friendly == mobile then return true end
+        end
+    end
+    return false
+end
+
+-- sneak-witness list only: explicit IDs, or (when the switch is on) creature followers.
+-- never every creature in the cell; a saved blacklistAllCreatures=true must stay harmless
+-- for wild and hostile creatures
 function core.isStealthBlacklisted(actor)
     if not actor then return false end
     local ref = actor.reference or actor
     if not ref or not ref.object then return false end
     if core.isExplicitlyStealthBlacklisted(ref) then return true end
-    return config.blacklistAllCreatures and isCreature(actor, ref) or false
+    local mobile = (actor.actorType and actor) or ref.mobile
+    if config.blacklistAllCreatures and mobile and isCreature(mobile, ref) and isPlayerFollower(mobile) then
+        return true
+    end
+    return false
 end
 
 function core.isExplicitlyStealthBlacklisted(ref)
@@ -507,11 +551,18 @@ function core.isCompanion(mobile)
     return false
 end
 
+-- true only for real followers, pets, and explicitly listed actors.
+-- never a wild creature, and never a creature with fight >= 50, even if listed
+-- or if a saved config still has blacklistAllCreatures=true
 function core.ignoredDetector(mobile)
     local ref = mobile and mobile.reference
     if not ref or mobile.isDead then return false end
-    if core.isExplicitlyStealthBlacklisted(ref) then return true end
     if actorFightsPlayer(mobile) or isGuard(ref) then return false end
+    if isCreature(mobile, ref) then
+        if actorFight(mobile, ref) >= 50 then return false end
+        if not isPlayerFollower(mobile) then return false end
+    end
+    if core.isExplicitlyStealthBlacklisted(ref) then return true end
     return core.isStealthBlacklisted(mobile) or core.isCompanion(mobile)
 end
 
