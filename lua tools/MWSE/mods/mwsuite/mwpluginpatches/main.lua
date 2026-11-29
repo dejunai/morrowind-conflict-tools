@@ -8,6 +8,7 @@ local friendsAndFrensLore = require("mwpluginpatches.patches.friendsAndFrensLore
 local lostHeirDelay = require("mwpluginpatches.patches.lostHeirDelay")
 local mabrDist = require("mwpluginpatches.patches.mabrDist")
 local talesHandwritingFix = require("mwpluginpatches.patches.talesHandwritingFix")
+local bitterAndBlightedTopicFix = require("mwpluginpatches.patches.bitterAndBlightedTopicFix")
 local trainerLogUnlock = require("mwpluginpatches.patches.trainerLogUnlock")
 local coastGuardContraband = require("mwpluginpatches.patches.coastGuardContraband")
 local graphicHerbalismRespawn = require("mwpluginpatches.patches.graphicHerbalismRespawn")
@@ -100,6 +101,11 @@ local function onInitialized()
     -- 10. Clean Tales of Seyda Neen: Illegible Handwriting Dialogue Filter
     if config.talesHandwritingFixEnabled and config.isTalesOfSeydaNeenActive() then
         talesHandwritingFix.init()
+    end
+
+    -- 10b. Bitter and Blighted: Abaesen-Pulu Egg Mine topic filter
+    if config.bitterAndBlightedTopicFixEnabled and config.isBitterAndBlightedActive() then
+        bitterAndBlightedTopicFix.init()
     end
 
     -- 11. Trainer Log: Auto-Unlock Training Topics

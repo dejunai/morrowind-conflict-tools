@@ -218,6 +218,16 @@ talesCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "talesHandwritingFixEnabled", table = config }),
 })
 
+-- SECTION 11b: BITTER AND BLIGHTED
+local bitterCategory = quests:createCategory(string.format("Bitter and Blighted: Dialogue Fix%s",
+    getStatusText(config.isBitterAndBlightedActive())))
+
+bitterCategory:createYesNoButton({
+    label = "Hide 'Abaesen-Pulu Egg Mine' Topic After the Quest",
+    description = "Once you have finished Bitter and Blighted (cured the queen, killed her, or turned Arrille down), people in Seyda Neen stop offering the 'Abaesen-Pulu Egg Mine' topic. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "bitterAndBlightedTopicFixEnabled", table = config }),
+})
+
 -- SECTION 12: TRAINER LOG
 local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
     getStatusText(config.isTrainerLogActive())))
