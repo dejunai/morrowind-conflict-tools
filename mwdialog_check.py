@@ -142,7 +142,7 @@ from mwdialog_restore import (  # noqa: E402,F401
     BAK_RE, CLEANUP_BAK_RE, DATES_UNDO_FILE, restore_all, restore_backups, restore_dates, run_clean_up, run_clean_up_undo)
 from mwdialog_ownership import door_owner_verdicts, item_owner_verdicts  # noqa: E402,F401
 from mwdialog_footing import (  # noqa: E402,F401
-    find_float_drops, find_footing, ModelShapes, Placements, RESCUE_DATA, SUNK as ACTOR_SUNK, write_rescue_data)
+    ADRIFT_GAP, find_adrift, find_float_drops, find_footing, ModelShapes, Placements, RESCUE_DATA, SUNK as ACTOR_SUNK, write_rescue_data)
 from mwdialog_anthology_override import (  # noqa: E402
     absolute_script_positions, find_moves, incompatible_land_plugins)
 from mwdialog_pathgrid import (PATHGRID_CACHE_FILE, PATHGRID_FIXES_FILE, load_pathgrid_cache,  # noqa: E402
@@ -6691,6 +6691,7 @@ def fix_cell_winners(args, plugins, report=None):
     actor_ids, cont_ids, loser_text = set(), set(), defaultdict(list)
     npc_class, npc_name, npc_refs = {}, {}, {}  # NPC id -> class / name; ref key -> (cell key, NPC id) placed
     npc_dead = set()                             # NPC ids placed as bodies
+    all_script_text = []                         # every script's source and dialogue result, as bytes
     heads = {}                                   # cell key -> latest head
     xheads = defaultdict(list)                   # chosen interior -> [(plugin, head)] in load order
     xver = defaultdict(list)                     # (interior, ref key) -> [(plugin, group, block)]
@@ -6715,6 +6716,8 @@ def fix_cell_winners(args, plugins, report=None):
                 if iv and vh and len(iv) >= 8 and len(vh) >= 4 + 65 * 65:
                     land_vers[struct.unpack_from("<ii", iv)].append((pi, hashlib.md5(vh[:4 + 65 * 65], usedforsecurity=False).digest(), off))
                 continue
+            if tag in ("SCPT", "INFO"):              # what scripts and dialogue name: never adrift by mistake
+                all_script_text.append(first_sub(body, b"SCTX" if tag == "SCPT" else b"BNAM") or b"")
             if tag in ("MISC", "BOOK", "WEAP", "ARMO", "CLOT", "ALCH", "INGR", "APPA", "LOCK", "PROB", "REPA",
                        "LEVI"):
                 nm = first_sub(body, b"NAME")
@@ -7407,6 +7410,31 @@ def fix_cell_winners(args, plugins, report=None):
                 print(f"      {line}")
             if len(float_left) > 10:
                 print(f"      ... and {len(float_left) - 10} more")
+
+    # objects a mod left hanging in the sky (a tree at 19000 over the sea), in every outdoor cell: nothing under
+    # them for ADRIFT_GAP, nothing scripted or named by a script, not a stash. Deleted here, listed. Before the
+    # pathgrids, which then don't steer around them.
+    if not tag_of:
+        tag_of, model_of, _scripted = object_info(order)
+    print("  Objects adrift: checking every outdoor cell for objects with nothing under them...", file=sys.stderr,
+          flush=True)
+    MC = mastercheck_module()
+    adrift, adrift_left = find_adrift(
+        world, out, tag_of, model_of, object_info(order)[2],
+        lambda: set().union(*(MC.script_ids(t.decode(ENC, MW_ERRORS)) for t in all_script_text)), shapes)
+    for bk, ck, grp, oid, _line in adrift:
+        put(ck, grp, bk, [["FRMR", b""], ["NAME", oid.encode(ENC, MW_ERRORS) + b"\0"], ["DELE", struct.pack("<I", 0)]])
+        out_heads.setdefault(ck, heads.get(ck))
+    if adrift:
+        print(f"  Objects adrift: {len(adrift)} with nothing under them for {ADRIFT_GAP:.0f} units or more deleted:")
+        for *_x, line in adrift[:20]:
+            print(f"      {line}")
+        if len(adrift) > 20:
+            print(f"      ... and {len(adrift) - 20} more")
+    if adrift_left:
+        print(f"  Objects adrift: {len(adrift_left)} high up and left as they are (check them in the game):")
+        for line in adrift_left:
+            print(f"      {line}")
 
     # pathgrids walking people into what a mod their plugin doesn't know built. Runs after all that moves objects.
     # --full runs this only on the last --fix (FULL_FINAL_PASS), after --clean and the last --sort.
