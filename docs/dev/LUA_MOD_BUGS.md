@@ -14,12 +14,15 @@ This log records genuine bugs in third-party MWSE Lua mods that have been repair
 * **Files**:
   * `Data Files\MWSE\mods\tauer\animated-dialogue\services\nodes\nodeResolver.lua` (lines 11–22)
   * `Data Files\MWSE\mods\tauer\animated-dialogue\services\actors\actorPoseBlender.lua` (lines 58–72)
+  * `Data Files\MWSE\mods\tauer\animated-dialogue\services\particles\particleController.lua` (`onRender`)
 * **Bugs**:
   1. **Cyclic Controller Infinite Loop**: When traversing scene nodes in `nodeResolver.lua`, cyclic controller parent/child links caused `while controller do` to enter an infinite loop and freeze the process.
   2. **180° Actor Facing Flip on Dialogue Close**: During dialogue exit transition, `actorPoseBlender:capture()` traversed all bones starting with `Bip` and slerped their rotations back to vanilla idle poses. Blending root transform bones (`Bip01`, `Bip01 NonAccum`, `Bip01 Footsteps`, `Root Bone`) caused quaternion antipodal flips and desynchronized the actor's orientation from Morrowind's native facing, making NPCs (such as Sellus Gravius) abruptly snap 180° away.
+  3. **Cached Particle Controller Access Violation During Dialogue**: `particleController.onRender` (every `tes3.event.render` while dialogue is open) cached `niParticleSystemController` pointers at dialogue start and called `controller.target:update` on them so particles kept moving while the world was paused. A pointer the engine had freed access-violated in `matrix33::multiplyMatrix` (MWSE.log 2026-11-29, talking to Better Bounties' `KJS_tomb_guard`). Checking a cached Ni pointer for liveness can itself access-violate.
 * **Fixes**:
   1. In `nodeResolver.lua`, added a `seen = {}` lookup table inside the traversal loop to break out immediately if a controller is visited more than once.
   2. In `actorPoseBlender.lua`, added an explicit guard in `this:capture()` skipping root transform bones (`name ~= "Bip01" and name ~= "Bip01 NonAccum" and name ~= "Bip01 Footsteps" and name ~= "Root Bone"`).
+  3. In `particleController.lua` (luafix `KB53`), keep the per-render-frame update only while dialogue is open (unregister on dialogue end, MenuDialog close, `loaded`, and `cellChanged`). Re-resolve controllers from the live `tes3reference.sceneNode` only when that sceneNode identity changes; drop entries whose reference is invalid, deleted, disabled, or has no sceneNode; unregister when the list is empty. `particleAnimator.lua` is not edited.
 
 ---
 
@@ -651,8 +654,9 @@ KB18 (the WBSR save-block conflict stays in `mwsaveguard.wbsr_bard`).
   MWSE Set Bonus, MWSE Lanterns, Dynamic Object Replacer, and Watch the Skies (15 files). Typical defects:
   indexing `tes3.player`, a cell, item data or a mobile before it exists; starting a timer or registering an
   event again on every load; concatenating a boolean into a log line.
-* **Logic (`KB49`)**: Animated Dialogue's pose blender blends the root bones and flips the actor 180 degrees
-  against the engine's facing when dialogue ends.
+* **Logic (`KB49`, `KB53`)**: Animated Dialogue's pose blender blends the root bones and flips the actor 180 degrees
+  against the engine's facing when dialogue ends. Its particle pass cached `niParticleSystemController` pointers
+  and access-violated on a freed one every render frame during dialogue (`particleController.lua`).
 
 The catalog in docs/MORE_INFO.md lists each rule and the exact relative `Data Files\MWSE` paths. First-party
 mwsuite files are never patched: their names live in `lua tools\MWSE\mods\mwsuite\ownmods.json`.
