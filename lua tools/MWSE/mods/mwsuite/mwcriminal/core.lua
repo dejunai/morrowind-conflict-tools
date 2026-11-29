@@ -21,6 +21,23 @@ function core.matchesAny(name, words)
     return false
 end
 
+-- ladders, trapdoors and hatches are load doors, but they are access, not a shop front
+local ACCESS_WORDS = { "ladder", "trapdoor", "hatch" }
+
+local function compact(s)
+    return (s or ""):lower():gsub("[%s_%-]", "")
+end
+
+function core.isLadderOrHatch(door)
+    local obj = door and door.object
+    if not obj then return false end
+    local text = compact(obj.id) .. compact(obj.name) .. compact(obj.mesh)
+    for _, w in ipairs(ACCESS_WORDS) do
+        if text:find(w, 1, true) then return true end
+    end
+    return false
+end
+
 function core.isSneaking()
     return tes3.mobilePlayer ~= nil and tes3.mobilePlayer.isSneaking
 end
@@ -173,8 +190,9 @@ function core.lockVerdict(door, hour)
     local src = door.cell
     if not dest or not src or core.isOutside(dest) or dest == src then return nil end
     if door.object.script then return nil end             -- quest and lock-script doors keep their own logic
+    if core.isLadderOrHatch(door) then return nil end     -- ladders and sewer hatches are never evening-locked
+    if core.isPublic(dest) then return nil end            -- a door into a hall, plaza or tavern is not a shop front
     if not (core.isOutside(src) or core.isPublic(src)) then return nil end   -- never lock the player in a home
-    if core.isPublic(dest) then return "unlock" end
     local owner = tes3.getOwner({ reference = door })
     if owner and owner.objectType == tes3.objectType.faction then
         if core.hasAccess(door) then return "open" end
@@ -234,14 +252,25 @@ function core.applyVerdict(door, verdict)
     return locked
 end
 
+-- apply the evening rule to one door; if mwcriminal no longer manages it, drop only our own lock
+function core.applyEveningDoor(door, hour)
+    local verdict = core.lockVerdict(door, hour)
+    if verdict then
+        return core.applyVerdict(door, verdict)
+    end
+    if door.data and door.data.mwcriminalLocked then
+        core.unlock(door)
+    end
+    return tes3.getLocked({ reference = door })
+end
+
 -- lock or unlock every load door in a cell for the evening rule (a street or a public hall)
 function core.applyCellLocks(cell, hour)
     if not cell or not cell.iterateReferences then return end
     for ref in cell:iterateReferences(tes3.objectType.door) do
         if ref.destination and ref.object and ref.object.objectType == tes3.objectType.door
             and not (ref.data and ref.data.mwcriminalKnockOpened) then
-            local verdict = core.lockVerdict(ref, hour)
-            if verdict then core.applyVerdict(ref, verdict) end
+            core.applyEveningDoor(ref, hour)
         end
     end
 end

@@ -403,6 +403,44 @@ tes3.player.cell = scanShop
 handlers.cellChanged({ cell = scanShop })
 check(not back.locked, "entering the shop does not lock the door back to the hall")
 tes3.player.cell = town
+
+local under = cell("Vivec, Telvanni Underworks", true)
+local canalHall = cell("Vivec, Telvanni Canalworks", true, { npc("beggar") })
+local trap = door(canalHall, { from = under })
+trap.object.id = "Velothi_Sewer_Door"
+trap.object.name = "Trapdoor"
+trap.object.mesh = "f\\Velothi_Sewer_Door.NIF"
+hour(21)
+check(activate(trap) == nil and not trap.locked, "underworks trapdoors to the canalworks stay unlocked")
+
+local hallDoor = door(canalHall, { from = under })
+hallDoor.object.id = "in_velothismall_ndoor_01"
+hallDoor.object.name = "Wooden Door"
+check(activate(hallDoor) == nil and not hallDoor.locked, "a plain door into a canalworks is not evening-locked")
+
+local leftover = door(canalHall, { from = under, locked = true })
+leftover.object.id = "Velothi_Sewer_Door"
+leftover.object.name = "Trapdoor"
+leftover.data.mwcriminalLocked = true
+under.actors = { leftover }
+tes3.player.cell = under
+handlers.cellChanged({ cell = under })
+check(not leftover.locked and not leftover.data.mwcriminalLocked, "mwcriminal releases its own lock on a trapdoor it no longer manages")
+
+local pluginTrap = door(canalHall, { from = under, locked = true })
+pluginTrap.object.id = "Velothi_Sewer_Door"
+pluginTrap.object.name = "Trapdoor"
+under.actors = { pluginTrap }
+handlers.cellChanged({ cell = under })
+check(pluginTrap.locked and not pluginTrap.data.mwcriminalLocked, "a plugin lock on a trapdoor is left alone")
+
+local homeDest = cell("Vivec, Some House", true, { npc("resident") })
+local ladder = door(homeDest, { from = hall })
+ladder.object.id = "in_redoran_ladder_01"
+ladder.object.name = "Ladder"
+ladder.object.mesh = "i\\In_redoran_ladder_01.NIF"
+check(activate(ladder) == nil and not ladder.locked, "a ladder is never evening-locked, even into a home")
+tes3.player.cell = town
 ''')
 
 

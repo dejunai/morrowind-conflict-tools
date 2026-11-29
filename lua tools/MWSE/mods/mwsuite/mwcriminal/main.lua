@@ -254,11 +254,8 @@ local function onDoor(door)
     -- a knock that just opened this door must stay unlocked so a standing use can go in; sneaking may lock again
     local knockOpened = door.data and door.data.mwcriminalKnockOpened
     if config.eveningLocks and not (knockOpened and not core.isSneaking()) then
-        local verdict = core.lockVerdict(door, tes3.worldController.hour.value)
-        if verdict then
-            core.applyVerdict(door, verdict)
-            if door.data and tes3.getLocked({ reference = door }) then door.data.mwcriminalKnockOpened = nil end
-        end
+        core.applyEveningDoor(door, tes3.worldController.hour.value)
+        if door.data and tes3.getLocked({ reference = door }) then door.data.mwcriminalKnockOpened = nil end
     end
     if not tes3.getLocked({ reference = door }) or core.hasKey(door) or core.isSneaking() then
         if knockOpened and door.data and not tes3.getLocked({ reference = door }) then
