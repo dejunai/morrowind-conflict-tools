@@ -200,6 +200,11 @@ function config.isAFFreshActive()
         or tes3.findDialogue("fetch a book") ~= nil
 end
 
+-- Immersive Travel (patches/immersiveTravelAutosave): hide its mid-travel save warning for autosaves
+function config.isImmersiveTravelInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/rfuzzo/ImmersiveTravel/main.lua")) or false
+end
+
 -- true when a mod's Lua file (path under Data Files/MWSE/mods) contains text; used to see an old luafix edit
 -- ("-- local fix (KPn)") so an intercept doing the same job stands down. Read only, once per intercept at start.
 function config.modFileHas(relativePath, text)
@@ -356,6 +361,9 @@ local function getDynamicDefaults()
 
         -- AFFresh: any book named Warehouse Shipping Log counts for Raflod's fetch-a-book quest
         affreshShippingLogEnabled = config.isAFFreshActive(),
+
+        -- Immersive Travel: hide "You cannot save the game while travelling" for autosaves only
+        immersiveTravelAutosaveEnabled = config.isImmersiveTravelInstalled(),
     }
 end
 

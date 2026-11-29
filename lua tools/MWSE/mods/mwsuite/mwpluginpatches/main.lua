@@ -33,6 +33,7 @@ local gitdWindowLights = require("mwpluginpatches.patches.gitdWindowLights")
 local mapFastTravel = require("mwpluginpatches.patches.mapFastTravel")
 local storeEntranceChimesExit = require("mwpluginpatches.patches.storeEntranceChimesExit")
 local affreshShippingLog = require("mwpluginpatches.patches.affreshShippingLog")
+local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravelAutosave")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -49,9 +50,11 @@ end
 -- too. Keep This registers its own barterOffer and inventory tile-click hooks here, so they are in place when
 -- a barter menu opens. Glow in the Dahrk registers its reference and simulate handlers at file scope; the
 -- window-light intercept wraps its interop table at start and registers before and after those events.
+-- Immersive Travel registers its save block when a trip starts; the wrap and the priority-100
+-- autosave silence are in place from the start so they see that register.
 -- All of that happens after this file loads, so the intercepts go in now and see every one.
 for _, patch in ipairs({ wtsMetadataLog, partyAlchemyModuleBox, kegDripCadence, essentialAttackerFilter, magicantMenuGuard,
-    attendMeRays, attendMeRecruitLabel, g7ContainersLinkCache, ruinesRelicsJournal, keepThisSale, gitdWindowLights }) do
+    attendMeRays, attendMeRecruitLabel, g7ContainersLinkCache, ruinesRelicsJournal, keepThisSale, gitdWindowLights, immersiveTravelAutosave }) do
     local ok, err = pcall(patch.init)
     if not ok then
         mwse.log("[mwpluginpatches] An intercept failed to start: %s", tostring(err))

@@ -311,6 +311,21 @@ affreshLogCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "affreshShippingLogEnabled", table = config }),
 })
 
+-- Immersive Travel: hide mid-travel save warning for autosaves
+local itSaveCategory = behavior:createCategory(string.format("Immersive Travel: Saving While Travelling%s",
+    getStatusText(config.isImmersiveTravelInstalled())))
+
+itSaveCategory:createYesNoButton({
+    label = "Hide the Travel Save Warning for Autosaves",
+    description = "Immersive Travel (rfuzzo) blocks saving while you are on a gondola, silt strider, or other "
+        .. "mount, and shows 'You cannot save the game while travelling'. An autosave from Sophisticated Save "
+        .. "System, or the engine autosave, can fire mid-trip and bring that box up on its own. With this on, "
+        .. "an autosave during a trip is still blocked, but the message is hidden. A save from the menu or a "
+        .. "quicksave still shows it. Immersive Travel's files are not edited. Off unless Immersive Travel is "
+        .. "installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "immersiveTravelAutosaveEnabled", table = config }),
+})
+
 -- SECTION 14: SEYDA NEEN COAST GUARD: CONTRABAND
 local cgCategory = quests:createCategory(string.format("Seyda Neen Coast Guard: Contraband%s",
     getStatusText(config.isCoastGuardContrabandActive())))
