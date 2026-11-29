@@ -1,0 +1,387 @@
+# Changelog (DRAFT, rebuilt 2026-11-29)
+
+Morrowind Conflict Tools: mwdialog_check, mwdialog_luafix, vortex_tidy, `--play`, and the mw* MWSE Lua suite.
+By dej (dejunai).
+
+This is a reconstruction, not a log kept at the time. It was rebuilt from the git history, the GitHub
+release pages, the fix archive (`conflict-tools\backups\fixes.archive.txt`), the sort undo log
+(`generated\mwdialog_loadorder_undo.txt`), the legacy script backups (`backups\legacy\scripts\*.bak_*`),
+the deploy backups (`_deploy_backups\`, beside the project folder) and file dates in the Steam install. Short hashes are
+git commits. Dates are Pacific time (PT). Anything marked "(approx.)" is dated from a backup file or a
+log entry, not a commit. The "Sources and gaps" section at the end lists what could not be recovered.
+
+The format loosely follows Keep a Changelog. Newest first.
+
+Keeping this file current: every change that ships gets an entry here, under [Unreleased] until it is
+released. Each release section has a Tests line with the results of the test suites for what went into
+that release zip (Python 3.15 and 3.9, run on the released code), not per commit. Releases from before
+this rule say "not recorded" where no count was kept at the time.
+
+---
+
+## [Unreleased] (after v0.95-beta)
+
+### Fixed
+- luafix now writes through Vortex hard links when it patches a file in place, so the staged file that
+  wins in Data Files keeps its patch. Before this, a patched file could be split from its Vortex copy and
+  the old version kept loading (the repeated Tamriel Data / KB52 errors). (2c9af6c, 2026-11-28)
+- luafix KB53: Animated Dialogue 2.4.0 no longer crashes on particle controllers that were freed while
+  dialogue was open. Controllers are looked up again from the live scene, dead references are dropped,
+  and the per-frame handler runs only while a dialogue is open. (b2a48db, 2026-11-29)
+
+### Lua suite
+- mwcriminal (MWS-29): evening knocks stay open; a knock may or may not be answered, mainly from
+  disposition; a real knock sound now ships (the Pixabay recording replaces the generated wav).
+  (be8250e, e9cfd48, e9e8334, 2026-11-28)
+- mwpluginpatches (MWS-31): items marked with Keep This are blocked from barter offers. (148762d)
+- mwpluginpatches (MWS-32): Glow in the Dahrk window lights no longer stack. (12e94aa)
+- mwcompanions (MWS-33): companion aggression controls. (18f03dd, 2026-11-29)
+- mwcriminal (MWS-29): a successful knock also takes the player inside. (6f1f200)
+- mwcriminal: after-hours shop doors are locked from public interiors; ladders and sewer hatches are
+  never evening-locked; hostile or wild creature detection is no longer suppressed. (1e4b03c, cb046bf,
+  fd8f382)
+- mwpluginpatches: the Abaesen-Pulu Egg Mine topic is hidden after Bitter and Blighted ends; any
+  Warehouse Shipping Log counts for AFFresh; Store Entrance Chimes ring when leaving a shop; map fast
+  travel only goes to visited places, and works through map icons; the Immersive Travel save warning is
+  hidden for autosaves; Kill Merta is no longer completed from the rumor; drinking a potion plays a gulp.
+  (b6074e8, 2ec36bc, 6660bc4, 383320e, 3ae28b5, 5b1b81c, 2e3ae90)
+- mwpluginpatches: with Sorry We're Closed installed, Immersive Travel's "Take me to..." uses that mod's
+  service refusal for the NPC at the current hour; a refused service shows the refusal line and the travel
+  menu does not open. (a1970f7)
+- mwcriminal: sneak-witness protection covers creature followers and non-hostile creatures (such as
+  Seyda Neen farm animals); hostile creatures always detect the player, and hostile ids are scrubbed from
+  the saved list. (b47ffee)
+
+---
+
+## [0.95-beta] - 2026-11-28 (published 19:46 PT)
+
+Tests (release zip): not recorded.
+
+### Fixed
+- Asset check: when a model names a texture the game cannot find, `--fix` first looks for a real texture
+  with the same file name (in `.Orphaned`, an undeployed Vortex folder, another Data Files folder, Vortex
+  staging or a BSA) and copies it to the path the model names. A grey placeholder (or flat normal map)
+  is used only when no real source exists, and a grey stand-in from an earlier run is replaced once a
+  real one turns up. (0c78940)
+
+### Changed
+- Docs: dialogue response links are now described the way the checker handles them. INFO responses are a
+  doubly linked list (INAM/PNAM/NNAM); placement goes by PNAM; a broken NNAM is a note (a self-pointing
+  NNAM is cleared); only a loop in one plugin's own PNAM links is an error. (16178ff)
+- Version string set to 0.95-beta. (ee472c6)
+
+---
+
+## [0.94-beta] - 2026-11-28 (published 17:43 PT)
+
+Tests (release zip): not recorded.
+
+### Added
+- luafix A6: a `cell.region` read is guarded when the value is provably a cell (a cell's region is nil in
+  interiors and in exteriors no region covers). (4abdbf2)
+- luafix A7: `spellResist`, `magicEffectRemoved`, `magicEffectActivated` and `activate` handlers get a
+  nil guard on `.target.mobile`. (4abdbf2)
+
+### Fixed
+- `test_version.py` still collects in a checkout that does not vendor `release.py`. (3ad8705)
+
+### Changed
+- `docs/dev/LUA_MOD_BUGS.md` uses relative links. (3a65162)
+- Version string set to 0.94-beta. (2ba4f5d)
+
+---
+
+## [0.93-beta] - 2026-11-27 (published 22:42 PT)
+
+Tests (release zip): not recorded.
+
+### Added
+- A version string (`0.93-beta`): `--version` prints it, and it appears in each tool's run header and
+  in the pack-report summary. (a3e074a)
+- A bare `mwdialog_check --full` that finds `.ess` saves now asks `[y/N]` before rewriting plugins and
+  the load order and suggests `--preserve-saves=strict`; `--yes` skips the question; with no console
+  and no `--yes` it refuses and changes nothing. (a3e074a)
+
+### Changed
+- `vortex_tidy.bat` tries `py -3` and then `python`, and only pauses when double-clicked; `Play
+  Morrowind.bat` uses the same pause rule. (a3e074a)
+- Blacklists and other user-edited text lists ignore a byte-order mark. (a3e074a)
+- Docs: Python 3.9 minimum; download the release zip, not "Source code"; what makes up the ~24 MB zip;
+  the OpenMW converter is optional and not included. (a3e074a)
+
+---
+
+## [0.92-beta] - 2026-11-27 (published 20:20 PT)
+
+Tests (release zip): not recorded.
+
+### Added
+- Default `vortex_tidy_blacklist.txt` and `mwdialog_auto-merge.blacklist.txt` are generated when
+  missing. An existing file is never overwritten or added to. (b45e6cc)
+- `docs\dev` ships in the package and in a deploy. (b45e6cc)
+
+### Fixed
+- README: the tes3conv line now says tes3conv is bundled under `tools\tes3conv\`; `tes3diff.py` is a
+  developer script and is not deployed. (b45e6cc)
+
+---
+
+## [0.91-beta] - 2026-11-27 (published 19:46 PT)
+
+Tests (release zip): not recorded.
+
+### Changed
+- Lua suite settings menus refreshed and a player guide added. (07a6fd0)
+- The Lua suite guide moved into `docs\`. (9067855)
+
+---
+
+## [0.9-beta] - 2026-11-27 (published 19:12 PT) - first public beta
+
+Tests (release zip): not recorded.
+
+The first packaged release (`conflict-tools-v0.9-beta.zip`, tag on 6a1c227). Everything in the weekly
+sections below is in it. The main commits of the release day (24 in all):
+
+### Added
+- A plain-language quick start guide. (317ff46)
+- `--undo-all`; `--restore-all` honours `--dry-run`; the quick start points to `--pack-report`. (b68c0f0)
+- luafix U1: lists of every object drawn at once are paged. (f0f68ec)
+- mwcompanions: never-followers come from plugin lists, with a whitelist. (47d654b)
+
+### Changed
+- Beta blockers fixed; shipping default for the OpenMW converter; converter wording. (8034c7b)
+- Tidy ends with a short summary; Purge before `--apply` is optional. (7f2bcc4)
+- A changed plan at `--apply` is a friendly note, not REFUSED. (c35660f)
+- Examples write `--preserve-saves=strict` (the `=` form). (c32b038)
+- The suite's own Lua follows the rules luafix sets for other mods; mwfloatfix works by known cells;
+  `--play` plugin check. (8ba5870, 0442a6c)
+- mwperformers works from a list of known bards per interior. (e3d0f97)
+- HUD Companion Health Bar mirrors mwcompanions; guard checks read `isGuard` from the instance. (6a1c227)
+
+---
+
+## Development history before the first release (git)
+
+### Week of 2026-11-23 to 2026-11-27 (before v0.9-beta)
+
+#### Added
+- `--soundfix`: sound scripts guarded by GetSoundPlaying are rewritten and recompiled with MWRecompile;
+  nested guards get their own state; skip reasons recorded. (d11d49d, c4252c0, c8c1072, 11-24)
+- `--preserve-saves[=strict]`: hold back fixes that would break a game in progress. (dfac7d4, 11-24)
+- Broken models are moved out and replaced with stand-ins from Morrowind.bsa; models whose links point
+  past the header's block count are reported. (32ee5d9, 962bffb, bd701d4, 11-24)
+- luafix Known Bugs KB10-KB13 (post-new-game nil weather/UI errors), KB14-KB17, KB19, G1 unregister,
+  log shim v6. (6c85d3f, 5fb0f11, 11-24)
+- luafix frame-drain and safe-handle patches. (f23d8a8, 11-25)
+- Vortex `state.v2` is read as a real LevelDB, with a marker fallback; `--staging` flag. (59ec2da, 11-25)
+- mwdialog_check: dialogue tests, a 1024-plugin warning, duplicate and deleted-record fixes. (941a543)
+- Tidy `--undo` restores original assets; broken-asset dummies. (9841f3e, 11-25)
+- mwconsole (console commands, Tab completion, selection panel, effect inspector). (f95bce2, 05a1d7c)
+- luafix `--core-only` for the MWSE core Known Bugs; KB rules from a hand-edit survey; KB51 (MUSE);
+  generic tuning rules G2S, G8, U1. (bcf8d59, e38d114, 218c7c7, 11-25)
+- Tidy `--no-coins`; a non-blocking warning when core files were altered. (10df85e)
+- OpenMW-only mods are handed to the omw2mwse converter (hybrids stay MWSE-first); `--undo` reverses a
+  conversion; unconverted packages go to `Off\`. (336a350, 55a6081, f31470a, 2cbb3f4, 0a2bbdd, ffa7ed5,
+  193acde, 11-25/26)
+- Cell conflicts can mark a plugin as always losing, and an INCOMPATIBLE choice's loser is remembered.
+  (08a9014, 1ddb6c3, 52296ab, aedd725)
+- `--play` hash check of core files and patches; `--rebaseline-hashes`. (fcf7fef, 6824890, 11-26)
+- `deploy.py`, `doc_scan.py` (documented switches checked against the code). (e37ed96, 985951f, d1a4160)
+- `tes3diff.py` (optional tes3conv diffs); tes3conv v0.4.1 vendored, later moved to `tools\tes3conv`.
+  (510b0b8, 61e3c50, eb9cdba)
+- Multipatch gives beast-race NPCs the beast skeleton, grafting bones into a pose model that lacks them.
+  (ddd1a0f, 54f7eec)
+- Tidy `--pack-report`: one scrubbed archive of logs for a bug report (CT-42). (6834d75)
+- luafix KB52: Tamriel Data's Detect Invisibility nil loop (CT-45). (dd31d7e)
+- Asset check quarantines actor models whose bounding box crashes the blood splash; every deployed
+  model's textures get stand-ins, not only those records name. (477be48, fd2ee3c, 11-27)
+- In-game master warnings after reinstalling TR, Tamriel Data or Sky_Main are handled (CT-50). (5c4ce42)
+
+#### Changed
+- Install reorganised into subfolders; redistributable tools bundled (texconv, LuaJIT, static audio-only
+  FFmpeg, 7-Zip) with MIT LICENSE, GPLv3 text and exact sources. (d88c933, 837839d, 1532786, 1e8f63e,
+  8751fcf, 11-23)
+- The tools' own files live in `conflict-tools\generated\`; one backup beside generated and plan files;
+  no rules file ships. (df89bfe, ad575f1, 11-23/24)
+- `--fix` puts the ESM fixes and Placeholder patches back in the load order. (1e9b2c8)
+- Suite data: `--fix` rewrites mwfloatfix/mwcollide/mwstranded data last, Cell Fixes as the last word.
+  (40ff5a2)
+- Bug reports keep tidy sections, attribute mesh textures and omit normal maps. (4dd3cd3)
+- `--play` deploys newer Lua tools files; MWSE core fixed only by KB patch; an older version never goes
+  over a newer one. (ba85517, 6f13e7d)
+- Performers Patch removed; mwperformers keeps one performer per inn. (df8c934, 6983d8e, 11-25)
+- One "Off" layout for everything set aside: `Off\<plugin>\<reason>\<path>`. (858adb1, 9969229)
+- Release tidy: docs in `docs/`, dev notes in `docs/dev/`, nothing generated in the checkout.
+  (0f34b5b, cb8c611, c0a1636, 11-26)
+- luafix: general rules run before Known Bugs; 7 KB ids retired; KP1-KP4 removed (now mwpluginpatches
+  intercepts); no icon or texture rules (I1, KB20, KB25, KB26 removed). (73de61f, 56783b9, d0bbe6d)
+- Tidy works on staged files only; Data Files is left to deploy (CT-41). After a successful MWSE update
+  only the core patches are re-applied. (bed3bbd, e30fc09, 11-26)
+- `--full` runs pathgrids once, after `--clean` and the last sort, and builds its generated patches once
+  (CT-48). (bd1156f, e7aa23e, e352f2d)
+- `sync.py` moved into the repo as a one-way tool (repository -> MWManager). (db4a85b)
+
+#### Fixed
+- Cell conflicts replay saved answers fast; a kept incompatible plugin wins its other pairs. (40b70c6)
+- A wrong header record count no longer rewrites a released plugin. (4c9590c)
+- Never edit a master: ASCII renames skip `.esm`, and in-place writes refuse one. (a666ff1)
+- Pathgrid cache survives unrelated edits and CRLF deploys (CT-43); console title cleared (CT-49).
+  (5b5713a, 6b4227a, 086c845)
+- Four issues from MWManager's GUI stress test. (2d754ac)
+
+#### Lua suite
+- mwsoundfix MCM page; mwguard address-space readout; mwhangwatch measures address space; one Guard &
+  Hang Watch MCM; wall-clock or elapsed MWSE.log timestamps. (3d0e607, 80a432a, e8ea653, 27942c6)
+- Personal Effects becomes a mwpluginpatches patch. (0b76018)
+- mwpluginpatches intercepts: Watch the Skies, Party Alchemy, Keg Drip, Essential Indicators, Magican't,
+  Ahead of the Classes equip pass, Ruins'n'Relics Old Journal; one-shot intercepts unload when done.
+  (ee88714, 182a56b, 917ed26, a423689, 71d3049, 079f5c5, 0d186f8, 61aea25)
+- mwcriminal: a picked loading door only unlocks; faction goods at rank -1; knocks (MWS-29).
+  (dd0b122, b56ce51, 551e034)
+- mwexitguard blocks a second New Game in one session. (52d8a93)
+- Bard fixes (MWS-27): save guard, WBSR deferred save block, performers restore and timing.
+  (0481919, 61888ca, 5aa9353, 778106d, 1ee2f2a)
+- Credits for borrowed mods and ideas; Lua bug log author credits corrected. (523679b, f056b67, 473c88f)
+
+### Week of 2026-11-16 to 2026-11-22
+
+#### Added
+- Data safety: atomic writes, undo limit, keep the only copy, timeouts; moves journaled before they are
+  made; safe record writes and a run lock. (8f781f4, 70f053e, 2556ed8)
+- `--fix` re-matches renumbered master references and renamed interiors, and uses Tamriel Data's rename
+  map (Translation.txt). (bf12da9, d882f81)
+- Master check finds patches the updated master already covers. (a962488)
+- luafix rules L1/M1/V1, H7, K1 (exact fixes), S1, A5; door-owner check; Lua bug notes; aggressive log
+  shim; Known Bugs KB1-KB4. (1798bd2, 492a57c, b7b71aa, 751ed9d, 9fd81f6)
+- Hooks for downstream manager extensions (MWManager). (4322d7e)
+- Tidy splash rule: RLE TGA, cap 2048, 24-bit, re-encode only when 10% smaller. (b6a2822, 7362df2)
+- Pathgrid repair with a per-cell cache. (756a346)
+- Merge recommendations; `mwdialog_auto-merge.blacklist.txt`; auto-merge allows plugins with scripts.
+  (8926bf7, dd6c46d, 6e19094)
+- Safe choices required for incompatible plugin families (11-23). (76053db, 8bc43c7)
+- mwcompanions, the companion core; Companion Sneak absorbed. (8a6a22a, fd0b072)
+
+#### Changed
+- Faster default check (ASCII fast path, master-check facts cache). (a0032db)
+- Plugins left with nothing are taken out. (034561d)
+- Conflict prompt confirms an `.esm`-vs-`.esp` winner and asks again when last time's answer no longer
+  fits. (804340f, 40be43e)
+- MGE XE grass plugins left out of every run. (e8477a0)
+- CELL reference repairs moved from tidy to `--fix`; `--fix` findings go in bug reports. (297a042,
+  4768c30, 5781a63)
+- Every mw* mod starts disabled; master switches; suite consolidated; own mods use native logging.
+  (cd0299c, 5594b5c, 565eaa9)
+
+#### Fixed
+- Non-ASCII asset names take their base from cp1252 bytes. (66f9dfb)
+- Full-size texture kept in place until its smaller copy is swapped in. (faf1924)
+- Audit fixes: no WAV-to-MP3; no repair loses an update; shared game lock. (2f1fa59, a3936b7)
+
+#### Lua suite
+- Save-safe UI timers, config after the save, Lua images to real DDS; conditional teleports, floatfix,
+  performer keys, save guard, Lost Heir; mwquicktoggle; settings pages; door-lock exits; Graphic
+  Herbalism respawn; sound guard MCM; hang watch; P&S, Tales of Seyda Neen and Trainer Log patches.
+  (3f47cc1, f46b050, dde179d, 0ce5aeb, 806f7d1, 5d7b73a, 7f58b91)
+
+### Week of 2026-11-11 to 2026-11-15 (git history starts)
+
+#### Added
+- First commit of mwdialog_check.py, mwdialog_assets.py and vortex_tidy.py. (26557a6, 11-11 06:39)
+- Asset pass speed-ups: sqlite cache, cached model textures, one walk. (b4335a9)
+- `--redundant` / `--redundant-auto` / `--redundant-undo`: find plugins doing the same job as another;
+  `--full` runs it early and asks. (8b8877a, 0a99686, 25f98e7, 7b288ec)
+- Mipmaps only for textures a world model draws; `mwdialog_mip_exempt.txt`. (abddb63)
+- Long paths: assets over Windows' 259-character path move to `lp\`; `--longpaths-undo`. (29ea759)
+- Master mismatch guard; `--disable-mismatched`. (432526f)
+- mwdialog_luafix: static checker and in-place patcher for MWSE Lua habits, wired into tidy; log shim;
+  nil guards A1-A4. (97cb9d7, bbab3d7, a34509e)
+- Plans are blanked after `--apply`; strict `--apply` enacts only the reviewed plan. (344c1a9, 84930b7)
+- README, configs, launchers; relative and Vortex-derived paths; LuaJIT under `tools/`. (dd6eae7, f828118)
+- MWSE mod suite (mw* mods) added to the repo. (2f5249c, 11-14)
+
+#### Changed
+- AutoMerge measures merged records by their input's masters. (b796749)
+- Tidy moves a normal map only when its diffuse exists; normal-map pack folders matched in any
+  spelling. (4bee78e, 2b81f2c)
+- Human-readable output wrapped at 115 characters. (50a2a8c)
+- mwdialog_check.py split into modules; shared TES3 reader; Patch for Purists becomes a sort rule;
+  `[NearStart]/[NearEnd]` are `[Order]` rules. (1c251e9, 30be84a, 08ca20d, 874c069)
+- mwdialog_multipatch split out; Lua suite optimisations. (5a8f92f, 5ebb53d)
+
+#### Removed
+- `mlox_user.txt` (user rules belong in `mwdialog_check.rules.txt`). (2df68b0)
+- mwespreplacements (personal load-order patches). (f094ef6)
+
+#### Fixed
+- Review fixes: quadratic reads, stderr leak, broad tests, unused imports (PR #1). (27c7810)
+
+---
+
+## Before git (2026-10-28 to 2026-11-10, approx.)
+
+No commits exist for this period. Dates come from the first appearance of each kind of fix in
+`fixes.archive.txt` (382 runs, 2026-10-28 16:19 to 2026-11-25), the sort undo log (first entry
+2026-10-30 08:26), the legacy script backups, and file creation dates in the Steam install. A feature
+was in use by the date given; it may be older.
+
+### 2026-11-09 to 2026-11-10 (approx., from 45 pre-change script backups)
+- Backups moved into one folder (`mwdialog_backup`); the fix log is capped at 20 MB and older runs go to
+  `fixes.archive.txt` (archive created 2026-11-09 06:00).
+- Conflict prompt: answer all, re-ask on a slip of the keyboard, save after each answer, postpone with
+  `[s]`, revisit postponed pairs; `--conflict-all-places`; pairs that only overlap a few objects are left
+  to mwcollide and counted, not asked.
+- Rules file decides `[Order]` pairs, and `.esm`-vs-`.esp` pairs are not asked.
+- Asset checks: found-clean cache keyed by size and date; non-ASCII names renamed (and look-alike
+  Cyrillic/Greek letters); MP3 tag stripping; power-of-two; repairs done in one ordered pass per file.
+- Tidy: OpenMW-only content to `Off\OpenMW\`, BAIN option folders, `Off\<plugin>\<feature>` layout,
+  normal maps named by pack, screenshots prefixed with the mod's name.
+- Missing normal maps get a flat stand-in; missing icons a visible grey icon; vanished masters dropped
+  from patches (2026-11-10).
+- Missing meshes get a copy of `mwdialog_dummy.nif`; KF text keys rewritten with Windows line endings
+  (2026-11-10 03:59).
+- A merged copy for MWManager was set aside as `*.discarded_mwmanager` (2026-11-09 12:11).
+
+### 2026-11-05 to 2026-11-07 (approx.)
+- Cell Fixes patch (first run 2026-11-06 05:02); quest name entries without text fixed (11-06).
+- Performers Patch (11-05); oversize textures reduced (11-05); `.omwaddon` masters renamed to `.esp`
+  (11-05); `mwdialog_check.rules.txt` and cell winners in use (backups from 11-06).
+- Tidy in use by 11-06 (`vortex_tidy_blacklist.txt`); normal-map handling reworked (11-07).
+- Sound files with junk in front are no longer used; broken textures repaired from Vortex staging;
+  unused assets moved out; empty files set aside (11-07). Dummy NIF/KF assets created (11-07).
+
+### 2026-11-01 to 2026-11-03 (approx.)
+- AutoMerge (`mwdialog_check AutoMerge.esp`, first 11-01 13:42).
+- Cell names that are only spaces fixed; deletions of records other plugins still place undone (11-02).
+- mlox rules used in sorting (mlox_user.txt backup 11-02).
+- Asset check: missing models, icons, textures and sounds get stand-ins; files Vortex did not deploy are
+  copied from the mod folder; files sent to `.Orphaned` brought back (11-03).
+
+### 2026-10-28 to 2026-10-31 (approx.)
+- First recorded `--fix` run (2026-10-28 16:19): orphaned and dead dialogue responses, missing journals
+  and topics in conditions and result scripts, PNAM/NNAM re-linking, PNAM loops, missing voice files,
+  unnamed topics, QSTR flags, edits to master references that no longer exist, persistent/temporary
+  mismatches. The `mwdialog_check - ESM fixes.esp` patch is written from the first day.
+- First `--sort` with an undo log (10-30 08:26).
+- Multipatch, PlaceholderCell patch, placeholder objects for things scripts need, header size sync,
+  record cleaning, header record counts (10-30). bsapack.dej.exe built (10-30).
+- Missing enchantments and inventory items repaired (10-31). `Play Morrowind.bat` created (10-31).
+
+---
+
+## Sources and gaps
+
+Sources: git history (310 commits, 2026-11-11 to 2026-11-29); GitHub release pages v0.9-beta to
+v0.95-beta (current text); `dist/RELEASE_NOTES-v*.md`; `backups\fixes.archive.txt` and
+`mwdialog_fixes.log`; `generated\mwdialog_loadorder_undo.txt`; `backups\legacy\scripts\` and
+`backups\legacy\mwdialog_backup\legacy\`; `_deploy_backups\` (2026-11-25 onward); MWManager's
+`tools\steam-upstream\previous-*` copies; file dates in the Steam install.
+
+Gaps:
+- Early October to 2026-10-27: nothing found. The Steam install itself dates from 2026-10-18, and the
+  fix archive starts 2026-10-28. Any work on another install or machine before then is not recorded here.
+- 2026-10-28 to 2026-11-06: features are dated by first appearance in logs only; no code copies exist.
+- Pre-git backups are named for the change about to be made, so each date is when work started on that
+  change, not when it was finished.
+- Deploy backups start 2026-11-25 and only add deploy times; they show no changes git lacks.
