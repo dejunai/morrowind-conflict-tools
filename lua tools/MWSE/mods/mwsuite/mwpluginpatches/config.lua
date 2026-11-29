@@ -155,6 +155,11 @@ function config.isKeepThisInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/KeepThis/main.lua")) or false
 end
 
+-- Glow in the Dahrk (patches/gitdWindowLights): interior window lights are kept to one per window
+function config.isGlowInTheDahrkInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/GlowInTheDahrk/interop.lua")) or false
+end
+
 -- true when a mod's Lua file (path under Data Files/MWSE/mods) contains text; used to see an old luafix edit
 -- ("-- local fix (KPn)") so an intercept doing the same job stands down. Read only, once per intercept at start.
 function config.modFileHas(relativePath, text)
@@ -292,6 +297,9 @@ local function getDynamicDefaults()
 
         -- Keep This: marked items cannot be placed in a barter offer, and an offer that already has one is blocked
         keepThisSaleEnabled = config.isKeepThisInstalled(),
+
+        -- Glow in the Dahrk: interior window lights are kept to one per window so they do not stack
+        gitdWindowLightsEnabled = config.isGlowInTheDahrkInstalled(),
     }
 end
 

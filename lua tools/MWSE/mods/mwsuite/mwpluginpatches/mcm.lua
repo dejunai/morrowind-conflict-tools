@@ -255,6 +255,21 @@ graphicHerbalismCategory:createSlider({
     variable = mwse.mcm.createTableVariable({ id = "herbRespawnDays", table = config }),
 })
 
+-- Glow in the Dahrk: window lights
+local gitdLightsCategory = behavior:createCategory(string.format("Glow in the Dahrk: Window Lights%s",
+    getStatusText(config.isGlowInTheDahrkInstalled())))
+
+gitdLightsCategory:createYesNoButton({
+    label = "Keep Interior Window Lights from Stacking",
+    description = "Glow in the Dahrk adds a light to interior windows. If you leave a building and come back while "
+        .. "it is still in memory, that light can be added again on top of the last one, so the window (and its "
+        .. "sunrays) get brighter on each visit. With this on, each window keeps a single light: an existing light "
+        .. "is reused, extras are removed, and the light is taken off the window when you leave. The look of a single "
+        .. "window light is unchanged. Glow in the Dahrk's files are not edited. Off unless Glow in the Dahrk is "
+        .. "installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "gitdWindowLightsEnabled", table = config }),
+})
+
 -- SECTION 14: SEYDA NEEN COAST GUARD: CONTRABAND
 local cgCategory = quests:createCategory(string.format("Seyda Neen Coast Guard: Contraband%s",
     getStatusText(config.isCoastGuardContrabandActive())))
