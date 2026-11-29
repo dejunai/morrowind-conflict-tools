@@ -343,21 +343,22 @@ itSaveCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "immersiveTravelAutosaveEnabled", table = config }),
 })
 
--- Immersive Travel + Sorry We're Closed: Take me to... follows service hours
-local itHoursCategory = behavior:createCategory(string.format("Immersive Travel: Night Service Hours%s",
-    getStatusText(config.isImmersiveTravelInstalled() and config.isSorryWereClosedActive())))
+-- Immersive Travel: hide Take me to... when a Service Refusal info matches
+local itHoursCategory = behavior:createCategory(string.format("Immersive Travel: Service Refusal%s",
+    getStatusText(config.isImmersiveTravelInstalled())))
 
 itHoursCategory:createYesNoButton({
-    label = "Make Take me to... Follow Shop Hours",
-    description = "Sorry We're Closed (Povuh) stops vanilla travel, barter, and other services at night "
-        .. "through Service Refusal dialogue, with witty closed lines and exceptions (friends, some "
-        .. "night classes, healers when you are hurt, and a Night Travel switch in later versions). "
-        .. "Immersive Travel (rfuzzo) adds its own Take me to... option, which stays available at "
-        .. "those hours. With this on, a click on that option uses Sorry We're Closed's own refusal "
-        .. "rules for that NPC at the current hour. If service would be refused, its refusal line is "
-        .. "shown and the travel menu does not open. Vanilla Travel, greetings, and mid-trip saving "
-        .. "are left to those mods and to the Saving While Travelling option above. Neither mod's "
-        .. "files are edited. Off unless both mods are installed. Needs a restart.",
+    label = "Hide Take me to... When Service is Refused",
+    description = "Immersive Travel (rfuzzo) adds a Take me to... option whenever the speaker has "
+        .. "travel destinations. That option stays available even when a Service Refusal line would "
+        .. "block vanilla travel: Sorry We're Closed night hours, or vanilla cases such as Blatta Hateria "
+        .. "before the Holamayan trip. With this on, the engine's own Service Refusal "
+        .. "filter is checked for that NPC in the travel-service context, from any plugin. If a "
+        .. "refusal info matches, Take me to... is removed, and a click (if it still happens) shows "
+        .. "that refusal line instead of the travel menu. Night greetings alone do not hide it. "
+        .. "Vanilla Travel, mid-trip saving, and the Saving While Travelling option above are left "
+        .. "alone. Immersive Travel's files are not edited. Off unless Immersive Travel is "
+        .. "installed. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "immersiveTravelHoursEnabled", table = config }),
 })
 

@@ -1,12 +1,13 @@
 -- Immersive Travel (rfuzzo) adds a "Take me to..." button on the
--- dialogue menu for caravaners, shipmasters, and other guides. Sorry
--- We're Closed (Povuh) makes vanilla travel follow night hours through
--- Service Refusal dialogue, but that button stays available. Here,
--- neither mod's files are edited. When both are installed and Sorry
--- We're Closed would refuse service for that NPC at the current hour,
--- a click on Take me to... shows that refusal line instead of the
--- travel menu. The hours, exceptions, and any Night Travel switch
--- come from Sorry We're Closed's own dialogue. By dej (dejunai).
+-- dialogue menu for caravaners, shipmasters, and other guides. That
+-- button is added whenever the speaker has travel destinations, even
+-- if a Service Refusal info would block vanilla travel -- Sorry We're
+-- Closed night hours, and vanilla cases such as Blatta Hateria before
+-- the Holamayan trip. Here, Immersive Travel's files are not edited.
+-- If any Service Refusal info passes the engine filter for that NPC
+-- in the travel-service context, the Take me to... button is removed
+-- and a click, if one still happens, shows that refusal line instead
+-- of the travel menu. By dej (dejunai).
 
 local config = require("mwpluginpatches.config")
 
@@ -15,25 +16,14 @@ local active = false
 
 this.BUTTON_ID = "rf_id_travel_button"
 this.DIALOGUE_ID = "Service Refusal"
-this.PLUGIN_NEEDLE = "sorry we're closed"
 this.HOOK_PROPERTY = "mwpluginpatches_hoursHooked"
 this.FALLBACK_TEXT = "It's too late for that. Come back in the morning."
 this.MENU_PRIORITY = -100
-
-function this.pluginNameMatches(name)
-    if type(name) ~= "string" then return false end
-    return string.find(string.lower(name), this.PLUGIN_NEEDLE, 1, true) ~= nil
-end
-
-function this.isFromSorryWereClosed(info)
-    return info ~= nil and this.pluginNameMatches(info.sourceMod)
-end
 
 function this.activeNow()
     return config.enabled == true
         and config.immersiveTravelHoursEnabled == true
         and config.isImmersiveTravelInstalled() == true
-        and config.isSorryWereClosedActive() == true
 end
 
 function this.serviceTravelContext()
@@ -78,7 +68,7 @@ local function eachInfo(dialogue, fn)
         end)
         if iterOk and stopped then return end
     end
-    if type(list) == "table" and (list.filter or list.sourceMod or list.text) then
+    if type(list) == "table" and (list.filter or list.sourceMod or list.text or list.id) then
         local node = list
         local seen = 0
         while node and seen < 10000 do
@@ -112,20 +102,32 @@ function this.infoApplies(info, actor, reference, dialogue)
     return ok and passes == true
 end
 
-function this.findClosedInfo(mobileOrRef)
+-- First Service Refusal info the engine would use for a Travel click,
+-- from any plugin. dialogue:getInfo is preferred; a manual walk is the fallback.
+function this.findRefusalInfo(mobileOrRef)
     local dialogue = this.getServiceRefusalDialogue()
     if not dialogue then return nil end
     local actor, reference = actorAndReference(mobileOrRef)
-    if not actor then return nil end
+    local subject = reference or actor
+    if not subject then return nil end
+    if type(dialogue.getInfo) == "function" then
+        local ok, info = pcall(function()
+            return dialogue:getInfo({ actor = subject, context = this.serviceTravelContext() })
+        end)
+        if ok and info then return info end
+    end
     local found
     eachInfo(dialogue, function(info)
-        if this.isFromSorryWereClosed(info) and this.infoApplies(info, actor, reference, dialogue) then
+        if this.infoApplies(info, actor, reference, dialogue) then
             found = info
             return true
         end
     end)
     return found
 end
+
+-- Older name, kept so earlier tests or callers still resolve.
+this.findClosedInfo = this.findRefusalInfo
 
 function this.refusalText(info)
     if info and type(info.text) == "string" and info.text ~= "" then
@@ -145,18 +147,15 @@ end
 
 function this.onTravelClick(mobileOrRef)
     if not this.activeNow() then return end
-    local info = this.findClosedInfo(mobileOrRef)
+    local info = this.findRefusalInfo(mobileOrRef)
     if not info then return end
     this.showRefusal(this.refusalText(info))
     return false
 end
 
-local function hookButton(menu, mobile)
-    if not menu or type(menu.findChild) ~= "function" then return false end
-    local button = menu:findChild(this.BUTTON_ID)
-    if not button then return false end
-    if button.getPropertyBool and button:getPropertyBool(this.HOOK_PROPERTY) then
-        return true
+local function hookClick(button, mobile)
+    if not button or button.getPropertyBool and button:getPropertyBool(this.HOOK_PROPERTY) then
+        return
     end
     if type(button.registerBefore) == "function" then
         button:registerBefore("mouseClick", function()
@@ -166,18 +165,36 @@ local function hookButton(menu, mobile)
     if type(button.setPropertyBool) == "function" then
         button:setPropertyBool(this.HOOK_PROPERTY, true)
     end
-    return true
+end
+
+local function removeButton(menu, button)
+    if not button then return end
+    if type(button.destroy) == "function" then
+        pcall(function() button:destroy() end)
+        if type(menu.updateLayout) == "function" then
+            pcall(function() menu:updateLayout() end)
+        end
+        return
+    end
+    button.visible = false
+    button.disabled = true
 end
 
 function this.onMenuDialog(e)
     if not this.activeNow() then return end
     if not e or not e.element then return end
     local menu = e.element
+    if type(menu.findChild) ~= "function" then return end
+    local button = menu:findChild(this.BUTTON_ID)
+    if not button then return end
     local mobile
     if type(menu.getPropertyObject) == "function" then
         mobile = menu:getPropertyObject("PartHyperText_actor")
     end
-    hookButton(menu, mobile)
+    hookClick(button, mobile)
+    local info = this.findRefusalInfo(mobile)
+    if not info then return end
+    removeButton(menu, button)
 end
 
 function this.init()
@@ -192,7 +209,7 @@ function this.init()
     end
     event.register("uiActivated", this.onMenuDialog, { filter = "MenuDialog", priority = this.MENU_PRIORITY })
     active = true
-    mwse.log("[mwpluginpatches] Immersive Travel: Take me to... follows Sorry We're Closed service hours. Neither mod's files are edited.")
+    mwse.log("[mwpluginpatches] Immersive Travel: Take me to... is hidden when a Service Refusal info matches the speaker. Immersive Travel's files are not edited.")
     return true
 end
 

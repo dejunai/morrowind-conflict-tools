@@ -209,7 +209,7 @@ function config.isGuildOfVampireHuntersActive()
 end
 
 -- Immersive Travel (patches/immersiveTravelAutosave, immersiveTravelHours): hide its mid-travel save warning for autosaves,
--- and make Take me to... follow Sorry We're Closed service hours
+-- and hide Take me to... when any Service Refusal info matches the speaker
 function config.isImmersiveTravelInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/rfuzzo/ImmersiveTravel/main.lua")) or false
 end
@@ -401,8 +401,8 @@ local function getDynamicDefaults()
         -- Immersive Travel: hide "You cannot save the game while travelling" for autosaves only
         immersiveTravelAutosaveEnabled = config.isImmersiveTravelInstalled(),
 
-        -- Immersive Travel + Sorry We're Closed: Take me to... follows service hours
-        immersiveTravelHoursEnabled = config.isImmersiveTravelInstalled() and config.isSorryWereClosedActive(),
+        -- Immersive Travel: hide Take me to... when a Service Refusal info matches
+        immersiveTravelHoursEnabled = config.isImmersiveTravelInstalled(),
 
         -- Potion drinking sound: gulp from CSO or Impact Sounds when present, else Drink
         potionDrinkSoundEnabled = true,

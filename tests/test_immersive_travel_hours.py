@@ -1,12 +1,13 @@
-"""mwpluginpatches: Immersive Travel follows Sorry We're Closed hours
+"""mwpluginpatches: hide Immersive Travel when Service Refusal matches
 (patches/immersiveTravelHours.lua).
 
-Immersive Travel (rfuzzo) adds a Take me to... button on MenuDialog.
-Sorry We're Closed (Povuh) refuses vanilla travel at night through
-Service Refusal dialogue, but that button stays available. This
-intercept hooks the button without editing either mod's files, and
-uses Sorry We're Closed's own Service Refusal infos (hours,
-exceptions, Night Travel) rather than hardcoded times.
+Immersive Travel (rfuzzo) adds a Take me to... button on MenuDialog
+whenever the speaker has travel destinations. That button stays
+available even when a Service Refusal info would block vanilla travel
+(Sorry We're Closed night hours, vanilla Blatta Hateria, etc.). This
+intercept removes the button without editing Immersive Travel's files,
+using the engine Service Refusal filter for that speaker, from any
+plugin.
 """
 import os
 import subprocess
@@ -20,7 +21,7 @@ SUITE = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite").replace("\\",
 pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
 
 BOOT = r"""
-local handlers, logs, boxes, mods, files = {}, {}, {}, {}, {}
+local handlers, logs, boxes, mods, files, destroyed = {}, {}, {}, {}, {}, 0
 event = {
   register = function(name, fn, opts)
     local n = tostring(name)
@@ -40,7 +41,7 @@ lfs = { fileexists = function(p) return files[p] == true end }
 local closedNight = {
   id = "swc-night",
   sourceMod = "Sorry We're Closed.ESP",
-  text = "I'm sorry. At this hour I really should be packing up.",
+  text = "My sailing schedule doesn't include night departures. Come back at dawn.",
   lastContext = nil,
   filter = function(self, actor, reference, source, dialogue)
     self.lastContext = source
@@ -50,27 +51,35 @@ local closedNight = {
 }
 closedNight.passes = true
 
-local closedAddon = {
-  id = "swc-td",
-  sourceMod = "Sorry We're Closed - Tamriel_Data.ESP",
-  text = "The river-strider is tied up for the night.",
+local blattaRefusal = {
+  id = "12930289901453217560",
+  sourceMod = "Morrowind.esm",
+  text = "I'm sorry. There must be some mistake. I'm a fisherwoman -- not a gondolier.",
   filter = function(self, actor, reference, source, dialogue)
+    self.lastContext = source
     return self.passes == true
   end,
 }
-closedAddon.passes = false
+blattaRefusal.passes = false
 
-local vanillaRefusal = {
-  id = "vanilla-crime",
-  sourceMod = "Morrowind.esm",
+local orphanRefusal = {
+  id = "no-source",
+  -- sourceMod deliberately missing: the old plugin-name gate would skip this
   text = "I will not deal with criminals.",
   filter = function(self)
     return self.passes == true
   end,
 }
-vanillaRefusal.passes = true
+orphanRefusal.passes = false
 
-local dialogue = { info = { vanillaRefusal, closedNight, closedAddon } }
+local dialogue = { info = { blattaRefusal, closedNight, orphanRefusal } }
+function dialogue:getInfo(params)
+  self.lastGetInfo = params
+  for _, info in ipairs(self.info) do
+    if info.passes == true then return info end
+  end
+  return nil
+end
 
 tes3 = {
   event = setmetatable({}, { __index = function(_, k) return k end }),
@@ -93,99 +102,130 @@ package.path = [[SUITE/?.lua;]] .. package.path
 local function check(ok, what) if not ok then error(what, 2) end end
 
 files["Data Files/MWSE/mods/rfuzzo/ImmersiveTravel/main.lua"] = true
-mods["Sorry We're Closed.ESP"] = true
+-- Sorry We're Closed is deliberately not marked active: the intercept
+-- must run from Immersive Travel alone.
 
 package.loaded["mwpluginpatches.config"] = nil
 package.loaded["mwpluginpatches.patches.immersiveTravelHours"] = nil
 local cfg = require("mwpluginpatches.config")
 check(cfg.isImmersiveTravelInstalled() == true, "Immersive Travel detected")
-check(cfg.isSorryWereClosedActive() == true, "Sorry We're Closed detected")
-check(cfg.immersiveTravelHoursEnabled == true, "hours default on when both are present")
+check(cfg.immersiveTravelHoursEnabled == true, "hours default on when Immersive Travel is present")
 cfg.enabled = true
 
 local patch = require("mwpluginpatches.patches.immersiveTravelHours")
 check(patch.BUTTON_ID == "rf_id_travel_button", "hooks IT's Take me to... button")
-check(patch.pluginNameMatches("Sorry We're Closed.ESP") == true, "main ESP name")
-check(patch.pluginNameMatches("Sorry We're Closed - Tamriel_Data.ESP") == true, "Tamriel Data add-on name")
-check(patch.pluginNameMatches("Morrowind.esm") == false, "vanilla plugin is not hours")
 check(patch.serviceTravelContext() == 14, "uses serviceTravel filter context")
-
-check(patch.init() == true, "init with both mods")
+check(patch.init() == true, "init without Sorry We're Closed")
 local rows = handlers["uiActivated"] or {}
 check(#rows == 1, "one MenuDialog hook")
 check(rows[1].opts and rows[1].opts.filter == "MenuDialog", "filtered to MenuDialog")
 check(rows[1].opts.priority == -100, "runs after Immersive Travel's button is created")
 
-local hooked, hookFlag, clicks = 0, false, {}
-local npc = { id = "teldryn", class = { id = "Caravaner" } }
+local function makeMenu(mobile)
+  local hookFlag, clicks = false, {}
+  local button = {
+    visible = true,
+    disabled = false,
+    getPropertyBool = function(_, key) return hookFlag and key == patch.HOOK_PROPERTY end,
+    setPropertyBool = function(_, key, value)
+      if key == patch.HOOK_PROPERTY then hookFlag = value and true or false end
+    end,
+    registerBefore = function(_, ev, fn)
+      check(ev == "mouseClick", "hooks mouseClick")
+      clicks[#clicks + 1] = fn
+    end,
+    destroy = function(self)
+      destroyed = destroyed + 1
+      self.destroyed = true
+      self.visible = false
+    end,
+  }
+  local menu = {
+    findChild = function(_, id)
+      if id == "rf_id_travel_button" and not button.destroyed then return button end
+    end,
+    getPropertyObject = function(_, key)
+      if key == "PartHyperText_actor" then return mobile end
+    end,
+    updateLayout = function() menu.laidOut = true end,
+    button = button,
+    clicks = clicks,
+  }
+  return menu
+end
+
+local npc = { id = "Nevosi Hlan", class = { id = "Shipmaster" } }
 local mobile = { reference = { baseObject = npc, object = npc }, object = npc, actorType = 1 }
-local button = {
-  getPropertyBool = function(_, key) return hookFlag and key == patch.HOOK_PROPERTY end,
-  setPropertyBool = function(_, key, value)
-    if key == patch.HOOK_PROPERTY then hookFlag = value and true or false end
-  end,
-  registerBefore = function(_, ev, fn)
-    check(ev == "mouseClick", "hooks mouseClick")
-    clicks[#clicks + 1] = fn
-    hooked = hooked + 1
-  end,
-}
-local menu = {
-  findChild = function(_, id)
-    if id == "rf_id_travel_button" then return button end
-  end,
-  getPropertyObject = function(_, key)
-    if key == "PartHyperText_actor" then return mobile end
-  end,
-}
 
-fire("uiActivated", { element = menu })
-check(hooked == 1 and hookFlag == true, "button hooked once")
-fire("uiActivated", { element = menu })
-check(hooked == 1, "the same button is not hooked twice")
-
+-- SWC shipmaster night line: button is removed, click would show that text
 closedNight.passes = true
-vanillaRefusal.passes = true
-local blocked = clicks[1]()
-check(blocked == false, "click is swallowed when hours would refuse")
-check(#boxes == 1 and boxes[1] == closedNight.text, "shows Sorry We're Closed refusal text")
-check(closedNight.lastContext == 14, "filter used the travel service context")
-check(closedNight.lastActor == npc, "filter used the speaking NPC")
+blattaRefusal.passes = false
+orphanRefusal.passes = false
+local menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(destroyed == 1 and menu.button.destroyed == true, "button destroyed when a Closed refusal matches")
+check(dialogue.lastGetInfo and dialogue.lastGetInfo.context == 14, "getInfo used the travel service context")
+check(#menu.clicks == 1, "click hook installed before destroy")
+local blocked = menu.clicks[1]()
+check(blocked == false, "click is swallowed when a refusal matches")
+check(#boxes == 1 and boxes[1] == closedNight.text, "shows the matching Service Refusal text")
 
-boxes = {}
+-- Vanilla Blatta: Morrowind.esm info is enough; plugin name is not required
+boxes, destroyed = {}, 0
 closedNight.passes = false
-closedAddon.passes = false
-local daytime = clicks[1]()
-check(daytime == nil, "click is left alone when hours would allow service")
-check(#boxes == 0, "no refusal box during open hours")
+blattaRefusal.passes = true
+orphanRefusal.passes = false
+menu = makeMenu({ reference = { baseObject = { id = "Blatta Hateria" }, object = { id = "Blatta Hateria" } } })
+fire("uiActivated", { element = menu })
+check(destroyed == 1, "button destroyed for a vanilla Service Refusal")
+check(menu.clicks[1]() == false and boxes[1] == blattaRefusal.text, "shows Blatta's fisherwoman refusal")
 
-boxes = {}
+-- An info with no sourceMod still counts (the old name-gate would miss it)
+boxes, destroyed = {}, 0
 closedNight.passes = false
-closedAddon.passes = true
-local addonBlocked = clicks[1]()
-check(addonBlocked == false and #boxes == 1 and boxes[1] == closedAddon.text, "Tamriel Data add-on refusal is honoured")
+blattaRefusal.passes = false
+orphanRefusal.passes = true
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(destroyed == 1, "button destroyed for a sourceMod-less Service Refusal")
+check(menu.clicks[1]() == false and boxes[1] == orphanRefusal.text, "shows the sourceMod-less refusal")
 
+-- No matching refusal: button stays, click is left alone
+boxes, destroyed = {}, 0
+closedNight.passes = false
+blattaRefusal.passes = false
+orphanRefusal.passes = false
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(destroyed == 0 and menu.button.visible == true, "button kept when no Service Refusal matches")
+check(menu.clicks[1]() == nil and #boxes == 0, "click is left alone when service is allowed")
+
+-- Toggle off
 cfg.immersiveTravelHoursEnabled = false
-boxes = {}
+boxes, destroyed = {}, 0
 closedNight.passes = true
-closedAddon.passes = false
-local toggled = clicks[1]()
-check(toggled == nil and #boxes == 0, "toggle off leaves the travel menu alone")
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(destroyed == 0 and #menu.clicks == 0, "toggle off leaves the travel button alone")
 cfg.immersiveTravelHoursEnabled = true
 
-mods["Sorry We're Closed.ESP"] = false
-files["Data Files/Sorry We're Closed.ESP"] = false
-files["Data Files/Sorry We're Closed.esp"] = false
-check(cfg.isSorryWereClosedActive() == false, "inactive when the ESP is off")
-boxes = {}
-local missing = clicks[1]()
-check(missing == nil and #boxes == 0, "no intercept without Sorry We're Closed")
-mods["Sorry We're Closed.ESP"] = true
+-- Fallback walk when getInfo is missing still blocks
+dialogue.getInfo = nil
+boxes, destroyed = {}, 0
+closedNight.passes = true
+blattaRefusal.passes = false
+orphanRefusal.passes = false
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(destroyed == 1 and closedNight.lastContext == 14, "filter walk fallback uses serviceTravel")
+check(menu.clicks[1]() == false and boxes[1] == closedNight.text, "fallback still shows the Closed line")
 
 local src = assert(io.open([[MOD/patches/immersiveTravelHours.lua]], "r")):read("*a")
 check(not src:find("GameHour", 1, true), "does not hardcode GameHour")
-check(src:find(":filter(", 1, true), "uses the engine dialogue filter")
+check(not src:find("isFromSorryWereClosed", 1, true), "does not gate infos on Sorry We're Closed")
+check(src:find("getInfo", 1, true) and src:find(":filter(", 1, true), "uses the engine dialogue filter")
 check(src:find("rf_id_travel_button", 1, true), "targets IT's button id")
+check(src:find("destroy", 1, true), "removes the button")
 
 print("ok")
 """
@@ -205,17 +245,22 @@ def test_wired_into_main_mcm_and_metadata():
     before, after = main.split("local function onInitialized", 1)
     assert 'require("mwpluginpatches.patches.immersiveTravelHours")' in before
     assert "immersiveTravelHours.init" in after
+    assert "isSorryWereClosedActive" not in after.split("immersiveTravelHours.init")[0][-400:]
     early_loop = before.split("for _, patch in ipairs", 1)[1]
     assert "immersiveTravelHours" not in early_loop
     assert "immersiveTravelAutosave" in early_loop
-    assert 'id = "immersiveTravelHoursEnabled"' in read(MOD, "mcm.lua")
-    assert "isSorryWereClosedActive" in read(MOD, "config.lua")
-    assert "Take me to" in read(MOD, "mcm.lua")
-    assert "Sorry We're Closed" in read(MOD, "mcm.lua")
+    mcm = read(MOD, "mcm.lua")
+    assert 'id = "immersiveTravelHoursEnabled"' in mcm
+    assert "Service Refusal" in mcm
+    assert "Blatta Hateria" in mcm
+    assert "isSorryWereClosedActive" not in mcm.split("immersiveTravelHoursEnabled")[0][-300:]
+    assert "isImmersiveTravelInstalled" in read(MOD, "config.lua")
     meta = read(ROOT, "lua tools", "mwpluginpatches-metadata.toml")
-    assert "Sorry We're Closed" in meta
+    assert "Service Refusal" in meta
     assert "Take me to" in meta
-    assert "immersiveTravelHours" in read(ROOT, "docs", "MORE_INFO.md")
+    more = read(ROOT, "docs", "MORE_INFO.md")
+    assert "immersiveTravelHours" in more
+    assert "Service Refusal" in more
 
 
 def test_files_are_utf8_lf_without_bom():

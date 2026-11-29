@@ -161,7 +161,7 @@ local function onInitialized()
     end
     -- Immersive Travel creates its Take me to... button in a default-priority
     -- MenuDialog hook; this registers afterward at priority -100 so the button exists.
-    if config.immersiveTravelHoursEnabled and config.isImmersiveTravelInstalled() and config.isSorryWereClosedActive() then
+    if config.immersiveTravelHoursEnabled and config.isImmersiveTravelInstalled() then
         local ok, err = pcall(immersiveTravelHours.init)
         if not ok then mwse.log("[mwpluginpatches] Immersive Travel hours intercept failed to start: %s", tostring(err)) end
     end
