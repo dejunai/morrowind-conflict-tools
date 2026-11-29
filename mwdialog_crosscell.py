@@ -14,6 +14,9 @@ Two checks, both listed on every --fix; nothing is changed unless asked for:
       consistent move, MVRF/CNDT, to the same cell) and places an equal new reference of its own, with no move
       record, in the cell it was moved to. Scripts name it by object ID, so they find the new one; a reference
       that is simply in its own cell is what the game saves and loads without trouble. --all and --full include it.
+      The new references are numbered 1, 2, 3... as the Construction Set numbers a plugin's own: numbered from
+      0x700000 (2026-11-29, 12:51 build) the game rejected every one at startup ("Object reference ... missing in
+      master file", in the cell it was moved to), while no plugin in a large load order numbers its own past 0x18efaa.
     --cross-cell-unmove cancels the move instead: the reference back in its source cell, without the MVRF, where
       its owner put it (or pulled just inside the cell).
   Both need a check in the game: that the reference is there once, and that a save made after it loads cleanly.
@@ -30,7 +33,6 @@ import math
 import os
 import struct
 import sys
-import zlib
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -40,7 +42,7 @@ CELL_SIZE = 8192.0
 CLAMP_MARGIN = 64.0           # a clamped reference ends up this far inside its cell
 CLAMP_REACH = 1024.0          # further over than this, clamping would visibly move it: only --cross-cell=move
 SLOT_LIMIT = 255              # an 8-bit master index; shown, not ranked on (Adondasi's mover is at slot 178)
-NEW_BASE = 0x700000           # --cross-cell-moves: the patch's own new references are numbered from here
+NEW_FIRST = 1                 # --cross-cell-moves: the patch's own new references are numbered from here, as the CS does
 ORIGIN_PARK = 1.0             # within this of (0, 0): parked out of the way on purpose
 
 
@@ -173,15 +175,12 @@ def keep_moves(moved, own):
     case) writes so it stays where the mod put it:
       (source cell key, group, ref key, block): the moved reference deleted, as a move to the same cell
       (target cell key, group, new ref key, block): an equal new reference of the patch's own there, no move record
-    New references are numbered from NEW_BASE by a hash of the original, so a rebuild gives them the same numbers."""
-    out, used = [], set()
-    for r in moved:
-        if r["parked"]:
-            continue
-        idx = NEW_BASE + zlib.crc32(f"{r['key'][0]}:{r['key'][1]}".encode("utf-8")) % 0x0FFFFF
-        while idx in used:
-            idx = NEW_BASE + (idx - NEW_BASE + 1) % 0x0FFFFF
-        used.add(idx)
+    New references are numbered NEW_FIRST, NEW_FIRST + 1, ... in the order of the originals' (owner, number), as the
+    Construction Set numbers a plugin's own (huge numbers make the game report them "missing in master file"). The
+    patch has no other references of its own, so these can't clash; the same moves give the same numbers."""
+    out = []
+    keep = sorted((r for r in moved if not r["parked"]), key=lambda r: (r["key"][0], r["key"][1]))
+    for idx, r in enumerate(keep, NEW_FIRST):
         gone = [["MVRF", b""], ["CNDT", struct.pack("<ii", *r["dst"])], ["FRMR", b""],
                 ["NAME", r["oid"].encode("cp1252", "replace") + b"\0"], ["DELE", struct.pack("<I", 0)]]
         new = _with_pos(r["block"], r["pos"])

@@ -6656,6 +6656,24 @@ def active_archives(args):
     return [lookup[n.lower()] for n in names if n.lower() in lookup]
 
 
+def head_with_final_name(key, head, plugin, named):
+    """An exterior cell's head as Cell Fixes copies it: when an .esp mod saves the cell with a blank name (or only
+    spaces) after an earlier plugin named it, --fix gives that .esp the name back (World._restore_blanked_cells),
+    but only after Cell Fixes is built (the scan comes later), and Cell Fixes loads after the mods: a copy of
+    the blank head would blank the name again. So the copy carries the name the cell has once fixed.
+    named: exterior cell key -> latest name, kept up to date here."""
+    if key[0] != "e":
+        return head
+    nm = cstr(next((d for s_, d in head if s_ == "NAME"), b"") or b"").strip()
+    if nm:
+        named[key] = nm
+        return head
+    if key in named and plugin.lower().endswith(".esp") and not is_our_patch(plugin):
+        give = named[key].encode(ENC, MW_ERRORS) + b"\0"
+        return [[s_, give] if s_ == "NAME" else [s_, d] for s_, d in head]
+    return head
+
+
 def fix_cell_winners(args, plugins, report=None):
     """--fix: for each interior in CELL_WINNERS_FILE, the winning plugin's version of the place is used as if
     the losing plugin had never touched it, through CELL_WINNER_PATCH (rebuilt each time; no plugin changed):
@@ -6713,7 +6731,8 @@ def fix_cell_winners(args, plugins, report=None):
     all_script_text = []                         # every script's source and dialogue result, as bytes
     script_src = []                              # (script id, or "dialogue", its text): who names what, for cross-cell
     active_scripts = set()                       # start scripts and scripts on objects: they run on their own
-    heads = {}                                   # cell key -> latest head
+    heads = {}                                   # cell key -> latest head (a blanked exterior name given back)
+    ext_named = {}                               # exterior cell key -> latest name a plugin gave it
     xheads = defaultdict(list)                   # chosen interior -> [(plugin, head)] in load order
     xver = defaultdict(list)                     # (interior, ref key) -> [(plugin, group, block)]
     xpgrd = defaultdict(list)                    # interior -> [(plugin, raw PGRD record)]
@@ -6783,7 +6802,7 @@ def fix_cell_winners(args, plugins, report=None):
                 if key is None:
                     continue
                 head, pers, _n0, temp = split_cell(body, off)
-                heads[key] = head
+                heads[key] = head_with_final_name(key, head, low, ext_named)
                 if key[0] == "e":
                     ext_recs[(key[1], key[2])].append((pi, off))
                 else:

@@ -4,7 +4,10 @@ Concept_Arts_plantations.esp at load order slot 396 moves from Arvel Plantation 
 and Adondasi Sadalvel, whom Vivec Striderport.ESP at slot 3 here (178 in the real order) moves from Vivec (3,-9) to
 its strider port in (4,-9); the slot doesn't matter. Both are listed on every --fix. --cross-cell-moves (included in
 --all and --full) keeps them where the mod put them through a new reference of the patch's own;
---cross-cell-unmove cancels the move; the two can't be used together. Objects a later plugin positions outside
+--cross-cell-unmove cancels the move; the two can't be used together. The new references are numbered from 1, as
+the Construction Set numbers a plugin's own (numbered from 0x700000 the game rejected them: "missing in master
+file"), and a cell head Cell Fixes copies from an .esp that blanked the cell's name carries the name --fix gives
+back (Cell Fixes is built before that fix is written). Objects a later plugin positions outside
 their cell without moving them there are listed; --cross-cell=clamp pulls them back inside, --cross-cell=move
 files them where they stand."""
 import inspect
@@ -58,6 +61,7 @@ def build(tmp_path):
     master += [cell(2, -6, [ref(RELYN, "relyn sarano", RELYN_AT)], "Arvel Plantation"),
                cell(3, -9, [ref(ADONDASI, "Adondasi Sadalvel", ADONDASI_AT)], "Vivec"),
                cell(4, -9, [], ""),
+               cell(2, -7, [], "Dren Plantation"),
                cell(0, 0, [ref(1, "rock_a", (1000, 1000, 50, 0, 0, 0)), ref(2, "lamp_named", (2000, 2000, 50, 0, 0, 0)),
                            ref(3, "wall_far", (3000, 3000, 10, 0, 0, 0)), ref(5, "chair_ok", (5000, 5000, 0, 0, 0, 0))]),
                cell(1, 1, [ref(4, "wall_parked", (9000, 9000, 100, 0, 0, 0))])]
@@ -74,6 +78,8 @@ def build(tmp_path):
     names.append("Concept_Arts_plantations.esp")
     plugin(d / names[-1], mw, [
         cell(2, -6, [ref((1 << 24) | RELYN, "relyn sarano", RELYN_MOVED, (2, -7))], "Arvel Plantation")])
+    names.append("Blanker.esp")                         # saves Dren Plantation blank, as ST Alchemy Replacer does
+    plugin(d / names[-1], mw, [cell(2, -7, [], "")])
     names.append("Mover.esp")
     plugin(d / names[-1], mw, [
         cell(0, 0, [ref((1 << 24) | 1, "rock_a", (8292, 1000, 77, 0, 0, 1.5)),        # 100 over into (1, 0)
@@ -154,6 +160,8 @@ def test_moves_keeps_them_where_the_mod_put_them(tmp_path, capsys):
     m.fix_cell_winners(args_for(tmp_path, d, cross_cell_moves=True), plugins)
     blocks, masters = patch_of(d)
     assert m.CELL_WINNER_PATCH not in masters and masters == ["Morrowind.esm"]
+    own = sorted(struct.unpack("<I", dict(b)["FRMR"])[0] for _g, b in blocks if "DELE" not in dict(b))
+    assert own == [1, 2]                                  # as the CS numbers a plugin's own: no huge numbers
     for oid, idx, src, dst, at in (("relyn sarano", RELYN, (2, -6), (2, -7), RELYN_MOVED),
                                    ("adondasi sadalvel", ADONDASI, (3, -9), (4, -9), ADONDASI_MOVED)):
         mine = [(g, b) for g, b in blocks if m.cstr(dict(b)["NAME"]).lower() == oid]
@@ -165,7 +173,7 @@ def test_moves_keeps_them_where_the_mod_put_them(tmp_path, capsys):
         assert struct.unpack("<I", dict(gone)["FRMR"])[0] == (1 << 24) | idx == struct.unpack("<I", dict(gone)["MVRF"])[0]
         # an equal one of the patch's own, in the cell it was moved to, no move record, where the mod put it
         ref_no = struct.unpack("<I", dict(new)["FRMR"])[0]
-        assert g2 == dst and ref_no >> 24 == 0 and ref_no >= m.XC.NEW_BASE
+        assert g2 == dst and ref_no == (1 if oid == "relyn sarano" else 2)  # in the originals' order
         assert "MVRF" not in dict(new) and "CNDT" not in dict(new) and new[0][0] == "FRMR"
         assert pos_of(new) == pytest.approx(at, abs=0.01)
     assert "kept where the mod put them (--cross-cell-moves)" in " ".join(capsys.readouterr().out.split())
@@ -173,6 +181,31 @@ def test_moves_keeps_them_where_the_mod_put_them(tmp_path, capsys):
     first = sorted(dict(b)["FRMR"] for _g, b in blocks)
     m.fix_cell_winners(args_for(tmp_path, d, cross_cell_moves=True), plugins)
     assert sorted(dict(b)["FRMR"] for _g, b in patch_of(d)[0]) == first
+
+
+def test_copied_head_keeps_the_name_fix_gives_back(tmp_path):
+    """Cell Fixes runs before the scan that gives Blanker.esp its blanked name back, and loads after it: the
+    head it copies for Dren Plantation must carry the name, not Blanker's blank."""
+    d, plugins = build(tmp_path)
+    m.fix_cell_winners(args_for(tmp_path, d, cross_cell_moves=True), plugins)
+    names = {}
+    for _o, t, _f, body in m.iter_records((d / m.CELL_WINNER_PATCH).read_bytes()):
+        if t == "CELL":
+            head = dict(m.split_cell(body)[0])
+            names[struct.unpack_from("<ii", head["DATA"], 4)] = m.cstr(head["NAME"])
+    assert names[(2, -7)] == "Dren Plantation" and names[(2, -6)] == "Arvel Plantation"
+    assert names[(4, -9)] == ""                            # nothing ever named it
+
+
+def test_head_with_final_name():
+    named = {}
+    head = lambda n: [["NAME", n.encode() + b"\0"], ["DATA", struct.pack("<Iii", 0, 1, 1)]]
+    assert m.head_with_final_name(("e", 1, 1), head("Gnisis"), "a.esm", named) == head("Gnisis")
+    assert m.head_with_final_name(("e", 1, 1), head("  "), "b.esp", named)[0] == ["NAME", b"Gnisis\0"]
+    assert m.head_with_final_name(("e", 1, 1), head(""), "c.esm", named) == head("")     # a master's: as it is
+    assert m.head_with_final_name(("e", 1, 1), head(""), m.CELL_WINNER_PATCH, named) == head("")
+    assert m.head_with_final_name(("e", 2, 2), head(""), "d.esp", named) == head("")     # never named
+    assert m.head_with_final_name(("i", "x"), head(""), "e.esp", {("i", "x"): "y"}) == head("")
 
 
 def test_unmove_cancels_the_move_in_the_patch(tmp_path, capsys):

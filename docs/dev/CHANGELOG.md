@@ -47,6 +47,14 @@ this rule were tested after release and are marked post-release.
   are not modified. (2026-11-29)
 
 ### Fixed
+- `--cross-cell-moves`: the new references in Cell Fixes are numbered 1, 2, 3..., as the Construction
+  Set numbers a plugin's own. Numbered from 0x700000, the game rejected all six at startup ("Object
+  reference ... missing in master file", in the cell each was moved to: Relyn Sarano, Adondasi
+  Sadalvel, dul gro-dush, cliff racer, p_fortify_luck_s, TR_m3_OE_Pack_Guar). The deletions were fine.
+  Rerun `--fix --cross-cell-moves` (or `--all`/`--full`) to rebuild the patch. (2026-11-29)
+- Cell Fixes copies an exterior cell's head with the name `--fix` gives back to an .esp that blanked it.
+  Cell Fixes is built before that fix is written and loads after the mods, so a copied blank head could
+  blank the name again. (2026-11-29)
 - luafix KB53: Animated Dialogue's particle service starts again. The first KB53 listened for a
   `uiUnactivated` event that MWSE doesn't have, so the handler table got a nil key ("table index
   is nil", particlecontroller.lua:60) and particles never initialized. The dialogue window closing
