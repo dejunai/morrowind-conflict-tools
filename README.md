@@ -101,7 +101,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
    - `.esm` master files are never rewritten. Master issues are written into `mwdialog_check - ESM fixes.esp`. `--patch-esm` is an older alias of `--fix` (kept for older batch notes).
 2. **Dialogue & INFO Chain Repair (`--fix`)**:
    - Scans all `DIAL` topics and `INFO` responses across the active plugin graph.
-   - Detects and repairs broken `PNAM` (previous response) chains, infinite circular dialogue loops, and orphaned responses that freeze the game.
+   - Detects and repairs broken `PNAM` (previous response) links, loops in a plugin's own links, and responses outside any topic, with no ID, or duplicated; broken `NNAM` (next response) links are reported.
    - Replaces missing sound files referenced in dialogue with valid silent placeholders or removes broken speech pointers.
 3. **Cell Conflicts & Land Movement (`--cell-conflicts`)**:
    - Identifies overlapping edits across exterior and interior cells.
@@ -381,11 +381,12 @@ To guarantee safety and prevent unintended modifications across huge mod install
 ## Key Architectural Features
 
 ### Dialogue & INFO Chain Healing
-Morrowind's dialogue engine links topic responses (`INFO` records) in a singly linked list via the `PNAM` (Previous Record Name) subrecord. When multiple mods add or modify responses under the same topic, broken links, circular references, or orphaned records frequently cause the engine to freeze or endlessly loop:
-- `mwdialog_check.py` analyzes the complete directed graph of `INFO` chains for every `DIAL` record (`scan`, then `plan_fixes` / `run_fix`).
-- Identifies circular references (where response A points to B, and B points back to A) and breaks the loop safely.
-- Resolves dangling `PNAM` pointers that reference non-existent or deleted `INFO` records, relinking the list to the next valid response.
-- Cleans orphaned `INFO` records that exist without a parent `DIAL` record.
+Each topic's responses (`INFO` records) form a doubly linked list: `INAM` is the response's ID, `PNAM` the one before it, `NNAM` the one after it. `mwdialog_check.py` reads and checks both links (`scan`, then `plan_fixes` / `run_fix`), but places responses by `PNAM`: its model is that the game puts each response after its `PNAM` as it loads, file by file, and treats `NNAM` as a hint. So:
+- A `PNAM` that points to itself, to a response not in the topic, or to a deleted one is an error and is re-linked: past the deleted responses to the slot they held, else to the response before it in the same plugin, else to the end of the topic from earlier files, else to the top.
+- A broken `NNAM` is reported as a note and left alone, except a self-pointing one (cleared).
+- A loop is an error only when it is made entirely of one plugin's own `PNAM` links (it is broken by re-linking to a response outside it). Links across plugins can't loop this way, and a plugin re-ordering its master's responses is normal.
+- When `--fix` deletes a response, every `PNAM` and `NNAM` in that file that pointed at it is re-pointed to the deleted response's own link.
+- Responses outside any topic, with no ID, or duplicated (the earlier copy) are deleted.
 
 ### Cell Conflicts & Footing Rescue
 When multiple mods edit the same worldspace, landscape vertices and exterior objects frequently conflict.

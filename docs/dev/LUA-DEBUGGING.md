@@ -141,9 +141,9 @@ Use MWSE's native Lua API methods instead of legacy scripts:
 * `mwhangwatch.log` records `menu: MenuDialog` on its final line.
 
 #### Underlying Cause
-* In Morrowind, dialogue topics (`DIAL`) contain a doubly linked list of responses (`INFO` records) linked via `PNAM` (Previous Node) and `NNAM` (Next Node).
-* When multiple mods modify the same dialogue entries (e.g. two conflicting alternate start mods modifying `Greeting 1` or `duties`), circular pointer chains can be created:
-  $$\text{Node A} \xrightarrow{\text{NNAM}} \text{Node B} \xrightarrow{\text{NNAM}} \text{Node A}$$
+* In Morrowind, dialogue topics (`DIAL`) contain a doubly linked list of responses (`INFO` records): `INAM` is a response's ID, `PNAM` the one before it, `NNAM` the one after it.
+* When multiple mods modify the same dialogue entries (e.g. two conflicting alternate start mods modifying `Greeting 1` or `duties`), the links can form a circle, so the list built in memory never ends:
+  $$\text{Node A} \rightarrow \text{Node B} \rightarrow \text{Node A}$$
 * When `MenuDialog` opens, the engine traverses the linked list to find a matching greeting. It enters an infinite `while (info) { info = info->next }` loop in native C++ memory, locking the game before the UI can render.
 
 ```mermaid
@@ -159,8 +159,9 @@ flowchart LR
 1. Identify all active plugins touching the relevant `DIAL` record (`Greeting 1`, `Greeting 5`, etc.).
 2. Inspect the `INAM`, `PNAM`, and `NNAM` subrecords using an ESP parser.
 3. Remove conflicting mods (e.g. disabling `Alternate Main Quest Start.ESP` when using `Tamriel Rebuilt - Alternate Start.esp`).
-4. Re-link the broken node so `PNAM` and `NNAM` form a strict linear chain:
+4. Re-link the broken node so the links form a straight chain:
   $$\text{Node 1} \longleftrightarrow \text{Node 2} \longleftrightarrow \text{Node 3}$$
+   `--fix` does this from `PNAM`: a `PNAM` that points to itself, to a missing or deleted response, or a loop made of one plugin's own `PNAM` links is re-linked. A broken `NNAM` is only reported (a self-pointing one is cleared), and links to responses `--fix` deletes are re-pointed in both directions.
 
 ---
 

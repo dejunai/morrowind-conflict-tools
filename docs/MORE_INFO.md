@@ -110,15 +110,20 @@ The cleaning subsystem (`mwdialog_records.py`, `mwdialog_tes3.py`, `mwdialog_pat
 ## 3. Dialogue Logic, INFO Linked Lists & Topic Graph Healing
 
 ### Architectural Narrative
-Dialogue in Morrowind is organized into dialogue topics (`DIAL` records) representing conversations, rumors, greetings, and journal entries. Responses under each topic are stored in `INFO` records. Unlike modern engines that query dialogue dynamically, Morrowind links `INFO` records as an explicit singly linked list using the `PNAM` (Previous Record Name) subrecord: each response explicitly stores the ID of the response that must precede it in the evaluation order.
+Dialogue in Morrowind is organized into dialogue topics (`DIAL` records) representing conversations, rumors, greetings, and journal entries. Responses under each topic are stored in `INFO` records. The responses of a topic form a doubly linked list: each `INFO` stores its own ID (`INAM`), the response before it (`PNAM`) and the response after it (`NNAM`). The checker reads and checks both links but places responses by `PNAM`: its model is that the game puts each response after its `PNAM` as it loads, file by file, and treats `NNAM` as a hint.
 
-When multiple mods edit the same dialogue topic, this linked list frequently corrupts:
-1. **Broken `PNAM` Chains**: Mod B points to an `INFO` deleted or overridden by Mod C, leaving the list severed.
-2. **Infinite Loops**: Circular references where response A points to B, B points to C, and C points back to A, causing the engine to freeze in an infinite traversal loop.
-3. **Orphaned `INFO` Records**: Responses saved without a parent `DIAL` record header, causing memory leaks or unpredictable dialogue injection.
-4. **Invalid Script Triggers & Missing Audio**: Responses that trigger non-existent topics (`AddTopic`) or reference missing voice files (`Sound\Vo\...`).
+When multiple mods edit the same dialogue topic, the list can break:
+1. **Broken `PNAM` links**: a response points to itself, to a response the topic doesn't have, or to one a later plugin deleted. These are errors.
+2. **Broken `NNAM` links**: the same cases for the next link. These are reported as notes and left alone, except a self-pointing `NNAM`, which is cleared.
+3. **Loops**: only a loop made entirely of one plugin's own `PNAM` links is an error. Links from different plugins are placed in load order and can't deadlock that way, and a plugin re-ordering its master's responses is normal.
+4. **Bad structure**: a response outside any topic, with no ID, or duplicated (the game uses only the last copy).
+5. **Invalid Script Triggers & Missing Audio**: Responses that trigger non-existent topics (`AddTopic`) or reference missing voice files (`Sound\Vo\...`).
 
-`mwdialog_check.py` models dialogue as a directed graph inside `scan`. `plan_fixes` groups the proposed repairs; `apply_plan` / `run_fix` enact them: they reconstruct every chain, walk cycles to break them safely, reconnect dangling `PNAM` pointers to valid ancestors, remove orphaned responses, and comment out invalid `AddTopic` script commands.
+`mwdialog_check.py` builds each topic's responses inside `scan`. `plan_fixes` groups the proposed repairs; `apply_plan` / `run_fix` enact them:
+- A broken `PNAM` is re-linked past deleted responses to the slot they held, else to the response before it in the same plugin, else to the end of the topic from earlier files, else to the top.
+- A loop is broken by re-linking one of its responses to a response outside it.
+- When a response is deleted, every `PNAM` and `NNAM` in that file that pointed at it is re-pointed to the deleted response's own link.
+- Responses outside any topic, with no ID, or the earlier copy of a duplicate are deleted, and invalid `AddTopic` script commands are commented out.
 
 ### Function & Switch Reference Table
 
