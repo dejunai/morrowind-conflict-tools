@@ -5719,8 +5719,8 @@ def _core_only_main(args, ap):
     return doc["exit_code"]
 
 # ---------------------------------------------------------------------------------------------- CLI
-def main(argv=None):
-    MT.install()
+def luafix_parser():
+    """The mwdialog_luafix CLI parser (also read by conflict_tools_gui)."""
     ap = MT.parser(description="Check MWSE Lua mods for bad habits and patch the safe ones.")
     ap.add_argument("--version", action="version", version=mwdialog_version.version_label("mwdialog_luafix"))
     ap.add_argument("paths", nargs="*", help="staged mod folders or files (default: every staged mod with an MWSE "
@@ -5751,6 +5751,12 @@ def main(argv=None):
                          "applied / already patched / nothing matches; 1: another tool holds the lock; 2: a file "
                          "was refused; 3: partial match, nothing written; 4: no such folder")
     ap.add_argument("--dry-run", action="store_true", help="with --core-only: only check, write nothing")
+    return ap
+
+
+def main(argv=None):
+    MT.install()
+    ap = luafix_parser()
     args = ap.parse_args(argv)
     # --json - prints the result on stdout; the run header goes to stderr
     label = mwdialog_version.version_label("mwdialog_luafix")

@@ -1,0 +1,70 @@
+"""conflict_tools_gui: the switches come from the tools' parsers, a layered switch's included switches are not
+passed again, and mwdialog_check.INCLUDES matches what --all and --full really run."""
+import inspect
+import os
+import re
+import sys
+import unittest
+
+GUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [GUI, os.path.dirname(GUI)]              # gui/ and the tools beside it
+
+import conflict_tools_gui as G
+import mwdialog_check as C
+
+
+def values_of(groups, **over):
+    return {f["flag"] or f["dest"]: over.get(f["flag"] or f["dest"], False if f["kind"] == "check" else "")
+            for _t, rows in groups for f in rows}
+
+
+class ToolsGui(unittest.TestCase):
+    def setUp(self):
+        self.tools = G.tools()
+        self.check = G.fields(self.tools[0][2])
+
+    def test_every_tool_gives_switches(self):
+        for name, _script, parser, _inc, _start in self.tools:
+            flags = [f["flag"] for _t, rows in G.fields(parser) for f in rows]
+            self.assertGreater(len(flags), 10, name)
+            self.assertNotIn("--version", flags, name)
+            self.assertNotIn("--help", flags, name)
+
+    def test_layered_switch_passes_only_itself(self):
+        v = values_of(self.check, **{"--full": True, "--fix": True, "--sort": True, "--dry-run": True})
+        self.assertEqual(G.argv_for(self.check, v, C.INCLUDES), ["--dry-run", "--full"])
+        v = values_of(self.check, **{"--all": True, "--fix": True, "--asset-check": True})
+        self.assertEqual(G.argv_for(self.check, v, C.INCLUDES), ["--all", "--asset-check"])
+
+    def test_text_choice_and_positional(self):
+        v = values_of(self.check, data_dir=r'"C:\Games\Morrowind\Data Files"', **{
+            "--only": 'a.esp "b c.esp"', "--min-severity": "INFO", "--preserve-saves": "strict"})
+        got = G.argv_for(self.check, v, C.INCLUDES)
+        self.assertEqual(got[0], r"C:\Games\Morrowind\Data Files")
+        i = got.index("--only")
+        self.assertEqual(got[i + 1:i + 3], ["a.esp", "b c.esp"])
+        self.assertIn("--preserve-saves", got)
+        # a choice left at its default is not passed
+        v = values_of(self.check, **{"--min-severity": "WARN"})
+        self.assertEqual(G.argv_for(self.check, v, C.INCLUDES), [])
+        # what the GUI builds parses
+        C.parse_check_argv(got)
+
+    def test_includes_are_real_switches(self):
+        flags = {f["flag"] for _t, rows in self.check for f in rows}
+        for parent, kids in C.INCLUDES.items():
+            self.assertIn(parent, flags)
+            self.assertLessEqual(set(kids), flags, parent)
+
+    def test_full_includes_match_its_steps(self):
+        src = "".join(inspect.getsource(f) for f in (C.run_full, C.full_redundant_step, C.full_conflict_step))
+        lists = re.findall(r'\[((?:\s*"--[a-z-]+",?)+)\s*\]', src)
+        steps = {flag for l in lists for flag in re.findall(r'"(--[a-z-]+)"', l)}
+        modifiers = {"--no-follow-up", "--no-interactive", "--only-incompatible", "--use-answers", "--only-new",
+                     "--redundant-auto", "--add-all-esp", "--play", "--play-anyway", "--play-force", "--ini",
+                     "--yes", "--preserve-saves", "--collide-radius", "--vortex-dir", "--fix-log", "--encoding"}
+        self.assertEqual(steps - modifiers, set(C.INCLUDES["--full"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4060,8 +4060,8 @@ def main():
         return _main()
 
 
-def _main():
-    MT.install()
+def tidy_parser():
+    """The vortex_tidy CLI parser (also read by conflict_tools_gui)."""
     ap = MT.parser(description="Tidy the mods in Vortex's Morrowind staging folder.")
     ap.add_argument("--version", action="version", version=mwdialog_version.version_label("vortex_tidy"))
     ap.add_argument("--staging", default=None, metavar="DIR",
@@ -4118,6 +4118,12 @@ def _main():
                          "updater or no update: nothing is done (exit 0)")
     ap.add_argument("--mwse-version-before", default="", metavar="TEXT",
                     help="with --after-mwse-update: mwse-version.txt as it was before the updater ran")
+    return ap
+
+
+def _main():
+    MT.install()
+    ap = tidy_parser()
     args = ap.parse_args()
     if args.pack_report:
         if args.apply or args.undo or args.lua_only or args.after_mwse_update is not None:

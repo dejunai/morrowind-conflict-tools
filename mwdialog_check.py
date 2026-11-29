@@ -10347,6 +10347,15 @@ def parse_check_argv(argv=None, parser=None):
     return parser.parse_args(normalize_preserve_saves_argv(argv, parser))
 
 
+# What the layered switches run: --all sets these; --full's steps (run_full) use these (a test keeps them in step).
+# conflict_tools_gui shows them as included when the layered switch is ticked.
+INCLUDES = {
+    "--all": ("--clean", "--fix", "--multipatch"),
+    "--full": ("--unmerge", "--redundant", "--cell-conflicts", "--sort", "--clean", "--fix", "--asset-check",
+               "--auto-merge", "--multipatch"),
+}
+
+
 def check_parser():
     """The mwdialog_check CLI parser (flags only; argv is normalized separately)."""
     ap = MT.parser(description="Scan a Morrowind Data Files folder for dialogue errors.")
@@ -10663,7 +10672,8 @@ def _main(argv=None):
                       f"turned off ({', '.join(i for v in pend.values() for i in v)}); --auto-merge or --full "
                       f"rebuilds without them.", file=sys.stderr)
     if args.all:
-        args.clean = args.fix = args.multipatch = True
+        for flag in INCLUDES["--all"]:
+            setattr(args, flag[2:].replace("-", "_"), True)
     if args.play_anyway or getattr(args, "play_force", False):
         args.play = True
     if getattr(args, "rebaseline_hashes", False):

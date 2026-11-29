@@ -1,0 +1,283 @@
+r"""conflict_tools_gui.py - a window of checkboxes for mwdialog_check, vortex_tidy and mwdialog_luafix.
+
+It builds the command line and runs it in a console window, where the tools' questions work as usual. The
+switches are read from each tool's own parser, so a new switch shows up here by itself. A layered switch
+(--all, --full) shows what it runs as ticked and locked, and only the layered switch is passed.
+
+  gui\Conflict Tools GUI.bat     (or: py -3 gui\conflict_tools_gui.py)
+Everything for the GUI lives in this gui\ folder (its test in gui\tests\); the tools are one folder up.
+
+Credit: dej (dejunai)."""
+import argparse
+import os
+import shlex
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.dirname(HERE)                              # this folder sits in the tools' folder
+sys.path.insert(0, TOOLS)
+
+
+def game_dir():
+    """The folder the tools run in, as their launchers decide: the Morrowind folder when the tools' folder is a
+    subfolder of it, else the tools' folder."""
+    up = os.path.dirname(TOOLS)
+    if any(os.path.exists(os.path.join(up, n)) for n in ("Morrowind.exe", "Morrowind.ini")):
+        return up
+    return TOOLS
+
+
+def tools():
+    """[(tab name, script, parser, {layered switch: switches it runs}, switches ticked at start)]"""
+    import mwdialog_check
+    import mwdialog_luafix
+    import vortex_tidy
+    return [("mwdialog_check", "mwdialog_check.py", mwdialog_check.check_parser(), mwdialog_check.INCLUDES,
+             {"--dry-run"}),
+            ("vortex_tidy", "vortex_tidy.py", vortex_tidy.tidy_parser(), {}, set()),
+            ("mwdialog_luafix", "mwdialog_luafix.py", mwdialog_luafix.luafix_parser(), {}, set())]
+
+
+def fields(parser):
+    """[(group title, [field])] in the parser's order. A field is a dict: flag ('' for a positional), dest,
+    kind ('check', 'choice' or 'text'), help, choices, default, many (several values), group (mutually
+    exclusive group index or None)."""
+    exclusive = {}
+    for i, g in enumerate(parser._mutually_exclusive_groups):
+        for a in g._group_actions:
+            exclusive[a] = i
+    out = []
+    for group in parser._action_groups:
+        rows = []
+        for a in group._group_actions:
+            if isinstance(a, (argparse._HelpAction, argparse._VersionAction)) or a.help == argparse.SUPPRESS:
+                continue
+            if a.nargs == 0:
+                kind = "check"
+            elif a.choices:
+                kind = "choice"
+            else:
+                kind = "text"
+            default = a.default if a.default not in (None, False, argparse.SUPPRESS) else ""
+            rows.append({"flag": a.option_strings[-1] if a.option_strings else "", "dest": a.dest, "kind": kind,
+                         "help": a.help or "",
+                         # a blank first choice when there is no default: leaves the switch out
+                         "choices": ([""] if default == "" else []) + [str(c) for c in a.choices or ()],
+                         "default": str(default),
+                         "many": a.nargs in ("+", "*") or isinstance(a, argparse._AppendAction),
+                         "append": isinstance(a, argparse._AppendAction), "group": exclusive.get(a)})
+        if rows:
+            out.append((group.title, rows))
+    return out
+
+
+def locked(values, includes):
+    """The switches a ticked layered switch already runs."""
+    return {c for parent, kids in includes.items() if values.get(parent) is True for c in kids}
+
+
+def argv_for(groups, values, includes):
+    """The arguments for these values (flag or dest -> True/False/text); locked switches are left out."""
+    lock = locked(values, includes)
+    pos, opt = [], []
+    for _title, rows in groups:
+        for f in rows:
+            key = f["flag"] or f["dest"]
+            v = values.get(key)
+            if f["kind"] == "check":
+                if v is True and key not in lock:
+                    opt.append(key)
+                continue
+            v = (v or "").strip()
+            if not v or (f["kind"] == "choice" and v == f["default"]):
+                continue
+            parts = shlex.split(v, posix=False) if f["many"] else [v]
+            parts = [p[1:-1] if len(p) > 1 and p[0] == p[-1] == '"' else p for p in parts]
+            if not f["flag"]:
+                pos += parts
+            elif f["append"]:
+                for p in parts:
+                    opt += [key, p]
+            else:
+                opt += [key] + parts
+    return pos + opt
+
+
+def run_in_console(script, args):
+    """Start `python script args` in its own console window, which stays open at the end."""
+    exe = sys.executable
+    console = os.path.join(os.path.dirname(exe), "python.exe")   # under pythonw.exe a child would get no console
+    if os.path.basename(exe).lower() == "pythonw.exe" and os.path.exists(console):
+        exe = console
+    flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+    subprocess.Popen([exe, os.path.abspath(__file__), "--run", os.path.join(TOOLS, script)] + args,
+                     cwd=game_dir(), creationflags=flags)
+
+
+def run_and_pause(argv):
+    """--run SCRIPT ARGS: the console side of Run - run the tool, then wait for Enter."""
+    script, args = argv[0], argv[1:]
+    print(subprocess.list2cmdline([os.path.basename(script)] + args) + "\n")
+    rc = subprocess.call([sys.executable, script] + args, cwd=game_dir())
+    print(f"\nFinished (exit code {rc}).")
+    try:
+        input("Press Enter to close this window.")
+    except EOFError:
+        pass
+    return rc
+
+
+def gui():
+    import tkinter as tk
+    from tkinter import filedialog, ttk
+
+    root = tk.Tk()
+    root.title("Morrowind Conflict Tools")
+    root.geometry("980x760")
+    book = ttk.Notebook(root)
+    book.pack(fill="both", expand=True, padx=6, pady=6)
+    pages = []
+
+    def page(name, script, parser, includes, start):
+        frame = ttk.Frame(book)
+        book.add(frame, text=name)
+        groups = fields(parser)
+        top = ttk.Frame(frame)
+        top.pack(fill="x", padx=4, pady=4)
+        ttk.Label(top, text="Find a switch:").pack(side="left")
+        find = tk.StringVar()
+        ttk.Entry(top, textvariable=find, width=40).pack(side="left", padx=4)
+        canvas = tk.Canvas(frame, highlightthickness=0)
+        bar = ttk.Scrollbar(frame, orient="vertical", command=canvas.yview)
+        inner = ttk.Frame(canvas)
+        inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        canvas.bind("<Enter>", lambda e: canvas.bind_all(
+            "<MouseWheel>", lambda ev: canvas.yview_scroll(int(-ev.delta / 120), "units")))
+        canvas.bind("<Leave>", lambda e: canvas.unbind_all("<MouseWheel>"))
+
+        vars_, widgets, rows_of, own = {}, {}, [], {}
+        exclusive = {}
+        for title, rows in groups:
+            box = ttk.LabelFrame(inner, text=title)
+            box.pack(fill="x", padx=4, pady=4, anchor="w")
+            for f in rows:
+                key = f["flag"] or f["dest"]
+                row = ttk.Frame(box)
+                row.pack(fill="x", padx=4, pady=1, anchor="w")
+                label = key if f["flag"] else f"{f['dest']} (folder or file)"
+                if f["kind"] == "check":
+                    v = tk.BooleanVar(value=key in start)
+                    w = ttk.Checkbutton(row, text=label, variable=v, command=lambda k=key: changed(k))
+                    w.pack(side="left")
+                else:
+                    ttk.Label(row, text=label, width=24).pack(side="left")
+                    v = tk.StringVar(value=f["default"] if f["kind"] == "choice" else "")
+                    if f["kind"] == "choice":
+                        w = ttk.Combobox(row, textvariable=v, values=f["choices"], state="readonly", width=20)
+                    else:
+                        w = ttk.Entry(row, textvariable=v, width=50)
+                    w.pack(side="left")
+                    if not f["flag"]:
+                        ttk.Button(row, text="Browse...", command=lambda var=v: var.set(
+                            filedialog.askdirectory() or var.get())).pack(side="left", padx=4)
+                    v.trace_add("write", lambda *_: preview())
+                help_ = ttk.Label(box, text=f["help"], foreground="#555", wraplength=880, justify="left")
+                help_.pack(fill="x", padx=28, anchor="w")
+                vars_[key], widgets[key] = v, w
+                rows_of.append((f, row, help_, box))
+                if f["group"] is not None:
+                    exclusive.setdefault(f["group"], []).append(key)
+
+        def values():
+            return {k: v.get() for k, v in vars_.items()}
+
+        def changed(key):
+            for keys in exclusive.values():          # mutually exclusive: ticking one unticks the others
+                if key in keys and vars_[key].get():
+                    for other in keys:
+                        if other != key and isinstance(vars_[other], tk.BooleanVar):
+                            vars_[other].set(False)
+            lock = locked(values(), includes)
+            for kids in includes.values():
+                for k in kids:
+                    if k not in vars_:
+                        continue
+                    if k in lock:
+                        if str(widgets[k].cget("state")) != "disabled":
+                            own[k] = vars_[k].get()
+                        vars_[k].set(True)
+                        widgets[k].configure(state="disabled")
+                    elif str(widgets[k].cget("state")) == "disabled":
+                        widgets[k].configure(state="normal")
+                        vars_[k].set(own.pop(k, False))
+            preview()
+
+        def filt(*_):
+            text = find.get().strip().lower()
+            for box in {b for *_x, b in rows_of}:
+                box.pack_forget()
+            shown = set()
+            for f, row, help_, box in rows_of:
+                row.pack_forget()
+                help_.pack_forget()
+            for f, row, help_, box in rows_of:
+                if not text or text in (f["flag"] + " " + f["dest"] + " " + f["help"]).lower():
+                    if box not in shown:
+                        box.pack(fill="x", padx=4, pady=4, anchor="w")
+                        shown.add(box)
+                    row.pack(fill="x", padx=4, pady=1, anchor="w")
+                    help_.pack(fill="x", padx=28, anchor="w")
+            canvas.yview_moveto(0)
+
+        find.trace_add("write", filt)
+
+        def args():
+            return argv_for(groups, values(), includes)
+
+        pages.append((script, args, changed))
+
+    cmd = tk.StringVar()
+
+    def current():
+        return pages[book.index(book.select())]
+
+    def preview(*_):
+        if pages:
+            script, args, _c = current()
+            cmd.set(subprocess.list2cmdline(["py", "-3", script] + args()))
+
+    for t in tools():
+        page(*t)
+    for _s, _a, changed in pages:
+        changed("")                                  # lock what the ticked-at-start switches include
+    book.bind("<<NotebookTabChanged>>", preview)
+
+    bottom = ttk.Frame(root)
+    bottom.pack(fill="x", padx=6, pady=6)
+    ttk.Label(bottom, text="Command:").pack(side="left")
+    ttk.Entry(bottom, textvariable=cmd, state="readonly").pack(side="left", fill="x", expand=True, padx=4)
+
+    def copy():
+        root.clipboard_clear()
+        root.clipboard_append(cmd.get())
+
+    def run():
+        script, args, _c = current()
+        run_in_console(script, args())
+
+    ttk.Button(bottom, text="Copy", command=copy).pack(side="left")
+    ttk.Button(bottom, text="Run in a console", command=run).pack(side="left", padx=4)
+    preview()
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--run"]:
+        sys.exit(run_and_pause(sys.argv[2:]))
+    sys.exit(gui())

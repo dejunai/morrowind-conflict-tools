@@ -452,6 +452,8 @@ Run from this folder (or from the game root), the tools automatically locate `Mo
 
 The `.bat` files are the usual way in: `mwdialog_check.bat` with no arguments scans and opens `generated\mwdialog_report.txt` in Notepad; with arguments it passes them through (its header lists common commands). `vortex_tidy.bat` passes its arguments to `vortex_tidy.py`. `Play Morrowind.bat` is the one-click way to play: it runs `mwdialog_check.bat --play` (master check, load order into `Morrowind.ini`, lua tools brought up to date, then `Morrowind.exe` without the Launcher) and keeps its window open only if that ends with an error code. It works from `conflict-tools\` or copied up into the Morrowind folder; add steps before `--play` in it (e.g. `--sort --yes --play`) to run them every time.
 
+No command line: `gui\Conflict Tools GUI.bat` opens a window with a tab for each tool (mwdialog_check, vortex_tidy, mwdialog_luafix) and a checkbox, list or text box for every switch, read from the tool itself, with its help text. Ticking `--all` or `--full` ticks and locks the switches they run, and only `--all` or `--full` is passed. mwdialog_check's `--dry-run` starts ticked. The bottom line shows the command it built (Copy puts it on the clipboard), and *Run in a console* starts it in its own console window, where the tools ask their questions as usual; the window stays open until you press Enter.
+
 ```text
 Morrowind\
  +-- Morrowind.exe
@@ -465,6 +467,7 @@ Morrowind\
      +-- Play Morrowind.bat       [One click: mwdialog_check --play]
      +-- vortex_tidy.py           [Vortex staging organizer & sanitizer]
      +-- vortex_tidy.bat          [Windows batch runner]
+     +-- gui\                     [Conflict Tools GUI.bat: checkboxes for every switch]
      +-- mwdialog_luafix.py       [MWSE Lua AST hardening tool]
      +-- README.md                [This documentation]
      +-- LICENSE
