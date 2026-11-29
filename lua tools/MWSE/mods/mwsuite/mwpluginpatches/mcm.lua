@@ -234,14 +234,16 @@ local mertaCategory = quests:createCategory(string.format("Guild of Vampire Hunt
     getStatusText(config.isGuildOfVampireHuntersActive())))
 
 mertaCategory:createYesNoButton({
-    label = "Don't Complete 'Kill Merta' From the Rumor, and Hide It From Ordinators",
+    label = "Don't Complete 'Kill Merta' From the Rumor, and Hide It From Ordinators and NoLore Speakers",
     description = "Guild of Vampire Hunters flags the rumor stage of Vampire Hunters: Kill Merta as "
         .. "Finished, so hearing that a hunter guild is opening in Vivec completes the quest. With this "
-        .. "on, that rumor still adds the journal entry, but the quest stays open until you actually "
-        .. "finish it. The same rumor is also hidden from Ordinators: the plugin only checks class "
-        .. "Ordinator, so YAGD's Guard-class ordinators (for example SP_ordinator wan) could tell it; "
-        .. "speakers are matched by name and by id. Guild of Vampire Hunters' files are not edited. "
-        .. "Off unless that plugin is installed. Needs a restart.",
+        .. "on, the rumor's Journal VH_Merta 1 is run as SetJournalIndex VH_Merta 1: the quest moves on "
+        .. "so the rumor is not repeated, but no journal entry is added and nothing announces the quest "
+        .. "as started or finished. The quest starts properly when Daydrasi gives it. The same rumor is "
+        .. "also hidden from Ordinators (the plugin only checks class Ordinator, so YAGD's Guard-class "
+        .. "ordinators such as SP_ordinator wan could tell it; speakers are matched by name and by id) "
+        .. "and from speakers whose script has a NoLore local, as vanilla rumors are. Guild of Vampire "
+        .. "Hunters' files are not edited. Off unless that plugin is installed. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "killMertaFixEnabled", table = config }),
 })
 

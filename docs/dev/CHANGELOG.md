@@ -49,6 +49,13 @@ this rule were tested after release and are marked post-release.
   and the per-frame handler runs only while a dialogue is open. (b2a48db, 2026-11-29)
 
 ### Lua suite
+- mwpluginpatches killMertaFix: the Guild of Vampire Hunters Vivec rumor's `Journal VH_Merta 1` now
+  runs as `SetJournalIndex VH_Merta 1` (blocked on infoResponse, then run again with
+  `tes3.runLegacyScript`), so the quest no longer starts or finishes from the rumor and no
+  notification is shown. The journal info's Finished flag is no longer cleared and saves are no
+  longer un-finished on load. The rumor is also hidden from speakers whose script has a NoLore local
+  (Imperial Employment Office's Augustus Severinus told it). Ordinators are still blocked.
+  (2026-11-29)
 - mwcriminal (MWS-29): evening knocks stay open; a knock may or may not be answered, mainly from
   disposition; a real knock sound now ships (the Pixabay recording replaces the generated wav).
   (be8250e, e9cfd48, e9e8334, 2026-11-28)
