@@ -106,6 +106,18 @@ this rule were tested after release and are marked post-release.
   logs which reply each lookup picks, whether each reply's result script runs, is blocked or is
   skipped, and the choice-button count, to `MWSE\logs\mwdialogtrace.log`. It never reads reply
   text and changes nothing. (2026-11-29)
+- mwpluginpatches (MWS-44): Immersive Travel's "Take me to..." is hidden when any Service Refusal
+  info matches the speaker (Sorry We're Closed night hours, vanilla cases such as Blatta Hateria,
+  or any other plugin), not only Sorry We're Closed's. (6360802, 2026-11-29) A click now shows a
+  short generic refusal; the refusal's own text is never read, so Hide the Skooma no longer stashes
+  the player's skooma. (2026-11-29)
+- mwpluginpatches (MWS-49): Barter is hidden when the speaker has no barter gold and nothing the
+  engine would currently sell, including stock in containers they own in the same cell; equipped
+  items, gold coins and sold-out restock slots do not count. On by default. (2026-11-29)
+- mwpluginpatches (MWS-50): Morrowind Comes Alive bar sitters keep their facing when clicked (Small
+  QoL Improvements' turn is put back; pickpocketing still works), and MCA eaters are lifted onto
+  their stool when Danae's Edits' or Repopulated Morrowind's seat-rooted `AM\xAM_Eater.kf` wins over
+  MCA's own; with MCA's version deployed nothing changes. (2026-11-29)
 
 ---
 

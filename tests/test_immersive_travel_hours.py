@@ -8,6 +8,10 @@ available even when a Service Refusal info would block vanilla travel
 intercept removes the button without editing Immersive Travel's files,
 using the engine Service Refusal filter for that speaker, from any
 plugin.
+
+The refusal info's text is never read: reading it raises infoGetText, and
+Hide the Skooma answers that event for 16 Service Refusal infos by taking
+the player's skooma. The stub infos count every .text read.
 """
 import os
 import subprocess
@@ -38,7 +42,19 @@ end
 mwse = { log = function(fmt, ...) logs[#logs + 1] = string.format(fmt, ...) end, loadConfig = function() return nil end }
 lfs = { fileexists = function(p) return files[p] == true end }
 
-local closedNight = {
+-- every .text read is counted: the patch must never read one (Hide the Skooma, see the module docstring)
+local textReads = 0
+local function trapped(t)
+  return setmetatable({}, {
+    __index = function(_, k)
+      if k == "text" then textReads = textReads + 1 end
+      return t[k]
+    end,
+    __newindex = t,
+  })
+end
+
+local closedNight = trapped({
   id = "swc-night",
   sourceMod = "Sorry We're Closed.ESP",
   text = "My sailing schedule doesn't include night departures. Come back at dawn.",
@@ -48,10 +64,10 @@ local closedNight = {
     self.lastActor = actor
     return self.passes == true
   end,
-}
+})
 closedNight.passes = true
 
-local blattaRefusal = {
+local blattaRefusal = trapped({
   id = "12930289901453217560",
   sourceMod = "Morrowind.esm",
   text = "I'm sorry. There must be some mistake. I'm a fisherwoman -- not a gondolier.",
@@ -59,17 +75,17 @@ local blattaRefusal = {
     self.lastContext = source
     return self.passes == true
   end,
-}
+})
 blattaRefusal.passes = false
 
-local orphanRefusal = {
+local orphanRefusal = trapped({
   id = "no-source",
   -- sourceMod deliberately missing: the old plugin-name gate would skip this
   text = "I will not deal with criminals.",
   filter = function(self)
     return self.passes == true
   end,
-}
+})
 orphanRefusal.passes = false
 
 local dialogue = { info = { blattaRefusal, closedNight, orphanRefusal } }
@@ -154,7 +170,7 @@ local function makeMenu(mobile)
   return menu
 end
 
-local npc = { id = "Nevosi Hlan", class = { id = "Shipmaster" } }
+local npc = { id = "nevosi hlan", name = "Nevosi Hlan", class = { id = "Shipmaster" } }
 local mobile = { reference = { baseObject = npc, object = npc }, object = npc, actorType = 1 }
 
 -- SWC shipmaster night line: button is removed, click would show that text
@@ -168,17 +184,20 @@ check(dialogue.lastGetInfo and dialogue.lastGetInfo.context == 14, "getInfo used
 check(#menu.clicks == 1, "click hook installed before destroy")
 local blocked = menu.clicks[1]()
 check(blocked == false, "click is swallowed when a refusal matches")
-check(#boxes == 1 and boxes[1] == closedNight.text, "shows the matching Service Refusal text")
+check(#boxes == 1 and boxes[1] == "Nevosi Hlan won't take you anywhere right now.",
+  "shows a generic refusal with the speaker's name, not the info text")
 
 -- Vanilla Blatta: Morrowind.esm info is enough; plugin name is not required
 boxes, destroyed = {}, 0
 closedNight.passes = false
 blattaRefusal.passes = true
 orphanRefusal.passes = false
-menu = makeMenu({ reference = { baseObject = { id = "Blatta Hateria" }, object = { id = "Blatta Hateria" } } })
+local blatta = { id = "blatta hateria", name = "Blatta Hateria" }
+menu = makeMenu({ reference = { baseObject = blatta, object = blatta } })
 fire("uiActivated", { element = menu })
 check(destroyed == 1, "button destroyed for a vanilla Service Refusal")
-check(menu.clicks[1]() == false and boxes[1] == blattaRefusal.text, "shows Blatta's fisherwoman refusal")
+check(menu.clicks[1]() == false and boxes[1] == "Blatta Hateria won't take you anywhere right now.",
+  "Blatta: generic refusal, her fisherwoman text is not read")
 
 -- An info with no sourceMod still counts (the old name-gate would miss it)
 boxes, destroyed = {}, 0
@@ -188,7 +207,8 @@ orphanRefusal.passes = true
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
 check(destroyed == 1, "button destroyed for a sourceMod-less Service Refusal")
-check(menu.clicks[1]() == false and boxes[1] == orphanRefusal.text, "shows the sourceMod-less refusal")
+check(menu.clicks[1]() == false and boxes[1] == "Nevosi Hlan won't take you anywhere right now.",
+  "sourceMod-less refusal: generic line")
 
 -- No matching refusal: button stays, click is left alone
 boxes, destroyed = {}, 0
@@ -218,7 +238,17 @@ orphanRefusal.passes = false
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
 check(destroyed == 1 and closedNight.lastContext == 14, "filter walk fallback uses serviceTravel")
-check(menu.clicks[1]() == false and boxes[1] == closedNight.text, "fallback still shows the Closed line")
+check(menu.clicks[1]() == false and boxes[1] == "Nevosi Hlan won't take you anywhere right now.",
+  "fallback walk: generic line")
+
+-- a speaker without a name: the nameless generic line
+boxes = {}
+check(patch.onTravelClick(nil) == nil, "no speaker: nothing to look up")
+check(patch.refusalText(nil) == patch.FALLBACK_TEXT, "nameless speaker gets the fallback line")
+check(patch.refusalText({ reference = { baseObject = {}, object = {} } }) == patch.FALLBACK_TEXT,
+  "speaker object without a name gets the fallback line")
+
+check(textReads == 0, "the patch read a Service Refusal info's text " .. textReads .. " time(s)")
 
 local src = assert(io.open([[MOD/patches/immersiveTravelHours.lua]], "r")):read("*a")
 check(not src:find("GameHour", 1, true), "does not hardcode GameHour")
@@ -226,6 +256,7 @@ check(not src:find("isFromSorryWereClosed", 1, true), "does not gate infos on So
 check(src:find("getInfo", 1, true) and src:find(":filter(", 1, true), "uses the engine dialogue filter")
 check(src:find("rf_id_travel_button", 1, true), "targets IT's button id")
 check(src:find("destroy", 1, true), "removes the button")
+check(not src:find("info.text", 1, true) and not src:find("list.text", 1, true), "never reads an info's text")
 
 print("ok")
 """

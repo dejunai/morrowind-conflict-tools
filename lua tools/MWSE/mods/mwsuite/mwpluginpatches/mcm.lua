@@ -179,6 +179,36 @@ mcaCategory:createDropdown({
     variable = mwse.mcm.createTableVariable({ id = "mcaPartySize", table = config }),
 })
 
+-- Morrowind Comes Alive: bar sitters (patches/mcaSitters)
+local mcaSittersCategory = behavior:createCategory(string.format("Morrowind Comes Alive: Bar Sitters%s",
+    getStatusText(config.isMcaActive())))
+
+mcaSittersCategory:createYesNoButton({
+    label = "Seated NPCs Keep Their Facing When Clicked",
+    description = "Small QoL Improvements turns any NPC you click to face you. A seated NPC's pose is "
+        .. "set off from its centre, so the turn swings it off its stool, and the new facing stays. "
+        .. "With this on, the facing is put back right after the click (and again when a menu "
+        .. "closes) for MCA's bar sitters and any NPC with its own animation that stays in place "
+        .. "(Wander distance 0). Others still turn. The click itself is not blocked, so "
+        .. "pickpocketing still works. Neither mod's files are edited. Off unless MCA is active. "
+        .. "Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "mcaSitterFacingEnabled", table = config }),
+})
+
+mcaSittersCategory:createYesNoButton({
+    label = "Lift MCA Eaters onto Their Stool",
+    description = "MCA's eaters (AM\\AM_Eater.nif) are placed on the floor next to an MCA stool or "
+        .. "bench, for the original Animated Morrowind eating pose, which raises the body onto the "
+        .. "seat. Animated Morrowind - Danae's Edits and Repopulated Morrowind ship another "
+        .. "xAM_Eater.kf under the same name that sits at the actor's own height, so when it wins "
+        .. "MCA's eaters sit on the floor with the stool through them. With this on, an MCA eater "
+        .. "using that version is moved up onto the top of the nearest stool or bench within "
+        .. "16 units, once, and plays only its seated idle. If MCA's own eater animation is "
+        .. "deployed, nothing changes. Drinkers are left alone. MCA's files are not edited. "
+        .. "Off unless MCA is active. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "mcaSitterSeatEnabled", table = config }),
+})
+
 -- SECTION 6: EBONHEART UNDERWORKS
 local euCategory = setups:createCategory(string.format("Ebonheart Underworks: AutoStartup%s", getStatusText(config.isEbonheartUnderworksActive())))
 
@@ -357,7 +387,8 @@ itHoursCategory:createYesNoButton({
         .. "before the Holamayan trip. With this on, the engine's own Service Refusal "
         .. "filter is checked for that NPC in the travel-service context, from any plugin. If a "
         .. "refusal info matches, Take me to... is removed, and a click (if it still happens) shows "
-        .. "that refusal line instead of the travel menu. Night greetings alone do not hide it. "
+        .. "a short generic refusal instead of the travel menu. The refusal's own text is never read, "
+        .. "so Hide the Skooma does not stash your skooma. Night greetings alone do not hide it. "
         .. "Vanilla Travel, mid-trip saving, and the Saving While Travelling option above are left "
         .. "alone. Immersive Travel's files are not edited. Off unless Immersive Travel is "
         .. "installed. Needs a restart.",
@@ -380,6 +411,22 @@ potionDrinkCategory:createYesNoButton({
         .. "with Character Sound Overhaul, Impact Sounds, both, or neither. Those mods' files are not "
         .. "edited. On by default. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "potionDrinkSoundEnabled", table = config }),
+})
+
+-- Hide Barter when the speaker has no gold and nothing to sell
+local emptyBarterCategory = behavior:createCategory("Empty Merchant Barter")
+
+emptyBarterCategory:createYesNoButton({
+    label = "Hide Barter When the Merchant Has Nothing to Trade",
+    description = "Some NPCs offer Barter with no gold and nothing the game would put in the buy "
+        .. "list, so the menu opens empty. With this on, Barter is hidden when the speaker's "
+        .. "barter gold is 0 and they have no items the engine would currently sell: unequipped "
+        .. "items in their inventory, and items in containers they own in the same cell, of types "
+        .. "they trade. Equipped items, gold coins, bound items, and sold-out restock slots do "
+        .. "not count. A merchant with gold but no stock, or stock but no gold, still offers "
+        .. "Barter. Rechecked when the dialogue menu opens or its service list is rebuilt, not "
+        .. "every frame. On by default. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "emptyBarterHideEnabled", table = config }),
 })
 
 -- SECTION 14: SEYDA NEEN COAST GUARD: CONTRABAND

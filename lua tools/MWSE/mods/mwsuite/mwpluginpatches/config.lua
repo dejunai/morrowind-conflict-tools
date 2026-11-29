@@ -406,6 +406,14 @@ local function getDynamicDefaults()
 
         -- Potion drinking sound: gulp from CSO or Impact Sounds when present, else Drink
         potionDrinkSoundEnabled = true,
+
+        -- Hide Barter when the speaker has no barter gold and nothing the engine would currently sell
+        emptyBarterHideEnabled = true,
+
+        -- Morrowind Comes Alive sitters (patches/mcaSitters): keep posed NPCs' facing on activate;
+        -- lift MCA eaters onto their seat when a seat-rooted AM\\xAM_Eater.kf wins
+        mcaSitterFacingEnabled = config.isMcaActive(),
+        mcaSitterSeatEnabled = config.isMcaActive(),
     }
 end
 

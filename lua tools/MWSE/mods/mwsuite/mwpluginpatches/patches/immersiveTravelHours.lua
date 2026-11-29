@@ -6,8 +6,15 @@
 -- the Holamayan trip. Here, Immersive Travel's files are not edited.
 -- If any Service Refusal info passes the engine filter for that NPC
 -- in the travel-service context, the Take me to... button is removed
--- and a click, if one still happens, shows that refusal line instead
--- of the travel menu. By dej (dejunai).
+-- and a click, if one still happens, shows a generic refusal line
+-- instead of the travel menu.
+--
+-- The refusal info's text is never read. Reading an info's text raises
+-- MWSE's infoGetText, and Hide the Skooma answers that event for 16
+-- Service Refusal infos by taking the player's skooma and moon sugar
+-- for the rest of the conversation. Matching uses only the engine
+-- filter (dialogue:getInfo, or info:filter), which does not read text.
+-- By dej (dejunai).
 
 local config = require("mwpluginpatches.config")
 
@@ -17,7 +24,9 @@ local active = false
 this.BUTTON_ID = "rf_id_travel_button"
 this.DIALOGUE_ID = "Service Refusal"
 this.HOOK_PROPERTY = "mwpluginpatches_hoursHooked"
-this.FALLBACK_TEXT = "It's too late for that. Come back in the morning."
+-- shown on a leftover click; %s is the speaker's name (the info's own text is never read, see above)
+this.REFUSAL_TEXT = "%s won't take you anywhere right now."
+this.FALLBACK_TEXT = "No one will take you anywhere right now."
 this.MENU_PRIORITY = -100
 
 function this.activeNow()
@@ -68,7 +77,8 @@ local function eachInfo(dialogue, fn)
         end)
         if iterOk and stopped then return end
     end
-    if type(list) == "table" and (list.filter or list.sourceMod or list.text or list.id) then
+    -- never test .text here: on a real info that read raises infoGetText
+    if type(list) == "table" and (list.filter or list.sourceMod or list.id) then
         local node = list
         local seen = 0
         while node and seen < 10000 do
@@ -129,9 +139,13 @@ end
 -- Older name, kept so earlier tests or callers still resolve.
 this.findClosedInfo = this.findRefusalInfo
 
-function this.refusalText(info)
-    if info and type(info.text) == "string" and info.text ~= "" then
-        return info.text
+-- The line for a leftover click. Deliberately not the refusal info's text (see the header): the
+-- speaker's name, read from the actor, never from the info.
+function this.refusalText(mobileOrRef)
+    local actor = actorAndReference(mobileOrRef)
+    local ok, name = pcall(function() return actor and actor.name end)
+    if ok and type(name) == "string" and name ~= "" then
+        return string.format(this.REFUSAL_TEXT, name)
     end
     return this.FALLBACK_TEXT
 end
@@ -149,7 +163,7 @@ function this.onTravelClick(mobileOrRef)
     if not this.activeNow() then return end
     local info = this.findRefusalInfo(mobileOrRef)
     if not info then return end
-    this.showRefusal(this.refusalText(info))
+    this.showRefusal(this.refusalText(mobileOrRef))
     return false
 end
 

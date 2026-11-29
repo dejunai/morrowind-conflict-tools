@@ -36,7 +36,9 @@ local affreshShippingLog = require("mwpluginpatches.patches.affreshShippingLog")
 local killMertaFix = require("mwpluginpatches.patches.killMertaFix")
 local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravelAutosave")
 local immersiveTravelHours = require("mwpluginpatches.patches.immersiveTravelHours")
+local mcaSitters = require("mwpluginpatches.patches.mcaSitters")
 local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
+local emptyBarterHide = require("mwpluginpatches.patches.emptyBarterHide")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -170,6 +172,19 @@ local function onInitialized()
         or (config.igmmIconTravelEnabled and config.isImprovedGlobalMapMarkersInstalled()) then
         local ok, err = pcall(mapFastTravel.init)
         if not ok then mwse.log("[mwpluginpatches] Map fast travel intercept failed to start: %s", tostring(err)) end
+    end
+
+    -- Ungated: hide Barter when the speaker has no gold and no current stock.
+    if config.emptyBarterHideEnabled then
+        local ok, err = pcall(emptyBarterHide.init)
+        if not ok then mwse.log("[mwpluginpatches] Empty barter hide failed to start: %s", tostring(err)) end
+    end
+
+    -- Morrowind Comes Alive sitters: facing kept around Small QoL's activate turn
+    -- (priority 10000 / -10000) and MCA eaters lifted onto their seat once per actor.
+    if (config.mcaSitterFacingEnabled or config.mcaSitterSeatEnabled) and config.isMcaActive() then
+        local ok, err = pcall(mcaSitters.init)
+        if not ok then mwse.log("[mwpluginpatches] MCA sitters intercept failed to start: %s", tostring(err)) end
     end
 
     mwse.log("[mwpluginpatches] Unified plugin compatibility patches initialized.")
