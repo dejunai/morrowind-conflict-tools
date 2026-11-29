@@ -443,6 +443,10 @@ end
 -- engine fight at or above this is hostile (the usual Morrowind on-sight / attack cutoff)
 core.HOSTILE_FIGHT = 50
 
+-- blacklistAllCreatures covers a creature that is not following the player only at or below
+-- this fight: passive animals such as Cait's Critters pigs (10), goats (20) and chickens (30)
+core.PASSIVE_FIGHT = 30
+
 -- engine fight, or the base AI fight if the mobile has not been stamped yet
 local function actorFight(mobile, ref)
     local fight = mobile and mobile.fight
@@ -502,8 +506,8 @@ function core.hostileCreatureObjectForId(id)
 end
 
 -- sneak-witness list: explicit IDs, or (when the switch is on) creature followers and
--- non-hostile creatures (fight below HOSTILE_FIGHT and not in combat with the player).
--- never a creature with fight >= 50, even if listed
+-- passive creatures (fight PASSIVE_FIGHT or less and not in combat with the player).
+-- never a creature with fight >= HOSTILE_FIGHT, even if listed or following
 function core.isStealthBlacklisted(actor)
     if not actor then return false end
     local ref = actor.reference or actor
@@ -518,8 +522,13 @@ function core.isStealthBlacklisted(actor)
     end
     if core.isExplicitlyStealthBlacklisted(ref) then return true end
     if config.blacklistAllCreatures then
-        if mobile and isCreature(mobile, ref) then return true end
-        if not mobile and ref.object.objectType == tes3.objectType.creature then return true end
+        if mobile and isCreature(mobile, ref) then
+            if isPlayerFollower(mobile) or actorFight(mobile, ref) <= core.PASSIVE_FIGHT then return true end
+        elseif not mobile and ref.object.objectType == tes3.objectType.creature then
+            local fight = ref.object.aiConfig and ref.object.aiConfig.fight
+            if type(fight) == "table" then fight = tonumber(fight.current or fight.base) end
+            if type(fight) == "number" and fight <= core.PASSIVE_FIGHT then return true end
+        end
     end
     return false
 end
@@ -584,7 +593,7 @@ function core.isCompanion(mobile)
 end
 
 -- true for real followers, pets, explicitly listed non-hostile actors, and (when the
--- switch is on) non-hostile creatures such as farm animals. never a creature with
+-- switch is on) passive creatures (fight 30 or less) such as farm animals. never a creature with
 -- fight >= HOSTILE_FIGHT or already in combat with the player, even if listed
 function core.ignoredDetector(mobile)
     local ref = mobile and mobile.reference
@@ -592,7 +601,10 @@ function core.ignoredDetector(mobile)
     if actorFightsPlayer(mobile) or isGuard(ref) then return false end
     if isCreature(mobile, ref) and actorFight(mobile, ref) >= core.HOSTILE_FIGHT then return false end
     if core.isExplicitlyStealthBlacklisted(ref) then return true end
-    if config.blacklistAllCreatures and isCreature(mobile, ref) then return true end
+    if config.blacklistAllCreatures and isCreature(mobile, ref)
+        and (isPlayerFollower(mobile) or actorFight(mobile, ref) <= core.PASSIVE_FIGHT) then
+        return true
+    end
     return core.isStealthBlacklisted(mobile) or core.isCompanion(mobile)
 end
 

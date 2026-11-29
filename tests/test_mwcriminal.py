@@ -679,7 +679,17 @@ check(r == nil and e.isDetected, "guards still detect")
 r, e = detect(mobile({}))
 check(r == nil and e.isDetected, "ordinary NPCs still detect")
 
--- default blacklistAllCreatures=true covers farm animals and other non-hostiles, never hostiles
+-- default blacklistAllCreatures=true covers farm animals and other passive creatures (fight 30 or less), never hostiles
+local core = require("mwcriminal.core")
+check(core.PASSIVE_FIGHT == 30 and core.HOSTILE_FIGHT == 50, "passive cutoff 30, hostile cutoff 50")
+r, e = detect(mobile({ creature = true, fight = 20, id = "_goat" }))
+check(r == false and e.isDetected == false, "a wild goat is sneak-witness protected")
+r, e = detect(mobile({ creature = true, fight = 31, id = "wild31" }))
+check(r == nil and unsullied(e.detector, e), "a wild creature just above the passive cutoff still detects")
+r, e = detect(mobile({ creature = true, fight = 40, id = "wild40" }))
+check(r == nil and unsullied(e.detector, e), "a wild fight-40 creature still detects")
+r, e = detect(mobile({ creature = true, follow = true, fight = 40, id = "guar40" }))
+check(r == false and e.isDetected == false, "a fight-40 creature follower stays protected")
 r, e = detect(mobile({ creature = true, fight = 10, id = "_pig_stationary" }))
 check(r == false and e.isDetected == false, "a wild farm animal is sneak-witness protected")
 r, e = detect(mobile({ creature = true, fight = 30, id = "_chicken2" }))
@@ -697,6 +707,8 @@ check(r == nil and unsullied(e.detector, e), "a hostile creature follower still 
 config.includeCreatures = false
 r, e = detect(mobile({ creature = true, follow = true, fight = 30 }))
 check(r == false and e.isDetected == false, "blacklistAllCreatures protects creature followers when includeCreatures is off")
+r, e = detect(mobile({ creature = true, follow = true, fight = 45 }))
+check(r == false and e.isDetected == false, "blacklistAllCreatures protects a fight-45 creature follower when includeCreatures is off")
 config.blacklistAllCreatures = false
 r, e = detect(mobile({ creature = true, fight = 10, id = "_pig_stationary" }))
 check(r == nil and unsullied(e.detector, e), "a wild farm animal detects when the switch is off")
@@ -728,6 +740,9 @@ check(r == false and not e.isDetected, "custom blacklist IDs are case-insensitiv
 config.companionBlacklist["_pig_stationary"] = true
 r, e = detect(mobile({ creature = true, fight = 10, id = "_pig_stationary" }))
 check(r == false and not e.isDetected, "a listed farm animal is still protected when the switch is off")
+config.companionBlacklist["wild40"] = true
+r, e = detect(mobile({ creature = true, fight = 40, id = "wild40" }))
+check(r == false and not e.isDetected, "a listed fight-40 creature is protected")
 config.companionBlacklist["centurion_steam"] = true
 r, e = detect(mobile({ creature = true, fight = 90, id = "centurion_steam" }))
 check(r == nil and unsullied(e.detector, e), "a listed hostile creature still detects")
@@ -793,6 +808,18 @@ local chicken = { reference = { id = "chick00", object = { id = "_chicken2", obj
 e = { target = tes3.mobilePlayer, detector = chicken, isDetected = true }
 check(handlers.detectSneak(e) == false and not e.isDetected and chicken.isPlayerHidden,
   "a wild farm animal is suppressed when the switch is on")
+local kagouti = { reference = { id = "kag00", object = { id = "wild40", objectType = tes3.objectType.creature,
+    aiConfig = { fight = 40 } }, data = {} },
+  actorType = tes3.actorType.creature, fight = 40, hostileActors = {}, isPlayerDetected = true, isPlayerHidden = false }
+e = { target = tes3.mobilePlayer, detector = kagouti, isDetected = true }
+check(handlers.detectSneak(e) == nil and e.isDetected == true and kagouti.isPlayerHidden == false,
+  "an unlisted wild fight-40 creature is not suppressed by the switch")
+-- interop on a bare reference (no mobile) follows the same passive cutoff
+local core = require("mwcriminal.core")
+check(core.isStealthBlacklisted({ object = { id = "_pig_stationary", objectType = tes3.objectType.creature, aiConfig = { fight = 10 } } }) == true,
+  "a bare passive creature reference is blacklisted by the switch")
+check(core.isStealthBlacklisted({ object = { id = "wild40", objectType = tes3.objectType.creature, aiConfig = { fight = 40 } } }) == false,
+  "a bare fight-40 creature reference is not blacklisted by the switch")
 local steam = { reference = { id = "steam00", object = { id = "centurion_steam", objectType = tes3.objectType.creature,
     aiConfig = { fight = 90 } }, data = {} },
   actorType = tes3.actorType.creature, fight = 90, hostileActors = {}, isPlayerDetected = true, isPlayerHidden = false }

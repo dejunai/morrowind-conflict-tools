@@ -445,7 +445,7 @@ buildBlacklist = function()
     filterRow.flowDirection = "left_to_right"
 
     local filterBtn = filterRow:createButton({
-        text = string.format("Protect Non-Hostile Creatures: [%s]", config.blacklistAllCreatures and "ENABLED" or "DISABLED")
+        text = string.format("Protect Passive Creatures: [%s]", config.blacklistAllCreatures and "ENABLED" or "DISABLED")
     })
     filterBtn.autoWidth = true
     filterBtn.autoHeight = true
@@ -453,7 +453,7 @@ buildBlacklist = function()
         config.blacklistAllCreatures = not config.blacklistAllCreatures
         mwse.saveConfig("mwcriminal", config)
         if config.blacklistAllCreatures then
-            tes3.messageBox("Creature followers and non-hostile creatures are now sneak-witness protected. Hostile creatures still detect you.")
+            tes3.messageBox("Creature followers and passive creatures (fight 30 or less) are now sneak-witness protected. Hostile creatures still detect you.")
         else
             tes3.messageBox("Only listed actors and included followers are protected. Hostile creatures still detect you.")
         end
@@ -462,8 +462,8 @@ buildBlacklist = function()
 
     local filterLbl = filterRow:createLabel({
         text = config.blacklistAllCreatures
-            and "  (Creature followers and non-hostile creatures are sneak-witness protected; hostile creatures still detect you.)"
-            or "  (Click to protect creature followers and non-hostile creatures as sneak witnesses. Hostile creatures still detect you.)"
+            and "  (Creature followers and passive creatures (fight 30 or less) are sneak-witness protected; hostile creatures still detect you.)"
+            or "  (Click to protect creature followers and passive creatures (fight 30 or less) as sneak witnesses. Hostile creatures still detect you.)"
     })
     filterLbl.childAlignY = 0.5
     filterLbl.color = config.blacklistAllCreatures

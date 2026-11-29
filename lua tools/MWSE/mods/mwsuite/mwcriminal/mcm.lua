@@ -33,13 +33,13 @@ yesNo(theft, "plainPaperRequireSneak", "Require sneaking for owned plain paper",
 
 local sneak = page:createCategory("Detection")
 yesNo(sneak, "companionDetection", "Ignore detections from followers and listed actors",
-    "Sneak-witness protection: followers and actors on the companion detection list do not spot you. Hostile creatures (fight 50 or more, or already in combat with you) still detect you and can attack. Use the switches below for escorts, creature followers, and non-hostile creatures such as farm animals.")
+    "Sneak-witness protection: followers and actors on the companion detection list do not spot you. Hostile creatures (fight 50 or more, or already in combat with you) still detect you and can attack. Use the switches below for escorts, creature followers, and passive creatures such as farm animals.")
 yesNo(sneak, "includeCreatures", "Include creature followers",
     "Counts creature followers (pack guars, pets) as followers for sneak-witness protection.")
 yesNo(sneak, "includeEscorts", "Include escort quest targets",
     "Counts NPCs you are escorting on a quest as followers for the option above.")
-yesNo(sneak, "blacklistAllCreatures", "Protect creature followers and non-hostile creatures",
-    "Sneak-witness protection for every creature that is following you, and for non-hostile creatures (fight below 50 and not in combat with you), even if 'Include creature followers' is off. Farm animals such as pigs and chickens are covered. Hostile creatures (fight 50 or more) still detect you, so this cannot turn off combat.")
+yesNo(sneak, "blacklistAllCreatures", "Protect creature followers and passive creatures",
+    "Sneak-witness protection for every creature that is following you, and for passive creatures (fight 30 or less and not in combat with you), even if 'Include creature followers' is off. Farm animals such as pigs, goats and chickens are covered. Other creatures that are not following you still detect you unless you list them, and hostile creatures (fight 50 or more) always detect you, so this cannot turn off combat.")
 yesNo(sneak, "debugMode", "Log detection suppressions",
     "For troubleshooting: writes a line to MWSE\\logs\\mwcriminal.log each time a follower or blacklisted actor is stopped from noticing you.")
 sneak:createKeyBinder({
