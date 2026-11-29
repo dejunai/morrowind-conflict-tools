@@ -33,6 +33,12 @@ this rule were tested after release and are marked post-release.
   in the game. References put outside their cell without a move record are listed too;
   `--cross-cell=clamp` pulls them back inside (height and rotation kept), `--cross-cell=move`
   files them in the cell they stand in. Nothing changes without those switches. (2026-11-29)
+- A read-only Lua duplicate-function report (`python lua_fingerprint.py [--lua-dupes] [data_dir]`).
+  Parallel copy of MWManager's lua_fingerprint (759249f), to be unified later. It fingerprints
+  MWSE functions and event hooks, names remakes or superseded mods (for example Impact Sounds
+  vs Character Sound Overhaul) and shared library code (identical in 3 or more mods), and writes
+  `reports/lua_dupes.md`. The sqlite cache lives in `generated/`, not under Data Files. Mods
+  are not modified. (2026-11-29)
 
 ### Fixed
 - luafix now writes through Vortex hard links when it patches a file in place, so the staged file that
