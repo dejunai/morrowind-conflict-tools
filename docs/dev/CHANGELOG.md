@@ -21,6 +21,11 @@ this rule say "not recorded" where no count was kept at the time.
 
 ## [Unreleased] (after v0.95-beta)
 
+### Added
+- A checkbox GUI in `gui/` (`Conflict Tools GUI.bat`) with a tab per tool (mwdialog_check,
+  vortex_tidy, mwdialog_luafix). The switches come from each tool's own parser; Run opens the
+  command in its own console. (d37ad75, 2026-11-29)
+
 ### Fixed
 - luafix now writes through Vortex hard links when it patches a file in place, so the staged file that
   wins in Data Files keeps its patch. Before this, a patched file could be split from its Vortex copy and
@@ -51,6 +56,27 @@ this rule say "not recorded" where no count was kept at the time.
 - mwcriminal: sneak-witness protection covers creature followers and non-hostile creatures (such as
   Seyda Neen farm animals); hostile creatures always detect the player, and hostile ids are scrubbed from
   the saved list. (b47ffee)
+- mwcriminal: sneak-witness protection for ordinary creatures now covers only those with fight
+  30 or less (Seyda Neen farm animals stay covered); unlisted wild creatures from 31 up detect
+  the player again. Creature followers stay protected below 50. (edec90a, 2026-11-29)
+- mwcriminal: the knock sound is now abot's knockdoor.wav from Door Locks, used with permission,
+  in place of the Pixabay clip. (ac4abd1, 2026-11-29)
+- mwexitguard: a new exit.lua ends the game by flushing the C runtime buffers and calling
+  TerminateProcess, falling back to ExitProcess if that fails, so DLL shutdown does not run.
+  The Exit button, the confirm box and Alt+F4 all use this path. That avoids the exit crash
+  (ucrtbase 0xc0000409, fail-fast code 7) from MGE XE's d3d8.dll destroying its still-joinable
+  FixedFuncEmu shader-precache thread during shutdown. A new MCM switch, "Skip Renderer
+  Shutdown on Exit", is on by default; turning it off restores the old ExitProcess path.
+  (66e75cd, 2026-11-29)
+- mwconsole: the qqq command now exits through mwexitguard.exit.now, with ExitProcess kept as
+  the fallback if that module cannot load. (24e8178, 2026-11-29)
+- mwpluginpatches (MWS-32): the Glow in the Dahrk window-light patch no longer walks windows
+  every frame. Duplicate lights are cleaned up when a window is activated, when GITD resets or
+  updates a light, and on cell change. Extra lights are unlinked from the nodes they light
+  before they are removed. On exterior cell changes, only windows whose cell has unloaded are
+  cleaned; interiors still get a full cleanup. deleteDynamicLightAttachment(true) is never
+  called. Friends and Frens' Jiub delay is now a 1-second timer instead of a per-frame clock.
+  (780a596, 2026-11-29)
 
 ---
 
