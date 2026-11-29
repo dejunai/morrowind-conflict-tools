@@ -33,6 +33,7 @@ local gitdWindowLights = require("mwpluginpatches.patches.gitdWindowLights")
 local mapFastTravel = require("mwpluginpatches.patches.mapFastTravel")
 local storeEntranceChimesExit = require("mwpluginpatches.patches.storeEntranceChimesExit")
 local affreshShippingLog = require("mwpluginpatches.patches.affreshShippingLog")
+local killMertaFix = require("mwpluginpatches.patches.killMertaFix")
 local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravelAutosave")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
@@ -150,6 +151,9 @@ local function onInitialized()
     end
     if config.affreshShippingLogEnabled and config.isAFFreshActive() then
         affreshShippingLog.init()
+    end
+    if config.killMertaFixEnabled and config.isGuildOfVampireHuntersActive() then
+        killMertaFix.init()
     end
 
     if (config.mrMapTravelVisitedEnabled and config.isMechanicsRemasteredInstalled())

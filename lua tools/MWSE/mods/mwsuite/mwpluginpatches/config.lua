@@ -200,6 +200,14 @@ function config.isAFFreshActive()
         or tes3.findDialogue("fetch a book") ~= nil
 end
 
+-- Guild of Vampire Hunters (patches/killMertaFix): Kill Merta rumor is not finished; Ordinators do not tell it
+function config.isGuildOfVampireHuntersActive()
+    return tes3.isModActive("Guild of Vampire Hunters.ESP")
+        or tes3.isModActive("Guild of Vampire Hunters.esp")
+        or tes3.getObject("AAA_Daydrasi_Douvas") ~= nil
+        or tes3.getScript("GoVH_disableIminda") ~= nil
+end
+
 -- Immersive Travel (patches/immersiveTravelAutosave): hide its mid-travel save warning for autosaves
 function config.isImmersiveTravelInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/rfuzzo/ImmersiveTravel/main.lua")) or false
@@ -361,6 +369,9 @@ local function getDynamicDefaults()
 
         -- AFFresh: any book named Warehouse Shipping Log counts for Raflod's fetch-a-book quest
         affreshShippingLogEnabled = config.isAFFreshActive(),
+
+        -- Guild of Vampire Hunters: the Kill Merta rumor does not finish the quest; Ordinators do not tell it
+        killMertaFixEnabled = config.isGuildOfVampireHuntersActive(),
 
         -- Immersive Travel: hide "You cannot save the game while travelling" for autosaves only
         immersiveTravelAutosaveEnabled = config.isImmersiveTravelInstalled(),

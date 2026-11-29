@@ -228,6 +228,22 @@ bitterCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "bitterAndBlightedTopicFixEnabled", table = config }),
 })
 
+-- SECTION 11c: GUILD OF VAMPIRE HUNTERS
+local mertaCategory = quests:createCategory(string.format("Guild of Vampire Hunters: Kill Merta%s",
+    getStatusText(config.isGuildOfVampireHuntersActive())))
+
+mertaCategory:createYesNoButton({
+    label = "Don't Complete 'Kill Merta' From the Rumor, and Hide It From Ordinators",
+    description = "Guild of Vampire Hunters flags the rumor stage of Vampire Hunters: Kill Merta as "
+        .. "Finished, so hearing that a hunter guild is opening in Vivec completes the quest. With this "
+        .. "on, that rumor still adds the journal entry, but the quest stays open until you actually "
+        .. "finish it. The same rumor is also hidden from Ordinators: the plugin only checks class "
+        .. "Ordinator, so YAGD's Guard-class ordinators (for example SP_ordinator wan) could tell it; "
+        .. "speakers are matched by name and by id. Guild of Vampire Hunters' files are not edited. "
+        .. "Off unless that plugin is installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "killMertaFixEnabled", table = config }),
+})
+
 -- SECTION 12: TRAINER LOG
 local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
     getStatusText(config.isTrainerLogActive())))
