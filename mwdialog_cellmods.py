@@ -22,9 +22,20 @@ print = MT.printer()  # noqa: A001
 
 COLLIDE_DATA = "mwcollide_data.json"           # Data Files\MWSE\config\, read by the mwcollide MWSE mod
 
-COLLIDE_RADIUS = 64.0                           # "the same thing in the same spot"
+COLLIDE_RADIUS = 64.0                           # the same object (the same id) this close: "the same thing in the same spot"
 
-COLLIDE_ANY_RADIUS = 32.0                       # anything of the earlier mod this close to the later mod's: hidden
+# A different object counts as the same thing only on strong evidence, and only of the same record type (a static
+# never doubles a light, armor never an activator or a person). Measured on a 1000-plugin load order: of the 106
+# different-id pairs that share a model within 64 units, 95 sit within 4 units at the same turn and scale (a mod's
+# renamed copy of the same thing), the next is 19 units off; of those that don't share a model, the deliberate
+# swaps (a tree for a tree) sit at the very same spot, turn and scale, and the rest are neighbours anything from
+# 1 to 64 units away (a lantern on a shelf, a helm beside an anvil).
+COLLIDE_SWAP_RADIUS = 8.0                       # the same model (or model file) under another id: this close...
+COLLIDE_SWAP_TURN = 5.0                         # ...turned no more than this many degrees on any axis...
+COLLIDE_SWAP_SCALE = 1.05                       # ...and no more than this much bigger or smaller
+COLLIDE_EXACT_RADIUS = 1.0                      # another model of the same kind put exactly where it was (an in-place
+COLLIDE_EXACT_TURN = 1.0                        # swap): this close, this turn and scale - and never a piece of
+COLLIDE_EXACT_SCALE = 1.01                      # the land or a building (parts of one big thing share a pivot)
 
 COLLIDE_STRUCTURE_RE = re.compile(r"cliff|rock|terrain|mountain|menhir|^ex_|\\ex_|_ex_|^in_|\\in_|_in_|wall|floor|"
                                   r"ceil|stair|ramp|bridge|dock|pier|plat|tower|house|shack|hut|tent|road|path|"
@@ -36,11 +47,11 @@ COLLIDE_SKIP_TAGS = {"NPC_", "CREA", "LEVC", "DOOR", "CONT"}   # never hidden: p
 
 def write_collide_data(args, order, new_objs, labels, pos, name_of, deps, cells_of):
     """For the mwcollide MWSE mod (interiors, and exterior cells keyed "#x,y"): objects that two plugins which don't know
-    about each other both put in the same spot - the same object, or the same model, within 64 units, or
-    anything at all within --collide-radius (default 32; markers and the like don't count). The
-    earlier plugin's copy is listed, to be hidden as the cell loads; the later plugin's stays. Pairs a
-    patch covers (a plugin with both as masters that has a record for the cell) are left alone, and so
-    are people, creatures, doors, containers and anything with a script."""
+    about each other both put in the same spot - the same object within 64 units, the same model under another id
+    within --collide-radius (default 8) at the same turn and scale, or another object of the same kind put exactly
+    where the other was (doubled_objects). The earlier plugin's copy is listed, to be hidden as the cell loads; the
+    later plugin's stays. Pairs a patch covers (a plugin with both as masters that has a record for the cell) are
+    left alone, and so are people, creatures, doors, containers and anything with a script."""
     data_dir = os.path.abspath(args.data_dir)
     cells, count = {}, 0
     for key, hide in doubled_objects(args, order, new_objs, pos, name_of, deps, cells_of).items():
@@ -214,14 +225,74 @@ def write_float_data(args, order, ref_hist, land_v, labels, name_of, deps, ours=
     return count
 
 
+def _turn_apart(o, q):
+    """The most two references' rotations differ on any axis, in degrees (0 when either has none)."""
+    ro, rq = (o[6] if len(o) > 6 else None), (q[6] if len(q) > 6 else None)
+    if not ro or not rq:
+        return 0.0
+    most = 0.0
+    for x, y in zip(ro, rq):
+        d = abs(x - y) % (2 * math.pi)
+        most = max(most, math.degrees(min(d, 2 * math.pi - d)))
+    return most
+
+
+def _scale_apart(o, q):
+    """How many times bigger the larger of two references is (1.0: the same scale)."""
+    so, sq = (o[7] if len(o) > 7 else 1.0) or 1.0, (q[7] if len(q) > 7 else 1.0) or 1.0
+    lo = min(abs(so), abs(sq))
+    return max(abs(so), abs(sq)) / lo if lo > 1e-6 else float("inf")
+
+
+def _same_model(ma, mb):
+    """The same model: the same path, or the same file in another folder (a mod's own copy of the mesh)."""
+    if not ma or not mb:
+        return False
+    ma, mb = ma.lower().replace("/", "\\"), mb.lower().replace("/", "\\")
+    return ma == mb or ma.rsplit("\\", 1)[-1] == mb.rsplit("\\", 1)[-1]
+
+
+def double_rank(o, q, d2, tag_of, model_of, swap_radius=COLLIDE_SWAP_RADIUS):
+    """Whether the later plugin's reference q is the earlier one's o placed again (d2: their distance, squared):
+    None, or how sure - lower is surer: (0, ...) the same object, (1, ...) the same model under another id,
+    (2, ...) another object of the same kind put exactly where o was. Record types and models come from the
+    loaded plugins (object_info), never from the ids' names."""
+    oid, qid = o[0].lower(), q[0].lower()
+    turn = _turn_apart(o, q)
+    if oid == qid:
+        return (0, d2, turn) if d2 <= COLLIDE_RADIUS * COLLIDE_RADIUS else None
+    if swap_radius <= 0:
+        return None
+    tag = tag_of.get(oid)
+    if not tag or tag != tag_of.get(qid) or tag in COLLIDE_SKIP_TAGS or tag in ("LEVC", "LEVI"):
+        return None                     # never across record types, and never people, doors or containers
+    mo, mq = model_of.get(oid, ""), model_of.get(qid, "")
+    if INVISIBLE_RE.search(qid) or "marker" in mq:
+        return None
+    scale = _scale_apart(o, q)
+    if _same_model(mo, mq):
+        if d2 <= swap_radius * swap_radius and turn <= COLLIDE_SWAP_TURN and scale <= COLLIDE_SWAP_SCALE:
+            return (1, d2, turn)
+        return None
+    if COLLIDE_STRUCTURE_RE.search(oid) or COLLIDE_STRUCTURE_RE.search(mo):
+        return None                     # a piece of the land or a building: parts of one big thing share a pivot
+    if d2 <= COLLIDE_EXACT_RADIUS * COLLIDE_EXACT_RADIUS and turn <= COLLIDE_EXACT_TURN \
+            and scale <= COLLIDE_EXACT_SCALE:
+        return (2, d2, turn)
+    return None
+
+
 def doubled_objects(args, order, new_objs, pos, name_of, deps, cells_of):
     """What write_collide_data lists: cell key -> {(id, x, y, z): (id, losing plugin, winning plugin, the
-    winner's object, (owner, index) of the losing reference, its group "p"/"t")}."""
+    winner's object, (owner, index) of the losing reference, its group "p"/"t")}.
+    Each pair of plugins that don't know about each other is matched one to one, surest and nearest first
+    (double_rank): a reference is hidden for at most one of the later plugins' references, and each of
+    those keeps at most one of the earlier plugins' references hidden."""
     tag_of, model_of, scripted = object_info(order)   # scripted: a script may need this very copy, never hidden
     found = {}
-    any_r = float(getattr(args, "collide_radius", COLLIDE_ANY_RADIUS) or 0)
-    reach = max(COLLIDE_RADIUS, any_r)
-    r2, a2 = COLLIDE_RADIUS * COLLIDE_RADIUS, any_r * any_r
+    swap_r = getattr(args, "collide_radius", COLLIDE_SWAP_RADIUS)
+    swap_r = COLLIDE_SWAP_RADIUS if swap_r is None else max(0.0, float(swap_r))
+    reach = max(COLLIDE_RADIUS, swap_r)
     have_cell = defaultdict(list)                  # cell -> the plugins with a record for it (any could be a patch)
     for pl in pos:
         for c in cells_of.get(pl, ()):
@@ -230,8 +301,8 @@ def doubled_objects(args, order, new_objs, pos, name_of, deps, cells_of):
         if len(per) < 2:
             continue
         plugins = sorted(per, key=lambda pl: pos.get(pl, -1))
-        hide = {}
         grids = {}
+        pairs = []                                 # (rank, later plugin first, a, index in a, b, index in b)
         for i, a in enumerate(plugins):
             for b in plugins[i + 1:]:                      # a loads before b: b's copy stays
                 if a in deps(b) or b in deps(a):
@@ -241,36 +312,36 @@ def doubled_objects(args, order, new_objs, pos, name_of, deps, cells_of):
                 grid = grids.get(b)
                 if grid is None:
                     grid = grids[b] = defaultdict(list)
-                    for o in per[b]:
-                        grid[(int(o[1] // reach), int(o[2] // reach))].append(o)
-                for o in per[a]:
+                    for j, q in enumerate(per[b]):
+                        grid[(int(q[1] // reach), int(q[2] // reach))].append((j, q))
+                for oi, o in enumerate(per[a]):
                     oid = o[0].lower()
                     if tag_of.get(oid) in COLLIDE_SKIP_TAGS or oid in scripted:
                         continue
                     if INVISIBLE_RE.search(oid) or "marker" in model_of.get(oid, ""):
                         continue                    # markers: different ones share a model, and none is seen
-                    # by nearness alone only clutter goes: never a piece of the land, a building, a wall or
-                    # floor (its centre can be near something small that sits on or against it)
-                    o_shown = not INVISIBLE_RE.search(oid) and not COLLIDE_STRUCTURE_RE.search(oid) \
-                        and not COLLIDE_STRUCTURE_RE.search(model_of.get(oid, ""))
                     gx, gy = int(o[1] // reach), int(o[2] // reach)
                     for dx in (-1, 0, 1):
                         for dy in (-1, 0, 1):
-                            for q in grid.get((gx + dx, gy + dy), ()):
-                                qid = q[0].lower()
+                            for qi, q in grid.get((gx + dx, gy + dy), ()):
                                 d2 = (q[1] - o[1]) ** 2 + (q[2] - o[2]) ** 2 + (q[3] - o[3]) ** 2
-                                same = qid == oid or (model_of.get(oid) and model_of.get(oid) == model_of.get(qid))
-                                # the same thing within 64 units, or (with --collide-radius) anything that
-                                # shows within that of something of the later mod's that shows
-                                close = d2 <= a2 and o_shown and not INVISIBLE_RE.search(qid) \
-                                    and tag_of.get(qid) not in ("LEVC", "LEVI", "NPC_", "CREA")
-                                if (same and d2 <= r2) or close:
-                                    k = (oid, int(math.floor(o[1] + 0.5)), int(math.floor(o[2] + 0.5)), int(math.floor(o[3] + 0.5)))
-                                    hide.setdefault(k, (o[0], name_of.get(a, a), name_of.get(b, b), q[0], o[4], o[5]))
+                                rank = double_rank(o, q, d2, tag_of, model_of, swap_r)
+                                if rank is not None:
+                                    pairs.append((rank, -pos.get(b, -1), pos.get(a, -1), oi, qi, a, b))
+        hide, hidden, keeping = {}, set(), set()
+        for _rank, _nb, _na, oi, qi, a, b in sorted(pairs, key=lambda t: t[:5]):
+            if (a, oi) in hidden or (b, qi) in keeping:
+                continue                                    # one to one: the surest, nearest pairing wins
+            o, q = per[a][oi], per[b][qi]
+            k = (o[0].lower(), int(math.floor(o[1] + 0.5)), int(math.floor(o[2] + 0.5)), int(math.floor(o[3] + 0.5)))
+            if k in hide:
+                continue
+            hidden.add((a, oi))
+            keeping.add((b, qi))
+            hide[k] = (o[0], name_of.get(a, a), name_of.get(b, b), q[0], o[4], o[5])
         if hide:
             found[key] = hide
     return found
-
 
 REWORK_MIN_DELETED = 20       # a plugin that deletes at least this many of a cell's original objects...
 

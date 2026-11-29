@@ -112,7 +112,7 @@ from mwdialog_state import (  # noqa: E402,F401
     REDUNDANT_RECORD, RULES_FILE, split_conflict_rules, write_added_masters, write_cell_winners, write_conflict_answers, write_disabled,
     write_generated_record, write_merge_rebuild, write_merge_record, write_redundant)
 from mwdialog_cellmods import (  # noqa: E402,F401
-    COLLIDE_ANY_RADIUS, COLLIDE_DATA, COLLIDE_RADIUS, COLLIDE_SKIP_TAGS, COLLIDE_STRUCTURE_RE, INVISIBLE_RE, _OBJECT_INFO,
+    COLLIDE_SWAP_RADIUS, COLLIDE_DATA, COLLIDE_RADIUS, COLLIDE_SKIP_TAGS, COLLIDE_STRUCTURE_RE, INVISIBLE_RE, _OBJECT_INFO,
     object_info, RELOCATE_MIN_NEW, report_rearranged, REWORK_FRACTION, REWORK_MIN_DELETED, STRANDED_DATA, STRANDED_DISTANCE,
     STRANDED_KEEP_TAGS, STRANDED_MOVE_TAGS, doubled_objects, write_collide_data, write_float_data, write_stranded_data,
     PERFORMERS_DATA, write_performer_data)
@@ -5557,7 +5557,7 @@ def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, au
 
     related = lambda a, b: a in deps(b) or b in deps(a)
     labels = {}
-    new_objs = defaultdict(dict)          # cell key -> plugin -> [(id, x, y, z, (owner, index), "p"/"t")]
+    new_objs = defaultdict(dict)          # cell key -> plugin -> [(id, x, y, z, (owner, index), "p"/"t", rot, scale)]
     settings = defaultdict(list)          # cell key -> [(plugin, {field: value})]
     edits = defaultdict(list)             # (owner, index) -> [(plugin, digest, deleted, object, cell key)]
     cells_of = defaultdict(set)           # plugin -> cells it has a record for (patches are judged by these)
@@ -5684,8 +5684,9 @@ def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, au
                         continue
                     dd = next((d for s, d in block if s == "DATA" and len(d) >= 24), None)
                     if dd is not None:
-                        x, y, z = struct.unpack_from("<3f", dd)
-                        pts.append((oid, x, y, z, bk, "p" if bi < len(pers) else "t"))
+                        x, y, z, rx, ry, rz = struct.unpack_from("<6f", dd)
+                        sc = next((struct.unpack_from("<f", d)[0] for s, d in block if s == "XSCL" and len(d) >= 4), 1.0)
+                        pts.append((oid, x, y, z, bk, "p" if bi < len(pers) else "t", (rx, ry, rz), sc))
                         if key[0] == "i":
                             own_pos[key][bk] = (oid, x, y, z, n.lower())
                 else:
@@ -10253,7 +10254,7 @@ def run_full(args):
                  "no_placeholders", "no_merge_objects", "no_beast_skeleton"):
         if getattr(args, flag, False):
             common.append("--" + flag.replace("_", "-"))
-    if getattr(args, "collide_radius", COLLIDE_ANY_RADIUS) != COLLIDE_ANY_RADIUS:
+    if getattr(args, "collide_radius", COLLIDE_SWAP_RADIUS) != COLLIDE_SWAP_RADIUS:
         common += ["--collide-radius", f"{args.collide_radius:g}"]
     if args.ini:
         common += ["--ini", args.ini]
@@ -10687,10 +10688,11 @@ def check_parser():
                     help="with --cell-conflicts: print the N most serious pairs in the summary (default 40); "
                          "the questions still go through every pair")
     tc.add_argument("--conflict-all", action="store_true", help="with --cell-conflicts: show every pair")
-    tc.add_argument("--collide-radius", type=float, default=COLLIDE_ANY_RADIUS, metavar="UNITS",
-                    help="with --cell-conflicts: for the mwcollide MWSE mod, hide anything of the earlier of two "
-                         f"unrelated mods within this many units of something of the later one's (default "
-                         f"{COLLIDE_ANY_RADIUS:g}; 0: only the same object or model, within {COLLIDE_RADIUS:g})")
+    tc.add_argument("--collide-radius", type=float, default=COLLIDE_SWAP_RADIUS, metavar="UNITS",
+                    help="with --cell-conflicts: for the mwcollide MWSE mod, how close another id with the same "
+                         f"model (same record type, turn and scale) of the later of two unrelated mods must be for "
+                         f"the earlier one's to be hidden (default {COLLIDE_SWAP_RADIUS:g}; 0: only the same object, "
+                         f"within {COLLIDE_RADIUS:g})")
     tc.add_argument("--no-interactive", action="store_true",
                     help="with --cell-conflicts: only report, don't ask what to do about each conflict "
                          "(also the case when the output goes to a file)")

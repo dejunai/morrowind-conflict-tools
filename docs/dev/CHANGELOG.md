@@ -47,6 +47,18 @@ this rule were tested after release and are marked post-release.
   are not modified. (2026-11-29)
 
 ### Fixed
+- Doubled objects (`mwcollide_data.json`, and what `--fix` deletes in Cell Fixes) no longer pair
+  different things that just sit close together. Anything of the earlier mod within 32 units of
+  anything of the later mod's counted, so va_imperialbank's ivy, shelf, ledgers and bookend in
+  #1,-13 were all "doubled" with Dallara Ebonheart's one lantern, and Adamantium Armor
+  Naturalized's helm with sb_smith's anvil activator. Now a double is the same object within 64
+  units; the same model under another id of the same record type within `--collide-radius`
+  (now default 8) at the same turn and scale; or another object of the same type (not land or
+  buildings) at the very same spot, turn and scale (a tree swapped for a tree). Never across
+  record types, with types and models read from the plugins. Pairs are one to one, surest and
+  nearest first, so one kept object hides at most one other. On the current load order 86 of
+  824 listed objects drop out (107 cells to 62); the 712 same-object doubles stay. Rerun
+  `--fix` (or `--cell-conflicts`) to rewrite the list. (2026-11-29)
 - `--cross-cell-moves`: the new references in Cell Fixes are numbered 1, 2, 3..., as the Construction
   Set numbers a plugin's own. Numbered from 0x700000, the game rejected all six at startup ("Object
   reference ... missing in master file", in the cell each was moved to: Relyn Sarano, Adondasi

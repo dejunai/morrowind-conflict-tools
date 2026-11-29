@@ -113,8 +113,9 @@ PLAIN = {
                           "Default 5.",
         "--conflict-top": "With Cell conflicts: how many of the worst conflicts the summary lists. Default 40.",
         "--conflict-all": "With Cell conflicts: list every conflict in the summary.",
-        "--collide-radius": "With Cell conflicts: how close (in game units) two unrelated mods' objects must be "
-                            "for the earlier one's to be hidden in the game. Default 32.",
+        "--collide-radius": "With Cell conflicts: how close (in game units) a later mod's renamed copy of the same "
+                            "model must be for the earlier mod's copy to be hidden in the game. Default 8; 0 only "
+                            "hides the very same object.",
         "--no-interactive": "With Cell conflicts: only report; don't ask about each conflict.",
         "--staging": "Your Vortex staging folder, searched for files that were never deployed. Leave blank to "
                      "use Vortex's setting.",
