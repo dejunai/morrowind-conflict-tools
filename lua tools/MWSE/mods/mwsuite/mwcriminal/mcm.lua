@@ -157,10 +157,6 @@ for _, c in ipairs(CREDITS) do
     cat:createInfo({ text = c.idea })
     if c.url then cat:createHyperlink({ text = c.url, url = c.url }) end
 end
-credits:createInfo({ text = "The shipped knock sound (Sound\\mwcriminal\\knock.wav) is from Pixabay, under the Pixabay Content License." })
-credits:createHyperlink({
-    text = "https://pixabay.com/sound-effects/film-special-effects-door-knock-291150/",
-    url = "https://pixabay.com/sound-effects/film-special-effects-door-knock-291150/",
-})
+credits:createInfo({ text = "Knock sound by abot, used with permission. The shipped Sound\\mwcriminal\\knock.wav is his door knock from Door Locks (abotDoorLocks)." })
 
 template:register()
