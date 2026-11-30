@@ -306,6 +306,11 @@ this rule were tested after release and are marked post-release.
   script is held through `scriptExecute` during the dialogue, and a dialogue result runs in that script's
   context, so his results were blocked too and Choice made no buttons. A result (`e.info` set) is now
   always let through. (2026-11-30)
+- mwdialogtrace 1.0.3: follows a result's script into `scriptExecute` (highest and lowest priority,
+  registered only while a result is pending). A script a handler stops or blocks there is logged as
+  `!! RESULT SCRIPT STOPPED` / `!! RESULT SCRIPT BLOCKED` (and the click verdict says so) instead of
+  `RESULT RAN`, which postInfoResponse alone had reported for Raflod's blocked results. `RESULT RAN` now
+  ends with ", its script ran" when the script was seen to run. (2026-11-30)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not

@@ -20,7 +20,10 @@
       - RESULT>: a reply's result script reached infoResponse at the highest priority; RESULT<: the same event
         at the lowest priority, with block; RESULT RAN: postInfoResponse (the game ran it). A result seen
         first but not last was stopped by a handler in between; seen last with block set was blocked; seen
-        last without block but never followed by RESULT RAN was not run by the game.
+        last without block but never followed by RESULT RAN was not run by the game. The result's script is
+        followed into scriptExecute (highest and lowest priority, only while a result is pending): a script a
+        handler stops or blocks there is logged as RESULT SCRIPT STOPPED / BLOCKED instead of RESULT RAN, as
+        its commands did not run though postInfoResponse came ("RESULT RAN ..., its script ran" when it did).
       - CLICK / CLICK DONE: a choice button was pressed / the game's own click handler returned.
       - BUTTONS: the number of choice buttons (and their labels) after a dialogue menu update, when it changes.
       - VERDICT: for each choice click, whether the reply it picked got its result run, skipped or blocked.
@@ -34,7 +37,7 @@
     Lookups are tagged with where they fall: [click #n, before its result] / [click #n, after its result].
 ]]
 
-local VERSION = "1.0.2"
+local VERSION = "1.0.3"
 local CONFIG_NAME = "mwdialogtrace"
 local LOG_DIR = "Data Files\\MWSE\\logs"
 local LOG_PATH = LOG_DIR .. "\\mwdialogtrace.log"
@@ -290,7 +293,8 @@ local function settleClick()
             clickWarnings(c))
     else
         local r = c.response
-        local how = r.ran and "RAN" or (not r.sawLast and "STOPPED by a handler") or (r.block and "BLOCKED")
+        local how = r.ran and "RAN" or r.scriptStopped or (not r.sawLast and "STOPPED by a handler")
+            or (r.block and "BLOCKED")
             or "NOT RUN by the game"
         log("VERDICT click #%d '%s': picked %s (%s)%s, result %s; lookups during it: %d, from Lua: %d%s",
             c.n, c.text, infoId(c.chosen), infoSource(c.chosen), tag, how, c.lookups, c.luaLookups, clickWarnings(c))
@@ -371,6 +375,8 @@ local function onInfoGetText(e)
         caller or "engine")
 end
 
+local hookScripts                              -- below: the result's script in scriptExecute
+
 local function onResponseFirst(e)
     endWalk()
     settleResponse()
@@ -389,6 +395,7 @@ local function onResponseFirst(e)
         click.response = resp
         click.chosen = click.chosen or e.info
     end
+    hookScripts(true)
     local w = watchOf(e.info)
     logQuiet(w ~= nil, "RESULT> %s (%s) topic '%s' speaker %s block=%s%s: %s%s%s", resp.id, infoSource(e.info), objId(e.dialogue),
         speakerOf(e), tostring(e.block == true), w and (" WATCHED: " .. w.label) or "", oneLine(e.command, 240),
@@ -402,12 +409,47 @@ local function onResponseLast(e)
     logQuiet(watchOf(e.info) ~= nil, "RESULT< %s block=%s", infoId(e.info), tostring(e.block == true))
 end
 
+-- The result's script itself: the game runs it through scriptExecute (e.info set) between infoResponse and
+-- postInfoResponse, and a handler there (one filtered by the speaker's own script, say) can stop its commands
+-- while postInfoResponse still comes. Seen at the highest and the lowest priority, as infoResponse is.
+-- Registered only while a result is pending: scriptExecute fires for every running script, every frame.
+local function onScriptFirst(e)
+    if e.info and resp and resp.info == e.info then resp.scriptFirst = true end
+end
+
+local function onScriptLast(e)
+    if e.info and resp and resp.info == e.info then resp.scriptLast, resp.scriptBlock = true, e.block == true end
+end
+
+local scriptHooked = false
+hookScripts = function(on)
+    if on == scriptHooked or not (tes3 and tes3.event and tes3.event.scriptExecute) then return end
+    local fn = on and event.register or event.unregister
+    pcall(fn, tes3.event.scriptExecute, onScriptFirst, { priority = FIRST })
+    pcall(fn, tes3.event.scriptExecute, onScriptLast, { priority = LAST })
+    scriptHooked = on
+end
+M.hookScripts = hookScripts
+
 local function onPostResponse(e)
-    if resp and resp.info == e.info then
-        resp.ran = true
-        resp.settled = true
+    hookScripts(false)
+    local r = resp and resp.info == e.info and resp or nil
+    if r then r.settled = true end
+    local w = watchOf(e.info) ~= nil
+    if r and r.scriptFirst and not r.scriptLast then
+        log("!! RESULT SCRIPT STOPPED %s (%s): the game started its script, but a scriptExecute handler between "
+            .. "priority %d and %d claimed it or returned false; its commands did not run", r.id,
+            infoSource(e.info), FIRST, LAST)
+        r.scriptStopped = "STOPPED in scriptExecute"
+    elseif r and r.scriptBlock then
+        log("!! RESULT SCRIPT BLOCKED %s (%s): e.block was true at the lowest scriptExecute priority; its commands "
+            .. "did not run", r.id, infoSource(e.info))
+        r.scriptStopped = "BLOCKED in scriptExecute"
+    else
+        if r then r.ran = true end
+        logQuiet(w, "RESULT RAN %s (%s)%s", infoId(e.info), infoSource(e.info),
+            (r and r.scriptLast) and ", its script ran" or "")
     end
-    logQuiet(watchOf(e.info) ~= nil, "RESULT RAN %s (%s)", infoId(e.info), infoSource(e.info))
 end
 
 -- choice buttons ------------------------------------------------------------------------------------------
@@ -534,6 +576,7 @@ function M.stop()
     for _, h in ipairs(HOOKS) do
         pcall(event.unregister, eventName(h[1]), h[2], h[3])
     end
+    hookScripts(false)
     active = false
     log("mwdialogtrace off")
     closeLog()
