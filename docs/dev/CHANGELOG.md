@@ -301,6 +301,11 @@ this rule were tested after release and are marked post-release.
   Its paths are from Data Files (the file check), but `tes3.playSound`'s `soundPath` starts in
   Data Files\Sound; the leading `Sound\` is now dropped when it plays. The test checked for the same
   doubled path and now checks the played path. (2026-11-29)
+- mwperformers: a bard's Choice menus did nothing while you talked to him (Raflod the Braggart's
+  "travel across ..." and AFFresh's "fetch a book"; the same menus worked with Elone). The bard's own
+  script is held through `scriptExecute` during the dialogue, and a dialogue result runs in that script's
+  context, so his results were blocked too and Choice made no buttons. A result (`e.info` set) is now
+  always let through. (2026-11-30)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not

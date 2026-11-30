@@ -91,6 +91,8 @@ check(bard.state == 1 and stopped == 1, "the song stops and the script skips its
 check(count("enterFrame") == 0, "no frame handler")
 for _ = 1, 3 do check(not runs(ref), "his script is skipped through the dialogue") end
 check(runs({}), "the same script on another NPC still runs")
+do local e = { reference = ref, script = script, info = { id = "choice" } }; fire("scriptExecute", e)
+  check(not e.block, "his dialogue results still run (Choice buttons, travel menus)") end
 fire("uiActivated")                           -- back from barter
 check(count("scriptExecute") == 1, "one script handler, however often the dialogue shows")
 fire("menuExit")

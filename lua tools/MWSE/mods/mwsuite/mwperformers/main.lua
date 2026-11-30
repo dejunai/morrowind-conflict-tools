@@ -361,6 +361,8 @@ end
 
 -- the bard's own script is skipped while the dialogue is open (its filter: only that script reaches this)
 local function keepQuiet(e)
+    -- a dialogue result (e.info) runs in his script's context: blocking it lost its Choice buttons and its commands
+    if e.info then return end
     if quietBard and quietBard:valid() and e.reference == quietBard:getObject() then
         e.block = true
         return false
