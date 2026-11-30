@@ -19,7 +19,7 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.95-beta)
+## [0.96-beta] - 2026-11-30
 
 ### Added
 - vortex_tidy's plan ends with a "# made by:" stamp: the version and a digest of vortex_tidy.py and
