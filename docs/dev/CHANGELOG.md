@@ -26,6 +26,18 @@ this rule were tested after release and are marked post-release.
   vortex_tidy, mwdialog_luafix). The switches come from each tool's own parser; Run opens the
   command in its own console. It deploys to the Steam `conflict-tools` folder;
   it stays out of the release zip until tested. (d37ad75, 2026-11-29)
+- The GUI: MWManager's dark "ash and brass" theme (0757c60); vortex_tidy's tab first and luafix's set apart
+  on the right, a finished plan opened in its own window, no Python placeholder shown as a default
+  (3903ed7); the OpenMW conversion switches and the legacy `--patch-esm` hidden (f23dfd8, 3f4ec3a); each
+  tab's everyday switches up front with the rest in a collapsible Advanced section, and a Common menu of
+  one-click runs such as Build Report and Build Tidy Plan (6777349); a plain-English help line for every
+  switch, the tool's own help one click away (1c4aaec). (2026-11-29)
+- `--fix` deletes an outdoor object left adrift in the sky: the lowest point of its model more than a cell
+  (8192 units) above the highest thing under it (land, sea or another object). 2048-8192 units up is only
+  listed, as some hang there on purpose (Baar Dau's ropes). Markers, scripted objects, objects a script
+  or dialogue names, actors, objects moved between cells and stashes (4 or more of one plugin's objects
+  at one height) are left alone. The test install: 5 deleted (a tree at z 19057, Kogoruhn's lava fires
+  near 75000), 38 listed. (c83947e, 2026-11-29)
 - `--fix` checks outdoor references a later plugin put in another cell (`mwdialog_crosscell.py`).
   Things scripts or dialogue name that a plugin other than their owner moves to another cell (MVRF)
   are listed, ranked by whether a script names them and whether it is their only outdoor
@@ -315,6 +327,8 @@ this rule were tested after release and are marked post-release.
   `!! RESULT SCRIPT STOPPED` / `!! RESULT SCRIPT BLOCKED` (and the click verdict says so) instead of
   `RESULT RAN`, which postInfoResponse alone had reported for Raflod's blocked results. `RESULT RAN` now
   ends with ", its script ran" when the script was seen to run. (2026-11-30)
+- mwguard: mwdialogtrace is in its default exempt mods, like the rest of the suite, so the trace's own
+  hooks are never watched as another mod's. (337fb1d, 2026-11-29)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not

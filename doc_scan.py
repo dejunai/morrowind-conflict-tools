@@ -5,7 +5,8 @@ It only verifies. It never edits a doc or a source file.
 
 What it reads
   The tools: every *.py beside this script (the CLIs). tests/, a local diag/ folder if present, this file and the private, untracked
-helpers gather_steam_lua.py and sync.py are left out.
+helpers gather_steam_lua.py and sync.py are left out, and so is the dev tool lua_fingerprint.py (its doc is in
+  docs/dev/).
   The docs: README.md, docs/MORE_INFO.md, and the other docs/*.md except docs/dev/ and a local
   docs/CHANGES.md if one is present (a changelog that is not part of the package).
 
@@ -83,8 +84,9 @@ def rel(root, path):
 
 def py_files(root):
     """CLI modules beside the script (or DIR). This checker is not one of the tools it checks."""
-    # gather_steam_lua.py and sync.py: private, untracked helpers (.gitignore) that are not documented on purpose
-    skip = {"doc_scan.py", "gather_steam_lua.py", "sync.py"}
+    # gather_steam_lua.py and sync.py: private, untracked helpers (.gitignore) that are not documented on purpose;
+    # lua_fingerprint.py: a dev tool, documented in docs/dev/lua_fingerprint.md (docs/dev/ is not scanned)
+    skip = {"doc_scan.py", "gather_steam_lua.py", "sync.py", "lua_fingerprint.py"}
     for name in sorted(os.listdir(root)):
         if name.endswith(".py") and name not in skip and not name.startswith("."):
             yield os.path.join(root, name), name
