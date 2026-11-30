@@ -141,7 +141,7 @@ from mwdialog_generated import (  # noqa: E402,F401
     run_restore_textures, _sha256_file, write_generated)
 from mwdialog_restore import (  # noqa: E402,F401
     BAK_RE, CLEANUP_BAK_RE, DATES_UNDO_FILE, restore_all, restore_backups, restore_dates, run_clean_up, run_clean_up_undo)
-from mwdialog_ownership import door_owner_verdicts, item_owner_verdicts  # noqa: E402,F401
+from mwdialog_ownership import door_owner_verdicts, item_owner_verdicts, unowned_added_verdicts  # noqa: E402,F401
 from mwdialog_footing import (  # noqa: E402,F401
     ADRIFT_GAP, find_adrift, find_float_drops, find_footing, ModelShapes, Placements, RESCUE_DATA, SUNK as ACTOR_SUNK, write_rescue_data,
     ref_history)
@@ -6763,6 +6763,10 @@ def fix_cell_winners(args, plugins, report=None):
     all_pgrd = []                                # (name, grid, plugin index, offset) of every PGRD, in load order
     own_last, own_vanilla, door_ids = {}, {}, set()  # owned refs: ref key -> last version / official owner
     door_hist = defaultdict(list)                # ref key -> [(plugin, group, block, cell key)] of doors into them
+    base_owners = defaultdict(Counter)           # official interior -> owners of the official master's takeable things
+    added_last = {}                              # ref key -> (plugin, group, block, cell key): mods' objects there
+    carry_lights, scripted_ids, official_ids = set(), set(), set()   # object ids: carried lights / with a script /
+                                                                     # an official master's
     revive_hist = defaultdict(list)              # ref key -> [(plugin, group, deleted, NAME, cell key)] of
                                                  # the changes later plugins make to another plugin's object
     for pi, (n, p) in enumerate(order):
@@ -6790,6 +6794,15 @@ def fix_cell_winners(args, plugins, report=None):
                 scri = first_sub(body, b"SCRI")
                 if scri:
                     active_scripts.add(cstr(scri).lower())
+                nm = first_sub(body, b"NAME")
+                if nm:
+                    (scripted_ids.add if scri else scripted_ids.discard)(cstr(nm).lower())
+                    if low in OFFICIAL_MASTERS:
+                        official_ids.add(cstr(nm).lower())
+                    if tag == "LIGH":
+                        ld = first_sub(body, b"LHDT")
+                        if ld and len(ld) >= 24 and struct.unpack_from("<I", ld, 20)[0] & 2:   # can be carried
+                            carry_lights.add(cstr(nm).lower())
             if tag in ("MISC", "BOOK", "WEAP", "ARMO", "CLOT", "ALCH", "INGR", "APPA", "LOCK", "PROB", "REPA",
                        "LEVI"):
                 nm = first_sub(body, b"NAME")
@@ -6860,6 +6873,11 @@ def fix_cell_winners(args, plugins, report=None):
                         # shortcut: an NPC_ record read after the CELL placing it (same plugin) is missed; the
                         # construction set writes NPC_ first, so only a hand-built plugin would do that
                         oid = next((cstr(d) for s_, d in blk if s_ == "NAME"), "").lower()
+                        if key[0] == "i" and low in OFFICIAL_MASTERS and bk[0] == low and (
+                                oid in item_ids or oid in cont_ids or oid in carry_lights):
+                            base_owners[key][next((cstr(d).lower() for s_, d in blk if s_ == "ANAM"), "")] += 1
+                        elif key[0] == "i" and key in base_owners and bk[0] not in OFFICIAL_MASTERS:
+                            added_last[bk] = (low, grp, blk, key)
                         if key[0] == "i" and (bk in own_last or any(s_ == "ANAM" for s_, _d in blk)):
                             own_last[bk] = (low, grp, blk, key)
                             if bk[0] == low and low in OFFICIAL_MASTERS:
@@ -7710,6 +7728,37 @@ def fix_cell_winners(args, plugins, report=None):
     if things_fixed:
         print(f"  Owners of containers and objects: {things_fixed} cell(s) given to the one person living there "
               f"(listed in {DOOR_OWNERS_LIST})")
+    # things a mod added with no owner to a place one person owned: given to that person (unowned_added_verdicts)
+    named_text = b"\n".join(all_script_text).lower()
+    added = defaultdict(list)
+    for bk, (pl, grp, blk, ck) in added_last.items():
+        oid = name_in(blk).lower()
+        if (ck[1] in cells or not (oid in item_ids or oid in cont_ids or oid in carry_lights) or oid in scripted_ids
+                or any(has(blk, s_) for s_ in ("DELE", "ANAM", "CNAM", "BNAM"))
+                or (oid not in official_ids and oid.encode(ENC, MW_ERRORS) in named_text)):   # a mod's quest item
+            continue
+        added[ck].append(bk)
+    unowned_fixed = 0
+    for ck, owner, members in unowned_added_verdicts(base_owners, added, list(npc_refs.values()), npc_class,
+                                                     npc_dead):
+        by_pl = Counter(name_of.get(added_last[b][0], added_last[b][0]) for b in members)
+        for bk in members:
+            pl, grp, blk, _ck = added_last[bk]
+            base = out[ck][bk][1] if bk in out.get(ck, {}) else [list(x) for x in blk]
+            at = next((i for i, (s_, _d) in enumerate(base) if s_ not in ("FRMR", "NAME", "UNAM", "XSCL")),
+                      len(base))                       # ANAM goes where the construction set writes it
+            put(ck, grp, bk, base[:at] + [["ANAM", owner.encode(ENC, MW_ERRORS) + bytes(1)]] + base[at:])
+        out_heads.setdefault(ck, heads.get(ck))
+        for pl, n in sorted(by_pl.items()):
+            msg = (f"{n} thing(s) placed here with no owner, where the official game gives '{owner}' nearly "
+                   f"everything: --fix gives them to '{owner}'")
+            owners_fixed.append(f"{pl}: cell {ck[1]}: {msg}")
+            if report is not None:
+                report.add("WARN", pl, f"cell {ck[1]}", owner, msg, related_plugins=None)
+        unowned_fixed += len(members)
+    if unowned_fixed:
+        print(f"  Owners of things mods added with none: {unowned_fixed} given to the person who owns the rest of "
+              f"the place (listed in {DOOR_OWNERS_LIST})")
     if not args.dry_run:
         with open(MP.state_path(game_dir, DOOR_OWNERS_LIST), "w", encoding="utf-8") as f:
             f.write(f"; door owners, {time.strftime('%Y-%m-%d %H:%M:%S')}: changed in {CELL_WINNER_PATCH}, then the "

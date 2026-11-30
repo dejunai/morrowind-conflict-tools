@@ -52,6 +52,13 @@ this rule were tested after release and are marked post-release.
   mwstranded uses `to` first, as before; without it, it still looks along the path grid from the way in.
   Both are additions to version 1: `to` is left out when there is none, and older lists still load.
   (2026-11-29)
+- `--fix` (Cell Fixes) gives an owner to things a mod adds, with no owner, to an official interior that one
+  person owns: at least 10 takeable things from the official master there, at most 10% of them unowned, and
+  one person owning 85% or more who is still placed there and not dead (never a guard). Things with a
+  script, a mod's own things a script or dialogue names (quest items), and things with an owner, faction or
+  global already are left alone. Listed in `mwdialog_door_owners.txt`. Found by OAAB Ebonheart Six Fishes,
+  which leaves 207 takeable things in the Six Fishes unowned; the install's dry run gives 958 their owner
+  across the load order (`unowned_added_verdicts` in `mwdialog_ownership.py`). (2026-11-29)
 
 ### Fixed
 - A dry run (`--dry-run`) of mwdialog_check writes nothing into the game folder or Data Files, and
