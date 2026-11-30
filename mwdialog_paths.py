@@ -54,6 +54,7 @@ PLANS_DIR = os.path.join(TOOL_DIR, "plans")                # vortex_tidy's and l
 
 
 GENERATED_DIR = os.path.join(TOOL_DIR, "generated")       # the tools' own files, when installed in the game
+LOG_CAPTURES_DIR = os.path.join(TOOL_DIR, "reports", "log-captures")   # --play --capture-logs
 
 
 def state_path(base, name):

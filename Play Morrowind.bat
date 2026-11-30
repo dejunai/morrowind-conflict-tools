@@ -14,7 +14,7 @@ if not exist "%MWCHECK%" (
     echo %CMDCMDLINE% | find /i "/c" >nul && pause
     exit /b 2
 )
-call "%MWCHECK%" --play
+call "%MWCHECK%" --play %*
 set "RC=%ERRORLEVEL%"
 if not "%RC%"=="0" (
     echo %CMDCMDLINE% | find /i "/c" >nul && pause

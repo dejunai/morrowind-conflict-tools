@@ -22,6 +22,16 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.95-beta)
 
 ### Added
+- `--play --capture-logs` (also `Play Morrowind.bat --capture-logs`, which now passes its switches on to
+  `--play`): when the game exits, a hidden watcher copies MWSE.log, `Data Files\MWSE\logs\`, Warnings.txt,
+  the MGE XE / mgeHost64 / d3d / MSOC logs, Morrowind.ini and the Windows Application Error events for the
+  game to `reports\log-captures\<date-time>[-crash]\`, so a relaunch can't overwrite them. Logs only,
+  scrubbed as they are copied of the user name and folder, PC name, account id (SID) and the game's full
+  path, by the same Scrubber as `--pack-report`; a file that isn't plain text is left out. Keeps the
+  newest 20; pruning deletes only its own timestamped folders (`mwdialog_logcapture.py`).
+  (untested in game)
+- `--pack-report` also replaces the PC name (`%COMPUTERNAME%`, whole token, any case) with `<COMPUTERNAME>`
+  and a Windows account id (`S-1-5-21-...`) with `<SID>` (`mwdialog_report.Scrubber`, shared with `--capture-logs`).
 - A checkbox GUI in `gui/` (`Conflict Tools GUI.bat`) with a tab per tool (mwdialog_check,
   vortex_tidy, mwdialog_luafix). The switches come from each tool's own parser; Run opens the
   command in its own console. It deploys to the Steam `conflict-tools` folder;

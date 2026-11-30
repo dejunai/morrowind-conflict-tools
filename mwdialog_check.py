@@ -66,6 +66,7 @@ from mwdialog_tes3 import check_unchanged, content_id  # noqa: E402
 from mwdialog_cellorder import WHY as CELL_WHY, cell_filter_rules, lost_cell_filter  # noqa: E402
 import mwdialog_text as MT  # noqa: E402
 import mwdialog_hashes as MH  # noqa: E402  (registers the patch-hash hook)
+import mwdialog_logcapture as LC  # noqa: E402
 import mwdialog_tes3  # noqa: E402
 print = MT.printer()  # noqa: A001
 
@@ -3254,11 +3255,17 @@ def launch_game(args):
     if MH.failed(res) and not force:
         return MH.REFUSED
     try:
-        subprocess.Popen([exe], **kwargs)
+        proc = subprocess.Popen([exe], **kwargs)
     except OSError as e:
         print(f"--play: could not start {exe}: {e}", file=sys.stderr)
         return 2
     print(f"Started {args.exe} in {game_dir} (SteamAppId {args.steam_appid}, no Launcher).")
+    if getattr(args, "capture_logs", False):          # after the start: the capture never holds the game up
+        try:
+            out = LC.start_watcher(game_dir, proc.pid, args.exe)
+            print(f"--play: the game's logs will be saved to {os.path.join(out, '<date-time>')} when it exits.")
+        except OSError as e:
+            print(f"--play: could not start the log capture ({e}); the game runs without it.", file=sys.stderr)
     return 0
 
 
@@ -10475,6 +10482,7 @@ def run_full(args):
         print("\n--full: starting the game")
         return main([args.data_dir, "--play"] + (["--play-anyway"] if args.play_anyway else [])
                     + (["--play-force"] if getattr(args, "play_force", False) else [])
+                    + (["--capture-logs"] if getattr(args, "capture_logs", False) else [])
                     + (["--ini", args.ini] if args.ini else []))
     return 0
 
@@ -10731,6 +10739,10 @@ def check_parser():
     gm.add_argument("--play-force", action="store_true",
                     help="with --play: start the game even when a core file (Morrowind/Tribunal/Bloodmoon .esm/.bsa) "
                          "or one of our patches no longer matches its recorded hash; the warning is still printed")
+    gm.add_argument("--capture-logs", action="store_true",
+                    help="with --play: when the game exits, copy its logs (MWSE.log, MWSE\\logs, MGE XE, Warnings.txt, "
+                         "Morrowind.ini, Windows crash events) to reports\\log-captures, so a "
+                         "relaunch can't overwrite them. Keeps the newest 20")
     gm.add_argument("--rebaseline-hashes", action="store_true",
                     help="accept the core files and our patches as they are now: record their current hashes as the "
                          "baseline --play checks (then stops, or starts the game with --play). With --dry-run: "
@@ -10916,7 +10928,7 @@ def _main(argv=None):
     if args.all:
         for flag in INCLUDES["--all"]:
             setattr(args, flag[2:].replace("-", "_"), True)
-    if args.play_anyway or getattr(args, "play_force", False):
+    if args.play_anyway or getattr(args, "play_force", False) or getattr(args, "capture_logs", False):
         args.play = True
     if getattr(args, "rebaseline_hashes", False):
         if not os.path.isdir(args.data_dir):
