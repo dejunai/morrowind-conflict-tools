@@ -82,9 +82,10 @@ def test_cache_path_honours_the_cache_dir_variable(tmp_path, monkeypatch):
     monkeypatch.setenv("MWDIALOG_CACHE_DIR", str(tmp_path / "elsewhere"))
     path = MP.cache_path(str(g), ah.CACHE_DB)
     assert os.path.dirname(os.path.dirname(path)) == str(tmp_path / "elsewhere")
+    monkeypatch.setattr(MP, "GENERATED_DIR", str(tmp_path / "generated"))   # never the checkout's own
     monkeypatch.delenv("MWDIALOG_CACHE_DIR")
     path = MP.cache_path(str(g), ah.CACHE_DB)
-    assert os.path.dirname(os.path.dirname(path)) == os.path.abspath(MP.GENERATED_DIR)
+    assert os.path.dirname(os.path.dirname(path)) == str(tmp_path / "generated")
 
 
 def test_a_folder_that_is_no_game_keeps_its_place(tmp_path):
