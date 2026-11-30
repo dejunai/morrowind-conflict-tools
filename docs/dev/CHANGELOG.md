@@ -31,7 +31,8 @@ this rule were tested after release and are marked post-release.
   .dds for the .tga/.bmp name, and the original goes to Off like every other repair (--undo puts it back).
   Skipped when a .dds of that name exists anywhere (the mod, another staged mod, Data Files or a BSA), since a
   new one could change what is shown. A TGA texconv refuses (junk colour-map fields with no colour map, as in
-  The Sable Dragon) is read by the tools' own TGA reader and handed to texconv as a clean copy.
+  The Sable Dragon) or can't read (8-bit palette TGAs, as in Better Heads) is read by the tools' own TGA
+  reader, which now also expands palette TGAs, and handed to texconv as a clean true-colour copy.
 - `--play --capture-logs` (also `Play Morrowind.bat --capture-logs`, which now passes its switches on to
   `--play`): when the game exits, a hidden watcher copies MWSE.log, `Data Files\MWSE\logs\`, Warnings.txt,
   the MGE XE / mgeHost64 / d3d / MSOC logs, Morrowind.ini and the Windows Application Error events for the

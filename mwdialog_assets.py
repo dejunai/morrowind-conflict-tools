@@ -1157,16 +1157,24 @@ def _tga_width(path):
 
 
 def _tga_read(data):
-    """(width, height, bytes per pixel, rows top to bottom) of an uncompressed or RLE true-colour TGA."""
+    """(width, height, bytes per pixel, rows top to bottom) of an uncompressed or RLE TGA: true-colour (24/32-bit),
+    or 8-bit with a 24/32-bit colour map (palette), expanded to the palette's colours."""
     id_len, cmap_type, kind = data[0], data[1], data[2]
+    first, cmap_len, cmap_depth = struct.unpack_from("<HHB", data, 3)
     w, h = struct.unpack_from("<HH", data, 12)
     depth, desc = data[16], data[17]
-    if cmap_type or kind not in (2, 10) or depth not in (24, 32):
-        raise ValueError(f"not a 24/32-bit true-colour TGA (type {kind}, {depth} bits)")
+    paletted = kind in (1, 9) and cmap_type == 1 and depth == 8 and cmap_depth in (24, 32)
+    if not paletted and (cmap_type or kind not in (2, 10) or depth not in (24, 32)):
+        raise ValueError(f"not a 24/32-bit true-colour or 8-bit palette TGA (type {kind}, {depth} bits)")
     bpp = depth // 8
-    pos = 18 + id_len                         # no colour map (refused above): its spec fields are junk if set
+    pos = 18 + id_len                         # true colour: no colour map, its spec fields are junk if set
+    palette = None
+    if paletted:
+        eb = cmap_depth // 8
+        palette = [data[pos + i * eb:pos + (i + 1) * eb] for i in range(cmap_len)]
+        pos += cmap_len * eb
     need = w * h * bpp
-    if kind == 2:
+    if kind in (1, 2):
         pixels = data[pos:pos + need]
     else:
         out = bytearray()
@@ -1181,6 +1189,10 @@ def _tga_read(data):
                 out += data[pos:pos + count * bpp]
                 pos += count * bpp
         pixels = bytes(out[:need])
+    if palette is not None:
+        if pixels and (min(pixels) < first or max(pixels) - first >= len(palette)):
+            raise ValueError("a pixel's colour index is outside the colour map")
+        pixels, bpp = b"".join(palette[i - first] for i in pixels), eb
     rows = [pixels[i * w * bpp:(i + 1) * w * bpp] for i in range(h)]
     if not desc & 0x20:                       # stored bottom row first
         rows.reverse()

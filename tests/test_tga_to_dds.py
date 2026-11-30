@@ -55,12 +55,30 @@ def junk_cmap_rle_tga(w, h):
     return struct.pack("<BBBHHBHHHHBB", 1, 0, 10, 0, 18988, 24, 0, 0, w, h, 24, 32) + b"x" + body
 
 
+def palette_rle_tga(w, h):
+    """8-bit RLE with a 256-entry 24-bit colour map (as Better Heads' vampire textures): index 5 everywhere."""
+    pal = b"".join(bytes([i, i, i]) for i in range(256))
+    pal = pal[:15] + bytes([10, 20, 30]) + pal[18:]                   # entry 5
+    body = (bytes([0x80 | (w - 1), 5])) * h
+    return struct.pack("<BBBHHBHHHHBB", 1, 1, 9, 0, 256, 24, 0, 0, w, h, 8, 0) + b"x" + pal + body
+
+
+def test_tga_read_expands_a_palette():
+    w, h, bpp, rows = ah._tga_read(palette_rle_tga(64, 64))
+    assert (w, h, bpp) == (64, 64, 3) and set(rows) == {bytes([10, 20, 30]) * 64}
+    bad = bytearray(palette_rle_tga(4, 4))
+    struct.pack_into("<H", bad, 5, 4)                                 # a 4-colour map: index 5 is outside it
+    with pytest.raises(ValueError):
+        ah._tga_read(bytes(bad[:18 + 1 + 12]) + bytes([0x83, 5]) * 4)
+
+
 def test_tga_read_ignores_colour_map_fields_without_a_colour_map():
     w, h, bpp, rows = ah._tga_read(junk_cmap_rle_tga(64, 64))
     assert (w, h, bpp) == (64, 64, 3) and rows[0][:3] == bytes([10, 20, 30]) and len(rows) == 64
 
 
-@pytest.mark.parametrize("name,data", [("tx_iron.bmp", bmp(128, 128)), ("tx_odd.tga", junk_cmap_rle_tga(128, 128))])
+@pytest.mark.parametrize("name,data", [("tx_iron.bmp", bmp(128, 128)), ("tx_odd.tga", junk_cmap_rle_tga(128, 128)),
+                                       ("tx_pal.tga", palette_rle_tga(128, 128))])
 def test_apply_writes_a_mipmapped_dds_and_moves_the_original_to_off(tmp_path, name, data):
     g, df = game(tmp_path)
     if not ah.MP.find_texconv(str(g)):
