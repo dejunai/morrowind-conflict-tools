@@ -260,6 +260,7 @@ class ModelAssets:
     def __init__(self, data_dirs, bsa_paths, tree=None, cache=None, generated=None):
         self.mesh_loose, self.mesh_bsa = {}, {}
         self.tex_loose, self.tex_bsa = {}, {}  # rel under textures -> full path / (bsa, off, size)
+        self.font_loose = {}                       # rel under fonts -> full path (a .fnt names its texture)
         self.files = defaultdict(set)              # folder -> relative paths (lowercase, backslashes)
         self.stems, self.bases = defaultdict(set), defaultdict(set)   # image folders: names without extension
         self._tex_cache = {}
@@ -329,6 +330,8 @@ class ModelAssets:
                     size = 0
                 if size > 1_000_000:           # a DDS over 2048 on an edge is at least ~1.4 MB
                     self.big_textures.append((full, rel, size))
+        elif top == "fonts":
+            self.font_loose.setdefault(rel, full)
         self._add(top, rel)
 
     def _add(self, top, rel):
@@ -564,6 +567,8 @@ class ModelAssets:
             return f"icon is a model file ('{path.strip()}' was put in the icon field)"
         if kind == "mesh":
             return self.problem(path)
+        if kind == "font" and path.strip() and self.file_exists(kind, path):
+            return self.font_texture_problem(path)
         if not path.strip() or self.file_exists(kind, path):
             return None
         twin = self.image_twin(kind, path)
@@ -572,6 +577,30 @@ class ModelAssets:
             return (f"{self.KIND_NAMES[kind]} '{path}' doesn't exist (only as {twin}: the game never looks for "
                     f"a {ext} name as {twin})")
         return f"{self.KIND_NAMES[kind]} '{path}' doesn't exist"
+
+    @staticmethod
+    def font_texture_name(data):
+        """The texture a Morrowind .fnt draws its letters from: a NUL-ended name at byte 12 (the game adds
+        .tex and looks in Fonts\\). None when the file is too short to hold one."""
+        if len(data) < 140:
+            return None
+        return data[12:140].split(b"\0", 1)[0].decode("latin-1").strip() or None
+
+    def font_texture_problem(self, path):
+        """A font whose texture isn't in Fonts\\ draws blank letters (Better Daedric Font installed without its
+        daedric_font_obw.tex: every magic scroll blank, 2026-11-29). Only a loose .fnt is read."""
+        full = self.font_loose.get(self.rel(path, "fonts"))
+        if not full:
+            return None
+        try:
+            with open(full, "rb") as f:
+                tex = self.font_texture_name(f.read(140))
+        except OSError:
+            return None
+        if tex and tex.lower() + ".tex" not in self.files["fonts"]:
+            return (f"font '{path}' draws its letters from Fonts\\{tex}.tex, which doesn't exist, so its text "
+                    f"shows blank (the mod that replaced the font left its texture out)")
+        return None
 
     @staticmethod
     def fatal(prob):

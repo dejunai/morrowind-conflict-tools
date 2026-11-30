@@ -59,6 +59,10 @@ this rule were tested after release and are marked post-release.
   global already are left alone. Listed in `mwdialog_door_owners.txt`. Found by OAAB Ebonheart Six Fishes,
   which leaves 207 takeable things in the Six Fishes unowned; the install's dry run gives 958 their owner
   across the load order (`unowned_added_verdicts` in `mwdialog_ownership.py`). (2026-11-29)
+- The asset check reads each font Morrowind.ini names (`[Fonts]`) and reports one whose texture isn't in
+  `Fonts\` (a `.fnt` names it at byte 12; the game adds `.tex`): its text shows blank. Found by Better
+  Daedric Font installed without its `daedric_font_obw.tex`, which left every magic scroll blank. Only a
+  loose `.fnt` is read (`font_texture_problem` in `mwdialog_datatree.py`). (2026-11-30)
 
 ### Fixed
 - A dry run (`--dry-run`) of mwdialog_check writes nothing into the game folder or Data Files, and
