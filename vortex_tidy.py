@@ -135,7 +135,9 @@ missing or altered original, or a file changed since the --apply, stops it befor
 --apply enacts only the plan you reviewed: it works the plan out again (moves, Lua patches, asset repairs -
 all listed in plans/vortex_tidy_plan.txt; --lua-only: its Lua section) and refuses, changing nothing, when the
 actions differ from the plan file: the new plan is written for review and the old one kept as
-vortex_tidy_plan.prev.txt. No plan file (or a blank one) also refuses: run plan mode first.
+vortex_tidy_plan.prev.txt. So does a plan made by other code: the plan ends with a "# made by:" stamp (version
+and a digest of vortex_tidy.py and mwdialog_*.py), and a plan made before an update, or with no stamp, is
+replaced by a fresh one for review. No plan file (or a blank one) also refuses: run plan mode first.
 Afterwards vortex_tidy_plan.txt is blanked (only a "# applied
 ..." line: a second --apply does nothing until plan mode is run again), or cut down to what was NOT applied.
 Copies of the plan as reviewed and as enacted go to <backups folder>\\tidy\\<run>\\. --undo uses the journal only.
@@ -4215,14 +4217,35 @@ def _main():
         print_core_warning()                          # once per run, last, whatever happened
 
 
+STAMP_PREFIX = "# made by: "
+
+
+def tools_stamp():
+    """The version plus a digest of the tool's own Python files (vortex_tidy.py, mwdialog_*.py): a plan made by
+    other code is never enacted, even when its action lines read the same."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    h = hashlib.sha256()
+    for fn in sorted(os.listdir(here)):
+        if fn == "vortex_tidy.py" or (fn.startswith("mwdialog_") and fn.endswith(".py")):
+            h.update(fn.encode() + b"\0" + _sha256(os.path.join(here, fn)).encode() + b"\n")
+    return f"vortex_tidy {mwdialog_version.__version__}, code {h.hexdigest()[:12]}"
+
+
+def plan_stamp(text):
+    """The last stamp line of a plan text, or None (a plan from before stamps)."""
+    got = [ln[len(STAMP_PREFIX):].strip() for ln in (text or "").splitlines() if ln.startswith(STAMP_PREFIX)]
+    return got[-1] if got else None
+
+
 def compose(moves_text, lua_body=None, asset_body=None):
-    """The plan file: the moves part, then the LUA CHECK and ASSET CHECK sections (when there)."""
+    """The plan file: the moves part, then the LUA CHECK and ASSET CHECK sections (when there), then the stamp
+    of the code that made it."""
     t = (moves_text or "").rstrip("\n") + "\n"
     if lua_body is not None:
         t += f"\n{LUA_HEAD}\n" + lua_body.rstrip("\n") + "\n"
     if asset_body is not None:
         t += f"\n{ASSET_HEAD}\n" + asset_body.rstrip("\n") + "\n"
-    return t
+    return t + f"\n{STAMP_PREFIX}{tools_stamp()}\n"
 
 
 def _lua_only_base(text):
@@ -4309,6 +4332,14 @@ def apply_main(args):
         print(PF.no_plan_message(PLAN, "vortex_tidy.py" + (" --lua-only" if args.lua_only else "")))
         return 2
     text, parts, moves, lres, ares = fresh_plan(args)
+    made_by, now = plan_stamp(reviewed), tools_stamp()
+    if made_by != now:                                # the tools were updated since that plan was made
+        print("\n".join(summary_lines(args, moves, lres, ares)))
+        print(f"\nREFUSED: the plan was made by {made_by or 'an older vortex_tidy (no stamp)'}; this is {now}. "
+              f"The same lines can mean different repairs now.")
+        PF.refuse_mismatch(PLAN, text, *PF.compare(reviewed, text, parts),
+                           "vortex_tidy.py" + (" --lua-only" if args.lua_only else ""))
+        return 2
     added, removed = PF.compare(reviewed, text, parts)
     if added or removed:
         print("\n".join(summary_lines(args, moves, lres, ares)))     # what the new plan holds
@@ -4378,6 +4409,8 @@ def _left_lines(args, st):
     ast = assets_pending(st["assets"]) or ([st["keep"][ASSET_HEAD]] if ASSET_HEAD in st["keep"] else [])
     if ast:
         out += ["", ASSET_HEAD] + ast
+    if any(ln.strip() and not ln.startswith(STAMP_PREFIX) for ln in out):
+        out += ["", STAMP_PREFIX + tools_stamp()]     # what is left was made by this code (checked before enacting)
     return out
 
 

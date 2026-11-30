@@ -22,6 +22,10 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.95-beta)
 
 ### Added
+- vortex_tidy's plan ends with a "# made by:" stamp: the version and a digest of vortex_tidy.py and
+  mwdialog_*.py. --apply refuses a plan made by other code (an update since, or a plan from before stamps),
+  even when its lines read the same, and writes a fresh plan for review; the old one is kept as
+  vortex_tidy_plan.prev.txt.
 - vortex_tidy's asset check: a TGA or BMP under Textures\ that one of the mod's own world models draws gets a
   DXT DDS with mipmaps in its place (power-of-two size, BC1 unless the image has alpha); the game loads the
   .dds for the .tga/.bmp name, and the original goes to Off like every other repair (--undo puts it back).
