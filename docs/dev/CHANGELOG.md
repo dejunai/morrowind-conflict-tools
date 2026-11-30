@@ -356,6 +356,11 @@ this rule were tested after release and are marked post-release.
   never locking the player in still come first. If Intruder's rule can't be read, one MWSE.log line says so
   and mwcriminal's own rule applies. mwsaveguard's event-table reader moved to `mwsaveguard/events.lua`,
   shared by both. (2026-11-30)
+- mwcriminal: a player let in by an answered knock is a guest, not an intruder. Intruder's detectSneak,
+  activate and uiShowRestMenu handlers are wrapped in place (their own priorities, Intruder's files not
+  edited) and passed over while the player is in the cell the knock opened; leaving it or loading a game
+  ends that. With Intruder's hours set to start when doors lock, a knock answered in the evening no longer
+  turns the household hostile. (2026-11-30)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not

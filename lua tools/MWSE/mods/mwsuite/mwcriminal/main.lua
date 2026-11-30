@@ -220,6 +220,7 @@ local function answerKnock(door)
     end
     core.unlock(door)
     if door.data then door.data.mwcriminalKnockOpened = true end
+    core.invitedCell = dest and dest.cell and dest.cell.id   -- a guest: Intruder stays quiet in there
     enterDoor(door)
     -- the interior is loaded now: snap to a clear floor if a ray can see one, and face the player
     if marker then
@@ -455,6 +456,7 @@ local function onFactionTarget(e)
 end
 
 local function onCellChanged(e)
+    if core.invitedCell and not (e.cell and e.cell.id == core.invitedCell) then core.invitedCell = nil end
     cancelPendingKnock()
     if opener and e.previousCell == opener.cell then restoreOpener() end
     applyEveningLocks()
@@ -502,6 +504,7 @@ event.register(tes3.event.initialized, function()
     event.register(tes3.event.detectSneak, onDetectSneak, { priority = 2000 })
     event.register(tes3.event.cellChanged, onCellChanged)
     event.register(tes3.event.activationTargetChanged, onFactionTarget, { priority = 1000 })
+    core.wrapIntruder()                       -- an answered knock makes the player a guest Intruder leaves alone
     local ok, interop = pcall(require, "Essential Indicators.interop")
     if ok and type(interop) == "table" then
         ei = interop
@@ -529,6 +532,7 @@ end)
 event.register("keyDown", onInspectorKeyDown)
 event.register(tes3.event.loaded, function()
     opener = nil
+    core.invitedCell = nil
     cancelPendingKnock()
     lastEvening = nil
     applyEveningLocks()

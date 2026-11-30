@@ -205,6 +205,40 @@ function core.intruderRule()
     return core.intruder or nil
 end
 
+-- The cell an answered knock let the player into (its id): an invited guest, not a trespasser, until they leave.
+core.invitedCell = nil
+function core.isInvitedHere()
+    local here = core.invitedCell and tes3.getPlayerCell()
+    return here ~= nil and here.id == core.invitedCell
+end
+
+-- Intruder's handlers that turn the household hostile (seeing, talking) or forbid resting are passed over while
+-- the player is invited. Wrapped once, in place in MWSE's event table with their own priorities; Intruder's files
+-- are not edited. The rule is read first: once wrapped, its detectSneak handler is no longer found by its file.
+local INTRUDER_EVENTS = { "detectSneak", "activate", "uiShowRestMenu" }
+function core.wrapIntruder()
+    if core.intruderWrapped then return core.intruderWrapped end
+    core.intruderRule()
+    core.intruderWrapped = 0
+    local ok, events = pcall(require, "mwsaveguard.events")
+    if not ok then return 0 end
+    for _, name in ipairs(INTRUDER_EVENTS) do
+        for _, h in ipairs(events.handlers(name)) do
+            local info = debug.getinfo(h.fn, "S") or {}
+            if ((info.source or ""):lower():gsub("/", "\\")):find(INTRUDER_MAIN, 1, true) then
+                local original = h.fn
+                event.unregister(name, original)
+                event.register(name, function(e)
+                    if core.isInvitedHere() then return end
+                    return original(e)
+                end, { priority = h.priority })
+                core.intruderWrapped = core.intruderWrapped + 1
+            end
+        end
+    end
+    return core.intruderWrapped
+end
+
 -- would Intruder call entering this cell at this hour trespassing?
 function core.intruderTrespass(cell, hour)
     local r = core.intruderRule()
