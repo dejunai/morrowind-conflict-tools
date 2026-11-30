@@ -379,6 +379,37 @@ check(activate(wild) == nil and not wild.locked, "wilderness interiors aren't an
 ''')
 
 
+def test_evening_locks_follow_intruder():
+    # Intruder turns the people inside hostile where it calls entering trespassing; those doors now lock
+    run(r'''
+local core = require("mwcriminal.core")
+local rule = { blacklist = { ["Vivec, Guild Tower"] = true }, startTrespass = 23, endTrespass = 6 }
+core.intruder = { match = function(id) return id:find("Tower", 1, true) ~= nil end, config = rule }
+
+local hallTower = door(cell("Vivec, Hall Tower", true, { npc("mage") }))   -- "hall": public to mwcriminal alone
+hour(21)
+check(activate(hallTower) == nil and not hallTower.locked, "before Intruder's hours a public-named place stays open")
+hour(23)
+check(activate(hallTower) == false and hallTower.locked, "in Intruder's hours a place it calls private is locked")
+hour(9)
+check(activate(hallTower) == nil and not hallTower.locked, "and opened again by day")
+
+hour(23)
+local guild = door(cell("Vivec, Guild Tower", true, { npc("g") }))
+check(activate(guild) == nil and not guild.locked, "Intruder's blacklist keeps a place open")
+local inner = door(cell("Vivec, Mage Tower", true, { npc("m") }), { from = cell("Vivec, Home", true) })
+check(activate(inner) == nil and not inner.locked, "never locks the player in a home, even where Intruder would")
+local owner = npc("ra'virr")
+local mine = door(cell("Vivec, Ra'Virr Tower", true, { owner }), { owner = owner.object, access = true })
+check(activate(mine) == nil and not mine.locked, "access still opens it")
+
+core.intruder = false                                 -- Intruder not installed: mwcriminal's own rule only
+local plain = door(cell("Vivec, Hall Tower Two", true, { npc("x") }))
+check(activate(plain) == nil and not plain.locked, "without Intruder a public-named place is left open")
+hour(9)
+''')
+
+
 def test_evening_locks_interior_to_interior():
     run(r'''
 local keeper = npc("jobasha")

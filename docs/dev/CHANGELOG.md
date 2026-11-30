@@ -349,6 +349,13 @@ this rule were tested after release and are marked post-release.
   location marker (`object.isLocationMarker`) is now never locked or unlocked, even with an old
   mwcriminalLocked mark: tes3.unlock leaves a lock node too, and that is saved. Saves made before this
   still hold the lock. (2026-11-30)
+- mwcriminal: with Intruder (Syanide) installed, evening locks also lock a door where Intruder would call
+  entering trespassing (its cell keywords, blacklist and hours, read from its own detectSneak handler and
+  live config, never copied). Doors into places mwcriminal called public ("hall", "district"...) or left
+  open stayed unlocked and Intruder turned the people inside hostile. Access, quest scripts, ladders and
+  never locking the player in still come first. If Intruder's rule can't be read, one MWSE.log line says so
+  and mwcriminal's own rule applies. mwsaveguard's event-table reader moved to `mwsaveguard/events.lua`,
+  shared by both. (2026-11-30)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not

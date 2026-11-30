@@ -180,18 +180,57 @@ function core.hasKey(ref)
     return false
 end
 
+-- Intruder (Syanide) turns the people inside hostile when the player enters a place it calls private after hours.
+-- Its rule (cell keywords, blacklist, hours) is read from its own detectSneak handler, never copied, so its
+-- settings stay the one source: core.intruder is { match = isMatchingCell, config = its live config }, false
+-- when Intruder is absent or its rule can't be read, nil until first asked.
+local INTRUDER_MAIN = "syanide\\intruder\\main.lua"
+function core.intruderRule()
+    if core.intruder ~= nil then return core.intruder or nil end
+    core.intruder = false
+    local ok, events = pcall(require, "mwsaveguard.events")
+    if not ok then return nil end
+    for _, h in ipairs(events.handlers("detectSneak")) do
+        local info = debug.getinfo(h.fn, "S") or {}
+        if ((info.source or ""):lower():gsub("/", "\\")):find(INTRUDER_MAIN, 1, true) then
+            local match, cfg = events.upvalue(h.fn, "isMatchingCell"), events.upvalue(h.fn, "config")
+            if type(match) == "function" and type(cfg) == "table" then core.intruder = { match = match, config = cfg } end
+            break
+        end
+    end
+    if not core.intruder and lfs.fileexists("Data Files\\MWSE\\mods\\Syanide\\Intruder\\main.lua") then
+        mwse.log("[mwcriminal] Intruder is installed, but its trespass rule could not be read (another version?); "
+            .. "evening locks follow mwcriminal's own rule only.")
+    end
+    return core.intruder or nil
+end
+
+-- would Intruder call entering this cell at this hour trespassing?
+function core.intruderTrespass(cell, hour)
+    local r = core.intruderRule()
+    if not r or not cell or not cell.id then return false end
+    local c = r.config
+    if c.blacklist and c.blacklist[cell.id] then return false end
+    if not (hour >= (c.startTrespass or 24) or hour <= (c.endTrespass or -1)) then return false end
+    local ok, hit = pcall(r.match, cell.id)
+    return ok and hit == true
+end
+
 --[[ What the evening rule wants for a door into an interior:
     "open"   unlock any lock (dead owner, faction member)
     "unlock" remove mwcriminal's own lock
     "lock"   lock it if it isn't
-    nil      not a door mwcriminal manages ]]
+    nil      not a door mwcriminal manages
+    Where Intruder would call entering trespassing, the door is locked: its own rule, on top of this one. Access
+    (owner, faction, dead owner), quest scripts, ladders and never locking the player in still come first. ]]
 function core.lockVerdict(door, hour)
     local dest = door.destination and door.destination.cell
     local src = door.cell
     if not dest or not src or core.isOutside(dest) or dest == src then return nil end
     if door.object.script then return nil end             -- quest and lock-script doors keep their own logic
     if core.isLadderOrHatch(door) then return nil end     -- ladders and sewer hatches are never evening-locked
-    if core.isPublic(dest) then return nil end            -- a door into a hall, plaza or tavern is not a shop front
+    local trespass = core.intruderTrespass(dest, hour)
+    if core.isPublic(dest) and not trespass then return nil end   -- a door into a hall, plaza or tavern is not a shop front
     if not (core.isOutside(src) or core.isPublic(src)) then return nil end   -- never lock the player in a home
     local owner = tes3.getOwner({ reference = door })
     if owner and owner.objectType == tes3.objectType.faction then
@@ -200,16 +239,16 @@ function core.lockVerdict(door, hour)
         if not core.npcAlive(owner) then return "open" end
         if core.hasAccess(door) then return "unlock" end
         if not inside(owner, dest) then return "lock" end  -- home empty, owner alive elsewhere
-        return core.isEvening(hour) and "lock" or "unlock"
+        return (core.isEvening(hour) or trespass) and "lock" or "unlock"
     end
     local here = place(src)
-    if not here or place(dest) ~= here or core.matchesAny(dest.id, SKIP_NAMES) then return nil end
+    if not here or place(dest) ~= here or core.matchesAny(dest.id, SKIP_NAMES) then return trespass and "lock" or nil end
     if #core.livingNPCs(dest) == 0 then
         -- an empty room we can see stays open; a dest that is not loaded may still
         -- have people inside, so after hours it is locked (Vivec shops off a hall)
         if cellIsActive(dest) then return "unlock" end
     end
-    return core.isEvening(hour) and "lock" or "unlock"
+    return (core.isEvening(hour) or trespass) and "lock" or "unlock"
 end
 
 -- mwcriminal's own unlocks are marked: only those doors may lock again
