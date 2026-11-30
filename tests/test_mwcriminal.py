@@ -403,7 +403,22 @@ local owner = npc("ra'virr")
 local mine = door(cell("Vivec, Ra'Virr Tower", true, { owner }), { owner = owner.object, access = true })
 check(activate(mine) == nil and not mine.locked, "access still opens it")
 
+-- "Lock doors on Intruder's hours": its trespass hours replace ours (23-6 locks 23:00 to 07:00)
+config.openHour, config.closeHour = 7, 19
+local o, c = core.lockHours()
+check(o == 7 and c == 19 and core.isEvening(20), "switch off: mwcriminal's own hours")
+config.useIntruderHours = true
+o, c = core.lockHours()
+check(o == 7 and c == 23 and not core.isEvening(20) and core.isEvening(23) and core.isEvening(6.5)
+  and not core.isEvening(7), "switch on: locked from Intruder's start until the hour after its end")
+rule.endTrespass = 5
+check((core.lockHours()) == 6, "its live settings: a changed end applies at once")
+rule.endTrespass = 6
+
 core.intruder = false                                 -- Intruder not installed: mwcriminal's own rule only
+o, c = core.lockHours()
+check(o == 7 and c == 19 and not core.usingIntruderHours(), "switch on but no Intruder: mwcriminal's own hours")
+config.useIntruderHours = false
 local plain = door(cell("Vivec, Hall Tower Two", true, { npc("x") }))
 check(activate(plain) == nil and not plain.locked, "without Intruder a public-named place is left open")
 hour(9)

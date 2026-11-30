@@ -367,6 +367,10 @@ this rule were tested after release and are marked post-release.
   does (OpenMW's getDerivedDisposition, game settings as installed): race, personality, faction reaction and
   rank, bounty and disease. A loaded NPC still uses MWSE's own value. Changes made earlier in play
   (ModDisposition, persuasion) are not known for an NPC that was never loaded. (2026-11-30)
+- mwcriminal: a "Lock doors on Intruder's hours" switch (off by default; greyed out without Intruder).
+  When on, doors lock from Intruder's trespass start until the hour after its end, read live from its
+  own settings, and the "doors lock at" / "doors open at" sliders are greyed out (EasyMCM checkDisabled
+  when drawn, disable/enable when the switch is flipped). The knock cutoff stays mwcriminal's. (2026-11-30)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not

@@ -1,4 +1,5 @@
 local config = require("mwcriminal.config")
+local core = require("mwcriminal.core")
 local inspectorUI = require("mwcriminal.inspectorUI")
 
 local function save()
@@ -102,13 +103,26 @@ yesNo(locks, "eveningLocks", "Owned homes lock in the evening",
     "Homes and shops lock outside opening hours (set below) and whenever their owner is away, including doors from a public interior such as a Vivec waistworks or canalworks. Ladders, trapdoors, hatches and other doors into a public hall or the exterior are not locked. Public places never lock, guild halls stay open to members, a dead owner's home is unlocked, and empty unowned rooms stay open. The door back out of a shop or home is never locked by this, so you are not trapped inside. Replaces abot Door Locks.")
 yesNo(locks, "knocking", "Knock on locked doors",
     "Using a locked door without sneaking knocks on it and waits a few seconds. If someone willing inside answers, they open the door and you go in; they stand back from the doorway to let you through. If not, a brief message says there is no response. The chance is mainly their disposition toward you, plus a little for Speechcraft, Personality, reputation and a shared faction, and a little against lateness in the knock window and a bounty. It never goes above the cap or below the floor below. A second knock on the same door in the same hour gets the same answer. Replaces abot Door Locks knocking.")
+local hourSliders = {}
+locks:createYesNoButton({ label = "Lock doors on Intruder's hours",
+    description = "With Intruder installed: doors lock when Intruder starts calling entering trespassing and open the "
+        .. "hour after it stops (its hours, set in Intruder's own settings), so the two always agree. The two sliders "
+        .. "for when doors lock and open are greyed out while this is on. Greyed out without Intruder.",
+    variable = mwse.mcm.createTableVariable({ id = "useIntruderHours", table = config }),
+    checkDisabled = function() return core.intruderRule() == nil end,
+    callback = function()
+        for _, s in ipairs(hourSliders) do if core.usingIntruderHours() then s:disable() else s:enable() end end
+    end,
+})
 for _, s in ipairs({
     { "openHour", "Doors open at", 5, 10, "The hour homes unlock in the morning (with 'Owned homes lock in the evening')." },
     { "closeHour", "Doors lock at", 16, 23, "The hour homes lock for the night (with 'Owned homes lock in the evening')." },
     { "knockUntilHour", "Nobody answers knocks after", 18, 24, "After this hour, until doors open in the morning, only members of a faction you have joined answer your knock." },
 }) do
-    locks:createSlider({ label = s[2] .. " %s:00", description = s[5], min = s[3], max = s[4], step = 1, jump = 1,
-        variable = mwse.mcm.createTableVariable({ id = s[1], table = config }) })
+    local slider = locks:createSlider({ label = s[2] .. " %s:00", description = s[5], min = s[3], max = s[4], step = 1,
+        jump = 1, variable = mwse.mcm.createTableVariable({ id = s[1], table = config }),
+        checkDisabled = s[1] ~= "knockUntilHour" and function() return core.usingIntruderHours() end or nil })
+    if s[1] ~= "knockUntilHour" then hourSliders[#hourSliders + 1] = slider end
 end
 locks:createSlider({
     label = "Highest chance a knock is answered %s%%",

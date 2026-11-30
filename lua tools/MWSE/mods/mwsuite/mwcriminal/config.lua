@@ -42,6 +42,7 @@ local defaults = {
     knocking = false,           -- a standing activation of a locked door knocks (abot Door Locks)
     openHour = 7,
     closeHour = 19,
+    useIntruderHours = false,   -- with Intruder installed: doors lock on its trespass hours (sliders greyed)
     knockUntilHour = 22,
     knockAnswerCap = 80,        -- percent; a knock is never more likely than this (MCM)
     knockAnswerFloor = 20,      -- percent; a willing NPC is never less likely than this

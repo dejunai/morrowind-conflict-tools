@@ -132,8 +132,24 @@ local function inside(npc, cell)
     return false
 end
 
+-- the hours doors stay locked: Intruder's trespass hours when the player chose them (and its rule can be read,
+-- core.intruderRule), else mwcriminal's own. Intruder's last trespass hour 6 means doors open at 7.
+function core.usingIntruderHours()
+    return config.useIntruderHours == true and core.intruderRule() ~= nil
+end
+
+function core.lockHours()
+    if core.usingIntruderHours() then
+        local c = core.intruder.config
+        local close, last = tonumber(c.startTrespass), tonumber(c.endTrespass)
+        if close and last then return (math.floor(last) + 1) % 24, close end
+    end
+    return config.openHour or 7, config.closeHour or 19
+end
+
 function core.isEvening(hour)
-    return hour < config.openHour or hour >= config.closeHour
+    local openH, closeH = core.lockHours()
+    return hour < openH or hour >= closeH
 end
 
 -- a dest we can inspect (the player's cell, or one still in the active set). Unloaded
@@ -354,7 +370,7 @@ end
 -- who opens when the player knocks: awake hours, friendly enough, nearest to the arrival marker
 function core.opener(door, hour)
     local dest = door.destination
-    local night = hour >= config.knockUntilHour or hour < config.openHour
+    local night = hour >= config.knockUntilHour or hour < (core.lockHours())
     local best, bestDist
     for _, ref in ipairs(core.livingNPCs(dest.cell)) do
         local obj = ref.object
@@ -467,8 +483,7 @@ end
     A second knock on the same door in the same game day and hour reuses the yes/no result.
 ]]
 function core.knockLateness(hour)
-    local openH = config.openHour or 7
-    local closeH = config.closeHour or 19
+    local openH, closeH = core.lockHours()
     local untilH = config.knockUntilHour or 22
     if hour < openH or hour >= untilH then return 1 end
     if hour < closeH then return 0 end
