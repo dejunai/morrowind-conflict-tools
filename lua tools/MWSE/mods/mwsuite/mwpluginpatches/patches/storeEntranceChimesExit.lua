@@ -158,7 +158,17 @@ function this.onCellChanged(e)
     if flag == nil or e == nil or get(e, "previousCell") == nil then return end
     local age = now() - (flag.time or 0)
     if age < 0 or age > this.PENDING_SECONDS then return end
-    playAt(flag.marker)
+    -- cellChanged comes in the middle of the cell load; a chime started there was cut short as the load went
+    -- on, so it starts on the next frame, once the new cell is in (a real timer: the fade may hold game time)
+    local handle = flag.marker and tes3.makeSafeObjectHandle and tes3.makeSafeObjectHandle(flag.marker)
+    local function ring()
+        local marker = flag.marker
+        if handle then marker = handle:valid() and handle:getObject() or nil end
+        playAt(marker)
+    end
+    if not (timer and type(timer.delayOneFrame) == "function" and pcall(timer.delayOneFrame, ring, timer.real)) then
+        ring()
+    end
 end
 
 function this.init()

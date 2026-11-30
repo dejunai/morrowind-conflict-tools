@@ -339,6 +339,10 @@ this rule were tested after release and are marked post-release.
   ends with ", its script ran" when the script was seen to run. (2026-11-30)
 - mwguard: mwdialogtrace is in its default exempt mods, like the rest of the suite, so the trace's own
   hooks are never watched as another mod's. (337fb1d, 2026-11-29)
+- mwpluginpatches storeEntranceChimesExit: the chime on leaving a shop was cut short. It started inside
+  `cellChanged`, in the middle of the cell load, and the rest of the load cut it off. It now starts on the
+  next frame (a real-time timer), still at the arrival door, or beside the player if that door is gone by
+  then. (2026-11-30)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not
