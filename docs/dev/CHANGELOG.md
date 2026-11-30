@@ -223,6 +223,10 @@ this rule were tested after release and are marked post-release.
   on mwsoundfix's page. The file is read only when the page is opened and kept until it changes. The
   performers page starts with a note that in a place with more than one bard, one is picked at random
   for each playthrough. Shared code in `mwsuite\suitelistpages.lua`. (2026-11-29)
+- mwstranded: the same kind of list page, Listed Objects, for `MWSE\config\mwstranded_data.json`: by the
+  plugin that placed each object for the interior's old layout, then the interior, then each object with
+  what it is and what happens to it (brought into the rebuilt layout, hidden, or left where it is).
+  (2026-11-29)
 
 ---
 

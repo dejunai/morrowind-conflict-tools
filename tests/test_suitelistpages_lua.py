@@ -254,7 +254,8 @@ print("ok")
 def test_floatfix_and_collide_add_their_list_pages():
     for leaf, cfg, label in (("mwfloatfix", "mwfloatfix_data", "Listed Items"),
                              ("mwcollide", "mwcollide_data", "Doubled Objects List"),
-                             ("mwperformers", "mwperformers_data", "Listed Performers")):
+                             ("mwperformers", "mwperformers_data", "Listed Performers"),
+                             ("mwstranded", "mwstranded_data", "Listed Objects")):
         with open(os.path.join(SUITE, leaf, "main.lua"), encoding="utf-8") as f:
             src = f.read()
         assert 'pcall(require, "suitelistpages")' in src, leaf
@@ -331,5 +332,68 @@ local a = p.cats[1].components[1]
 assert(a.label == "A.esp (2)", a.label)
 assert(a.infos[1].text:find(NB:rep(10) .. "bard_a  -  one of 2 performers here  [1, 2, 3]", 1, true), a.infos[1].text)
 assert(a.infos[1].text:find(NB:rep(10) .. "drummer  [0, 0, 0]", 1, true), a.infos[1].text)
+print("ok")
+""".replace("MAIN", main), tmp_path)
+
+
+def test_stranded_page_lists_objects_by_plugin_and_interior(tmp_path):
+    main = os.path.join(SUITE, "mwstranded", "main.lua").replace("\\", "/")
+    run_lua(r"""
+local handlers, pages = {}, {}
+event = { register = function(n, f) handlers[n] = f end }
+lfs = { attributes = function() return { modification = 1, size = 1 } end }
+local DATA = { version = 1, generated = "g", cells = {
+  ["old keep"] = { arrival = { 1, 2, 3, 0 }, objects = {
+    { id = "guard", pos = { 10, 20, 30 }, from = "Early.esp", type = "NPC_", action = "move" },
+    { id = "wall", pos = { 1, 1, 1 }, from = "Early.esp", type = "STAT", action = "hide" },
+    { id = "odd", pos = { 2, 2, 2 }, from = "Other.esp", type = "XXXX", action = "leave" } } },
+  ["no list"] = { arrival = nil } } }
+local function stub(o)
+  local p = { label = o.label, infos = {}, cats = {} }
+  function p:createInfo(x) local c = { text = x.text, elements = { info = {} } }; self.infos[#self.infos + 1] = c; return c end
+  function p:createCategory(d)
+    local c = { postCreate = d.postCreate, components = {}, elements = { subcomponentsContainer = { children = {} } } }
+    function c:createCategory(x) local k = { label = x.label, infos = {}, elements = { label = {} } }
+      function k:createInfo(y) self.infos[#self.infos + 1] = { text = y.text }; return self.infos[#self.infos] end
+      function k:create() end
+      self.components[#self.components + 1] = k; return k end
+    self.cats[#self.cats + 1] = c; return c
+  end
+  function p:createButton() return { enable = function() end, disable = function() end } end
+  function p:createOnOffButton() end
+  pages[#pages + 1] = p; return p
+end
+local reads = 0
+mwse = { log = function() end,
+  loadConfig = function(name, d) if name == "mwstranded_data" then reads = reads + 1; return DATA end return d end,
+  mcm = { createTemplate = function() return { saveOnClose = function() end, register = function() end,
+    createPage = function(_, o) return stub(o) end, createSideBarPage = function(_, o) return stub(o) end } end,
+    createTableVariable = function() return {} end } }
+local any = {}
+setmetatable(any, { __index = function() return any end, __call = function() return any end })
+tes3 = { event = setmetatable({}, { __index = function(_, k) return k end }), palette = {},
+  getCell = function(o) return { id = o.id:gsub("^%l", string.upper) } end, getObject = function() return nil end }
+setmetatable(tes3, { __index = function() return any end })
+setmetatable(_G, { __index = function() return any end })
+assert(loadfile("MAIN"))()
+local loadsAtStart = reads
+handlers.modConfigReady()
+assert(reads == loadsAtStart, "building the menu doesn't read the list")
+local p = pages[#pages]
+assert(p.label == "Listed Objects")
+p.cats[1]:postCreate()
+assert(reads == loadsAtStart + 1)
+assert(p.infos[1].text:find("3 stranded object%(s%) in 1 rebuilt interior%(s%), from 2 plugin%(s%)"), p.infos[1].text)
+assert(p.infos[1].text:find("1 to bring into the rebuilt layout, 1 to hide, 1 left", 1, true), p.infos[1].text)
+assert(p.infos[2].text == "Page 1 of 1")
+local g = p.cats[1].components
+assert(#g == 2 and g[1].label == "Early.esp (2)" and g[2].label == "Other.esp (1)", g[1].label)
+local t = g[1].infos[1].text
+local C, O = NB:rep(4) .. "- ", NB:rep(10)
+assert(t:find(C .. "Old keep (2)", 1, true), t)
+assert(t:find(O .. "guard  -  person, brought into the rebuilt layout  [10, 20, 30]", 1, true), t)
+assert(t:find(O .. "wall  -  scenery, hidden  [1, 1, 1]", 1, true), t)
+assert(g[2].infos[1].text:find(O .. "odd  -  xxxx, left where it is (no way into the rebuilt layout)  [2, 2, 2]", 1, true),
+  g[2].infos[1].text)
 print("ok")
 """.replace("MAIN", main), tmp_path)

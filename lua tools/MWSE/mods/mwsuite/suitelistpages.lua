@@ -1,7 +1,7 @@
 --[[
     suitelistpages - a read-only Mod Config page that lists a --cell-conflicts data file (credit: dej (dejunai)).
 
-    mwfloatfix, mwcollide and mwperformers each add one: the objects their MWSE\config\<name>.json lists, grouped as
+    mwfloatfix, mwcollide, mwperformers and mwstranded each add one: the objects their MWSE\config\<name>.json lists, grouped as
         Plugin.esp (objects)                     <- header (header colour, font 1), the plugin that placed them
             - Cell name (objects)                <- bulleted, indented
                   object id  -  why  [x, y, z]   <- indented further, no bullet
@@ -255,6 +255,7 @@ end
 --[[ adds the list page to `template`. opts:
     label       the page's tab label
     configName  the data file in MWSE\config, without .json
+    cells       optional function(data) -> { cellKey = { entry, ... } } when data.cells isn't that already
     describe    function(entry, cellKey, cellList) -> the object's line (default: its name and id)
     note        optional text shown first, at the top of the page (a header for the list)
     summary     function(data, total, nMods, nCells) -> the text above the list
@@ -279,7 +280,12 @@ function M.createListPage(template, opts)
             return
         end
         local describe = opts.describe or function(e) return M.objectName(e.id) .. M.position(e) end
-        local entries, nMods, nCells = M.collect(data.cells, describe, M.cellName)
+        local cells = data.cells
+        if opts.cells then                 -- a file whose cells aren't plain lists (mwstranded: { objects = {...} })
+            local okCells, c = pcall(opts.cells, data)
+            cells = (okCells and type(c) == "table") and c or {}
+        end
+        local entries, nMods, nCells = M.collect(cells, describe, M.cellName)
         entries.byMod, entries.byCell = counts(entries)
         state.data, state.entries, state.nMods, state.nCells = data, entries, nMods, nCells
     end
