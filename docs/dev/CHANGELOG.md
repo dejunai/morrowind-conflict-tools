@@ -47,6 +47,18 @@ this rule were tested after release and are marked post-release.
   are not modified. (2026-11-29)
 
 ### Fixed
+- Inventory icons are checked the way the game looks for them. A `.tga` or `.bmp` name is also
+  found as `.dds`, but a `.dds` name is never found as `.tga`, so a record naming `x.dds` with only
+  `x.tga` there shows the default icon. The check matched icons by name without extension and
+  passed them: Vanilla_TR_OAAB_Armors_Rebalance.ESP names `.dds` icons over Tamriel_Data's `.tga`
+  ones (the Templar tower shield, the dwarven scrap and trollbone sets), and Price Balance - Merged
+  does the same for ambergris. `--fix` now gives such a placed or used record the icon an earlier
+  plugin's version uses (Tamriel_Data's `.tga`), else the same path with the extension of the file
+  that is there; no placeholder icon is made over it, and a twin under the wrong extension is no
+  longer copied in from Vortex or moved back from `.Orphaned`. Icons are no longer looked for
+  under Textures, and book art follows the same rule (it may name `textures\` itself). Textures
+  still match `.dds`, `.tga` or `.bmp` whatever the extension says, as the game loads them.
+  Multipatch's icon check follows the same rule. (2026-11-29)
 - The floating-items list (`mwfloatfix_data.json`) no longer lists items `--fix` already handled
   or that still rest. An item was judged by its author plugin but placed where Cell Fixes put it,
   and its support was compared with where the author saw it, never with how far the item itself

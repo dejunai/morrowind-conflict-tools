@@ -353,21 +353,61 @@ class ModelAssets:
             p = p[11:]
         return p[len(top) + 1:] if p.startswith(top + "\\") else p
 
+    # How the game finds an image a record names. Icons and book art: the path as given, and a .tga or .bmp
+    # name also as .dds (Bethesda's archives hold .dds files under .tga names); a .dds name is never looked
+    # for as .tga or .bmp, so a record naming x.dds with only x.tga there shows the default icon (seen in
+    # the game; OpenMW's correctResourcePath does the same: the .dds swap goes one way only). Neither is
+    # looked for under Textures. Textures a model or record names load as .dds, .tga or .bmp whatever the
+    # extension says (Project Tamriel's asset guidelines), so those still match by name without extension.
+    UI_IMAGE_EXTS = (".dds", ".tga", ".bmp")
+
+    @classmethod
+    def engine_exts(cls, kind, path):
+        """The extensions the game tries for an icon or book picture the record names, in its order, or
+        None for kinds that match by name without extension (textures, sound, music)."""
+        if kind not in ("icon", "bookart"):
+            return None
+        ext = os.path.splitext(path.strip())[1].lower()
+        if ext in (".tga", ".bmp"):
+            return (".dds", ext)
+        return (ext,)
+
+    def _ui_image_rel(self, kind, path):
+        """(folder, path under it) where the game looks for an icon or book picture. Book art named under
+        Textures (textures\\...) is looked for there; anything else under its own folder."""
+        top = {"icon": "icons", "bookart": "bookart"}[kind]
+        r = self.rel(path, top)
+        if kind == "bookart" and r.startswith("textures\\"):
+            return "textures", r[len("textures\\"):]
+        return top, r
+
+    def image_twin(self, kind, path):
+        """For an icon or book picture the game can't find: the extension of a file at the same path that
+        it never tries for that name (x.dds named, x.tga there), else None."""
+        exts = self.engine_exts(kind, path)
+        if exts is None or not path.strip() or self.file_exists(kind, path):
+            return None
+        top, r = self._ui_image_rel(kind, path)
+        stem = os.path.splitext(r)[0]
+        return next((e for e in self.UI_IMAGE_EXTS if e not in exts and stem + e in self.files[top]), None)
+
     def file_exists(self, kind, path):
-        """Does the file a record, script or the ini names exist? Images match without their extension
-        (the game swaps in .dds), and so do sounds and music (it plays the .mp3 when a .wav isn't there);
-        video and fonts must match exactly."""
+        """Does the file a record, script or the ini names exist, the way the game looks for it? Icons and
+        book art: the exact name, or .dds for a .tga/.bmp name (never the other way, see engine_exts).
+        Textures match without their extension (the game loads .dds, .tga or .bmp), and so do sounds
+        and music (it plays the .mp3 when a .wav isn't there); video and fonts must match exactly."""
         if kind == "mesh":
             return self.mesh_exists(path)
         top = {"icon": "icons", "texture": "textures", "sound": "sound", "music": "music", "video": "video",
                "font": "fonts", "bookart": "bookart"}[kind]
-        r = self.rel(path, top)
-        if top in ("icons", "textures", "bookart"):
+        if kind in ("icon", "bookart"):
+            where, r = self._ui_image_rel(kind, path)
             stem = os.path.splitext(r)[0]
-            if stem in self.stems[top] or (top == "textures" and os.path.basename(stem) in self.bases[top]):
-                return True
-            # book art and icons are sometimes given from Textures
-            return top != "textures" and (stem in self.stems["textures"] or os.path.basename(stem) in self.bases["textures"])
+            return any(stem + e in self.files[where] for e in self.engine_exts(kind, path))
+        r = self.rel(path, top)
+        if top == "textures":
+            stem = os.path.splitext(r)[0]
+            return stem in self.stems[top] or os.path.basename(stem) in self.bases[top]
         if top in ("sound", "music"):
             return r in self.files[top] or os.path.splitext(r)[0] in self.stems[top]
         return r in self.files[top]
@@ -526,6 +566,11 @@ class ModelAssets:
             return self.problem(path)
         if not path.strip() or self.file_exists(kind, path):
             return None
+        twin = self.image_twin(kind, path)
+        if twin:
+            ext = os.path.splitext(path.strip())[1].lower()
+            return (f"{self.KIND_NAMES[kind]} '{path}' doesn't exist (only as {twin}: the game never looks for "
+                    f"a {ext} name as {twin})")
         return f"{self.KIND_NAMES[kind]} '{path}' doesn't exist"
 
     @staticmethod

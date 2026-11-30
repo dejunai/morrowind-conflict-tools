@@ -1452,6 +1452,10 @@ class World:
             real = not A.placeholder(v) and not (kind == "icon" and v.lower().endswith(".nif"))
             top0 = {"mesh": "meshes", "icon": "icons", "texture": "textures", "sound": "sound"}[kind]
             orphan = A.find_orphaned(top0, A.rel(v, top0), any_ext=kind != "mesh") if real else None
+            # an icon file under an extension the game never tries for this name (x.tga for x.dds) is no fix
+            exts = A.engine_exts(kind, v)
+            if orphan and exts and os.path.splitext(orphan)[1].lower() not in exts:
+                orphan = None
             if orphan:                                    # 0. moved away by the orphan isolator
                 rel = os.path.join(top0.capitalize(), A.rel(v, top0))
                 if kind != "mesh":
@@ -1459,9 +1463,25 @@ class World:
                 self.generated.append((rel, f"{tag} '{win[4]}'", orphan, win[1]))
                 notes.append("move it back from .Orphaned (TextureAudit's orphan isolator moved it)")
                 continue
+            twin = A.image_twin(kind, v) if real else None
+            if twin:
+                # 0b. the icon is there under another extension (x.dds named, only x.tga): the version an
+                # earlier plugin gives (Tamriel_Data's .tga under a rebalance mod's .dds), else the same
+                # path with the extension of the file that is there
+                older = next((w for w in reversed(vers[:-1]) if not w[3] and w[2].get((sub, kind))
+                              and A.field_problem(kind, w[2][(sub, kind)]) is None), None)
+                if older:
+                    new[sub] = older[2][(sub, kind)]
+                    notes.append(f"use '{new[sub]}', the {A.KIND_NAMES[kind]} {older[1]} gives it")
+                else:
+                    new[sub] = os.path.splitext(v.strip())[0] + twin
+                    notes.append(f"use '{new[sub]}', the file that is there under another extension")
+                continue
             if real and self.vortex is not None:          # 1. the real file, never deployed
                 top = {"mesh": "meshes", "icon": "icons", "texture": "textures", "sound": "sound"}[kind]
                 hit = self.vortex.find(top, A.rel(v, top), any_ext=kind != "mesh")
+                if hit and exts and os.path.splitext(hit[0])[1].lower() not in exts:
+                    hit = None                            # copying x.tga in does nothing for an x.dds name
                 if hit:
                     src_path, mod = hit
                     rel = os.path.join(top.capitalize(), A.rel(v, top))
