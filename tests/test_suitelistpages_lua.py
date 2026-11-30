@@ -1,22 +1,83 @@
-"""mwsuite's suitelistpages: the read-only Mod Config pages that list mwfloatfix_data.json, mwcollide_data.json and
-mwperformers_data.json by plugin (header), cell (bulleted, indented) and object (indented further, no bullet), 100 objects to a page
-with Previous/Next and Page X of Y, as mwsoundfix's page does. The file is read only when the page is opened,
-and the parse is kept until the file changes. mwfloatfix, mwcollide and mwperformers each add one; the
-performers page opens with a note that one bard per place is picked at random each playthrough."""
+"""mwsuite's suitelistpages: the read-only Mod Config pages that list the --cell-conflicts data files.
+mwfloatfix, mwcollide and mwstranded group by plugin (header), cell (bulleted, indented) and object (indented
+further, no bullet); mwperformers groups by cell (header) with each performer bulleted under it and its plugin
+after it, under a note that one bard per place is picked at random each playthrough. 100 objects to a page with
+Previous/Next and Page X of Y, as mwsoundfix's page does. The file is read only when the page is opened, and
+the parse is kept until the file changes.
+Every string is ASCII: the indents are label borders (borderLeft), never no-break spaces, whose UTF-8 lead byte
+the game's fonts draw as a letter. test_mwsuite_ui_strings_are_ascii checks the whole suite."""
 import os
 import subprocess
 
 import pytest
 
+import mwdialog_lua
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LUAJIT = os.environ.get("MWMANAGER_LUAJIT", os.path.join(ROOT, "tools", "luajit", "luajit.exe"))
 SUITE = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite")
 HELPER = os.path.join(SUITE, "suitelistpages.lua")
-pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
+need_lua = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
 
+# stubs for the MCM: pages, categories and infos that keep what is created, and render() to read a header's
+# body back as "border|text" lines (the border is the label's borderLeft, set by the info's postCreate)
 PRELUDE = r"""
 package.path = "SUITE/?.lua;" .. package.path
-local NB = "\194\160"
+function newInfo(o)
+  return { text = o.text, postCreate = o.postCreate, elements = { info = { text = o.text } } }
+end
+function newCategory(d)
+  d = d or {}
+  local cat = { label = d.label, postCreate = d.postCreate, components = {}, infos = {},
+    elements = { label = {}, subcomponentsContainer = { children = {} } } }
+  function cat:createInfo(o) local c = newInfo(o); self.infos[#self.infos + 1] = c; return c end
+  function cat:createCategory(o) local c = newCategory(o); self.components[#self.components + 1] = c; return c end
+  function cat:create()
+    if self.postCreate then self:postCreate() end
+    for _, c in ipairs(self.infos) do if c.postCreate then c:postCreate() end end
+  end
+  return cat
+end
+function newPage(o, pages)
+  local p = { label = o.label, infos = {}, cats = {}, buttons = {} }
+  function p:createInfo(x) local c = newInfo(x); self.infos[#self.infos + 1] = c; return c end
+  function p:createCategory(x) local c = newCategory(x); self.cats[#self.cats + 1] = c; return c end
+  function p:createButton(x)
+    assert(x.description and x.description ~= "", "every button explains itself")
+    local b = { buttonText = x.buttonText, callback = x.callback }
+    function b:enable() self.disabled = false end
+    function b:disable() self.disabled = true end
+    self.buttons[x.buttonText] = b
+    return b
+  end
+  for _, k in ipairs({ "createOnOffButton", "createSlider", "createKeyBinder", "createExclusionsPage", "createYesNoButton" }) do
+    p[k] = function() end
+  end
+  if pages then pages[#pages + 1] = p end
+  return p
+end
+function newTemplate(pages)
+  local t = { pages = pages, saveOnClose = function() end, register = function() end }
+  function t:createPage(o) return newPage(o, pages) end
+  function t:createSideBarPage(o) return newPage(o, pages) end
+  function t:createExclusionsPage() end
+  return t
+end
+-- a header category's body: { "16|- Cell (2)", "40|object", ... } ("" for a blank line)
+function render(cat)
+  local out = {}
+  for _, i in ipairs(cat.infos) do
+    if i.postCreate then i:postCreate() end
+    local border = i.elements.info.borderLeft or 0
+    for line in (i.text .. "\n"):gmatch("(.-)\n") do
+      out[#out + 1] = (line == "") and "" or (border .. "|" .. line)
+    end
+  end
+  -- a trailing "\n" on the last info is the blank line before the next header
+  if out[#out] == "" then table.remove(out) end
+  return out
+end
+function joined(cat) return table.concat(render(cat), "\n") end
 """
 
 
@@ -28,6 +89,7 @@ def run_lua(body, tmp_path):
     assert r.returncode == 0 and r.stdout.strip().endswith("ok"), r.stderr + r.stdout
 
 
+@need_lua
 def test_paginate_boundaries(tmp_path):
     run_lua(r"""
 local m = require("suitelistpages")
@@ -48,46 +110,76 @@ print("ok")
 """, tmp_path)
 
 
+@need_lua
 def test_groups_plugin_header_bulleted_cell_and_indented_objects(tmp_path):
     run_lua(r"""
 local m = require("suitelistpages")
-assert(m.CELL_INDENT == NB:rep(4) .. "- ", "cells: indented and bulleted")
-assert(m.OBJECT_INDENT == NB:rep(10) and not m.OBJECT_INDENT:find("-", 1, true), "objects: indented further, no bullet")
+assert(m.BULLET == "- " and m.SUB_BORDER == 16 and m.ITEM_BORDER == 40 and m.ITEM_BORDER > m.SUB_BORDER)
 local cells = {
-  ["balmora, guild"] = { { id = "b_book", pos = { 1, 2, 3 }, from = "B.esp" }, { id = "a_cup", pos = { 4, 5, 6 }, from = "B.esp" } },
-  ["#-2,-9"] = { { id = "crate", pos = { 0, 0, 0 }, from = "A.esp" }, { id = "lamp", pos = { 0, 0, 0 }, from = "B.esp" } },
+  ["balmora, guild"] = { { id = "b_book", from = "B.esp" }, { id = "a_cup", from = "B.esp" } },
+  ["#-2,-9"] = { { id = "crate", from = "A.esp" }, { id = "lamp", from = "B.esp" } },
   bad = { "not a table", { pos = { 1, 2, 3 } } },
 }
 local entries, nMods, nCells = m.collect(cells, function(e) return e.id end,
-  function(k) return k == "#-2,-9" and "Seyda Neen (-2, -9)" or ("Balmora, Guild") end)
+  function(k) return k == "#-2,-9" and "Seyda Neen (-2, -9)" or "Balmora, Guild" end)
 assert(#entries == 4 and nMods == 2 and nCells == 2, #entries .. " " .. nMods .. " " .. nCells)
+local g = m.pageGroups(entries, m.paginate(#entries, 1))
+assert(#g == 2 and g[1].title == "A.esp (1)" and g[2].title == "B.esp (3)")
+local b = g[2].blocks
+assert(b[1].kind == "sub" and b[1].text == "- Balmora, Guild (2)", b[1].text)
+assert(b[2].kind == "items" and b[2].lines[1] == "a_cup" and b[2].lines[2] == "b_book", "objects: no bullet")
+assert(b[3].kind == "sub" and b[3].text == "- Seyda Neen (-2, -9) (1)" and b[4].lines[1] == "lamp")
 local text = m.formatPageText(entries, m.paginate(#entries, 1))
-local C, O = m.CELL_INDENT, m.OBJECT_INDENT
 local want = table.concat({
   "A.esp (1)",
-  C .. "Seyda Neen (-2, -9) (1)",
-  O .. "crate",
+  "  - Seyda Neen (-2, -9) (1)",
+  "      crate",
   "",
   "B.esp (3)",
-  C .. "Balmora, Guild (2)",
-  O .. "a_cup",
-  O .. "b_book",
-  C .. "Seyda Neen (-2, -9) (1)",
-  O .. "lamp",
+  "  - Balmora, Guild (2)",
+  "      a_cup",
+  "      b_book",
+  "  - Seyda Neen (-2, -9) (1)",
+  "      lamp",
 }, "\n")
 assert(text == want, "got:\n" .. text)
+assert(not text:find("[\128-\255]"), "ASCII only")
 -- a describe or cell name that fails falls back to the id / key
 local e2 = m.collect({ k = { { id = "x", from = "P.esp" } } }, function() error("boom") end, function() error("boom") end)
-assert(e2[1].line == "x" and e2[1].cell == "k")
--- position and missing plugin
+assert(e2[1].line == "x" and e2[1].sub == "k")
 assert(m.position({ pos = { 1.6, -2.4, 3 } }) == "  [2, -2, 3]")
 assert(m.position({}) == "")
 local e3 = m.collect({ k = { { id = "x" } } })
-assert(e3[1].mod == "(unknown plugin)")
+assert(e3[1].group == "(unknown plugin)")
 print("ok")
 """, tmp_path)
 
 
+@need_lua
+def test_by_cell_groups_cell_header_with_bulleted_objects(tmp_path):
+    run_lua(r"""
+local m = require("suitelistpages")
+local cells = { inn = { { id = "b2", from = "Z.esp" }, { id = "b1", from = "A.esp" } }, hut = { { id = "d", from = "A.esp" } } }
+local entries, nMods, nCells = m.collect(cells, function(e) return e.id .. " - " .. e.from end,
+  function(k) return k == "inn" and "Balmora, Eight Plates" or "Hut" end, true)
+assert(#entries == 3 and nMods == 2 and nCells == 2)
+local g = m.pageGroups(entries, m.paginate(#entries, 1))
+assert(#g == 2 and g[1].title == "Balmora, Eight Plates (2)" and g[2].title == "Hut (1)", g[1].title)
+assert(#g[1].blocks == 1 and g[1].blocks[1].kind == "bullets")
+assert(g[1].blocks[1].lines[1] == "- b1 - A.esp" and g[1].blocks[1].lines[2] == "- b2 - Z.esp", g[1].blocks[1].lines[1])
+-- paging and (cont.)
+local list = {}
+for i = 1, 150 do list[i] = { id = string.format("p%03d", i), from = "X.esp" } end
+local big = m.collect({ hall = list }, function(e) return e.id end, function() return "Hall" end, true)
+local p1 = m.pageGroups(big, m.paginate(#big, 1))
+assert(#p1 == 1 and p1[1].title == "Hall (150)" and #p1[1].blocks[1].lines == 100)
+local p2 = m.pageGroups(big, m.paginate(#big, 2))
+assert(p2[1].title == "Hall (cont.)" and p2[1].continued and p2[1].blocks[1].lines[1] == "- p101")
+print("ok")
+""", tmp_path)
+
+
+@need_lua
 def test_continued_plugin_and_cell_across_pages(tmp_path):
     run_lua(r"""
 local m = require("suitelistpages")
@@ -97,21 +189,18 @@ local entries = m.collect({ hall = list, ["#1,1"] = { { id = "z", from = "Zed.es
   function(k) return k == "hall" and "Hall" or "Out (1, 1)" end)
 local g1 = m.pageGroups(entries, m.paginate(#entries, 1))
 assert(#g1 == 1 and g1[1].title == "Big.esp (150)" and not g1[1].continued)
-local objects = 0
-for _, l in ipairs(g1[1].lines) do if l:find("obj", 1, true) then objects = objects + 1 end end
-assert(objects == 100, "100 objects on a page, headers don't count")
-assert(g1[1].lines[1] == m.CELL_INDENT .. "Hall (150)")
+assert(g1[1].blocks[1].text == "- Hall (150)" and #g1[1].blocks[2].lines == 100, "100 objects, headers don't count")
 local g2 = m.pageGroups(entries, m.paginate(#entries, 2))
 assert(#g2 == 2 and g2[1].title == "Big.esp (cont.)" and g2[1].continued, g2[1].title)
-assert(g2[1].lines[1] == m.CELL_INDENT .. "Hall (cont.)", g2[1].lines[1])
-assert(g2[1].lines[2] == m.OBJECT_INDENT .. "obj101")
-assert(g2[2].title == "Zed.esp (1)" and g2[2].lines[1] == m.CELL_INDENT .. "Out (1, 1) (1)")
+assert(g2[1].blocks[1].text == "- Hall (cont.)", g2[1].blocks[1].text)
+assert(g2[1].blocks[2].lines[1] == "obj101")
+assert(g2[2].title == "Zed.esp (1)" and g2[2].blocks[1].text == "- Out (1, 1) (1)")
 print("ok")
 """, tmp_path)
 
 
 MCM = r"""
-local hosts, buttons, pageInfos, reads = {}, {}, {}, 0
+local reads = 0
 STAMP = 1
 lfs = { attributes = function(path)
   assert(path == "Data Files\\MWSE\\config\\thing_data.json", path)
@@ -123,39 +212,21 @@ tes3 = { palette = { headerColor = "hc" },
   getCell = function(o) if o.id then return { id = "Real " .. o.id } end return { name = "", region = { name = "Bitter Coast Region" } } end,
   getObject = function(id) if id == "named" then return { name = "A Name" } end end }
 tes3ui = { getPalette = function(p) return p end }
-local function info(text) return { text = text, elements = { info = { text = text } } } end
-local function category(d)
-  local cat = { label = d and d.label, postCreate = d and d.postCreate, components = {}, infos = {},
-    elements = { label = {}, subcomponentsContainer = { children = {} } } }
-  function cat:createInfo(o) local c = info(o.text); c.postCreate = o.postCreate; self.infos[#self.infos + 1] = c; return c end
-  function cat:createCategory(o) local c = category(o); self.components[#self.components + 1] = c; return c end
-  function cat:create() if self.postCreate then self:postCreate() end
-    for _, c in ipairs(self.infos) do if c.postCreate then c:postCreate() end end end
-  return cat
-end
-local page = {}
-function page:createInfo(o) local c = info(o.text); pageInfos[#pageInfos + 1] = c; return c end
-function page:createCategory(o) local c = category(o); hosts[#hosts + 1] = c; return c end
-function page:createButton(o)
-  assert(o.description and o.description ~= "")
-  local b = { buttonText = o.buttonText, callback = o.callback }
-  function b:enable() self.disabled = false end
-  function b:disable() self.disabled = true end
-  buttons[o.buttonText] = b
-  return b
-end
-local template = { createPage = function(_, o) page.label = o.label; return page end }
+local pages = {}
 local m = require("suitelistpages")
-local _, state = m.createListPage(template, { label = "Things", configName = "thing_data", noun = "things",
+local _, state = m.createListPage(newTemplate(pages), { label = "Things", configName = "thing_data", noun = "things",
   summary = function(data, total, nMods, nCells) return string.format("%d in %d cells from %d", total, nCells, nMods) end,
   missing = "MISSING", empty = "EMPTY" })
-local function open() hosts[1]:postCreate() end
-local function summary() return pageInfos[1].elements.info.text end
-local function label() return pageInfos[2].elements.info.text end
-local function groups() return hosts[1].components end
+local page = pages[1]
+local buttons = page.buttons
+local function open() page.cats[1]:postCreate() end
+local function summary() return page.infos[1].elements.info.text end
+local function label() return page.infos[2].elements.info.text end
+local function groups() return page.cats[1].components end
 """
 
 
+@need_lua
 def test_page_reads_lazily_caches_and_pages(tmp_path):
     run_lua(r"""
 local list = {}
@@ -172,20 +243,24 @@ assert(label() == "Page 1 of 2")
 assert(buttons.Previous.disabled and not buttons.Next.disabled)
 local g = groups()
 assert(#g == 2 and g[1].label == "A.esp (2)" and g[2].label == "P.esp (101)", g[1].label)
+g[1]:postCreate()
 assert(g[1].elements.label.font == m.HEADER_FONT and g[1].elements.label.color == "hc", "header colour, font 1")
-local t1 = g[1].infos[1].text
-assert(t1:find(m.CELL_INDENT .. "Bitter Coast Region (3, -4) (1)", 1, true), t1)
-assert(t1:find(m.CELL_INDENT .. "Real inside (1)", 1, true), t1)
-assert(t1:find(m.OBJECT_INDENT .. "A Name (named)  [0, 0, 0]", 1, true), t1)
-assert(t1:find(m.OBJECT_INDENT .. "rock  [1, 1, 1]", 1, true), t1)
-assert(t1:sub(-1) == "\n", "blank line before the next plugin")
-assert(g[2].infos[1].text:sub(-1) ~= "\n", "none after the last")
-assert(g[2].infos[1].elements.info.borderLeft == 16)
+local want = table.concat({
+  "16|- Bitter Coast Region (3, -4) (1)",
+  "40|rock  [1, 1, 1]",
+  "16|- Real inside (1)",
+  "40|A Name (named)  [0, 0, 0]",
+}, "\n")
+assert(joined(g[1]) == want, joined(g[1]))
+assert(g[1].infos[#g[1].infos].text:sub(-1) == "\n", "blank line before the next plugin")
+assert(g[2].infos[#g[2].infos].text:sub(-1) ~= "\n", "none after the last")
 buttons.Next.callback()
 assert(label() == "Page 2 of 2" and not buttons.Previous.disabled and buttons.Next.disabled)
 g = groups()
-assert(#g == 1 and g[1].label == "P.esp (cont.)" and g[1].infos[1].text:find("Real inside (cont.)", 1, true))
-assert(g[1].infos[1].text:find("o100", 1, true) and g[1].infos[1].text:find("o101", 1, true))
+assert(#g == 1 and g[1].label == "P.esp (cont.)")
+local r = render(g[1])
+assert(#r == 4 and r[1] == "16|- Real inside (cont.)" and r[2] == "40|o099  [99, 0, 0]" and r[4] == "40|o101  [101, 0, 0]",
+  table.concat(r, "\n"))
 buttons.Next.callback()
 assert(label() == "Page 2 of 2", "next on the last page does nothing")
 open()
@@ -197,6 +272,7 @@ print("ok")
 """, tmp_path)
 
 
+@need_lua
 @pytest.mark.parametrize("data, want", [("nil", "MISSING"), ("{ cells = {} }", "EMPTY"), ("{ nocells = 1 }", "MISSING")])
 def test_page_without_a_list(tmp_path, data, want):
     run_lua(f"DATA = {data}\n" + MCM + r"""
@@ -208,50 +284,109 @@ print("ok")
 """.replace("WANT", want), tmp_path)
 
 
-def test_collide_page_describes_the_kept_copy(tmp_path):
-    main = os.path.join(SUITE, "mwcollide", "main.lua").replace("\\", "/")
-    run_lua(r"""
-local handlers, pages, hosts = {}, {}, {}
+# a suite mod's main.lua with its Mod Config menu built; DATA_NAME / DATA set by the test
+GAME = r"""
+local handlers, pages = {}, {}
 event = { register = function(n, f) handlers[n] = f end }
-lfs = { attributes = function() return { modification = 1, size = 1 } end }
-local DATA = { generated = "g", cells = { hall = {
-  { id = "crate", pos = { 1, 2, 3 }, from = "Early.esp", kept = "Late.esp", keptObject = "Crate" },
-  { id = "ivy", pos = { 1, 2, 3 }, from = "Early.esp", kept = "Late.esp", keptObject = "lantern" } } } }
-local function stubPage(o)
-  local p = { label = o.label, infos = {} }
-  function p:createInfo(x) local c = { text = x.text, elements = { info = {} } }; self.infos[#self.infos + 1] = c; return c end
-  function p:createCategory(d)
-    local c = { postCreate = d.postCreate, components = {}, elements = { subcomponentsContainer = { children = {} } } }
-    function c:createCategory(x) local k = { label = x.label, infos = {}, elements = { label = {} } }
-      function k:createInfo(y) self.infos[#self.infos + 1] = { text = y.text }; return self.infos[#self.infos] end
-      function k:create() end
-      self.components[#self.components + 1] = k; return k end
-    hosts[#hosts + 1] = c; return c
-  end
-  function p:createButton() return { enable = function() end, disable = function() end } end
-  function p:createOnOffButton() end
-  pages[#pages + 1] = p; return p
-end
-local template = { saveOnClose = function() end, register = function() end,
-  createPage = function(_, o) return stubPage(o) end, createSideBarPage = function(_, o) return stubPage(o) end }
-mwse = { log = function() end, loadConfig = function(name, d) if name == "mwcollide_data" then return DATA end return d end,
-  mcm = { createTemplate = function() return template end, createTableVariable = function() return {} end } }
-tes3 = { event = setmetatable({}, { __index = function(_, k) return k end }), palette = {},
-  getCell = function(o) return { id = o.id } end, getObject = function() return nil end }
+lfs = { attributes = function() return { modification = 1, size = 1 } end, mkdir = function() end }
+local reads = 0
+mwse = { log = function() end,
+  loadConfig = function(name, d) if name == DATA_NAME then reads = reads + 1; return DATA end return d end,
+  saveConfig = function() end,
+  mcm = { createTemplate = function() return newTemplate(pages) end, createTableVariable = function() return {} end } }
+local any = {}
+setmetatable(any, { __index = function() return any end, __call = function() return any end })
+tes3 = { event = setmetatable({}, { __index = function(_, k) return k end }), palette = { headerColor = "hc" },
+  getCell = function(o) if o.id then return { id = o.id:gsub("^%l", string.upper) } end end,
+  getObject = function(id) if id == "hlora_id" then return { name = "Hlora" } end end }
+setmetatable(tes3, { __index = function() return any end })
+tes3ui = { getPalette = function(p) return p end }
+setmetatable(_G, { __index = function() return any end })
 assert(loadfile("MAIN"))()
+local readsAtLoad = reads
 handlers.modConfigReady()
-assert(pages[2] and pages[2].label == "Doubled Objects List", "the list page follows Settings")
-hosts[1]:postCreate()
-assert(pages[2].infos[1].text:find("2 doubled object%(s%) in 1 cell%(s%), from 1 plugin%(s%)"), pages[2].infos[1].text)
-local body = hosts[1].components[1].infos[1].text
-assert(hosts[1].components[1].label == "Early.esp (2)")
-assert(body:find(m_OBJ .. "crate  -  doubled with Late.esp  [1, 2, 3]", 1, true), body)
-assert(body:find(m_OBJ .. "ivy  -  doubled with Late.esp's lantern  [1, 2, 3]", 1, true), body)
+assert(reads == readsAtLoad, "building the menu doesn't read the list")
+local p = pages[#pages]
+p.cats[1]:postCreate()
+assert(reads == readsAtLoad + 1, "opening the page reads it once")
+local g = p.cats[1].components
+"""
+
+
+def game(leaf, data_name, data, checks):
+    main = os.path.join(SUITE, leaf, "main.lua").replace("\\", "/")
+    return f'DATA_NAME = "{data_name}"\nDATA = {data}\n' + GAME.replace("MAIN", main) + checks
+
+
+@need_lua
+def test_collide_page_describes_the_kept_copy(tmp_path):
+    run_lua(game("mwcollide", "mwcollide_data", r"""{ generated = "g", cells = { hall = {
+  { id = "crate", pos = { 1, 2, 3 }, from = "Early.esp", kept = "Late.esp", keptObject = "Crate" },
+  { id = "ivy", pos = { 1, 2, 3 }, from = "Early.esp", kept = "Late.esp", keptObject = "lantern" } } } }""", r"""
+assert(p.label == "Doubled Objects List")
+assert(p.infos[1].text:find("2 doubled object%(s%) in 1 cell%(s%), from 1 plugin%(s%)"), p.infos[1].text)
+assert(g[1].label == "Early.esp (2)")
+local want = table.concat({
+  "16|- Hall (2)",
+  "40|crate  -  doubled with Late.esp  [1, 2, 3]",
+  "40|ivy  -  doubled with Late.esp's lantern  [1, 2, 3]",
+}, "\n")
+assert(joined(g[1]) == want, joined(g[1]))
 print("ok")
-""".replace("MAIN", main).replace("m_OBJ", "NB:rep(10)"), tmp_path)
+"""), tmp_path)
 
 
-def test_floatfix_and_collide_add_their_list_pages():
+@need_lua
+def test_performers_page_by_cell_with_the_random_bard_note(tmp_path):
+    with open(os.path.join(SUITE, "mwperformers", "main.lua"), encoding="utf-8") as f:
+        src = f.read()
+    assert "picked at random" in src and "playthrough" in src and "byCell = true" in src
+    run_lua(game("mwperformers", "mwperformers_data", r"""{ generated = "g", cells = {
+  ["balmora, eight plates"] = { { id = "hlora_id", pos = { 1, 2, 3 }, from = "animated_morrowind - danaes edits - vv.esp" },
+                                { id = "merthierry", pos = { 4, 5, 6 }, from = "morrowind.esm" } },
+  ["hut"] = { { id = "drummer", pos = { 0, 0, 0 }, from = "A.esp" } } } }""", r"""
+assert(p.label == "Listed Performers")
+assert(p.infos[1].text:find("picked at random", 1, true) and p.infos[1].text:find("playthrough", 1, true),
+  "the note is the first thing on the page")
+assert(p.infos[2].text:find("3 performer%(s%) in 2 place%(s%), from 3 plugin%(s%)"), p.infos[2].text)
+assert(p.infos[3].text == "Page 1 of 1")
+assert(#g == 2 and g[1].label == "Balmora, eight plates (2)" and g[2].label == "Hut (1)", g[1].label)
+local want = table.concat({
+  "16|- Hlora (hlora_id) - animated_morrowind - danaes edits - vv.esp",
+  "16|- merthierry - morrowind.esm",
+}, "\n")
+assert(joined(g[1]) == want, joined(g[1]))
+assert(joined(g[2]) == "16|- drummer - A.esp", joined(g[2]))
+print("ok")
+"""), tmp_path)
+
+
+@need_lua
+def test_stranded_page_lists_objects_by_plugin_and_interior(tmp_path):
+    run_lua(game("mwstranded", "mwstranded_data", r"""{ version = 1, generated = "g", cells = {
+  ["old keep"] = { arrival = { 1, 2, 3, 0 }, objects = {
+    { id = "guard", pos = { 10, 20, 30 }, from = "Early.esp", type = "NPC_", action = "move" },
+    { id = "wall", pos = { 1, 1, 1 }, from = "Early.esp", type = "STAT", action = "hide" },
+    { id = "odd", pos = { 2, 2, 2 }, from = "Other.esp", type = "XXXX", action = "leave" } } },
+  ["no list"] = { arrival = nil } } }""", r"""
+assert(p.label == "Listed Objects")
+assert(p.infos[1].text:find("3 stranded object%(s%) in 1 rebuilt interior%(s%), from 2 plugin%(s%)"), p.infos[1].text)
+assert(p.infos[1].text:find("1 to bring into the rebuilt layout, 1 to hide, 1 left", 1, true), p.infos[1].text)
+assert(p.infos[2].text == "Page 1 of 1")
+assert(#g == 2 and g[1].label == "Early.esp (2)" and g[2].label == "Other.esp (1)", g[1].label)
+local want = table.concat({
+  "16|- Old keep (2)",
+  "40|guard  -  person, brought into the rebuilt layout  [10, 20, 30]",
+  "40|wall  -  scenery, hidden  [1, 1, 1]",
+}, "\n")
+assert(joined(g[1]) == want, joined(g[1]))
+assert(joined(g[2]) == "16|- Old keep (1)\n40|odd  -  xxxx, left where it is (no way into the rebuilt layout)  [2, 2, 2]",
+  joined(g[2]))
+print("ok")
+"""), tmp_path)
+
+
+def test_list_pages_are_added_by_their_mods():
     for leaf, cfg, label in (("mwfloatfix", "mwfloatfix_data", "Listed Items"),
                              ("mwcollide", "mwcollide_data", "Doubled Objects List"),
                              ("mwperformers", "mwperformers_data", "Listed Performers"),
@@ -260,7 +395,6 @@ def test_floatfix_and_collide_add_their_list_pages():
             src = f.read()
         assert 'pcall(require, "suitelistpages")' in src, leaf
         assert f'configName = "{cfg}"' in src and f'label = "{label}"' in src, leaf
-        # added before the menu is registered, and the list is not read at load time by the page
         assert src.index("createListPage") < src.rindex("template:register()"), leaf
 
 
@@ -271,129 +405,32 @@ def test_helper_is_lf_utf8_without_bom():
     raw.decode("utf-8")
 
 
-def test_performers_page_opens_with_the_random_bard_note(tmp_path):
-    main = os.path.join(SUITE, "mwperformers", "main.lua").replace("\\", "/")
-    with open(os.path.join(SUITE, "mwperformers", "main.lua"), encoding="utf-8") as f:
-        src = f.read()
-    assert "picked at random" in src and "playthrough" in src
-    run_lua(r"""
-local DATA = { generated = "g", cells = {
-  ["inn"] = { { id = "bard_a", pos = { 1, 2, 3 }, from = "A.esp" }, { id = "bard_b", pos = { 4, 5, 6 }, from = "B.esp" } },
-  ["hut"] = { { id = "drummer", pos = { 0, 0, 0 }, from = "A.esp" } } } }
-""" + MCM.replace("assert(name == \"thing_data\"); ", "").replace(
-        'assert(path == "Data Files\\\\MWSE\\\\config\\\\thing_data.json", path)', "") + r"""
--- the helper alone: a note goes first, in the header colour, and wraps
-local notePage = { infos = {} }
-function notePage:createInfo(o) local c = { text = o.text, postCreate = o.postCreate, elements = { info = {} } }
-  self.infos[#self.infos + 1] = c; return c end
-function notePage:createCategory() return { } end
-function notePage:createButton() return { } end
-m.createListPage({ createPage = function() return notePage end }, { label = "N", configName = "x", note = "NOTE" })
-assert(notePage.infos[1].text == "NOTE")
-notePage.infos[1]:postCreate()
-assert(notePage.infos[1].elements.info.color == "hc" and notePage.infos[1].elements.info.wrapText)
--- the real page
-local handlers, pages = {}, {}
-event = { register = function(n, f) handlers[n] = f end }
-mwse.loadConfig = function(name, d) if name == "mwperformers_data" then return DATA end return d end
-local function stub(o)
-  local p = { label = o.label, infos = {}, cats = {} }
-  function p:createInfo(x) local c = { text = x.text, elements = { info = {} } }; self.infos[#self.infos + 1] = c; return c end
-  function p:createCategory(d)
-    local c = { postCreate = d.postCreate, components = {}, elements = { subcomponentsContainer = { children = {} } } }
-    function c:createCategory(x) local k = { label = x.label, infos = {}, elements = { label = {} } }
-      function k:createInfo(y) self.infos[#self.infos + 1] = { text = y.text }; return self.infos[#self.infos] end
-      function k:create() end
-      self.components[#self.components + 1] = k; return k end
-    self.cats[#self.cats + 1] = c; return c
-  end
-  function p:createButton() return { enable = function() end, disable = function() end } end
-  function p:createOnOffButton() end
-  function p:createSlider() end
-  pages[#pages + 1] = p; return p
-end
-mwse.mcm = { createTemplate = function() return { saveOnClose = function() end, register = function() end,
-  createPage = function(_, o) return stub(o) end, createSideBarPage = function(_, o) return stub(o) end } end,
-  createTableVariable = function() return {} end }
-local any = {}
-setmetatable(any, { __index = function() return any end, __call = function() return any end })
-setmetatable(tes3, { __index = function() return any end })
-tes3.event = setmetatable({}, { __index = function(_, k) return k end })
-setmetatable(_G, { __index = function() return any end })
-assert(loadfile("MAIN"))()
-handlers.modConfigReady()
-local p = pages[#pages]
-assert(p.label == "Listed Performers")
-assert(p.infos[1].text:find("picked at random", 1, true) and p.infos[1].text:find("playthrough", 1, true),
-  "the note is the first thing on the page")
-p.cats[1]:postCreate()
-assert(p.infos[2].text:find("3 performer%(s%) in 2 place%(s%), from 2 plugin%(s%)"), p.infos[2].text)
-local a = p.cats[1].components[1]
-assert(a.label == "A.esp (2)", a.label)
-assert(a.infos[1].text:find(NB:rep(10) .. "bard_a  -  one of 2 performers here  [1, 2, 3]", 1, true), a.infos[1].text)
-assert(a.infos[1].text:find(NB:rep(10) .. "drummer  [0, 0, 0]", 1, true), a.infos[1].text)
-print("ok")
-""".replace("MAIN", main), tmp_path)
+# Strings the suite shows in game. The game's fonts draw each byte of a UTF-8 character as its own letter
+# (a no-break space showed as a run of "A-circumflex"), so every string literal in mwsuite Lua must be ASCII,
+# escapes included ("\194\160" is a no-break space too).
+# Known exception, to fix with the mwpluginpatches change waiting in the tree: mcm.lua's description names
+# the stray topic it hides, "\u00b0(target)".
+ASCII_EXCEPTIONS = {("mwpluginpatches/mcm.lua", "\u00b0")}
 
 
-def test_stranded_page_lists_objects_by_plugin_and_interior(tmp_path):
-    main = os.path.join(SUITE, "mwstranded", "main.lua").replace("\\", "/")
-    run_lua(r"""
-local handlers, pages = {}, {}
-event = { register = function(n, f) handlers[n] = f end }
-lfs = { attributes = function() return { modification = 1, size = 1 } end }
-local DATA = { version = 1, generated = "g", cells = {
-  ["old keep"] = { arrival = { 1, 2, 3, 0 }, objects = {
-    { id = "guard", pos = { 10, 20, 30 }, from = "Early.esp", type = "NPC_", action = "move" },
-    { id = "wall", pos = { 1, 1, 1 }, from = "Early.esp", type = "STAT", action = "hide" },
-    { id = "odd", pos = { 2, 2, 2 }, from = "Other.esp", type = "XXXX", action = "leave" } } },
-  ["no list"] = { arrival = nil } } }
-local function stub(o)
-  local p = { label = o.label, infos = {}, cats = {} }
-  function p:createInfo(x) local c = { text = x.text, elements = { info = {} } }; self.infos[#self.infos + 1] = c; return c end
-  function p:createCategory(d)
-    local c = { postCreate = d.postCreate, components = {}, elements = { subcomponentsContainer = { children = {} } } }
-    function c:createCategory(x) local k = { label = x.label, infos = {}, elements = { label = {} } }
-      function k:createInfo(y) self.infos[#self.infos + 1] = { text = y.text }; return self.infos[#self.infos] end
-      function k:create() end
-      self.components[#self.components + 1] = k; return k end
-    self.cats[#self.cats + 1] = c; return c
-  end
-  function p:createButton() return { enable = function() end, disable = function() end } end
-  function p:createOnOffButton() end
-  pages[#pages + 1] = p; return p
-end
-local reads = 0
-mwse = { log = function() end,
-  loadConfig = function(name, d) if name == "mwstranded_data" then reads = reads + 1; return DATA end return d end,
-  mcm = { createTemplate = function() return { saveOnClose = function() end, register = function() end,
-    createPage = function(_, o) return stub(o) end, createSideBarPage = function(_, o) return stub(o) end } end,
-    createTableVariable = function() return {} end } }
-local any = {}
-setmetatable(any, { __index = function() return any end, __call = function() return any end })
-tes3 = { event = setmetatable({}, { __index = function(_, k) return k end }), palette = {},
-  getCell = function(o) return { id = o.id:gsub("^%l", string.upper) } end, getObject = function() return nil end }
-setmetatable(tes3, { __index = function() return any end })
-setmetatable(_G, { __index = function() return any end })
-assert(loadfile("MAIN"))()
-local loadsAtStart = reads
-handlers.modConfigReady()
-assert(reads == loadsAtStart, "building the menu doesn't read the list")
-local p = pages[#pages]
-assert(p.label == "Listed Objects")
-p.cats[1]:postCreate()
-assert(reads == loadsAtStart + 1)
-assert(p.infos[1].text:find("3 stranded object%(s%) in 1 rebuilt interior%(s%), from 2 plugin%(s%)"), p.infos[1].text)
-assert(p.infos[1].text:find("1 to bring into the rebuilt layout, 1 to hide, 1 left", 1, true), p.infos[1].text)
-assert(p.infos[2].text == "Page 1 of 1")
-local g = p.cats[1].components
-assert(#g == 2 and g[1].label == "Early.esp (2)" and g[2].label == "Other.esp (1)", g[1].label)
-local t = g[1].infos[1].text
-local C, O = NB:rep(4) .. "- ", NB:rep(10)
-assert(t:find(C .. "Old keep (2)", 1, true), t)
-assert(t:find(O .. "guard  -  person, brought into the rebuilt layout  [10, 20, 30]", 1, true), t)
-assert(t:find(O .. "wall  -  scenery, hidden  [1, 1, 1]", 1, true), t)
-assert(g[2].infos[1].text:find(O .. "odd  -  xxxx, left where it is (no way into the rebuilt layout)  [2, 2, 2]", 1, true),
-  g[2].infos[1].text)
-print("ok")
-""".replace("MAIN", main), tmp_path)
+def test_mwsuite_ui_strings_are_ascii():
+    found = []
+    for base, _dirs, files in os.walk(SUITE):
+        for name in files:
+            if not name.endswith(".lua"):
+                continue
+            path = os.path.join(base, name)
+            rel = os.path.relpath(path, SUITE).replace("\\", "/")
+            with open(path, encoding="utf-8") as f:
+                toks = mwdialog_lua.tokenize(f.read())
+            for t in toks:
+                if t.t != "str":
+                    continue
+                value = mwdialog_lua.string_value(t.v)
+                if value is None:
+                    continue
+                bad = {c for c in value if ord(c) > 127}
+                bad -= {c for (r, c) in ASCII_EXCEPTIONS if r == rel}
+                if bad:
+                    found.append(f"{rel}:{t.line}: {sorted(bad)!r}")
+    assert not found, found

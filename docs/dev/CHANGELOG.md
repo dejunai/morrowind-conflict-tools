@@ -239,6 +239,14 @@ this rule were tested after release and are marked post-release.
   plugin that placed each object for the interior's old layout, then the interior, then each object with
   what it is and what happens to it (brought into the rebuilt layout, hidden, or left where it is).
   (2026-11-29)
+- List pages and mwsoundfix's Repaired sound scripts page: indented lines no longer start with a run of
+  'A'-circumflex. The indents were UTF-8 no-break spaces, whose lead byte the game's fonts draw as a
+  letter; they are now each label's left border, with an ASCII '- ' bullet. Floating Items' Moved / Never
+  move page uses '-' for its bullets too. A test keeps every string in the suite's Lua ASCII (one known
+  exception: mwpluginpatches' '(target)' topic name with its degree sign, waiting on the pending
+  mwpluginpatches change).
+- mwperformers' Listed Performers page is grouped by place: each place is the header with its count,
+  and each performer is a '- ' line under it with the plugin that placed them after it. (2026-11-29)
 
 ---
 

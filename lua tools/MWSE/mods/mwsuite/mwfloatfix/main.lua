@@ -1010,8 +1010,8 @@ event.register(tes3.event.modConfigReady, function()
     template:createExclusionsPage({
         label = "Moved / Never move",
         description = "Items this mod has lowered are listed on the right.\n\n"
-            .. "• Click an item on the right to put it on the Never move list: it is left alone from now on, and put back where its mod placed it if it was lowered.\n"
-            .. "• Click an item on the left to allow it to be moved again.",
+            .. "- Click an item on the right to put it on the Never move list: it is left alone from now on, and put back where its mod placed it if it was lowered.\n"
+            .. "- Click an item on the left to allow it to be moved again.",
         leftListLabel = "Never move",
         rightListLabel = "Moved before (allowed)",
         showAllBlocked = true,

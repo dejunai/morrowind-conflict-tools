@@ -5,6 +5,8 @@
         Plugin.esp (objects)                     <- header (header colour, font 1), the plugin that placed them
             - Cell name (objects)                <- bulleted, indented
                   object id  -  why  [x, y, z]   <- indented further, no bullet
+    or, with byCell (mwperformers), the cell as the header and each object bulleted under it.
+    Indents are label borders and every string is ASCII (the game's fonts can't draw a no-break space).
     100 objects to a page (headers don't count), Previous / Next and "Page X of Y", as on mwsoundfix's page.
     A group or cell that runs on from the page before repeats its line as "Name (cont.)".
 
@@ -16,9 +18,11 @@
 local M = {}
 
 M.PAGE_SIZE = 100
-local NBSP = "\194\160"            -- tes3ui Info labels trim ordinary leading spaces
-M.CELL_INDENT = string.rep(NBSP, 4) .. "- "
-M.OBJECT_INDENT = string.rep(NBSP, 10)
+-- ASCII only: Morrowind's fonts draw the lead byte of a UTF-8 character (a no-break space's C2) as a letter.
+-- Indents are each label's own left border (borderLeft), not characters.
+M.BULLET = "- "
+M.SUB_BORDER = 16                  -- the bulleted second level (cells; performers under their cell)
+M.ITEM_BORDER = 40                 -- objects under a cell, no bullet
 M.HEADER_FONT = 1                  -- as mwsoundfix: plugin headers in font 1 and the header colour
 
 -- Page X of Y for `total` objects, `size` to a page (page clamped to 1..pages)
@@ -45,10 +49,12 @@ end
 
 local function lower(s) return string.lower(tostring(s or "")) end
 
--- cells: { cellKey = { { id =, pos =, from =, ... }, ... } } -> entries sorted by plugin, cell, object;
--- each { mod, cell (display name), line }, plus how many plugins and how many cells
--- describe(e, cellKey, cellList) -> the object's line; cellName(key) -> the cell's display name (both optional)
-function M.collect(cells, describe, cellName)
+-- cells: { cellKey = { { id =, pos =, from =, ... }, ... } } -> entries, sorted, each { group, sub, line, n }:
+--   by plugin (default): group = the plugin, sub = the cell's display name
+--   byCell:              group = the cell's display name, sub = nil (the plugin goes in the line)
+-- plus how many plugins and how many cells. describe(e, cellKey, cellList) -> the object's line;
+-- cellName(key) -> the cell's display name (both optional)
+function M.collect(cells, describe, cellName, byCell)
     local entries, mods, cellSet = {}, {}, {}
     if type(cells) ~= "table" then return entries, 0, 0 end
     local names = {}
@@ -67,7 +73,12 @@ function M.collect(cells, describe, cellName)
                     local ok, line = true, e.id
                     if describe then ok, line = pcall(describe, e, key, list) end
                     if not ok or type(line) ~= "string" or line == "" then line = e.id end
-                    entries[#entries + 1] = { mod = mod, cell = name, line = line, n = #entries + 1 }
+                    local n = #entries + 1
+                    if byCell then
+                        entries[n] = { group = name, line = line, n = n }
+                    else
+                        entries[n] = { group = mod, sub = name, line = line, n = n }
+                    end
                     mods[lower(mod)] = true
                     cellSet[lower(key)] = true
                 end
@@ -75,10 +86,10 @@ function M.collect(cells, describe, cellName)
         end
     end
     table.sort(entries, function(a, b)
-        local am, bm = lower(a.mod), lower(b.mod)
-        if am ~= bm then return am < bm end
-        local ac, bc = lower(a.cell), lower(b.cell)
-        if ac ~= bc then return ac < bc end
+        local ag, bg = lower(a.group), lower(b.group)
+        if ag ~= bg then return ag < bg end
+        local as, bs = lower(a.sub), lower(b.sub)
+        if as ~= bs then return as < bs end
         local al, bl = lower(a.line), lower(b.line)
         if al ~= bl then return al < bl end
         return a.n < b.n
@@ -90,54 +101,78 @@ function M.collect(cells, describe, cellName)
 end
 
 local function counts(entries)
-    local byMod, byCell = {}, {}
+    local byGroup, bySub = {}, {}
     for _, e in ipairs(entries) do
-        byMod[e.mod] = (byMod[e.mod] or 0) + 1
-        local k = e.mod .. "\0" .. e.cell
-        byCell[k] = (byCell[k] or 0) + 1
+        byGroup[e.group] = (byGroup[e.group] or 0) + 1
+        if e.sub then
+            local k = e.group .. "\0" .. e.sub
+            bySub[k] = (bySub[k] or 0) + 1
+        end
     end
-    return byMod, byCell
+    return byGroup, bySub
 end
+M.counts = counts
 
--- the plugin groups on one page: { mod, title, continued, lines }; lines hold the cell (bulleted) and object
--- lines. Headers don't count toward the page size.
+-- the groups on one page: { group, title, continued, blocks }. A group's header is its title; its blocks are
+--   { kind = "sub", text = "- Cell (n)" }      bulleted, at SUB_BORDER
+--   { kind = "items", lines = { ... } }        no bullet, at ITEM_BORDER (under a sub), or
+--   { kind = "bullets", lines = { "- ..." } }  bulleted, at SUB_BORDER (byCell: the group has no subs)
+-- Headers don't count toward the page size; one that runs on from the page before says "(cont.)".
 function M.pageGroups(entries, nav)
     local groups = {}
     if nav.total == 0 or nav.first == 0 then return groups end
-    local byMod, byCell = entries.byMod, entries.byCell
-    if not byMod then byMod, byCell = counts(entries) end
-    local current, lastCell
+    local byGroup, bySub = entries.byGroup, entries.bySub
+    if not byGroup then byGroup, bySub = counts(entries) end
+    local current, lastSub, block
     for i = nav.first, nav.last do
         local e = entries[i]
         local prev = entries[i - 1]
-        if not current or current.mod ~= e.mod then
-            local continued = prev ~= nil and prev.mod == e.mod
+        if not current or current.group ~= e.group then
+            local continued = prev ~= nil and prev.group == e.group
             current = {
-                mod = e.mod,
+                group = e.group,
                 continued = continued,
-                title = continued and (e.mod .. " (cont.)") or string.format("%s (%d)", e.mod, byMod[e.mod] or 0),
-                lines = {},
+                title = continued and (e.group .. " (cont.)") or string.format("%s (%d)", e.group, byGroup[e.group] or 0),
+                blocks = {},
             }
             groups[#groups + 1] = current
-            lastCell = nil
+            lastSub, block = nil, nil
         end
-        if lastCell ~= e.cell then
-            local continued = prev ~= nil and prev.mod == e.mod and prev.cell == e.cell
-            current.lines[#current.lines + 1] = M.CELL_INDENT .. (continued and (e.cell .. " (cont.)")
-                or string.format("%s (%d)", e.cell, byCell[e.mod .. "\0" .. e.cell] or 0))
-            lastCell = e.cell
+        if e.sub then
+            if lastSub ~= e.sub then
+                local continued = prev ~= nil and prev.group == e.group and prev.sub == e.sub
+                current.blocks[#current.blocks + 1] = { kind = "sub", text = M.BULLET .. (continued
+                    and (e.sub .. " (cont.)") or string.format("%s (%d)", e.sub, bySub[e.group .. "\0" .. e.sub] or 0)) }
+                block = { kind = "items", lines = {} }
+                current.blocks[#current.blocks + 1] = block
+                lastSub = e.sub
+            end
+            block.lines[#block.lines + 1] = e.line
+        else
+            if not block then
+                block = { kind = "bullets", lines = {} }
+                current.blocks[#current.blocks + 1] = block
+            end
+            block.lines[#block.lines + 1] = M.BULLET .. e.line
         end
-        current.lines[#current.lines + 1] = M.OBJECT_INDENT .. e.line
     end
     return groups
 end
 
+-- the page as plain text (tests, logs): ASCII spaces stand in for the label borders
 function M.formatPageText(entries, nav)
     local parts = {}
     for i, g in ipairs(M.pageGroups(entries, nav)) do
         if i > 1 then parts[#parts + 1] = "" end
         parts[#parts + 1] = g.title
-        for _, line in ipairs(g.lines) do parts[#parts + 1] = line end
+        for _, b in ipairs(g.blocks) do
+            if b.kind == "sub" then
+                parts[#parts + 1] = "  " .. b.text
+            else
+                local pad = b.kind == "items" and "      " or "  "
+                for _, line in ipairs(b.lines) do parts[#parts + 1] = pad .. line end
+            end
+        end
     end
     return table.concat(parts, "\n")
 end
@@ -237,12 +272,16 @@ local function styleNote(self)
     end)
 end
 
-local function styleList(self)
-    local el = self.elements and self.elements.info
-    if not el then return end
-    el.borderLeft = 16             -- Info labels may still collapse leading spaces: a left border as well
-    el.wrapText = true
+-- the indent is the label's own left border (no characters: see BULLET above)
+local function indented(border)
+    return function(self)
+        local el = self.elements and self.elements.info
+        if not el then return end
+        el.borderLeft = border
+        el.wrapText = true
+    end
 end
+local styleSub, styleItems = indented(M.SUB_BORDER), indented(M.ITEM_BORDER)
 
 local function destroyChildren(box)
     if not (box and box.children) then return end
@@ -255,6 +294,7 @@ end
 --[[ adds the list page to `template`. opts:
     label       the page's tab label
     configName  the data file in MWSE\config, without .json
+    byCell      group by cell (the cell is the header, its objects bulleted under it) instead of by plugin
     cells       optional function(data) -> { cellKey = { entry, ... } } when data.cells isn't that already
     describe    function(entry, cellKey, cellList) -> the object's line (default: its name and id)
     note        optional text shown first, at the top of the page (a header for the list)
@@ -285,8 +325,8 @@ function M.createListPage(template, opts)
             local okCells, c = pcall(opts.cells, data)
             cells = (okCells and type(c) == "table") and c or {}
         end
-        local entries, nMods, nCells = M.collect(cells, describe, M.cellName)
-        entries.byMod, entries.byCell = counts(entries)
+        local entries, nMods, nCells = M.collect(cells, describe, M.cellName, opts.byCell)
+        entries.byGroup, entries.bySub = counts(entries)
         state.data, state.entries, state.nMods, state.nCells = data, entries, nMods, nCells
     end
 
@@ -318,9 +358,11 @@ function M.createListPage(template, opts)
         local groups = M.pageGroups(state.entries, n)
         for i, g in ipairs(groups) do
             local cat = listHost:createCategory({ label = g.title, postCreate = styleHeader })
-            local body = table.concat(g.lines, "\n")
-            if i < #groups then body = body .. "\n" end      -- a blank line before the next plugin, not after the last
-            cat:createInfo({ text = body, postCreate = styleList })
+            for j, b in ipairs(g.blocks) do
+                local text = b.text or table.concat(b.lines, "\n")
+                if j == #g.blocks and i < #groups then text = text .. "\n" end   -- a blank line before the next header
+                cat:createInfo({ text = text, postCreate = b.kind == "items" and styleItems or styleSub })
+            end
             if box then pcall(function() cat:create(box) end) end
         end
         pcall(function()
