@@ -187,6 +187,14 @@ def _play_hash_record_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _game_caches_in_tmp(tmp_path, monkeypatch):
+    """The caches of a test's game (mwdialog_paths.cache_path: asset, master check, object and pathgrid caches) go
+    to the test's folder, never to a generated\\ folder of the tools; through the environment, so a second copy of
+    mwdialog_paths in the same process (MWManager's combined run) uses the same folder."""
+    monkeypatch.setenv("MWDIALOG_CACHE_DIR", str(tmp_path / "game-caches"))
+
+
+@pytest.fixture(autouse=True)
 def _dummy_standins_in_tmp(tmp_path, monkeypatch):
     """The stand-in files copied out of a test's Morrowind.bsa go to the test's folder, never to the repository's
     generated\\dummy (tests of the default place delete this variable)."""

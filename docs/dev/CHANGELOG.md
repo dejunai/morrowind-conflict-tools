@@ -62,7 +62,8 @@ this rule were tested after release and are marked post-release.
   `mwdialog_soundfix_report.txt` went there too, and a dry run made `mwdialog_auto-merge.blacklist.txt`
   when it was missing. The caches now go where the tools keep their own files: `conflict-tools\generated\`
   when installed in the game, the folder a caller such as MWManager routes them to, or else
-  `generated\game-<name>-<hash>\` beside the tools, one folder per game. A dry run uses the blacklist's
+  `generated\game-<name>-<hash>\` beside the tools (or under `MWDIALOG_CACHE_DIR` when that is set), one
+  folder per game. A dry run uses the blacklist's
   default without writing it. A cache an older run left in the game folder is no longer used; delete it
   when you like. (2026-11-29)
 - Inventory icons are checked the way the game looks for them. A `.tga` or `.bmp` name is also

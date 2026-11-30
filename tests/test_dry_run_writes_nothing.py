@@ -47,8 +47,8 @@ def test_the_asset_cache_is_never_written_in_the_game_folder(tmp_path):
     assert not (g / ah.CACHE_DB).exists()
     path = ah.shared_cache(str(g)).path
     assert os.path.isfile(path)
-    gen = os.path.normcase(os.path.abspath(MP.GENERATED_DIR)) + os.sep
-    assert os.path.normcase(os.path.abspath(path)).startswith(gen)
+    assert path == MP.cache_path(str(g), ah.CACHE_DB)
+    assert not os.path.normcase(os.path.abspath(path)).startswith(os.path.normcase(os.path.abspath(str(g))) + os.sep)
 
 
 def test_cache_path_honours_a_callers_route(tmp_path, monkeypatch):
@@ -75,6 +75,16 @@ def test_cache_path_is_one_folder_per_game(tmp_path):
     pa, pb = MP.cache_path(str(a), ah.CACHE_DB), MP.cache_path(str(b), ah.CACHE_DB)
     assert pa != pb and pa == MP.cache_path(str(a), ah.CACHE_DB)
     assert os.path.isdir(os.path.dirname(pa))
+
+
+def test_cache_path_honours_the_cache_dir_variable(tmp_path, monkeypatch):
+    g, _df = install(tmp_path)
+    monkeypatch.setenv("MWDIALOG_CACHE_DIR", str(tmp_path / "elsewhere"))
+    path = MP.cache_path(str(g), ah.CACHE_DB)
+    assert os.path.dirname(os.path.dirname(path)) == str(tmp_path / "elsewhere")
+    monkeypatch.delenv("MWDIALOG_CACHE_DIR")
+    path = MP.cache_path(str(g), ah.CACHE_DB)
+    assert os.path.dirname(os.path.dirname(path)) == os.path.abspath(MP.GENERATED_DIR)
 
 
 def test_a_folder_that_is_no_game_keeps_its_place(tmp_path):
