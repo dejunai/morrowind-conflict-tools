@@ -297,6 +297,10 @@ this rule were tested after release and are marked post-release.
   which refused in daylight and handed the click to vanilla Travel. The check now leaves the service out
   and runs in the Travel context. The test had stubbed a travel flag; it uses the real table now.
   (2026-11-29)
+- mwpluginpatches potionDrinkSound: the gulp was "Sound file not found: data files\sound\Sound\4NM\...".
+  Its paths are from Data Files (the file check), but `tes3.playSound`'s `soundPath` starts in
+  Data Files\Sound; the leading `Sound\` is now dropped when it plays. The test checked for the same
+  doubled path and now checks the played path. (2026-11-29)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not
