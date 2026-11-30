@@ -21,6 +21,8 @@ this rule were tested after release and are marked post-release.
 
 ## [0.96-beta] - 2026-11-30
 
+Tests: 3.15 2472 passed, 44 skipped; 3.9 2509 passed, 7 skipped (also in mwdialog_version.TESTED).
+
 ### Added
 - vortex_tidy's plan ends with a "# made by:" stamp: the version and a digest of vortex_tidy.py and
   mwdialog_*.py. --apply refuses a plan made by other code (an update since, or a plan from before stamps),

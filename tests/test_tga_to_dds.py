@@ -78,7 +78,8 @@ def test_tga_read_ignores_colour_map_fields_without_a_colour_map():
 
 
 @pytest.mark.parametrize("name,data", [("tx_iron.bmp", bmp(128, 128)), ("tx_odd.tga", junk_cmap_rle_tga(128, 128)),
-                                       ("tx_pal.tga", palette_rle_tga(128, 128))])
+                                       ("tx_pal.tga", palette_rle_tga(128, 128))],
+                         ids=["bmp", "tga-junk-colour-map", "tga-palette"])   # short: pytest puts the id in the env
 def test_apply_writes_a_mipmapped_dds_and_moves_the_original_to_off(tmp_path, name, data):
     g, df = game(tmp_path)
     if not ah.MP.find_texconv(str(g)):
