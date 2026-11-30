@@ -229,7 +229,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 | `--conflict-top` | `<N>` | Print the N most serious pairs in the summary (default 40); the questions still go through every pair. |
 | `--conflict-all` | *(flag)* | Show every pair in the summary. |
 | `--conflict-all-places` | *(flag)* | Also list the pairs that only put a few objects near each other (left to `mwcollide`, not asked about). |
-| `--collide-radius` | `<UNITS>` | For `mwcollide`: hide anything of the earlier of two unrelated mods within this many units of something of the later one's (default 32; 0: only the same object or model, within 64). |
+| `--collide-radius` | `<UNITS>` | For `mwcollide`: how close the same model under another id must be to count as doubled (default 8; 0: only the same object, within 64). Unrelated objects are never hidden; a loose item that clips into one can be moved aside instead (mwcollide's "Move clipping items aside"). |
 | `--no-doubled` | *(flag)* | With `--fix`: don't look for (or turn off) plugins that place the same objects twice (recorded in `mwdialog_disabled.txt`). |
 
 #### Load Order & Sorter

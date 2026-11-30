@@ -19,6 +19,21 @@ this rule were tested after release and are marked post-release.
 
 ---
 
+## [Unreleased] (after v0.96-beta)
+
+### Added
+- `--cell-conflicts` / mwcollide: unrelated objects that clip are spread, never hidden. The data file's new
+  `spread` part lists loose, unscripted items within 64 units of an unrelated mod's visible object (the later
+  mod's item when both are items; never ivy, webs, banners, rugs and other mostly empty shapes). In the game,
+  with "Move clipping items aside" on (off by default), an item whose bounding box is at least 20% inside the
+  other's (an object at most 40 times its size) is moved at most 48 units, away from it first, onto a flat
+  surface within 12 units of its old height, with room above and clear of everything near it; with no such
+  spot it stays. Items already moved from where their mod put them are left alone; switched off or no longer
+  listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
+
+### Fixed
+- README: `--collide-radius` still described the old rule (anything within 32 units hidden).
+
 ## [0.96-beta] - 2026-11-30
 
 Tests: 3.15 2472 passed, 44 skipped; 3.9 2509 passed, 7 skipped (also in mwdialog_version.TESTED).

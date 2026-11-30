@@ -115,7 +115,7 @@ from mwdialog_state import (  # noqa: E402,F401
 from mwdialog_cellmods import (  # noqa: E402,F401
     COLLIDE_SWAP_RADIUS, COLLIDE_DATA, COLLIDE_RADIUS, COLLIDE_SKIP_TAGS, COLLIDE_STRUCTURE_RE, INVISIBLE_RE, _OBJECT_INFO,
     object_info, RELOCATE_MIN_NEW, report_rearranged, REWORK_FRACTION, REWORK_MIN_DELETED, STRANDED_DATA, STRANDED_DISTANCE,
-    STRANDED_KEEP_TAGS, STRANDED_MOVE_TAGS, doubled_objects, write_collide_data, write_float_data, write_stranded_data,
+    STRANDED_KEEP_TAGS, STRANDED_MOVE_TAGS, doubled_objects, overlap_objects, write_collide_data, write_float_data, write_stranded_data,
     FLOAT_SETTLED_FILE, read_float_settled, write_float_settled,
     PERFORMERS_DATA, write_performer_data)
 from mwdialog_datatree import (  # noqa: E402,F401
@@ -5934,6 +5934,9 @@ def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, au
     if collect:
         return {"pairs": pairs, "name_of": name_of, "total_new": total_new, "pos": pos, "masters": masters,
                 "doubled": lambda: doubled_objects(args, order, new_objs, pos, name_of, deps, cells_of),
+                "overlaps": lambda: overlap_objects(order, new_objs, pos, name_of, deps, cells_of,
+                                                    doubled_objects(args, order, new_objs, pos, name_of, deps,
+                                                                    cells_of)),
                 "edits": edits}
     doors_at, arrivals = defaultdict(list), defaultdict(list)
     for bk, (_pi, ckey, at, dest, to, dele) in door_final.items():
