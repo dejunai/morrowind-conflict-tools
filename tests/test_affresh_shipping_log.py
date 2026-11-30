@@ -177,6 +177,31 @@ e = fire("infoFilter", { dialogue = { id = "Greeting 0" }, info = start, passes 
 check(e.passes == true and idReads == ids0, "other topics: the info is not touched")
 check(forbidden == 0, "an info's text or result was read: " .. forbidden)
 
+-- one MWSE.log line per change of what Raflod's prompt is judged on: stage and copies carried
+logs = {}
+stage = 0
+inventory = { ["bk_Warehouse_log"] = 1 }
+fire("infoFilter", { dialogue = topic, info = start, passes = true, reference = raflod })
+fire("infoFilter", { dialogue = topic, info = prompt, passes = false, reference = raflod })
+check(#logs == 1 and logs[1]:find("AF_BraggingRights 0", 1, true) and logs[1]:find("bk_Warehouse_log x1", 1, true),
+  "the stage and the copies carried are logged once: " .. tostring(logs[1]))
+stage = 10
+fire("infoFilter", { dialogue = topic, info = prompt, passes = false, reference = raflod })
+check(#logs == 2 and logs[2]:find("AF_BraggingRights 10", 1, true), "a new stage is logged again")
+fire("infoFilter", { dialogue = topic, info = prompt, passes = false, reference = other })
+check(#logs == 2, "another speaker is not reported")
+check(forbidden == 0, "the report read an info's text or result")
+
+-- the display name is matched without regard to case: Morrowind.esm calls it "Warehouse shipping log"
+package.loaded["mwpluginpatches.patches.affreshShippingLog"] = nil
+books[1].name = "Warehouse shipping log"
+books[2].name = " WAREHOUSE SHIPPING LOG "
+handlers["infoFilter"], handlers["infoResponse"], handlers["loaded"] = nil, nil, nil
+local again = require("mwpluginpatches.patches.affreshShippingLog")
+check(again.init() == true, "init again")
+inventory = { ["AM_Warehouse_log"] = 1 }
+check(again.combinedCount() == 1, "an alias named in another case still counts")
+
 package.loaded["mwpluginpatches.config"] = nil
 package.loaded["mwpluginpatches.patches.affreshShippingLog"] = nil
 mods["AFFresh.esm"] = false

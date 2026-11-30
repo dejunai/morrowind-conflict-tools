@@ -408,9 +408,7 @@ def test_helper_is_lf_utf8_without_bom():
 # Strings the suite shows in game. The game's fonts draw each byte of a UTF-8 character as its own letter
 # (a no-break space showed as a run of "A-circumflex"), so every string literal in mwsuite Lua must be ASCII,
 # escapes included ("\194\160" is a no-break space too).
-# Known exception, to fix with the mwpluginpatches change waiting in the tree: mcm.lua's description names
-# the stray topic it hides, "\u00b0(target)".
-ASCII_EXCEPTIONS = {("mwpluginpatches/mcm.lua", "\u00b0")}
+ASCII_EXCEPTIONS = set()   # none left: every mwsuite string literal is plain ASCII
 
 
 def test_mwsuite_ui_strings_are_ascii():

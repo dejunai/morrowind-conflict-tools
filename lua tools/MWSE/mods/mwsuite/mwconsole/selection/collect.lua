@@ -4,6 +4,7 @@
     Sections, in order: Object, Files, Owner, Spawned from, Script, Lock, Lua data, Actor, Placement.
     Script variable rows have group = "variables" so the panel can collapse them; asText still includes them all.
     Files also lists animation nifs and keyframe files attached to the actor, when there are any.
+    Actor lists the AI settings Fight, Alarm, Hello and Flee (live, with the base value when it differs).
     Other mods may append rows through the event "mwconsole:selectionRows" { reference, rows }.
 ]]
 local effects = require("mwconsole.effects.collect")
@@ -427,6 +428,32 @@ function collect.combatRows(mobile)
     return rows
 end
 
+--- AI settings rows (Fight, Alarm, Hello, Flee) for an NPC or creature: the live value on the mobile, and the
+--- base record's value in brackets when a script or the game has changed it ("60 (base 40)").
+--- Fight decides who attacks on sight and mwcriminal's sneak-witness cutoffs; Alarm decides who reports crimes.
+collect.AI_FIELDS = { { "fight", "Fight" }, { "alarm", "Alarm" }, { "hello", "Hello" }, { "flee", "Flee" } }
+function collect.aiRows(mobile, base)
+    local rows = {}
+    if not mobile then return rows end
+    local ai = safe(function() return base and base.aiConfig end)
+    for _, f in ipairs(collect.AI_FIELDS) do
+        local key, label = f[1], f[2]
+        local live = safe(function() return mobile[key] end)
+        if type(live) == "table" then live = safe(function() return live.current end) end
+        local stock = ai and safe(function() return ai[key] end)
+        if type(live) == "number" then
+            local text = string.format("%d", live)
+            if type(stock) == "number" and stock ~= live then
+                text = string.format("%d (base %d)", live, stock)
+            end
+            rows[#rows + 1] = { label = label, value = text }
+        elseif type(stock) == "number" then
+            rows[#rows + 1] = { label = label, value = string.format("%d (base)", stock) }
+        end
+    end
+    return rows
+end
+
 local function luaTable(t)
     return type(t) == "table" and next(t) ~= nil
 end
@@ -542,6 +569,9 @@ function collect.rows(ref, opts)
     local mobile = ref.mobile
     if mobile and safe(function() return mobile.health end) then
         for _, r in ipairs(collect.combatRows(mobile)) do
+            add("Actor", r.label, r.value)
+        end
+        for _, r in ipairs(collect.aiRows(mobile, base)) do
             add("Actor", r.label, r.value)
         end
         add("Actor", "Health", string.format("%d/%d", mobile.health.current or 0, mobile.health.base or 0))

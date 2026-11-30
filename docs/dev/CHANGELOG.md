@@ -265,6 +265,32 @@ this rule were tested after release and are marked post-release.
   mwpluginpatches change).
 - mwperformers' Listed Performers page is grouped by place: each place is the header with its count,
   and each performer is a '- ' line under it with the plugin that placed them after it. (2026-11-29)
+- mwcriminal (MWS-52 crab, 16:49 PT; fish, 16:56 PT): whole plugins can be listed as sneak witnesses
+  to ignore, on a new Detection Plugins page, as mwcompanions does for followers. Creature ids are
+  read from each listed plugin file and matched on the base object, so spawned copies count too. A
+  listed creature is ignored while it is not fighting you and its Fight is at or below a cap (default
+  70, MCM slider). Preset: abotWaterLife.esm, abotWaterLifeTRaddon.esp, abotWhereAreAllBirdsGoing.esp,
+  Clean_Waterfowl_Of_Morrowind_Expanded.esp and Cait's Critters Unleashed 2.0.esp; Creatures and
+  Critters.ESP is left off (it changes vanilla creatures and guards). The hermit crab (Fight 40, 60
+  after its script's ModFight 20) and the Red Parrotfish (Fight 50) were above the old Fight 50 / 30
+  limits. A dead detector now counts as not detecting and its Stealth Overhaul suspicion is cleared,
+  and the [k] inspector also lists actors with partial suspicion, which is what Stealth Overhaul's
+  crosshair shows. (2026-11-29)
+- mwconsole (MWS-47): selection details list Fight, Alarm, Hello and Flee, live with the base value
+  when they differ. (2026-11-29)
+- mwpluginpatches (MWS-44) immersiveTravelHours: Take me to... is never removed. A click on it asks
+  the engine's Travel service check (the one the vanilla Travel button makes); when that refuses,
+  Immersive Travel is not started and the click goes to the vanilla Travel button, so the NPC gives the
+  same refusal reply (a short generic line in the dialogue without that button). The earlier version
+  removed the button from a bare Service Refusal topic filter, which matched in daylight too. (2026-11-29)
+- mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
+  drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
+  update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not
+  from inside the engine's update), so the button stays hidden across every refresh. (2026-11-29)
+- mwpluginpatches (MWS-52) affreshShippingLog: book names match without regard to capitals or spaces,
+  and Raflod's "fetch a book" logs its stage and the Warehouse Shipping Logs carried, once per change.
+  mwpluginpatches' MCM text is now plain ASCII (the stray topic is named '(target)'), so the ASCII test
+  has no exceptions left. (2026-11-29)
 
 ---
 

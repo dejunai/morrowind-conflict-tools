@@ -258,12 +258,17 @@ buildInspector = function()
                 local isComp = interop.isCompanion(mob)
                 local isBl = interop.isBlacklisted(mob)
                 local isDet = mob.isPlayerDetected == true
+                -- Stealth Overhaul's sneak crosshair closes on the highest suspicion of any actor, not only on
+                -- full detection, so a partly suspicious actor is listed too
+                local suspicion = (not mob.isDead) and interop.getSuspicion(ref) or 0
 
                 -- Filter out blacklisted entities and companions: ONLY list active detectors!
-                if isDet and not isBl and not isComp then
+                if (isDet or suspicion > 0) and not isBl and not isComp then
                     table.insert(activeDetectors, {
                         ref = ref,
                         mob = mob,
+                        detected = isDet,
+                        suspicion = suspicion,
                         dist = ref.position:distance(tes3.player.position),
                     })
                 end
@@ -276,7 +281,7 @@ buildInspector = function()
     end)
 
     local actHeader = mainBlock:createLabel({
-        text = string.format("Actively Detecting You (%d):", #activeDetectors)
+        text = string.format("Detecting or Suspicious of You (%d):", #activeDetectors)
     })
     actHeader.color = (#activeDetectors > 0)
         and tes3ui.getPalette("health_color")
@@ -332,8 +337,10 @@ buildInspector = function()
             })
             nameLabel.color = tes3ui.getPalette("health_color")
 
+            local status = item.detected and "ALERTED / DETECTING"
+                or string.format("SUSPICIOUS (%d%%)", math.floor(item.suspicion * 100 + 0.5))
             local detLabel = infoCol:createLabel({
-                text = string.format("Status: ALERTED / DETECTING | Distance: %d units", math.floor(item.dist))
+                text = string.format("Status: %s | Distance: %d units", status, math.floor(item.dist))
             })
             detLabel.color = tes3ui.getPalette("journal_finished_quest_color")
 
@@ -351,7 +358,8 @@ buildInspector = function()
                     tes3.messageBox("Blacklisted '%s' (%s).", name, baseId)
                     inspectorUI.refresh()
                 else
-                    tes3.messageBox("Hostile creatures cannot be added to the detection blacklist.")
+                    tes3.messageBox("Hostile creatures (fight 50 or more) cannot be added one by one. A creature mod "
+                        .. "can be listed whole on the Detection Plugins tab of mwcriminal's Mod Config menu.")
                 end
             end)
         end

@@ -451,13 +451,72 @@ menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
 check(hid(menu), "sold-out instance stock is used instead of the base restock amount")
 
+-- A topic click rebuilds the menu: the engine shows and lays out the button, then the update
+-- hook hides it. Without a fresh layout it stays drawn but dead (Dej, 5:36 PM PT), so one layout
+-- is asked for on the next frame, never from inside the update itself.
+local frames = {}
+timer = { real = 1, delayOneFrame = function(fn, kind) frames[#frames + 1] = { fn = fn, kind = kind } end }
+local openMenu
+tes3ui.findMenu = function(id) if id == "MenuDialog" then return openMenu end end
+mobile = trader({ gold = 0, inventory = {} , aiConfig = { bartersAlchemy = true } })
+menu = makeMenu(mobile)
+openMenu = menu
+fire("uiActivated", { element = menu })
+check(hid(menu), "hidden on open")
+local function runFrames()
+  local now = frames
+  frames = {}
+  for _, f in ipairs(now) do f.fn() end
+end
+runFrames()
+local layouts0 = patch.layouts
+menu.laidOut = nil
+-- topic click: the engine shows it again, then fires update
+menu.button.visible = true
+menu.updates[1]()
+check(hid(menu), "re-hidden after the topic refresh")
+check(menu.laidOut ~= true, "no layout from inside the engine's update")
+check(#frames == 1 and frames[1].kind == timer.real, "one real-time next-frame layout requested")
+menu.button.visible = true
+menu.updates[1]()
+check(#frames == 1, "only one layout pending at a time")
+runFrames()
+check(menu.laidOut == true and patch.layouts == layouts0 + 1, "the menu is laid out on the next frame")
+-- the layout fires update again: already hidden, so nothing more is asked for
+menu.updates[1]()
+check(#frames == 0, "a layout that finds the button hidden asks for nothing more")
+-- several refreshes in a row each stay hidden
+for _ = 1, 3 do
+  menu.button.visible = true
+  menu.updates[1]()
+  runFrames()
+  check(hid(menu), "stays hidden across every refresh")
+end
+-- dialogue closed before the frame: no layout on a dead menu
+menu.laidOut = nil
+menu.button.visible = true
+menu.updates[1]()
+openMenu = nil
+runFrames()
+check(menu.laidOut ~= true, "no layout once the dialogue menu has closed")
+-- a merchant who keeps Barter never gets a layout request
+mobile = trader({ gold = 50, inventory = {}, aiConfig = { bartersAlchemy = true } })
+menu = makeMenu(mobile)
+openMenu = menu
+fire("uiActivated", { element = menu })
+menu.updates[1]()
+check(not hid(menu) and #frames == 0, "Barter kept: no layout requested")
+timer = nil
+tes3ui.findMenu = nil
+
 local src = assert(io.open([[MOD/patches/emptyBarterHide.lua]], "r")):read("*a")
 check(not src:find("simulate", 1, true), "no per-frame simulate handler")
 check(src:find("MenuDialog_service_barter", 1, true), "targets the vanilla Barter button")
 check(src:find("barterGold", 1, true) and src:find("getOwner", 1, true), "uses barter gold and owned containers")
 check(src:find("registerAfter", 1, true) and src:find("update", 1, true), "rechecks on a dialogue update")
 check(src:find("emptyBarterHideEnabled", 1, true), "respects the MCM toggle")
-check(not src:find(":destroy(", 1, true) and not src:find("updateLayout", 1, true), "never destroys the button or forces a layout")
+check(not src:find(":destroy(", 1, true), "never destroys the button")
+check(src:find("delayOneFrame", 1, true), "the only layout is deferred to the next frame")
 check(destroyCalls == 0, "destroy was never called in any case")
 
 print("ok")

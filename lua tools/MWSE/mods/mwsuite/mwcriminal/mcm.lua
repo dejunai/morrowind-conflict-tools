@@ -1,7 +1,10 @@
 local config = require("mwcriminal.config")
 local inspectorUI = require("mwcriminal.inspectorUI")
 
-local function save() mwse.saveConfig("mwcriminal", config) end
+local function save()
+    mwse.saveConfig("mwcriminal", config)
+    event.trigger("mwcriminal:changed")   -- the listed plugins are re-read (main.lua)
+end
 
 local template = mwse.mcm.createTemplate({ name = "mwcriminal", onClose = save })
 local page = template:createSideBarPage({
@@ -71,6 +74,16 @@ sneak:createButton({
     end,
 })
 
+sneak:createSlider({
+    label = "Highest fight for creatures from listed plugins",
+    description = "Creatures from a plugin on the Detection Plugins tab do not spot you while they are not fighting "
+        .. "you and their fight is at most this. abot's water life gives its crabs fight 40 (60 for a while after a "
+        .. "failed attempt to catch one) and its parrotfish 50; its sharks and killer whales (80 or more) and the "
+        .. "monsters of most creature packs (mostly 80 to 90) stay above it, so they still detect you. Default 70.",
+    min = 30, max = 100, step = 1, jump = 10,
+    variable = mwse.mcm.createTableVariable({ id = "pluginFightCap", table = config }),
+})
+
 local locks = page:createCategory("Locks and doors")
 yesNo(locks, "interiorExit", "Never locked inside",
     "A door leading from inside a building to the outside is unlocked when you use it, so you can never be locked in.")
@@ -137,6 +150,22 @@ blacklist:createCategory({
             label.borderTop = 4
         end
     end,
+})
+
+template:createExclusionsPage({
+    label = "Detection Plugins",
+    description = "Every creature a plugin on the left defines (read from the plugin file, so creatures it only edits "
+        .. "from another plugin count too, and creatures spawned in game count by their base record) does not spot "
+        .. "you sneaking while it is not fighting you and its fight is at most the cap on the Settings tab. Needs "
+        .. "'Ignore detections from followers and listed actors'. abot's water life, its TR add-on, abot's birds, "
+        .. "Clean Waterfowl and Cait's Critters are listed to begin with. Creatures and Critters is not: it redefines "
+        .. "vanilla creatures, so listing it also covers vanilla actors under the cap, such as Gothren's dremora "
+        .. "guards and diseased rats and scribs. The list is re-read "
+        .. "when the game starts and when this menu closes (MWSE.log says how many). Click a name to move it.",
+    leftListLabel = "Listed Plugins",
+    rightListLabel = "Plugins",
+    variable = mwse.mcm.createTableVariable({ id = "detectionPlugins", table = config }),
+    filters = { { label = "Plugins", type = "Plugin" } },
 })
 
 -- Credits: the mods whose ideas mwcriminal borrows (listed with their authors and pages)

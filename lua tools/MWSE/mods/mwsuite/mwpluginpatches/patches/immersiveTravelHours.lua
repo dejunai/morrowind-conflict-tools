@@ -4,16 +4,22 @@
 -- if a Service Refusal info would block vanilla travel -- Sorry We're
 -- Closed night hours, and vanilla cases such as Blatta Hateria before
 -- the Holamayan trip. Here, Immersive Travel's files are not edited.
--- If any Service Refusal info passes the engine filter for that NPC
--- in the travel-service context, the Take me to... button is removed
--- and a click, if one still happens, shows a generic refusal line
--- instead of the travel menu.
+-- Take me to... is never removed: both it and vanilla Travel stay. A
+-- click on it asks the engine's Travel service check
+-- (tes3.checkMerchantOffersService, the check the vanilla Travel button
+-- makes). If that refuses with a Service Refusal reply, Immersive
+-- Travel is not started and the NPC refuses in the dialogue exactly as
+-- vanilla does: the click is handed to the vanilla Travel button, so the
+-- engine shows its own refusal line. With no vanilla Travel button, a
+-- short generic line is shown in the dialogue instead.
 --
--- The refusal info's text is never read. Reading an info's text raises
--- MWSE's infoGetText, and Hide the Skooma answers that event for 16
--- Service Refusal infos by taking the player's skooma and moon sugar
--- for the rest of the conversation. Matching uses only the engine
--- filter (dialogue:getInfo, or info:filter), which does not read text.
+-- This module never reads an info's text. Reading it raises MWSE's
+-- infoGetText, and Hide the Skooma answers that event for 16 Service
+-- Refusal infos by taking the player's skooma and moon sugar. The check
+-- runs only on a click (never when the menu opens), and the refusal shown
+-- is the engine's own, so Hide the Skooma sees exactly what a vanilla
+-- Travel click gives it. Matching uses only the engine check or filter
+-- (dialogue:getInfo, or info:filter), which does not read text.
 -- By dej (dejunai).
 
 local config = require("mwpluginpatches.config")
@@ -22,9 +28,10 @@ local this = {}
 local active = false
 
 this.BUTTON_ID = "rf_id_travel_button"
+this.VANILLA_TRAVEL_ID = "MenuDialog_service_travel"
 this.DIALOGUE_ID = "Service Refusal"
 this.HOOK_PROPERTY = "mwpluginpatches_hoursHooked"
--- shown on a leftover click; %s is the speaker's name (the info's own text is never read, see above)
+-- shown only when there is no vanilla Travel button to hand the click to; %s is the speaker's name
 this.REFUSAL_TEXT = "%s won't take you anywhere right now."
 this.FALLBACK_TEXT = "No one will take you anywhere right now."
 this.MENU_PRIORITY = -100
@@ -112,14 +119,45 @@ function this.infoApplies(info, actor, reference, dialogue)
     return ok and passes == true
 end
 
+function this.travelService()
+    local services = tes3 and tes3.merchantService
+    if type(services) == "table" and services.travel ~= nil then return services.travel end
+    return nil
+end
+
+-- The engine's own answer for the Travel service: tes3.checkMerchantOffersService runs
+-- the same check as the vanilla Travel button, Service Refusal infos included, with the
+-- service's own rules (disposition, faction, crime). Returns handled, info: handled is
+-- false when that function is missing, so the caller falls back to the plain filter.
+-- Only a refusal reply blocks the click; "no travel service" alone is Immersive
+-- Travel's business (its own routes need no vanilla service).
+function this.engineRefusal(reference)
+    if not (tes3 and type(tes3.checkMerchantOffersService) == "function") then return false, nil end
+    local service = this.travelService()
+    if service == nil or not reference then return false, nil end
+    local ok, offers, reply = pcall(tes3.checkMerchantOffersService, {
+        reference = reference,
+        service = service,
+        context = this.serviceTravelContext(),
+    })
+    if not ok then return false, nil end
+    if offers == false and reply ~= nil then return true, reply end
+    return true, nil
+end
+
 -- First Service Refusal info the engine would use for a Travel click,
--- from any plugin. dialogue:getInfo is preferred; a manual walk is the fallback.
+-- from any plugin. The engine's service check is preferred: a bare filter of the
+-- Service Refusal topic (dialogue:getInfo) is not the check the Travel button makes
+-- and can match where vanilla Travel is served (Take me to... went missing in
+-- daylight, 2026-11-29). dialogue:getInfo and a manual walk are the fallbacks.
 function this.findRefusalInfo(mobileOrRef)
-    local dialogue = this.getServiceRefusalDialogue()
-    if not dialogue then return nil end
     local actor, reference = actorAndReference(mobileOrRef)
     local subject = reference or actor
     if not subject then return nil end
+    local handled, refusal = this.engineRefusal(reference)
+    if handled then return refusal end
+    local dialogue = this.getServiceRefusalDialogue()
+    if not dialogue then return nil end
     if type(dialogue.getInfo) == "function" then
         local ok, info = pcall(function()
             return dialogue:getInfo({ actor = subject, context = this.serviceTravelContext() })
@@ -139,8 +177,8 @@ end
 -- Older name, kept so earlier tests or callers still resolve.
 this.findClosedInfo = this.findRefusalInfo
 
--- The line for a leftover click. Deliberately not the refusal info's text (see the header): the
--- speaker's name, read from the actor, never from the info.
+-- The generic line, used only without a vanilla Travel button. Not the refusal info's text (see
+-- the header): the speaker's name, read from the actor, never from the info.
 function this.refusalText(mobileOrRef)
     local actor = actorAndReference(mobileOrRef)
     local ok, name = pcall(function() return actor and actor.name end)
@@ -150,48 +188,59 @@ function this.refusalText(mobileOrRef)
     return this.FALLBACK_TEXT
 end
 
+-- Generic line in the dialogue text (tes3ui.showDialogueMessage), or a message box without it.
 function this.showRefusal(text)
     if type(text) ~= "string" or text == "" then
         text = this.FALLBACK_TEXT
+    end
+    if tes3ui and type(tes3ui.showDialogueMessage) == "function" then
+        local ok = pcall(tes3ui.showDialogueMessage, { text = text })
+        if ok then return end
     end
     if tes3 and tes3.messageBox then
         tes3.messageBox(text)
     end
 end
 
-function this.onTravelClick(mobileOrRef)
+-- The vanilla Travel button on the same dialogue menu, when the speaker has one.
+function this.vanillaTravelButton(menu)
+    if not menu or type(menu.findChild) ~= "function" then return nil end
+    local ok, button = pcall(menu.findChild, menu, this.VANILLA_TRAVEL_ID)
+    if ok and button and button.visible ~= false then return button end
+    return nil
+end
+
+-- Hand the click to vanilla Travel: the engine makes the same service check and, refusing,
+-- shows the NPC's own Service Refusal reply in the dialogue (no travel menu opens).
+function this.vanillaRefusal(menu)
+    local button = this.vanillaTravelButton(menu)
+    if not button or type(button.triggerEvent) ~= "function" then return false end
+    local ok = pcall(button.triggerEvent, button, "mouseClick")
+    return ok
+end
+
+function this.onTravelClick(mobileOrRef, menu)
     if not this.activeNow() then return end
     local info = this.findRefusalInfo(mobileOrRef)
     if not info then return end
-    this.showRefusal(this.refusalText(mobileOrRef))
-    return false
+    if not this.vanillaRefusal(menu) then
+        this.showRefusal(this.refusalText(mobileOrRef))
+    end
+    return false   -- Immersive Travel is not started
 end
 
-local function hookClick(button, mobile)
+local function hookClick(button, mobile, menu)
     if not button or button.getPropertyBool and button:getPropertyBool(this.HOOK_PROPERTY) then
         return
     end
     if type(button.registerBefore) == "function" then
         button:registerBefore("mouseClick", function()
-            return this.onTravelClick(mobile)
+            return this.onTravelClick(mobile, menu)
         end)
     end
     if type(button.setPropertyBool) == "function" then
         button:setPropertyBool(this.HOOK_PROPERTY, true)
     end
-end
-
-local function removeButton(menu, button)
-    if not button then return end
-    if type(button.destroy) == "function" then
-        pcall(function() button:destroy() end)
-        if type(menu.updateLayout) == "function" then
-            pcall(function() menu:updateLayout() end)
-        end
-        return
-    end
-    button.visible = false
-    button.disabled = true
 end
 
 function this.onMenuDialog(e)
@@ -205,10 +254,8 @@ function this.onMenuDialog(e)
     if type(menu.getPropertyObject) == "function" then
         mobile = menu:getPropertyObject("PartHyperText_actor")
     end
-    hookClick(button, mobile)
-    local info = this.findRefusalInfo(mobile)
-    if not info then return end
-    removeButton(menu, button)
+    -- the button always stays; the refusal check waits for a click
+    hookClick(button, mobile, menu)
 end
 
 function this.init()
@@ -223,7 +270,7 @@ function this.init()
     end
     event.register("uiActivated", this.onMenuDialog, { filter = "MenuDialog", priority = this.MENU_PRIORITY })
     active = true
-    mwse.log("[mwpluginpatches] Immersive Travel: Take me to... is hidden when a Service Refusal info matches the speaker. Immersive Travel's files are not edited.")
+    mwse.log("[mwpluginpatches] Immersive Travel: Take me to... gives the NPC's Service Refusal reply instead of travelling when vanilla Travel would refuse. Immersive Travel's files are not edited.")
     return true
 end
 

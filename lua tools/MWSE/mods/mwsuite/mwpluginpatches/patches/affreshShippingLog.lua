@@ -79,8 +79,11 @@ local function collectAliases()
         aliases = ids
         return ids
     end
+    -- case and spaces are ignored: Morrowind.esm and Unique Uniques name bk_Warehouse_log "Warehouse shipping log"
+    local wanted = DISPLAY_NAME:lower()
     for book in tes3.iterateObjects(tes3.objectType.book) do
-        if book and book.name == DISPLAY_NAME and book.id then
+        local name = book and type(book.name) == "string" and book.name:lower():gsub("^%s+", ""):gsub("%s+$", "")
+        if name == wanted and book.id then
             local key = tostring(book.id):lower()
             if not seen[key] then
                 seen[key] = true
@@ -132,14 +135,38 @@ function this.convertAliases()
     return moved
 end
 
+local function journalIndex()
+    if not (tes3 and tes3.getJournalIndex) then return nil end
+    return tes3.getJournalIndex({ id = QUEST }) or 0
+end
+
 local function journalReady()
-    if not (tes3 and tes3.getJournalIndex) then return false end
-    return (tes3.getJournalIndex({ id = QUEST }) or 0) == STAGE
+    return journalIndex() == STAGE
+end
+
+-- one MWSE.log line each time what Raflod's "Did you find it?" is judged on changes (stage, copies carried):
+-- enough to tell from the log why a book did or did not count
+local lastReport = nil
+function this.report(stage)
+    local parts = {}
+    for _, id in ipairs(aliasList()) do
+        local c = itemCount(id)
+        if c > 0 then parts[#parts + 1] = string.format("%s x%d", tostring(id), c) end
+    end
+    local carried = #parts > 0 and table.concat(parts, ", ") or "none"
+    local key = tostring(stage) .. "|" .. carried
+    if key == lastReport then return false end
+    lastReport = key
+    mwse.log("[mwpluginpatches] AFFresh: Raflod's 'fetch a book' at %s %s; Warehouse Shipping Logs carried: %s "
+        .. "(%d id(s) count as the log).", QUEST, tostring(stage), carried, #aliasList())
+    return true
 end
 
 -- cheapest test first: the topic, then the journal stage, and only then the info's id
+-- (the report reads only the speaker and the journal, never the info)
 local function onInfoFilter(e)
     if not isFetchTopic(e.dialogue) then return end
+    if isSpeaker(e) then this.report(journalIndex()) end
     if not journalReady() then return end
     local info = e.info
     if not isOurs(info) then return end
@@ -163,6 +190,7 @@ end
 
 local function onLoaded()
     aliases = nil
+    lastReport = nil
     collectAliases()
 end
 

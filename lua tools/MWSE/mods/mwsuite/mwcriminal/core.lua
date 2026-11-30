@@ -505,15 +505,100 @@ function core.hostileCreatureObjectForId(id)
     return nil
 end
 
+-- whole plugins on the sneak-witness list (config.detectionPlugins, as mwcompanions' excluded plugins): every
+-- creature a listed plugin defines, read from the plugin file itself, not obj.sourceMod (that names the last plugin to
+-- change a record: a creature-buff patch of abot's water life would hide them all, and a plugin that edits an earlier
+-- creature would be missed). Spawned and leveled creatures are matched by their base object's id.
+core.PLUGIN_FIGHT_CAP_DEFAULT = 70
+local pluginCreatures = {}            -- lower-case base id -> plugin file name
+
+local function u32(s, i)
+    local a, b, c, d = s:byte(i, i + 3)
+    return a + b * 256 + c * 65536 + d * 16777216
+end
+
+--- every CREA record's id in one plugin file (lower case), or nil when the file can't be read.
+--- Reads record headers only and skips every other record's body.
+function core.creatureIdsOf(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local ids = {}
+    while true do
+        local head = f:read(16)
+        if not head or #head < 16 then break end
+        local tag, size = head:sub(1, 4), u32(head, 5)
+        if tag == "CREA" then
+            local body = f:read(size)
+            if not body or #body < size then break end
+            local sp = 1
+            while sp + 7 <= #body do
+                local st, ss = body:sub(sp, sp + 3), u32(body, sp + 4)
+                if st == "NAME" then
+                    ids[#ids + 1] = body:sub(sp + 8, sp + 7 + ss):gsub("%z.*$", ""):lower()
+                    break
+                end
+                sp = sp + 8 + ss
+            end
+        elseif not f:seek("cur", size) then
+            break
+        end
+    end
+    f:close()
+    return ids
+end
+
+--- rebuild the plugin creature list from config.detectionPlugins (at start-up and when the Mod Config menu closes)
+function core.rebuildDetectionPlugins()
+    pluginCreatures = {}
+    local root = (type(tes3.installDirectory) == "string" and tes3.installDirectory ~= "")
+        and (tes3.installDirectory .. "\\Data Files\\") or "Data Files\\"
+    local plugins, count = 0, 0
+    for name, on in pairs(config.detectionPlugins or {}) do
+        local active = on and (type(tes3.isModActive) ~= "function" or tes3.isModActive(name))
+        if active then
+            local ids = core.creatureIdsOf(root .. name)
+            if ids then
+                plugins = plugins + 1
+                for _, id in ipairs(ids) do
+                    if not pluginCreatures[id] then count = count + 1 end
+                    pluginCreatures[id] = name
+                end
+            end
+        end
+    end
+    if plugins > 0 then   -- nothing listed is installed: no line
+        mwse.log("[mwcriminal] %d creature(s) from %d listed plugin(s) are ignored as sneak witnesses up to fight %d",
+            count, plugins, core.pluginFightCap())
+    end
+    return count
+end
+
+function core.pluginFightCap()
+    local cap = tonumber(config.pluginFightCap)
+    if not cap then return core.PLUGIN_FIGHT_CAP_DEFAULT end
+    return cap
+end
+
+--- the listed plugin that defines this creature's base object, or nil
+function core.detectionPluginOf(ref)
+    if not ref then return nil end
+    local base = ref.baseObject or ref.object
+    local id = base and base.id
+    if type(id) ~= "string" then return nil end
+    return pluginCreatures[id:lower()]
+end
+
 -- sneak-witness list: explicit IDs, or (when the switch is on) creature followers and
 -- passive creatures (fight PASSIVE_FIGHT or less and not in combat with the player).
--- never a creature with fight >= HOSTILE_FIGHT, even if listed or following
+-- never a creature with fight >= HOSTILE_FIGHT, even if listed or following, except a creature
+-- from a listed plugin, which is covered up to pluginFightCap. Combat with the player always wins.
 function core.isStealthBlacklisted(actor)
     if not actor then return false end
     local ref = actor.reference or actor
     if not ref or not ref.object then return false end
     local mobile = (actor.actorType and actor) or ref.mobile
     if mobile and actorFightsPlayer(mobile) then return false end
+    if core.isPluginWitness(mobile, ref) then return true end
     if mobile and isCreature(mobile, ref) and actorFight(mobile, ref) >= core.HOSTILE_FIGHT then
         return false
     end
@@ -531,6 +616,26 @@ function core.isStealthBlacklisted(actor)
         end
     end
     return false
+end
+
+--- a creature from a listed plugin, not in combat with the player, at or below pluginFightCap
+function core.isPluginWitness(mobile, ref)
+    ref = ref or (mobile and mobile.reference)
+    if not ref or not ref.object then return false end
+    if not next(pluginCreatures) then return false end
+    if mobile then
+        if not isCreature(mobile, ref) or actorFightsPlayer(mobile) then return false end
+    elseif ref.object.objectType ~= tes3.objectType.creature then
+        return false
+    end
+    if not core.detectionPluginOf(ref) then return false end
+    local fight = actorFight(mobile, ref)
+    if not mobile then
+        local f = ref.object.aiConfig and ref.object.aiConfig.fight
+        if type(f) == "table" then f = tonumber(f.current or f.base) end
+        fight = type(f) == "number" and f or 0
+    end
+    return fight <= core.pluginFightCap()
 end
 
 function core.isExplicitlyStealthBlacklisted(ref)
@@ -599,6 +704,7 @@ function core.ignoredDetector(mobile)
     local ref = mobile and mobile.reference
     if not ref or mobile.isDead then return false end
     if actorFightsPlayer(mobile) or isGuard(ref) then return false end
+    if core.isPluginWitness(mobile, ref) then return true end
     if isCreature(mobile, ref) and actorFight(mobile, ref) >= core.HOSTILE_FIGHT then return false end
     if core.isExplicitlyStealthBlacklisted(ref) then return true end
     if config.blacklistAllCreatures and isCreature(mobile, ref)

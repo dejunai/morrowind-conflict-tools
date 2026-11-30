@@ -1,13 +1,14 @@
-"""mwpluginpatches: hide Immersive Travel when Service Refusal matches
+"""mwpluginpatches: Immersive Travel refuses like vanilla Travel
 (patches/immersiveTravelHours.lua).
 
 Immersive Travel (rfuzzo) adds a Take me to... button on MenuDialog
-whenever the speaker has travel destinations. That button stays
-available even when a Service Refusal info would block vanilla travel
-(Sorry We're Closed night hours, vanilla Blatta Hateria, etc.). This
-intercept removes the button without editing Immersive Travel's files,
-using the engine Service Refusal filter for that speaker, from any
-plugin.
+whenever the speaker has travel destinations, even when a Service Refusal
+info would block vanilla travel (Sorry We're Closed night hours, vanilla
+Blatta Hateria, etc.). The button is never removed. A click on it asks the
+engine's Travel service check; when that refuses, Immersive Travel is not
+started and the click goes to the vanilla Travel button, so the engine shows
+the NPC's own refusal (a generic line in the dialogue without that button).
+Immersive Travel's files are not edited.
 
 The refusal info's text is never read: reading it raises infoGetText, and
 Hide the Skooma answers that event for 16 Service Refusal infos by taking
@@ -137,7 +138,7 @@ check(#rows == 1, "one MenuDialog hook")
 check(rows[1].opts and rows[1].opts.filter == "MenuDialog", "filtered to MenuDialog")
 check(rows[1].opts.priority == -100, "runs after Immersive Travel's button is created")
 
-local function makeMenu(mobile)
+local function makeMenu(mobile, withVanilla)
   local hookFlag, clicks = false, {}
   local button = {
     visible = true,
@@ -156,15 +157,22 @@ local function makeMenu(mobile)
       self.visible = false
     end,
   }
+  local vanilla = {
+    visible = true,
+    triggered = {},
+    triggerEvent = function(self, ev) self.triggered[#self.triggered + 1] = ev end,
+  }
   local menu = {
     findChild = function(_, id)
       if id == "rf_id_travel_button" and not button.destroyed then return button end
+      if id == "MenuDialog_service_travel" and withVanilla ~= false then return vanilla end
     end,
     getPropertyObject = function(_, key)
       if key == "PartHyperText_actor" then return mobile end
     end,
     updateLayout = function() menu.laidOut = true end,
     button = button,
+    vanilla = vanilla,
     clicks = clicks,
   }
   return menu
@@ -173,56 +181,73 @@ end
 local npc = { id = "nevosi hlan", name = "Nevosi Hlan", class = { id = "Shipmaster" } }
 local mobile = { reference = { baseObject = npc, object = npc }, object = npc, actorType = 1 }
 
--- SWC shipmaster night line: button is removed, click would show that text
+local dialogueLines = {}
+tes3ui = { showDialogueMessage = function(p) dialogueLines[#dialogueLines + 1] = p.text end }
+local function reset() boxes, destroyed, dialogueLines = {}, 0, {} end
+
+-- SWC shipmaster night line: button stays; the click is handed to vanilla Travel, which refuses
 closedNight.passes = true
 blattaRefusal.passes = false
 orphanRefusal.passes = false
+reset()
 local menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1 and menu.button.destroyed == true, "button destroyed when a Closed refusal matches")
-check(dialogue.lastGetInfo and dialogue.lastGetInfo.context == 14, "getInfo used the travel service context")
-check(#menu.clicks == 1, "click hook installed before destroy")
+check(destroyed == 0 and menu.button.visible == true, "Take me to... is never removed")
+check(dialogue.lastGetInfo == nil, "nothing is looked up when the menu opens, only on a click")
+check(#menu.clicks == 1, "click hook installed")
 local blocked = menu.clicks[1]()
-check(blocked == false, "click is swallowed when a refusal matches")
-check(#boxes == 1 and boxes[1] == "Nevosi Hlan won't take you anywhere right now.",
-  "shows a generic refusal with the speaker's name, not the info text")
+check(blocked == false, "Immersive Travel is not started when a refusal matches")
+check(dialogue.lastGetInfo and dialogue.lastGetInfo.context == 14, "getInfo used the travel service context")
+check(#menu.vanilla.triggered == 1 and menu.vanilla.triggered[1] == "mouseClick",
+  "the click goes to vanilla Travel, so the engine shows the NPC's own refusal")
+check(#boxes == 0 and #dialogueLines == 0, "no extra line on top of the engine's refusal")
+fire("uiActivated", { element = menu })
+check(#menu.clicks == 1, "a second MenuDialog update does not hook twice")
 
 -- Vanilla Blatta: Morrowind.esm info is enough; plugin name is not required
-boxes, destroyed = {}, 0
+reset()
 closedNight.passes = false
 blattaRefusal.passes = true
-orphanRefusal.passes = false
 local blatta = { id = "blatta hateria", name = "Blatta Hateria" }
 menu = makeMenu({ reference = { baseObject = blatta, object = blatta } })
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "button destroyed for a vanilla Service Refusal")
+check(destroyed == 0, "Blatta: button kept")
+check(menu.clicks[1]() == false and #menu.vanilla.triggered == 1, "Blatta: vanilla refusal shown")
+
+-- No vanilla Travel button: generic line in the dialogue, with the speaker's name
+reset()
+menu = makeMenu({ reference = { baseObject = blatta, object = blatta } }, false)
+fire("uiActivated", { element = menu })
+check(menu.clicks[1]() == false, "no vanilla button: Immersive Travel still not started")
+check(dialogueLines[1] == "Blatta Hateria won't take you anywhere right now." and #boxes == 0,
+  "no vanilla button: generic line in the dialogue, her fisherwoman text is not read")
+-- and without tes3ui.showDialogueMessage, a message box
+local savedUi = tes3ui
+tes3ui = nil
+reset()
 check(menu.clicks[1]() == false and boxes[1] == "Blatta Hateria won't take you anywhere right now.",
-  "Blatta: generic refusal, her fisherwoman text is not read")
+  "without showDialogueMessage: message box")
+tes3ui = savedUi
 
 -- An info with no sourceMod still counts (the old name-gate would miss it)
-boxes, destroyed = {}, 0
-closedNight.passes = false
+reset()
 blattaRefusal.passes = false
 orphanRefusal.passes = true
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1, "button destroyed for a sourceMod-less Service Refusal")
-check(menu.clicks[1]() == false and boxes[1] == "Nevosi Hlan won't take you anywhere right now.",
-  "sourceMod-less refusal: generic line")
+check(menu.clicks[1]() == false and #menu.vanilla.triggered == 1, "sourceMod-less refusal: vanilla refusal")
 
--- No matching refusal: button stays, click is left alone
-boxes, destroyed = {}, 0
-closedNight.passes = false
-blattaRefusal.passes = false
+-- No matching refusal: click is left alone, vanilla Travel untouched
+reset()
 orphanRefusal.passes = false
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 0 and menu.button.visible == true, "button kept when no Service Refusal matches")
-check(menu.clicks[1]() == nil and #boxes == 0, "click is left alone when service is allowed")
+check(menu.clicks[1]() == nil and #menu.vanilla.triggered == 0 and #boxes == 0 and #dialogueLines == 0,
+  "click is left alone when service is allowed")
 
 -- Toggle off
 cfg.immersiveTravelHoursEnabled = false
-boxes, destroyed = {}, 0
+reset()
 closedNight.passes = true
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
@@ -231,31 +256,81 @@ cfg.immersiveTravelHoursEnabled = true
 
 -- Fallback walk when getInfo is missing still blocks
 dialogue.getInfo = nil
-boxes, destroyed = {}, 0
+reset()
 closedNight.passes = true
-blattaRefusal.passes = false
-orphanRefusal.passes = false
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
-check(destroyed == 1 and closedNight.lastContext == 14, "filter walk fallback uses serviceTravel")
-check(menu.clicks[1]() == false and boxes[1] == "Nevosi Hlan won't take you anywhere right now.",
-  "fallback walk: generic line")
+check(menu.clicks[1]() == false and closedNight.lastContext == 14, "filter walk fallback uses serviceTravel")
 
 -- a speaker without a name: the nameless generic line
-boxes = {}
+reset()
 check(patch.onTravelClick(nil) == nil, "no speaker: nothing to look up")
 check(patch.refusalText(nil) == patch.FALLBACK_TEXT, "nameless speaker gets the fallback line")
 check(patch.refusalText({ reference = { baseObject = {}, object = {} } }) == patch.FALLBACK_TEXT,
   "speaker object without a name gets the fallback line")
 
+-- The engine's Travel service check wins over the bare topic filter (2026-11-29: Take me to...
+-- went missing in daylight). Daylight: the engine serves travel, so the click goes to Immersive Travel.
+dialogue.getInfo = function(self, params)
+  self.lastGetInfo = params
+  for _, info in ipairs(self.info) do
+    if info.passes == true then return info end
+  end
+  return nil
+end
+tes3.merchantService = { travel = 9 }
+local engineAnswer = { true, nil }
+local lastServiceCheck
+tes3.checkMerchantOffersService = function(p)
+  lastServiceCheck = p
+  return engineAnswer[1], engineAnswer[2]
+end
+reset()
+closedNight.passes = true
+dialogue.lastGetInfo = nil
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(menu.clicks[1]() == nil and #menu.vanilla.triggered == 0, "engine serves travel: click left alone")
+check(dialogue.lastGetInfo == nil, "the bare getInfo filter is not consulted when the engine check exists")
+check(lastServiceCheck and lastServiceCheck.service == 9 and lastServiceCheck.context == 14
+  and lastServiceCheck.reference == mobile.reference, "engine check: travel service, travel context, the speaker")
+
+-- Night (Sorry We're Closed) or any refusal the engine itself makes: vanilla refusal
+engineAnswer = { false, closedNight }
+reset()
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(destroyed == 0, "engine refuses: button still kept")
+check(menu.clicks[1]() == false and #menu.vanilla.triggered == 1, "engine refusal: the NPC's own refusal via vanilla Travel")
+
+-- No vanilla travel service and no reply (an Immersive Travel-only guide): click goes through
+engineAnswer = { false, nil }
+reset()
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(menu.clicks[1]() == nil and #menu.vanilla.triggered == 0, "no service and no refusal reply: Immersive Travel runs")
+
+-- The engine check raising an error falls back to the filter
+tes3.checkMerchantOffersService = function() error("boom") end
+closedNight.passes = true
+reset()
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(menu.clicks[1]() == false, "engine check error: falls back to the topic filter")
+tes3.checkMerchantOffersService = nil
+tes3.merchantService = nil
+
+check(destroyed == 0, "nothing ever destroyed the button")
 check(textReads == 0, "the patch read a Service Refusal info's text " .. textReads .. " time(s)")
 
 local src = assert(io.open([[MOD/patches/immersiveTravelHours.lua]], "r")):read("*a")
 check(not src:find("GameHour", 1, true), "does not hardcode GameHour")
 check(not src:find("isFromSorryWereClosed", 1, true), "does not gate infos on Sorry We're Closed")
 check(src:find("getInfo", 1, true) and src:find(":filter(", 1, true), "uses the engine dialogue filter")
+check(src:find("checkMerchantOffersService", 1, true), "asks the engine's Travel service check first")
 check(src:find("rf_id_travel_button", 1, true), "targets IT's button id")
-check(src:find("destroy", 1, true), "removes the button")
+check(not src:find("destroy", 1, true) and not src:find("visible = false", 1, true), "never removes or hides the button")
+check(src:find("MenuDialog_service_travel", 1, true) and src:find("triggerEvent", 1, true), "hands a refused click to vanilla Travel")
 check(not src:find("info.text", 1, true) and not src:find("list.text", 1, true), "never reads an info's text")
 
 print("ok")

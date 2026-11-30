@@ -11,7 +11,12 @@
 -- so it is only ever hidden (visible = false), never destroyed. The
 -- decision is made once each time MenuDialog is activated; later
 -- updates of that menu only re-hide the button from the cached
--- decision, with no container scan. Nothing runs every frame.
+-- decision, with no container scan. When a topic click rebuilds the
+-- menu, the engine shows the button again and lays it out; hiding it
+-- after that layout leaves it drawn but dead (2026-11-29, 5:36 PM PT),
+-- so a re-hide asks for one menu layout on the next frame. That layout
+-- finds the button already hidden and asks for nothing more. Nothing
+-- runs every frame.
 -- By dej (dejunai).
 
 local config = require("mwpluginpatches.config")
@@ -441,12 +446,37 @@ end
 -- Hide only. The engine owns MenuDialog_service_barter and sets its
 -- visibility while rebuilding the topic list; a destroyed button makes
 -- that engine code crash on a missing element.
+-- Returns hidden, changed: changed is true only when the button was showing.
 local function hideButton(button)
-    if not button then return false end
+    if not button then return false, false end
     if readField(button, "visible") ~= false then
         pcall(function() button.visible = false end)
+        return true, true
     end
-    return true
+    return true, false
+end
+
+-- One menu layout on the next frame, never from inside the engine's own update or layout pass
+-- (the button may not be laid out again in the middle of ui_updateDialogueTopics). Skipped when
+-- the dialogue menu has closed or been replaced by then. One request at a time.
+local layoutPending = false
+this.layouts = 0   -- deferred layouts run, for the tests
+
+function this.requestLayout(menu)
+    if layoutPending or not menu or type(menu.updateLayout) ~= "function" then return false end
+    if not (timer and type(timer.delayOneFrame) == "function") then return false end
+    layoutPending = true
+    local ok = pcall(timer.delayOneFrame, function()
+        layoutPending = false
+        if tes3ui and type(tes3ui.findMenu) == "function" then
+            local found, current = pcall(tes3ui.findMenu, "MenuDialog")
+            if not found or current ~= menu then return end
+        end
+        this.layouts = this.layouts + 1
+        pcall(function() menu:updateLayout() end)
+    end, timer.real)
+    if not ok then layoutPending = false end
+    return ok
 end
 
 function this.findBarterButton(menu)
@@ -494,7 +524,9 @@ function this.hideBarterIfEmpty(menu, mobile)
         decision = { mobile = mobile, hide = hide }
     end
     if not decision.hide then return false end
-    return hideButton(button)
+    local hidden, changed = hideButton(button)
+    if changed then this.requestLayout(menu) end
+    return hidden
 end
 
 function this.onMenuDialog(e)

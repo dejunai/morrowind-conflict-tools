@@ -207,6 +207,32 @@ end
 """)
 
 
+def test_ai_settings_fight_alarm_hello_flee_are_listed():
+    """MWS-47 follow-up (2026-11-29): the panel showed no aggro. A spawned hermit crab's fight is raised to 60 by
+    its script (base 40); both are shown, and an unchanged value is shown once."""
+    run_lua(COLLECT + r"""
+local ref, mobile = actor({ id = "ab01hermitcrab00000005", baseId = "ab01hermitcrab", name = "Hermit Crab", creature = true })
+ref.object.aiConfig = { fight = 40, alarm = 70, hello = 0, flee = 50 }
+mobile.fight, mobile.alarm, mobile.hello, mobile.flee = 60, 70, 0, 50
+local rows = collect.rows(ref, { noEvent = true })
+local got = {}
+for _, r in ipairs(rows) do if r.section == "Actor" then got[r.label] = r.value end end
+assert(got.Fight == "60 (base 40)", tostring(got.Fight))
+assert(got.Alarm == "70" and got.Hello == "0" and got.Flee == "50", "unchanged values shown once")
+local order = {}
+for _, r in ipairs(rows) do if r.section == "Actor" then order[#order + 1] = r.label end end
+assert(order[1] == "Combat" and order[2] == "Fight" and order[3] == "Alarm", table.concat(order, ","))
+-- no live value: the base record's, marked; neither: no row
+local ref2, mobile2 = actor({ id = "x00000000", baseId = "x" })
+ref2.object.aiConfig = { fight = 30 }
+local ai = collect.aiRows(mobile2, ref2.object)
+assert(#ai == 1 and ai[1].label == "Fight" and ai[1].value == "30 (base)", tostring(ai[1] and ai[1].value))
+assert(#collect.aiRows(nil, ref2.object) == 0, "no mobile, no rows")
+local broken = setmetatable({}, { __index = function() error("boom") end })
+assert(#collect.aiRows(broken, nil) == 0, "a mobile that raises gives no rows")
+""")
+
+
 def test_player_target_is_labelled_player():
     run_lua(COLLECT + r"""
 local bandit = actor({ id = "bandit00000000", name = "Bandit", x = 0, y = 0, z = 0 })

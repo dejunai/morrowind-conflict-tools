@@ -14,6 +14,18 @@ local defaults = {
     includeEscorts = true,
     blacklistAllCreatures = true, -- creature followers and passive creatures (fight 30 or less, not in combat); inert until companionDetection is on
     companionBlacklist = {},
+    -- whole plugins on the sneak-witness list: every creature a listed plugin defines (spawned ones too) does not spot
+    -- you while it is not fighting you and its fight is at most pluginFightCap. Inert until companionDetection is on.
+    -- Creatures and Critters.ESP is not listed to begin with: it redefines vanilla creatures, so listing it would also
+    -- cover Gothren's dremora guards, diseased rats and scribs and other vanilla actors at or under the cap.
+    detectionPlugins = {
+        ["abotWaterLife.esm"] = true,
+        ["abotWaterLifeTRaddon.esp"] = true,
+        ["abotWhereAreAllBirdsGoing.esp"] = true,
+        ["Clean_Waterfowl_Of_Morrowind_Expanded.esp"] = true,
+        ["Cait's Critters Unleashed 2.0.esp"] = true,
+    },
+    pluginFightCap = 70,
     inspectorKey = {
         keyCode = tes3.scanCode.k,
         isShiftDown = false,
@@ -53,6 +65,10 @@ for key, value in pairs(defaults) do
 end
 if config.factionOwnership == nil then config.factionOwnership = config.sneakToSteal == true end
 config.companionBlacklist = config.companionBlacklist or {}
+if type(config.detectionPlugins) ~= "table" then
+    config.detectionPlugins = {}
+    for k, v in pairs(defaults.detectionPlugins) do config.detectionPlugins[k] = v end
+end
 config.blacklist = config.blacklist or {}
 config.inspectorKey = config.inspectorKey or defaults.inspectorKey
 

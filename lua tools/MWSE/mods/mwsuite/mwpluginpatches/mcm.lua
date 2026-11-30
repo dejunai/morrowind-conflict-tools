@@ -92,7 +92,7 @@ local psCategory = interface:createCategory(string.format("Privileges & Services
 
 psCategory:createYesNoButton({
     label = "Enable Privileges & Services Fixes",
-    description = "Fixes the screen getting stuck black when Privileges & Services' guards act inside interiors added by other mods, and hides the stray '°(target)' topic on ordinary NPCs. Needs a restart.",
+    description = "Fixes the screen getting stuck black when Privileges & Services' guards act inside interiors added by other mods, and hides the stray '(target)' topic on ordinary NPCs. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "pAndSFixesEnabled", table = config }),
 })
 
@@ -377,20 +377,22 @@ itSaveCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "immersiveTravelAutosaveEnabled", table = config }),
 })
 
--- Immersive Travel: hide Take me to... when a Service Refusal info matches
+-- Immersive Travel: Take me to... refuses like vanilla Travel when a Service Refusal applies
 local itHoursCategory = behavior:createCategory(string.format("Immersive Travel: Service Refusal%s",
     getStatusText(config.isImmersiveTravelInstalled())))
 
 itHoursCategory:createYesNoButton({
-    label = "Hide Take me to... When Service is Refused",
+    label = "Take me to... Refuses When Travel is Refused",
     description = "Immersive Travel (rfuzzo) adds a Take me to... option whenever the speaker has "
-        .. "travel destinations. That option stays available even when a Service Refusal line would "
-        .. "block vanilla travel: Sorry We're Closed night hours, or vanilla cases such as Blatta Hateria "
-        .. "before the Holamayan trip. With this on, the engine's own Service Refusal "
-        .. "filter is checked for that NPC in the travel-service context, from any plugin. If a "
-        .. "refusal info matches, Take me to... is removed, and a click (if it still happens) shows "
-        .. "a short generic refusal instead of the travel menu. The refusal's own text is never read, "
-        .. "so Hide the Skooma does not stash your skooma. Night greetings alone do not hide it. "
+        .. "travel destinations, even when a Service Refusal line would block vanilla travel: Sorry "
+        .. "We're Closed night hours, or vanilla cases such as Blatta Hateria before the Holamayan trip. "
+        .. "With this on, both Travel and Take me to... always stay in the menu. Clicking Take me to... "
+        .. "asks the engine's own Travel service check (the one the vanilla Travel button makes, Service "
+        .. "Refusal lines from any plugin included). If it refuses, Immersive Travel is not started and "
+        .. "the NPC gives the same refusal reply in the dialogue that the vanilla Travel button gives. "
+        .. "With no vanilla Travel button, a short generic refusal is shown in the dialogue instead. "
+        .. "Nothing is checked when the menu opens, and this patch never reads a refusal's text itself, "
+        .. "so Hide the Skooma reacts only as it does to a vanilla Travel click. "
         .. "Vanilla Travel, mid-trip saving, and the Saving While Travelling option above are left "
         .. "alone. Immersive Travel's files are not edited. Off unless Immersive Travel is "
         .. "installed. Needs a restart.",

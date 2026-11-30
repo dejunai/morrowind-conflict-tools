@@ -761,6 +761,106 @@ check(follower.isPlayerHidden and not follower.isPlayerDetected, "sweep keeps fo
 ''')
 
 
+def _plugin_bytes(creatures):
+    """a minimal plugin: TES3 header, one STAT (skipped) and one CREA per id"""
+    import struct
+
+    def sub(tag, data):
+        return tag + struct.pack("<I", len(data)) + data
+
+    def rec(tag, body):
+        return tag + struct.pack("<I", len(body)) + b"\0" * 8 + body
+
+    out = rec(b"TES3", sub(b"HEDR", b"\0" * 300))
+    out += rec(b"STAT", sub(b"NAME", b"ab01rock\0") + sub(b"MODL", b"x.nif\0"))
+    for cid in creatures:
+        out += rec(b"CREA", sub(b"NAME", cid.encode() + b"\0") + sub(b"FNAM", b"Critter\0"))
+    return out
+
+
+def test_detection_plugins_cover_whole_mods(tmp_path):
+    """MWS-43 follow-up (2026-11-29): abot's water life crabs (fight 40, 60 after a failed catch) and parrotfish
+    (fight 50) spotted a sneaking player. A listed plugin covers every creature it defines, spawned ones by their
+    base id, up to pluginFightCap; combat with the player and fight above the cap still detect."""
+    data = tmp_path / "Data Files"
+    data.mkdir()
+    (data / "abotWaterLife.esm").write_bytes(_plugin_bytes(["ab01hermitcrab", "AB01RedParrot", "ab01shark"]))
+    run(r'''
+tes3.installDirectory = [[INSTALL]]
+local active = { ["abotWaterLife.esm"] = true }
+tes3.isModActive = function(name) return active[name] == true end
+local cleared = {}
+package.loaded["StormAtronach.SO.interop"] = {
+  isEnabled = function() return true end,
+  clearSuspicion = function(ref) cleared[#cleared + 1] = ref end,
+  getSuspicion = function(ref) return ref.suspicion or 0 end,
+}
+local core = require("mwcriminal.core")
+check(config.pluginFightCap == 70 and core.pluginFightCap() == 70, "plugin fight cap defaults to 70")
+for _, name in ipairs({ "abotWaterLife.esm", "abotWaterLifeTRaddon.esp", "abotWhereAreAllBirdsGoing.esp",
+    "Clean_Waterfowl_Of_Morrowind_Expanded.esp", "Cait's Critters Unleashed 2.0.esp" }) do
+  check(config.detectionPlugins[name] == true, name .. " is listed to begin with")
+end
+check(config.detectionPlugins["Creatures and Critters.ESP"] == nil, "Creatures and Critters is not preset")
+local ids = core.creatureIdsOf([[INSTALL]] .. "\\Data Files\\abotWaterLife.esm")
+check(ids and #ids == 3 and ids[2] == "ab01redparrot", "CREA ids read from the plugin file, other records skipped")
+logs = {}
+check(core.rebuildDetectionPlugins() == 3, "three creatures from one listed plugin")
+check(logs[1]:find("3 creature", 1, true), "MWSE.log says how many")
+
+local function creature(id, fight, opts)
+  opts = opts or {}
+  local base = { id = id, objectType = tes3.objectType.creature, aiConfig = { fight = opts.baseFight or fight } }
+  -- created in game: its own reference id, a creature instance whose id is the base id
+  local ref = { id = id .. "00000005", baseObject = base, object = setmetatable({}, { __index = base }), data = {},
+    suspicion = opts.suspicion }
+  return { reference = ref, actorType = tes3.actorType.creature, fight = fight,
+    isPlayerDetected = true, isPlayerHidden = false, isDead = opts.dead,
+    hostileActors = opts.hostile and { { reference = tes3.player } } or {}, inCombat = opts.hostile }
+end
+local function detect(m)
+  m.isPlayerDetected, m.isPlayerHidden = true, false
+  local e = { target = tes3.mobilePlayer, detector = m, isDetected = true }
+  return handlers.detectSneak(e), e
+end
+local r, e = detect(creature("ab01hermitcrab", 60, { baseFight = 40 }))
+check(r == false and e.isDetected == false, "a spawned hermit crab at fight 60 is ignored")
+r, e = detect(creature("ab01redparrot", 50))
+check(r == false and e.isDetected == false, "a red parrotfish (fight 50, id case differs) is ignored")
+r, e = detect(creature("ab01shark", 83))
+check(r == nil and e.isDetected == true, "a shark above the cap still detects")
+r, e = detect(creature("ab01hermitcrab", 60, { hostile = true }))
+check(r == nil and e.isDetected == true, "a listed crab fighting the player still detects")
+r, e = detect(creature("mudcrab", 60))
+check(r == nil and e.isDetected == true, "an unlisted fight-60 creature still detects")
+config.pluginFightCap = 50
+r, e = detect(creature("ab01hermitcrab", 60))
+check(r == nil and e.isDetected == true, "the cap is read from the config")
+config.pluginFightCap = 70
+local interop = require("mwcriminal.interop")
+check(interop.isBlacklisted(creature("ab01redparrot", 50)) == true, "interop sees the plugin creature as listed")
+
+active["abotWaterLife.esm"] = nil
+core.rebuildDetectionPlugins()
+r, e = detect(creature("ab01redparrot", 50))
+check(r == nil and e.isDetected == true, "an inactive plugin covers nothing")
+active["abotWaterLife.esm"] = true
+config.detectionPlugins["abotWaterLife.esm"] = false
+core.rebuildDetectionPlugins()
+r, e = detect(creature("ab01redparrot", 50))
+check(r == nil and e.isDetected == true, "a plugin moved off the list covers nothing")
+
+-- a dead detector never detects, and its Stealth Overhaul suspicion is cleared (stale sneak crosshair)
+cleared = {}
+local corpse = creature("ab01hermitcrab", 60, { dead = true })
+r, e = detect(corpse)
+check(r == false and e.isDetected == false and corpse.isPlayerHidden == true, "a dead detector does not detect")
+check(cleared[1] == corpse.reference, "a dead detector's suspicion is cleared")
+check(interop.getSuspicion(creature("ab01shark", 83, { suspicion = 0.4 }).reference) == 0.4,
+  "the inspector reads Stealth Overhaul's suspicion")
+'''.replace("INSTALL", str(tmp_path)))
+
+
 def test_companion_sweep_does_not_allocate_proximity_lists():
     """The 0.35 s sweep must not build a nearby-actor table: that lined up with 1+ GiB Lua storms."""
     run(r'''

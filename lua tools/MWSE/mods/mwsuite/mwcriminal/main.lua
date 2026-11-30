@@ -363,7 +363,17 @@ end
 local function onDetectSneak(e)
     if not (config.enabled and config.companionDetection) or e.target ~= tes3.mobilePlayer then return end
     local d = e.detector
-    if not d or not core.ignoredDetector(d) then return end
+    if not d then return end
+    -- a dead actor sees nothing: Stealth Overhaul's sneak-start seeding asks the engine about every actor in
+    -- range with line of sight, corpses included, and its suspicion for one then holds the crosshair shut
+    if d.isDead == true then
+        e.isDetected = false
+        d.isPlayerDetected = false
+        d.isPlayerHidden = true
+        interop.clearSuspicion(d.reference)
+        return false
+    end
+    if not core.ignoredDetector(d) then return end
     e.isDetected = false
     d.isPlayerDetected = false
     d.isPlayerHidden = true
@@ -513,6 +523,7 @@ event.register(tes3.event.initialized, function()
         end
     end
     core.scrubHostileCompanionBlacklist()
+    core.rebuildDetectionPlugins()
     if config.enabled then warnOverlaps() end
 end)
 event.register("keyDown", onInspectorKeyDown)
@@ -535,3 +546,5 @@ event.register(tes3.event.loaded, function()
     })
 end)
 event.register(tes3.event.modConfigReady, function() require("mwcriminal.mcm") end)
+-- the Mod Config menu closed: the listed plugins may have changed
+event.register("mwcriminal:changed", function() core.rebuildDetectionPlugins() end)
