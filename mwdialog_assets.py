@@ -2205,6 +2205,28 @@ def _plan_ascii(rel, full, root, data_dir, issues, fixes, is_dir=False):
     fixes.append(("ascii", full, rel, new_rel))
 
 
+def _image_size(path):
+    """(width, height, bits per pixel) of a TGA or BMP, zeros when unreadable."""
+    try:
+        with open(path, "rb") as f:
+            h = f.read(30)
+        if path.lower().endswith(".bmp"):
+            w, ht = struct.unpack_from("<ii", h, 18)
+            return w, abs(ht), struct.unpack_from("<H", h, 28)[0]
+        return struct.unpack_from("<HH", h, 12) + (h[16],)
+    except (OSError, struct.error):
+        return 0, 0, 0
+
+
+def _dds_exists(full, rel, data_dir, bsa_names):
+    """Whether a .dds at rel ('textures\\...dds') exists beside `full`, in a BSA, or in Data Files / staging."""
+    if os.path.exists(os.path.splitext(full)[0] + ".dds") or (bsa_names and rel in bsa_names):
+        return True
+    if isinstance(data_dir, MS.StagedData):
+        return data_dir.exists(rel)
+    return bool(data_dir) and os.path.exists(os.path.join(data_dir, rel))
+
+
 def check_folder(root, m, data_dir=None, bsa_meshes=None, stats=None):
     """(issues [(severity, rel, message)], fixes [(kind, full, rel, job)]) for one mod folder. data_dir and
     bsa_meshes (lowercase paths under Meshes in every BSA) let an animation's model be found elsewhere.
@@ -2274,7 +2296,8 @@ def check_folder(root, m, data_dir=None, bsa_meshes=None, stats=None):
         got = cache.get(key, stamp)
         if got is not None and got.get("c") and (top != "splash" or got.get("sr") == splash_rule()) \
                 and not (top in TEX_DIRS and _over_texture_cap(got.get("t"), m)) \
-                and not (low.endswith(".nif") and "past" not in (got.get("f") or {})):   # from before that check
+                and not (low.endswith(".nif") and "past" not in (got.get("f") or {})) \
+                and not (top == "textures" and low.endswith((".tga", ".bmp")) and "d" not in got):   # from before that check
             if top == "meshes":
                 tn = (got.get("f") or {}).get("tn")
                 if tn is None and low.endswith(".nif"):        # an older record: the model is read once
@@ -2339,6 +2362,28 @@ def check_folder(root, m, data_dir=None, bsa_meshes=None, stats=None):
                 continue
             issues += [(s, rel, t) for s, t in msgs]
             if job:
+                fixes.append(("tex", full, rel, job))
+        elif top == "textures" and low.endswith((".tga", ".bmp")):
+            # the game loads a .dds of the same name in its place: a world model's TGA/BMP gets a DXT DDS with
+            # mipmaps beside it, unless a .dds of that name exists anywhere (it would change what is shown)
+            pending[5]["d"] = 1
+            if _dds_exists(full, os.path.splitext(_dfrel(rel))[0] + ".dds", data_dir, bsa_meshes):
+                pass
+            elif not want_mips(rel):
+                pending[5]["m"] = True
+                if stats is not None:
+                    stats["mips_skipped"] = stats.get("mips_skipped", 0) + 1
+            else:
+                w, h, bpp = _image_size(full)
+                job = {"convert": ".dds", "keep": True, "alpha": bpp == 32}
+                pw, ph = _pow2(w), _pow2(h)
+                while max(pw, ph) > m.TEXTURE_MAX_EDGE:
+                    pw, ph = max(4, pw // 2), max(4, ph // 2)
+                if w and (pw, ph) != (w, h):
+                    job["size"] = (pw, ph)
+                issues.append(("WARN", rel, f"{low[-3:].upper()} a world model draws, without mipmaps (shimmers at a "
+                                            f"distance) -> a DXT DDS with mipmaps beside it, which the game loads "
+                                            f"in its place (the original stays)"))
                 fixes.append(("tex", full, rel, job))
         elif top == "meshes" and low.endswith((".nif", ".kf")):
             try:
@@ -2846,7 +2891,7 @@ def apply_folder(root, fixes, m, game_dir, plugin_name, data_dir=None, run_id=No
                     os.makedirs(tmp, exist_ok=True)
                     a = [texconv, "-nologo", "-y", "-dx9", "-o", tmp, "-m", "1" if job.get("nomips") else "0"]
                     if job.get("convert"):
-                        a += ["-ft", job["convert"][1:], "-f", "BC3_UNORM"]
+                        a += ["-ft", job["convert"][1:], "-f", "BC3_UNORM" if job.get("alpha", True) else "BC1_UNORM"]
                     if job.get("dxt"):
                         a += ["-f", "BC3_UNORM" if job.get("alpha", True) else "BC1_UNORM"]
                     w, h = job.get("size") or (None, None)

@@ -1,0 +1,65 @@
+"""A TGA/BMP texture a mod's own world model draws gets a mipmapped DXT DDS beside it (the game loads the .dds in
+its place), unless a .dds of that name exists anywhere already."""
+import struct
+
+import pytest
+
+from conftest import ah, m
+from test_cache import nif
+from test_mipmaps import game, put
+
+
+def tga(w, h, bpp=24):
+    return struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, w, h, bpp, 0) + bytes(w * h * bpp // 8)
+
+
+def bmp(w, h):
+    row = (w * 3 + 3) & ~3
+    return (b"BM" + struct.pack("<IHHI", 54 + row * h, 0, 0, 54)
+            + struct.pack("<IiiHHIIiiII", 40, w, h, 1, 24, 0, row * h, 0, 0, 0, 0) + bytes(row * h))
+
+
+def todds(fixes):
+    return {f[2].replace("\\", "/"): f[3] for f in fixes if f[0] == "tex" and f[3].get("convert") == ".dds"}
+
+
+def test_world_model_tga_and_bmp_get_a_dds(tmp_path):
+    g, df = game(tmp_path)
+    mod = g / "staging" / "Gauntlets"
+    put(mod, "Meshes/a/gauntlet.nif", nif("tx_iron.bmp", "tx_strap.tga", "tx_odd.tga", "tx_has.tga", "tx_else.tga"))
+    put(mod, "Textures/tx_iron.bmp", bmp(128, 128))
+    put(mod, "Textures/tx_strap.tga", tga(64, 64, 32))
+    put(mod, "Textures/tx_odd.tga", tga(100, 60))
+    put(mod, "Textures/tx_has.tga", tga(64, 64))
+    put(mod, "Textures/tx_has.dds", b"DDS " + bytes(200))             # the mod ships its own .dds
+    put(mod, "Textures/tx_else.tga", tga(64, 64))
+    put(df, "Textures/tx_else.dds", b"DDS " + bytes(200))             # another copy wins already
+    put(mod, "Textures/menu_thing.tga", tga(64, 64))                  # no world model draws it
+    st = {}
+    issues, fixes = ah.check_folder(str(mod), m, str(df), set(), stats=st)
+    got = todds(fixes)
+    assert sorted(got) == ["Textures/tx_iron.bmp", "Textures/tx_odd.tga", "Textures/tx_strap.tga"]
+    assert got["Textures/tx_iron.bmp"] == {"convert": ".dds", "keep": True, "alpha": False}
+    assert got["Textures/tx_strap.tga"]["alpha"] is True
+    assert got["Textures/tx_odd.tga"]["size"] == (128, 64)
+    assert st["mips_skipped"] == 1
+    # a .dds in a BSA counts too
+    _i, fixes = ah.check_folder(str(mod), m, str(df), {"textures\\tx_iron.dds"})
+    assert "Textures/tx_iron.bmp" not in todds(fixes)
+
+
+def test_apply_writes_a_mipmapped_dds_and_keeps_the_original(tmp_path):
+    g, df = game(tmp_path)
+    if not ah.MP.find_texconv(str(g)):
+        pytest.skip("texconv.exe not found")
+    mod = g / "staging" / "Gauntlets"
+    put(mod, "Meshes/a/gauntlet.nif", nif("tx_iron.bmp"))
+    src = put(mod, "Textures/tx_iron.bmp", bmp(128, 128))
+    _i, fixes = ah.check_folder(str(mod), m, str(df), set())
+    done, skipped = ah.apply_folder(str(mod), fixes, m, str(g), "Gauntlets")
+    assert (done, skipped) == (1, [])
+    out = (mod / "Textures/tx_iron.dds").read_bytes()
+    w, h, mips = m.dds_info(out[:148])[:3]
+    assert (w, h) == (128, 128) and mips == 8 and out[84:88] == b"DXT1"
+    assert src.exists()
+    assert "Textures/tx_iron.bmp" not in todds(ah.check_folder(str(mod), m, str(df), set())[1])

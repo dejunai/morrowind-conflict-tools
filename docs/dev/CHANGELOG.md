@@ -22,6 +22,10 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.95-beta)
 
 ### Added
+- vortex_tidy's asset check: a TGA or BMP under Textures\ that one of the mod's own world models draws gets a
+  DXT DDS with mipmaps beside it (power-of-two size, BC1 unless the image has alpha); the game loads the .dds
+  in its place, and the original stays. Skipped when a .dds of that name exists anywhere (the mod, another
+  staged mod, Data Files or a BSA), since a new one could change what is shown.
 - `--play --capture-logs` (also `Play Morrowind.bat --capture-logs`, which now passes its switches on to
   `--play`): when the game exits, a hidden watcher copies MWSE.log, `Data Files\MWSE\logs\`, Warnings.txt,
   the MGE XE / mgeHost64 / d3d / MSOC logs, Morrowind.ini and the Windows Application Error events for the

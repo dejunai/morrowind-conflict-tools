@@ -3785,6 +3785,8 @@ def _bsa_meshes(m, data_dir):
             for pth in m.bsa_file_names(path):
                 if pth.startswith("meshes/"):
                     out.add(pth[7:].replace("/", "\\"))
+                elif pth.startswith("textures/") and pth.endswith(".dds"):   # whole path: a TGA/BMP's .dds lookup
+                    out.add(pth.replace("/", "\\"))
         except (OSError, ValueError, struct.error, getattr(m, "FormatError", ValueError)) as e:
             print(f"  (couldn't read {os.path.basename(path)}: {e})")
     return out
@@ -3792,7 +3794,8 @@ def _bsa_meshes(m, data_dir):
 
 def assets_check(args):
     """The asset check on each mod's own files: textures (DX10/BC7, over 2048, no mipmaps - only those
-    the mod's own world models draw -, uncompressed, not a power of two, truncated), models (not Morrowind's
+    the mod's own world models draw -, uncompressed, not a power of two, truncated; a TGA/BMP those models
+    draw gets a mipmapped DDS beside it), models (not Morrowind's
     format, Unix line endings in animation text keys, absolute texture paths), sounds (stereo, odd rates,
     24/32-bit or non-PCM WAV, big MP3 tags), empty files, non-ASCII names, paths too long once deployed.
     Nothing is changed: {"mods": {folder: {...}}, "body": the plan's ASSET CHECK section, "keys": Counter of
