@@ -291,6 +291,12 @@ this rule were tested after release and are marked post-release.
   Immersive Travel is not started and the click goes to the vanilla Travel button, so the NPC gives the
   same refusal reply (a short generic line in the dialogue without that button). The earlier version
   removed the button from a bare Service Refusal topic filter, which matched in daylight too. (2026-11-29)
+- mwpluginpatches (MWS-44) immersiveTravelHours: in open hours Take me to... opened the vanilla travel
+  menu. The engine check asked for `tes3.merchantService.travel`, which MWSE doesn't have (travel comes
+  from destinations, not a service flag), so it never ran and every click fell back to the bare filter,
+  which refused in daylight and handed the click to vanilla Travel. The check now leaves the service out
+  and runs in the Travel context. The test had stubbed a travel flag; it uses the real table now.
+  (2026-11-29)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not
