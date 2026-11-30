@@ -39,7 +39,7 @@ def test_world_model_tga_and_bmp_get_a_dds(tmp_path):
     issues, fixes = ah.check_folder(str(mod), m, str(df), set(), stats=st)
     got = todds(fixes)
     assert sorted(got) == ["Textures/tx_iron.bmp", "Textures/tx_odd.tga", "Textures/tx_strap.tga"]
-    assert got["Textures/tx_iron.bmp"] == {"convert": ".dds", "keep": True, "alpha": False}
+    assert got["Textures/tx_iron.bmp"] == {"convert": ".dds", "alpha": False}
     assert got["Textures/tx_strap.tga"]["alpha"] is True
     assert got["Textures/tx_odd.tga"]["size"] == (128, 64)
     assert st["mips_skipped"] == 1
@@ -48,18 +48,33 @@ def test_world_model_tga_and_bmp_get_a_dds(tmp_path):
     assert "Textures/tx_iron.bmp" not in todds(fixes)
 
 
-def test_apply_writes_a_mipmapped_dds_and_keeps_the_original(tmp_path):
+def junk_cmap_rle_tga(w, h):
+    """RLE, no colour map, but junk in the colour-map fields and a 1-byte image id (as Sable Dragon's)."""
+    px = bytes([10, 20, 30])
+    body = (bytes([0x80 | (w - 1)]) + px) * h
+    return struct.pack("<BBBHHBHHHHBB", 1, 0, 10, 0, 18988, 24, 0, 0, w, h, 24, 32) + b"x" + body
+
+
+def test_tga_read_ignores_colour_map_fields_without_a_colour_map():
+    w, h, bpp, rows = ah._tga_read(junk_cmap_rle_tga(64, 64))
+    assert (w, h, bpp) == (64, 64, 3) and rows[0][:3] == bytes([10, 20, 30]) and len(rows) == 64
+
+
+@pytest.mark.parametrize("name,data", [("tx_iron.bmp", bmp(128, 128)), ("tx_odd.tga", junk_cmap_rle_tga(128, 128))])
+def test_apply_writes_a_mipmapped_dds_and_moves_the_original_to_off(tmp_path, name, data):
     g, df = game(tmp_path)
     if not ah.MP.find_texconv(str(g)):
         pytest.skip("texconv.exe not found")
     mod = g / "staging" / "Gauntlets"
-    put(mod, "Meshes/a/gauntlet.nif", nif("tx_iron.bmp"))
-    src = put(mod, "Textures/tx_iron.bmp", bmp(128, 128))
+    put(mod, "Meshes/a/gauntlet.nif", nif(name))
+    src = put(mod, "Textures/" + name, data)
     _i, fixes = ah.check_folder(str(mod), m, str(df), set())
     done, skipped = ah.apply_folder(str(mod), fixes, m, str(g), "Gauntlets")
     assert (done, skipped) == (1, [])
-    out = (mod / "Textures/tx_iron.dds").read_bytes()
+    out = (mod / "Textures" / (name[:-4] + ".dds")).read_bytes()
     w, h, mips = m.dds_info(out[:148])[:3]
     assert (w, h) == (128, 128) and mips == 8 and out[84:88] == b"DXT1"
-    assert src.exists()
-    assert "Textures/tx_iron.bmp" not in todds(ah.check_folder(str(mod), m, str(df), set())[1])
+    assert not src.exists()
+    kept = ah.OL.find_original(str(mod), "Textures\\" + name)
+    assert kept and open(kept, "rb").read() == data
+    assert todds(ah.check_folder(str(mod), m, str(df), set())[1]) == {}

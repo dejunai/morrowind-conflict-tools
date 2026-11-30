@@ -1159,13 +1159,12 @@ def _tga_width(path):
 def _tga_read(data):
     """(width, height, bytes per pixel, rows top to bottom) of an uncompressed or RLE true-colour TGA."""
     id_len, cmap_type, kind = data[0], data[1], data[2]
-    cmap_len, cmap_depth = struct.unpack_from("<H", data, 5)[0], data[7]
     w, h = struct.unpack_from("<HH", data, 12)
     depth, desc = data[16], data[17]
     if cmap_type or kind not in (2, 10) or depth not in (24, 32):
         raise ValueError(f"not a 24/32-bit true-colour TGA (type {kind}, {depth} bits)")
     bpp = depth // 8
-    pos = 18 + id_len + cmap_len * ((cmap_depth + 7) // 8)
+    pos = 18 + id_len                         # no colour map (refused above): its spec fields are junk if set
     need = w * h * bpp
     if kind == 2:
         pixels = data[pos:pos + need]
@@ -2375,15 +2374,15 @@ def check_folder(root, m, data_dir=None, bsa_meshes=None, stats=None):
                     stats["mips_skipped"] = stats.get("mips_skipped", 0) + 1
             else:
                 w, h, bpp = _image_size(full)
-                job = {"convert": ".dds", "keep": True, "alpha": bpp == 32}
+                job = {"convert": ".dds", "alpha": bpp == 32}
                 pw, ph = _pow2(w), _pow2(h)
                 while max(pw, ph) > m.TEXTURE_MAX_EDGE:
                     pw, ph = max(4, pw // 2), max(4, ph // 2)
                 if w and (pw, ph) != (w, h):
                     job["size"] = (pw, ph)
                 issues.append(("WARN", rel, f"{low[-3:].upper()} a world model draws, without mipmaps (shimmers at a "
-                                            f"distance) -> a DXT DDS with mipmaps beside it, which the game loads "
-                                            f"in its place (the original stays)"))
+                                            f"distance) -> a DXT DDS with mipmaps, which the game loads in its "
+                                            f"place (the original kept in Off)"))
                 fixes.append(("tex", full, rel, job))
         elif top == "meshes" and low.endswith((".nif", ".kf")):
             try:
@@ -2906,6 +2905,16 @@ def apply_folder(root, fixes, m, game_dir, plugin_name, data_dir=None, run_id=No
                     res = run_tool(a + [full])
                     out = os.path.join(tmp, os.path.splitext(os.path.basename(full))[0] + job["convert"]
                                        if job.get("convert") else os.path.basename(full))
+                    if (res.returncode or not os.path.exists(out)) and full.lower().endswith(".tga"):
+                        # texconv refuses some TGAs (junk colour-map fields): read it ourselves, hand it a clean copy
+                        try:
+                            clean = os.path.join(tmp, "clean", os.path.basename(full))
+                            os.makedirs(os.path.dirname(clean), exist_ok=True)
+                            with open(clean, "wb") as f:
+                                f.write(_tga_write(*_tga_read(data)))
+                            res = run_tool(a + [clean])
+                        except (ValueError, IndexError, struct.error):
+                            pass
                     if res.returncode or not os.path.exists(out):
                         skipped.append(f"{rel} (texconv: {(res.stdout + res.stderr).strip()[-100:]})")
                         continue
@@ -2945,8 +2954,15 @@ def apply_folder(root, fixes, m, game_dir, plugin_name, data_dir=None, run_id=No
                 os.remove(full)
                 done += 1
                 continue
-            if kind == "tex" and job.get("keep"):        # the original stays; only the DDS beside it is new
-                m.replace_asset_in_place(os.path.splitext(full)[0] + job["convert"], new)
+            if kind == "tex" and job.get("convert"):     # a TGA/BMP: the DDS takes its place, the original goes to Off
+                target = os.path.splitext(full)[0] + job["convert"]
+                if os.path.exists(target):
+                    skipped.append(f"{rel} (a {job['convert'][1:].upper()} of that name exists already)")
+                    continue
+                _backup_in_mod(root, orig_rel.get(full, rel), full, plugin_name, FEATURE_OF[kind])
+                with open(target, "wb") as f:
+                    f.write(new)
+                os.remove(full)
                 done += 1
                 continue
             # only the original is kept: a backup that exists already (an earlier fix of this run, or a run

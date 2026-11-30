@@ -23,9 +23,11 @@ this rule were tested after release and are marked post-release.
 
 ### Added
 - vortex_tidy's asset check: a TGA or BMP under Textures\ that one of the mod's own world models draws gets a
-  DXT DDS with mipmaps beside it (power-of-two size, BC1 unless the image has alpha); the game loads the .dds
-  in its place, and the original stays. Skipped when a .dds of that name exists anywhere (the mod, another
-  staged mod, Data Files or a BSA), since a new one could change what is shown.
+  DXT DDS with mipmaps in its place (power-of-two size, BC1 unless the image has alpha); the game loads the
+  .dds for the .tga/.bmp name, and the original goes to Off like every other repair (--undo puts it back).
+  Skipped when a .dds of that name exists anywhere (the mod, another staged mod, Data Files or a BSA), since a
+  new one could change what is shown. A TGA texconv refuses (junk colour-map fields with no colour map, as in
+  The Sable Dragon) is read by the tools' own TGA reader and handed to texconv as a clean copy.
 - `--play --capture-logs` (also `Play Morrowind.bat --capture-logs`, which now passes its switches on to
   `--play`): when the game exits, a hidden watcher copies MWSE.log, `Data Files\MWSE\logs\`, Warnings.txt,
   the MGE XE / mgeHost64 / d3d / MSOC logs, Morrowind.ini and the Windows Application Error events for the
@@ -91,6 +93,8 @@ this rule were tested after release and are marked post-release.
   loose `.fnt` is read (`font_texture_problem` in `mwdialog_datatree.py`). (2026-11-30)
 
 ### Fixed
+- The tools' TGA reader skipped colour-map bytes a TGA without a colour map doesn't have, misreading such
+  files (splash screens and the new texture conversion).
 - A dry run (`--dry-run`) of mwdialog_check writes nothing into the game folder or Data Files, and
   the tools' caches are never kept beside Morrowind.ini. Run from outside the game install (the
   repository, or another copy of the tools), the asset check wrote `mwdialog_asset_cache.sqlite` into
