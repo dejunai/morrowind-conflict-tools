@@ -361,6 +361,12 @@ this rule were tested after release and are marked post-release.
   edited) and passed over while the player is in the cell the knock opened; leaving it or loading a game
   ends that. With Intruder's hours set to start when doors lock, a knock answered in the evening no longer
   turns the household hostile. (2026-11-30)
+- mwcriminal: knocks used the raw base disposition for an NPC behind the door. Such an NPC is usually not
+  loaded, so MWSE has no effective disposition for it, and an NPC at 30 in dialogue (50 base) passed the
+  "willing at 33" gate and answered nearly every knock. The disposition is now worked out the way the engine
+  does (OpenMW's getDerivedDisposition, game settings as installed): race, personality, faction reaction and
+  rank, bounty and disease. A loaded NPC still uses MWSE's own value. Changes made earlier in play
+  (ModDisposition, persuasion) are not known for an NPC that was never loaded. (2026-11-30)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not

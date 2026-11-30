@@ -1356,3 +1356,47 @@ def test_luajit_loadfile_mwcriminal():
         out = subprocess.run([LUAJIT, "-e", "assert(loadfile([[%s]]))" % path.replace("\\", "/")],
                              capture_output=True, text=True, cwd=ROOT)
         assert out.returncode == 0, name + "\n" + out.stdout + out.stderr
+
+
+def test_knock_uses_the_disposition_dialogue_shows():
+    # an NPC behind a door is usually not loaded: no instance, so no MWSE .disposition; it was read as the raw base
+    # disposition and a 30-in-dialogue NPC (50 base) answered nearly every knock. Now worked out as the engine does.
+    run(r'''
+local core = require("mwcriminal.core")
+local G = { fDispRaceMod = 5, fDispPersonalityBase = 50, fDispPersonalityMult = 0.5, fDispFactionRankMult = 0.5,
+  fDispFactionRankBase = 1, fDispFactionMod = 3, fDispCrimeMod = 0.02, fDispDiseaseMod = -10 }
+tes3.gmst = {}
+for k in pairs(G) do tes3.gmst[k] = k end
+tes3.findGMST = function(k) return { value = G[k] } end
+local dunmer = {}
+tes3.player.object.race = dunmer
+tes3.player.object.spells = { { isCommonDisease = true } }
+tes3.mobilePlayer.personality.current = 30
+tes3.mobilePlayer.bounty = 100
+local hlaalu = { playerJoined = false, getLowestJoinedReaction = function() return -2, { playerRank = 0 } end }
+local function unloaded(r) r.object.disposition = nil; r.object.baseDisposition = 50; r.object.race = dunmer
+  r.object.faction = hlaalu; return r end
+local nolar = unloaded(npc("nolar"))
+check(core.effectiveDisposition(nolar) == 27, "50 base +5 race -10 personality -6 faction -2 bounty -10 disease")
+check(core.effectiveDisposition({ object = { disposition = 64, baseDisposition = 50 } }) == 64,
+  "a loaded NPC: MWSE's own effective value")
+
+local house = door(cell("Balmora, Nolar House", true, { nolar }))
+check(core.opener(house, 20) == nil, "at 27 to the player, not willing to open (the raw 50 was)")
+tes3.mobilePlayer.personality.current = 100
+check(core.effectiveDisposition(nolar) == 62 and core.opener(house, 20) == nolar, "a likeable player is let in")
+local low = core.knockChance(nolar, 20)
+tes3.mobilePlayer.personality.current = 30
+check(core.knockChance(nolar, 20) < low, "the knock chance follows the same disposition")
+
+local guild = { playerJoined = true, playerRank = 2 }
+guild.reactions = { { faction = guild, reputation = 3 } }
+tes3.player.object.spells = {}; tes3.mobilePlayer.bounty = 0; tes3.mobilePlayer.personality.current = 50
+check(core.effectiveDisposition({ object = { baseDisposition = 40, faction = guild } }) == 40 + (0.5 * 2 + 1) * 3 * 3,
+  "a member: the faction's reaction to itself, at the player's rank")
+guild.playerExpelled = true
+check(core.effectiveDisposition({ object = { baseDisposition = 40, faction = guild } }) == 40, "expelled: no faction term")
+check(core.effectiveDisposition({ object = { baseDisposition = 95 } }) == 95, "nothing else applies: the base")
+tes3.mobilePlayer.personality.current = 0
+check(core.effectiveDisposition({ object = { baseDisposition = 10 } }) == 0, "never below 0")
+''')

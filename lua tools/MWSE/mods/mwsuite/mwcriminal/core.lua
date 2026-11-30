@@ -360,7 +360,7 @@ function core.opener(door, hour)
         local obj = ref.object
         local member = obj.faction ~= nil and obj.faction.playerJoined
         local fight = obj.aiConfig and obj.aiConfig.fight or 100
-        local disposition = obj.disposition or obj.baseDisposition or 0
+        local disposition = core.effectiveDisposition(ref)
         local willing = member or (not night and disposition >= 33)
         if willing and fight <= 75 and not obj.id:lower():find("child", 1, true) then
             local d = dest.marker and ref.position:distance(dest.marker.position) or 0
@@ -394,6 +394,57 @@ local function clamp(x, lo, hi)
     if x < lo then return lo end
     if x > hi then return hi end
     return x
+end
+
+local function gmst(id, default)
+    local g = tes3.gmst and tes3.gmst[id] and tes3.findGMST(tes3.gmst[id])
+    return g and tonumber(g.value) or default
+end
+
+local function playerDiseased(player)
+    local found = false
+    pcall(function()
+        for _, s in pairs(player.spells) do
+            if s.isCommonDisease or s.isBlightDisease then found = true; return end
+        end
+    end)
+    return found
+end
+
+--[[ The disposition an NPC would show the player in dialogue. MWSE has it (the NPC instance's .disposition) only
+    for a loaded NPC, and one behind a door usually isn't: it was read as the raw base disposition, so an NPC at
+    30 in dialogue (50 base) answered almost every knock. Worked out here the way the engine does
+    (OpenMW's MechanicsManager::getDerivedDisposition), with the game settings as installed: race, personality,
+    faction reaction and rank, bounty, disease. Changes made earlier in play (ModDisposition, persuasion) live on
+    the instance, so they are not known for an NPC that was never loaded. ]]
+function core.effectiveDisposition(ref)
+    local obj = ref and ref.object
+    if not obj then return 0 end
+    if obj.disposition ~= nil then return tonumber(obj.disposition) or 0 end
+    local x = tonumber(obj.baseDisposition) or 0
+    local player = tes3.player and tes3.player.object
+    if player and obj.race and player.race == obj.race then x = x + gmst("fDispRaceMod", 5) end
+    x = x + (statCurrent(tes3.mobilePlayer, "personality") - gmst("fDispPersonalityBase", 50))
+        * gmst("fDispPersonalityMult", 0.5)
+    local fac = obj.faction
+    if fac then
+        local reaction, rank = 0, 0
+        if fac.playerJoined then
+            if not fac.playerExpelled then               -- a member: the faction's reaction to itself
+                for _, r in ipairs(fac.reactions or {}) do if r.faction == fac then reaction = r.reputation end end
+                rank = fac.playerRank or 0
+            end
+        else                                            -- not a member: its worst reaction to a faction the player joined
+            local low, lowFac = fac:getLowestJoinedReaction()
+            if low then reaction, rank = low, lowFac and lowFac.playerRank or 0 end
+        end
+        x = x + (gmst("fDispFactionRankMult", 0.5) * rank + gmst("fDispFactionRankBase", 1))
+            * gmst("fDispFactionMod", 3) * reaction
+    end
+    local bounty = tes3.mobilePlayer and tonumber(tes3.mobilePlayer.bounty) or 0
+    x = x - gmst("fDispCrimeMod", 0) * bounty
+    if player and playerDiseased(player) then x = x + gmst("fDispDiseaseMod", -10) end
+    return clamp(x, 0, 100)
 end
 
 --[[ Chance a willing NPC actually opens, after the 3 s wait.
@@ -431,7 +482,7 @@ function core.knockChance(who, hour)
     if floorPct > capPct then floorPct, capPct = capPct, floorPct end
     local cap, floor = capPct / 100, floorPct / 100
     local obj = who and who.object or {}
-    local disposition = tonumber(obj.disposition or obj.baseDisposition) or 0
+    local disposition = core.effectiveDisposition(who)
     local player = tes3.mobilePlayer
     local speech = statCurrent(player, "speechcraft")
     local pers = statCurrent(player, "personality")
