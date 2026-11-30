@@ -343,6 +343,12 @@ this rule were tested after release and are marked post-release.
   `cellChanged`, in the middle of the cell load, and the rest of the load cut it off. It now starts on the
   next frame (a real-time timer), still at the arrival door, or beside the player if that door is gone by
   then. (2026-11-30)
+- mwcriminal: evening locks locked Seyda Neen's PrisonMarker (Morrowind.esm), a door object whose
+  destination is the Census and Excise Office. The lock (FLTV) was saved on a marker with no 3D, and every
+  save holding it crashed on load (EXCEPTION_ACCESS_VIOLATION in RecordsHandler::readSaveMasterList). A
+  location marker (`object.isLocationMarker`) is now never locked or unlocked, even with an old
+  mwcriminalLocked mark: tes3.unlock leaves a lock node too, and that is saved. Saves made before this
+  still hold the lock. (2026-11-30)
 - mwpluginpatches (MWS-49) emptyBarterHide: after a topic click the hidden Barter button came back
   drawn but dead (17:36 PT). The engine shows and lays out the button when it rebuilds the topics; the
   update hook hid it after that layout. A re-hide now asks for one menu layout on the next frame (not

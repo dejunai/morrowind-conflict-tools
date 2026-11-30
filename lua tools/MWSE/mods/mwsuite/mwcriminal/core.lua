@@ -254,6 +254,9 @@ end
 
 -- apply the evening rule to one door; if mwcriminal no longer manages it, drop only our own lock
 function core.applyEveningDoor(door, hour)
+    -- PrisonMarker is a door with a destination; any lock node on it (even tes3.unlock's) is saved, and a save
+    -- holding one crashed on load. Never lock or unlock a location marker, whatever its old data says.
+    if door.object.isLocationMarker then return false end
     local verdict = core.lockVerdict(door, hour)
     if verdict then
         return core.applyVerdict(door, verdict)

@@ -315,6 +315,27 @@ check(home.data.mwcriminalLocked, "mwcriminal remembers its own lock")
 hour(9)
 check(activate(home) == nil and not home.locked and not home.data.mwcriminalLocked, "its own lock is removed by day")
 
+-- PrisonMarker is a door with a destination; a lock on it (no 3D) crashed every save that loaded it (2026-11-30)
+local office = cell("Balmora, Census Office", true, { npc("clerk") })
+local prison = door(office, {})
+prison.object.id = "PrisonMarker"
+prison.object.isLocationMarker = true
+local front = door(office, {})
+hour(23)
+activate(prison)
+check(not prison.locked, "a location marker door is never evening-locked")
+prison.data.mwcriminalLocked = true      -- a save from before the fix: our old mark is on it
+local unlocks, realUnlock = 0, tes3.unlock
+tes3.unlock = function(p) if p.reference == prison then unlocks = unlocks + 1 end return realUnlock(p) end
+hour(9)
+activate(prison)
+check(unlocks == 0, "nor unlocked: an unlock leaves a lock node, which the save keeps")
+tes3.unlock = realUnlock
+hour(23)
+check(activate(front) == false and front.locked, "an ordinary door into the same office still locks")
+hour(9)
+activate(front)
+
 local away = npc("traveller")
 local empty = door(cell("Balmora, Traveller House", true), { owner = away.object })
 hour(12)
