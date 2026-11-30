@@ -4845,11 +4845,13 @@ def auto_merge_blacklist_starter_text():
     return "\n".join(lines + list(AUTO_MERGE_BLACKLIST_DEFAULT)) + "\n"
 
 
-def read_auto_merge_blacklist(game_dir):
+def read_auto_merge_blacklist(game_dir, dry_run=False):
     """Lowercased plugin names from the auto-merge blacklist (blank lines and ; or # comments skipped).
-    If the file is missing it is created with AUTO_MERGE_BLACKLIST_DEFAULT; an existing file is never
-    overwritten or added to."""
+    If the file is missing it is created with AUTO_MERGE_BLACKLIST_DEFAULT (a dry run only uses the default and
+    writes nothing); an existing file is never overwritten or added to."""
     path = MP.state_path(game_dir, AUTO_MERGE_BLACKLIST)
+    if not os.path.exists(path) and dry_run:
+        return {s.lower() for s in AUTO_MERGE_BLACKLIST_DEFAULT}
     if not os.path.exists(path):
         try:
             folder = os.path.dirname(os.path.abspath(path))
@@ -4935,7 +4937,7 @@ def run_auto_merge(args, plugins, bsas, data_dirs):
     is_master_of_other = {m.lower() for k, pr in profs.items() if k not in ours for m in pr["masters"]}
     lua_names = lua_named_plugins(data_dir)
     other_merges = {o.lower() for o in rec}
-    blacklist = read_auto_merge_blacklist(game_dir)
+    blacklist = read_auto_merge_blacklist(game_dir, dry_run=bool(getattr(args, "dry_run", False)))
     reasons = {}
     cands = []
     for n, _p in order:
@@ -7588,7 +7590,7 @@ def fix_cell_winners(args, plugins, report=None):
             count_title("mwdialog_check - pathgrids", done, total)
             print(f"  Pathgrids: checking {done}/{total} outdoor cells for paths into objects...",
                   end="\n" if done == total else "\r", flush=True)
-        pg_cache_path = MP.state_path(game_dir, PATHGRID_CACHE_FILE)
+        pg_cache_path = MP.cache_path(game_dir, PATHGRID_CACHE_FILE)
         pg_cache = load_pathgrid_cache(pg_cache_path)
         if ext_pathgrids:
             begin_count()

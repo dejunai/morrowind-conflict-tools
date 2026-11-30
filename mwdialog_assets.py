@@ -200,7 +200,7 @@ class AssetCache:
 
     def __init__(self, game_dir):
         self.game_dir = game_dir
-        self.path = MP.state_path(game_dir, CACHE_DB)
+        self.path = MP.cache_path(game_dir, CACHE_DB)  # never the game folder itself (a dry run writes it)
         self.d = {}                  # key -> [stamp, result as JSON text]
         self._dec = {}               # key -> result, decoded on first use
         self._dirty = {}             # key -> (stamp, text), or None for a deleted key, not yet written

@@ -45,8 +45,26 @@ this rule were tested after release and are marked post-release.
   vs Character Sound Overhaul) and shared library code (identical in 3 or more mods), and writes
   `reports/lua_dupes.md`. The sqlite cache lives in `generated/`, not under Data Files. Mods
   are not modified. (2026-11-29)
+- `mwstranded_data.json` (`--cell-conflicts`) gives each interior `rebuiltBy`, the plugins that rebuilt
+  it in load order, and an object to move that is not a door `to`, `[x, y, z]`: where it stands in the
+  rebuilt layout, when the rebuilding plugin moved the whole layout by one offset (at least 4 objects of
+  the old layout found again in the new one, three in four of them moved alike, by 64 units or more).
+  mwstranded uses `to` first, as before; without it, it still looks along the path grid from the way in.
+  Both are additions to version 1: `to` is left out when there is none, and older lists still load.
+  (2026-11-29)
 
 ### Fixed
+- A dry run (`--dry-run`) of mwdialog_check writes nothing into the game folder or Data Files, and
+  the tools' caches are never kept beside Morrowind.ini. Run from outside the game install (the
+  repository, or another copy of the tools), the asset check wrote `mwdialog_asset_cache.sqlite` into
+  the game folder; the master check's `mwdialog_mastercheck_cache.json` and
+  `mwdialog_mastercheck_facts.json`, the object and pathgrid caches and a dry run's
+  `mwdialog_soundfix_report.txt` went there too, and a dry run made `mwdialog_auto-merge.blacklist.txt`
+  when it was missing. The caches now go where the tools keep their own files: `conflict-tools\generated\`
+  when installed in the game, the folder a caller such as MWManager routes them to, or else
+  `generated\game-<name>-<hash>\` beside the tools, one folder per game. A dry run uses the blacklist's
+  default without writing it. A cache an older run left in the game folder is no longer used; delete it
+  when you like. (2026-11-29)
 - Inventory icons are checked the way the game looks for them. A `.tga` or `.bmp` name is also
   found as `.dds`, but a `.dds` name is never found as `.tga`, so a record naming `x.dds` with only
   `x.tga` there shows the default icon. The check matched icons by name without extension and

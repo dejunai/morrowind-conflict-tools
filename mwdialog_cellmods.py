@@ -450,6 +450,10 @@ PERFORMERS_DATA = "mwperformers_data.json"    # Data Files\MWSE\config\, read by
 # who performs, the same rule as mwperformers: an NPC whose model or script names a performer
 PERFORMER_MODEL_WORDS = ("bard", "lute", "drum", "perform", "musician")
 PERFORMER_SCRIPT_WORDS = PERFORMER_MODEL_WORDS + ("minstrel",)
+LAYOUT_ANCHORS_MIN = 4        # "to" in mwstranded_data.json: at least this many objects of the old layout found again...
+LAYOUT_ANCHOR_AGREE = 0.75    # ...this share of them moved by the same offset...
+LAYOUT_ANCHOR_SLACK = 32.0    # ...give or take this much on each axis...
+LAYOUT_MIN_SHIFT = 64.0       # ...and the layout moved at least this far (else the old spot is the new one)
 STRANDED_DATA = "mwstranded_data.json"        # Data Files\MWSE\config\, read by the mwstranded MWSE mod
 
 STRANDED_MOVE_TAGS = {"NPC_", "CREA", "LEVC", "CONT"} | ITEM_TAGS | {"MISC", "WEAP", "LEVI"}
@@ -505,7 +509,7 @@ def object_info(order):
     key = tuple(parts)
     if key in _OBJECT_INFO:
         return _OBJECT_INFO[key]
-    cache_path = MP.state_path(os.path.dirname(os.path.dirname(os.path.abspath(order[0][1]))),
+    cache_path = MP.cache_path(os.path.dirname(os.path.dirname(os.path.abspath(order[0][1]))),
                               OBJECT_CACHE_FILE) if order else None
     version, cached = _parser_version(), {}
     if cache_path:
@@ -612,6 +616,47 @@ def write_performer_data(args, order, ref_hist, labels):
     return count
 
 
+def layout_offset(refs, gone, rebuilder, base_plugin):
+    """(dx, dy, dz) by which `rebuilder` moved an interior's layout, or None. The old layout is what it deleted
+    (else, a layout built beside the original, base_plugin's objects); each of those is paired with the nearest
+    unpaired object of the same id the rebuilder placed. When at least LAYOUT_ANCHORS_MIN pairs, and at least
+    LAYOUT_ANCHOR_AGREE of them, moved by the same offset (LAYOUT_ANCHOR_SLACK on each axis) and that offset is
+    LAYOUT_MIN_SHIFT or more, that offset (the median, rounded) is the answer; anything less sure is None."""
+    old = sorted((v for bk, v in refs.items() if bk in gone), key=lambda v: (v[0].lower(), v[1], v[2], v[3]))
+    if not old:
+        old = sorted((v for v in refs.values() if v[4] == base_plugin and v[4] != rebuilder),
+                     key=lambda v: (v[0].lower(), v[1], v[2], v[3]))
+    new = defaultdict(list)
+    for bk, v in refs.items():
+        if v[4] == rebuilder and bk not in gone:
+            new[v[0].lower()].append(v)
+    used, moves = set(), []
+    for v in old:
+        best = None
+        for j, w in enumerate(new.get(v[0].lower(), ())):
+            if (v[0].lower(), j) in used:
+                continue
+            d2 = (w[1] - v[1]) ** 2 + (w[2] - v[2]) ** 2 + (w[3] - v[3]) ** 2
+            if best is None or d2 < best[0]:
+                best = (d2, j, w)
+        if best:
+            used.add((v[0].lower(), best[1]))
+            w = best[2]
+            moves.append((w[1] - v[1], w[2] - v[2], w[3] - v[3]))
+    if len(moves) < LAYOUT_ANCHORS_MIN:
+        return None
+
+    def median(xs):
+        xs = sorted(xs)
+        n = len(xs)
+        return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2.0
+    off = tuple(median([mv[i] for mv in moves]) for i in range(3))
+    agree = sum(1 for mv in moves if all(abs(mv[i] - off[i]) <= LAYOUT_ANCHOR_SLACK for i in range(3)))
+    if agree < LAYOUT_ANCHOR_AGREE * len(moves) or math.sqrt(sum(c * c for c in off)) < LAYOUT_MIN_SHIFT:
+        return None
+    return tuple(round(c) for c in off)
+
+
 def report_rearranged(order, own_pos, deletions, new_objs, labels, pos, name_of, deps, cells_of,
                       doors=None, arrivals=None, lost=None):
     """--cell-conflicts: interiors a plugin has rebuilt (deleted much of the original, or built a new
@@ -623,7 +668,9 @@ def report_rearranged(order, own_pos, deletions, new_objs, labels, pos, name_of,
         (the Clean Tales / Vennin's Addamasartus kind)
     doors: interior key -> [((x, y, z) of a door there, destination cell (lower), (x, y, z, z-rot) arriving)];
     arrivals: cell name (lower) -> [(x, y, z, z-rot)] where the doors into it land; lost: filled with
-    (interior, object, x, y, z, plugin, arrival) for each stranded object."""
+    (interior, object, x, y, z, plugin, arrival, rebuilt_by, to) for each stranded object: rebuilt_by the
+    names of the plugins that rebuilt the interior (load order), to (x, y, z) where the object stands in the
+    rebuilt layout when one plugin moved the whole layout by an offset layout_offset is sure of, else None."""
     doors = doors or {}
     arrivals = arrivals or {}
     lost = lost if lost is not None else []
@@ -729,6 +776,8 @@ def report_rearranged(order, own_pos, deletions, new_objs, labels, pos, name_of,
             if group_at(*d_to[:3]) in live:
                 arrival = d_to
                 break
+        rebuilt_by = [name_of.get(r, r) for r in rw]
+        shift = layout_offset(refs, gone, rw[0], plugins[0] if plugins else None) if len(rw) == 1 else None
         for pl in plugins:
             if pl in reworkers:
                 continue
@@ -746,7 +795,8 @@ def report_rearranged(order, own_pos, deletions, new_objs, labels, pos, name_of,
                                            f"placed for the original layout, which {who} rebuilt, and are cut "
                                            f"off from it (e.g. {ex})"))
                 for o, x, y, z in stranded:
-                    lost.append((label, o, x, y, z, name_of.get(pl, pl), arrival))
+                    to = (x + shift[0], y + shift[1], z + shift[2]) if shift else None
+                    lost.append((label, o, x, y, z, name_of.get(pl, pl), arrival, rebuilt_by, to))
         if not any(f[1] == label for f in findings):
             findings.append((0, label, "rebuilt by " + "; ".join(f"{name_of.get(r, r)} ({why})"
                                                                 for r, why in reworkers.items())))
@@ -773,12 +823,18 @@ def write_stranded_data(args, order, lost):
              shrine: the player can still use them; their scripts run on them wherever they stand)
       hide   unscripted scenery (walls, rocks, furniture, lights...): disabled, never deleted
       leave  what would be moved, in a place with no way into its rebuilt layout to bring it to
+    Each interior also has "rebuiltBy" (the plugins that rebuilt it, in load order), and an object to move
+    that is not a door has "to" ([x, y, z]) when the rebuild moved the whole layout by an offset
+    layout_offset is sure of: the spot it stands at in the rebuilt layout. Readers of the older file without
+    them keep working (both are additions; "to" is left out, never null, when there is none).
     The doors elsewhere that arrive among these objects are sent to the rebuilt layout by the Cell Fixes
     patch (--fix), or removed there when the place has no way in to send them to."""
     data_dir = os.path.abspath(args.data_dir)
     tag_of, _model_of, scripted = object_info(order)
     cells, counts = {}, defaultdict(int)
-    for label, oid, x, y, z, plugin, arrival in lost:
+    for entry in lost:
+        label, oid, x, y, z, plugin, arrival = entry[:7]
+        rebuilt_by, to = (tuple(entry[7:9]) + (None, None))[:2]
         t = tag_of.get(oid.lower(), "")
         if t in STRANDED_KEEP_TAGS:
             act = "leave"
@@ -788,8 +844,12 @@ def write_stranded_data(args, order, lost):
             act = "hide"
         counts[act] += 1
         c = cells.setdefault(label.lower(), {
-            "arrival": [round(v, 1) for v in arrival] if arrival else None, "objects": []})
-        c["objects"].append({"id": oid, "pos": [x, y, z], "from": plugin, "type": t, "action": act})
+            "arrival": [round(v, 1) for v in arrival] if arrival else None, "rebuiltBy": list(rebuilt_by or ()),
+            "objects": []})
+        o = {"id": oid, "pos": [x, y, z], "from": plugin, "type": t, "action": act}
+        if to and act == "move" and t != "DOOR":
+            o["to"] = [round(v) for v in to]
+        c["objects"].append(o)
     out_dir = os.path.join(data_dir, "MWSE", "config")
     os.makedirs(out_dir, exist_ok=True)
     payload = {"version": 1, "generated": time.strftime("%Y-%m-%d %H:%M:%S"),
