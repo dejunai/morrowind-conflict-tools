@@ -22,6 +22,9 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- mwcustomclasspersistence: the race, sex, face and hair accepted in the race menu are saved and picked again
+  the first time that menu opens in a later new game (can still be changed there; MCM "Remember race, sex,
+  face and hair", on by default with the mod).
 - `--cell-conflicts` / mwcollide: unrelated objects that clip are spread, never hidden. The data file's new
   `spread` part lists loose, unscripted items within 64 units of an unrelated mod's visible object (the later
   mod's item when both are items; never ivy, webs, banners, rugs and other mostly empty shapes). In the game,
