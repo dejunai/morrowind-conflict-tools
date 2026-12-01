@@ -125,6 +125,30 @@ function core.npcAlive(npc)
     return not (ref and ref.isDead == true)   -- an owner that can't be found is treated as alive
 end
 
+-- a home whose household is all dead: no one is left to lock its door. Its references are only in memory while
+-- the cell is (or was lately) loaded, so what was seen is kept in the player's save, by cell id, until someone
+-- alive is seen there again.
+function core.householdDead(cell)
+    local living, dead = 0, 0
+    for ref in cell:iterateReferences(tes3.objectType.npc) do
+        if alive(ref) then living = living + 1 elseif ref.isDead == true then dead = dead + 1 end
+    end
+    local seen = tes3.player and tes3.player.data
+    if seen then
+        seen.mwcriminalDeadHomes = seen.mwcriminalDeadHomes or {}
+        seen = seen.mwcriminalDeadHomes
+    end
+    if living > 0 then
+        if seen then seen[cell.id] = nil end
+        return false
+    end
+    if dead > 0 then
+        if seen then seen[cell.id] = true end
+        return true
+    end
+    return seen ~= nil and seen[cell.id] == true
+end
+
 local function inside(npc, cell)
     for _, ref in ipairs(core.livingNPCs(cell)) do
         if ref.baseObject == npc or ref.object == npc then return true end
@@ -293,6 +317,7 @@ function core.lockVerdict(door, hour)
     end
     local here = place(src)
     if not here or place(dest) ~= here or core.matchesAny(dest.id, SKIP_NAMES) then return trespass and "lock" or nil end
+    if core.householdDead(dest) then return "open" end   -- no one left alive to lock it
     if #core.livingNPCs(dest) == 0 then
         -- an empty room we can see stays open; a dest that is not loaded may still
         -- have people inside, so after hours it is locked (Vivec shops off a hall)

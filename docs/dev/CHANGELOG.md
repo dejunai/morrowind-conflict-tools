@@ -41,6 +41,9 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- mwcriminal evening locks: a home with no owner on its door whose household is all dead is no longer locked
+  (no one is left to lock it). What is seen is kept in the save per cell, so it stays open after the interior
+  leaves memory, until someone alive is seen there again.
 - README: `--collide-radius` still described the old rule (anything within 32 units hidden).
 
 ## [0.96-beta] - 2026-11-30

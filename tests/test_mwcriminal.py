@@ -347,6 +347,19 @@ local deadHome = door(cell("Balmora, Victim House", true), { owner = corpse.obje
 hour(21)
 check(activate(deadHome) == nil and not deadHome.locked, "a dead owner's home is unlocked, even a plugin lock")
 
+tes3.player.data = {}
+local wiped = cell("Balmora, Wiped House", true, { npc("w1", { dead = true }), npc("w2", { dead = true }) })
+local wipedDoor = door(wiped, { locked = true })
+hour(23)
+check(activate(wipedDoor) == nil and not wipedDoor.locked, "no owner on the door, everyone inside dead: no one locks it")
+wiped.actors = {}                            -- the interior is no longer in memory
+check(activate(wipedDoor) == nil and not wipedDoor.locked, "remembered once seen: still open")
+local lived = door(cell("Balmora, Lived House", true, { npc("l1", { dead = true }), npc("l2") }))
+check(activate(lived) == false and lived.locked, "one resident still alive: it locks")
+fireKnock()
+tes3.player.data = nil
+hour(21)
+
 local guild = { objectType = tes3.objectType.faction }
 local hall = door(cell("Balmora, Guild of Fighters", true, { npc("smith") }), { owner = guild, access = true, locked = true })
 activate(hall)
