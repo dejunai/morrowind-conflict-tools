@@ -683,6 +683,13 @@ event.register(tes3.event.modConfigReady, function()
             configName = "mwperformers_data",
             noun = "performers",
             byCell = true,                 -- each place is the header, its performers under it with their plugin
+            cells = function(data)         -- only places with more than one performer: the rest have nothing to pick
+                local shared = {}
+                for key, list in pairs(data.cells) do
+                    if type(list) == "table" and #list > 1 then shared[key] = list end
+                end
+                return shared
+            end,
             describe = function(e)
                 local from = (type(e.from) == "string" and e.from ~= "") and e.from or "(unknown plugin)"
                 return listPages.objectName(e.id) .. " - " .. from
@@ -690,7 +697,8 @@ event.register(tes3.event.modConfigReady, function()
             note = "In any place with more than one bard, one of them is picked at random to perform, once for each "
                 .. "playthrough: it stays the same on every visit in that game, and a new game picks again.",
             summary = function(data, total, nMods, nCells)
-                return string.format("%d performer(s) in %d place(s), from %d plugin(s), listed %s. Each place below "
+                return string.format("%d performer(s) in %d place(s) with more than one, from %d plugin(s), listed %s "
+                    .. "(places with a single performer are not shown). Each place below "
                     .. "lists its performers, each with the plugin that placed them (or made them perform). One "
                     .. "performer per place is %s (Settings page).", total, nCells, nMods,
                     tostring(data.generated or "?"), config.enabled and "on" or "off")

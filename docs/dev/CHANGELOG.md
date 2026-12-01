@@ -36,6 +36,10 @@ this rule were tested after release and are marked post-release.
   spot it stays. Items already moved from where their mod put them are left alone; switched off or no longer
   listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
 
+### Changed
+- mwperformers MCM: "Listed Performers" shows only places with more than one performer (the others have no one
+  to pick between); the summary says so.
+
 ### Fixed
 - README: `--collide-radius` still described the old rule (anything within 32 units hidden).
 
