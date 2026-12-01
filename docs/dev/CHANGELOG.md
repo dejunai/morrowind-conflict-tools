@@ -22,6 +22,8 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- mwconsole: a "Clear stuck combat" quick key (unbound by default) for when the engine keeps the player in
+  combat after every fight is over: every actor on the player's hostile list stops combat, then the player.
 - mwcustomclasspersistence: the race, sex, face and hair accepted in the race menu are saved and picked again
   the first time that menu opens in a later new game (can still be changed there; MCM "Remember race, sex,
   face and hair", on by default with the mod).

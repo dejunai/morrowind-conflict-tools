@@ -160,11 +160,11 @@ function mcm.build(main)
 
     local tog = page:createCategory("Quick toggle keys")
     tog:createOnOffButton({ label = "Quick toggle keys (master switch)",
-        description = "Lets the keys below run ResetActors, ToggleCollision and ToggleMenus. They never fire while you're typing or in a menu.",
+        description = "Lets the keys below run ResetActors, ToggleCollision, ToggleMenus and clear stuck combat. They never fire while you're typing or in a menu.",
         variable = var(config.toggles, "on"), callback = function() toggles.update() end })
     for _, t in ipairs(toggles.LIST) do
         tog:createKeyBinder({ label = "Key: " .. t.label,
-            description = "Unbound by default. Runs " .. t.command .. " when pressed (exact modifiers).",
+            description = "Unbound by default. When pressed (exact modifiers), " .. (t.what or ("runs " .. t.command)) .. ".",
             variable = var(config.toggles, t.key), allowCombinations = true,
             callback = function() toggles.update() end })
     end
