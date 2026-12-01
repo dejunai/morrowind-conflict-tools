@@ -265,6 +265,7 @@ end
 
 local function wrapCallback(callback)
     return function(...)
+        if not armed then return callback(...) end    -- a repeating timer keeps calling: pass-through once disarmed
         beginPass()
         return finish(pcall(callback, ...))
     end
