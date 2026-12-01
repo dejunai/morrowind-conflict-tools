@@ -246,6 +246,16 @@ local function recover(e)
     tes3.setAIFollow({ reference = ref, target = tes3.player })
 end
 
+-- the recovery timer is not always in the save (2026-12-01: Jiub's saves kept the collapsed mark but no timer, and
+-- he stood where he fell for good), so a collapsed actor gets it again whenever it is loaded into the world
+local function rearmRecovery(ref)
+    if ref and ref.data and ref.data.mwcompanionsCollapsed then
+        timer.start({ type = timer.simulate, duration = 3, callback = "mwcompanions:recover", data = { id = ref.id } })
+    end
+end
+
+local function onMobileActivated(e) rearmRecovery(e.reference) end
+
 -- escorts can't die: a killing blow drains fatigue to zero, they stay down while the fight lasts, then get up.
 -- Only escorts down right now are listed (bounded, cleared on recovery; a load drops it and fatigue regenerates).
 -- Kept as safe handles: a downed escort's cell can unload mid-fight, and its old mobile must not be touched then.
@@ -464,6 +474,7 @@ event.register(tes3.event.initialized, function()
     event.register(QL_PICK, onQuickLootPick, { filter = tes3.objectType.creature, priority = 1000 })
     event.register(QL_REACTIVATE, onQuickLootReactivate, { priority = 1000 })
     event.register(tes3.event.cellChanged, onCellChanged)
+    event.register(tes3.event.mobileActivated, onMobileActivated)
     core.rebuildPluginLists()
     readAttendMeHotkey()
     if config.enabled then warnOverlaps() end
@@ -476,6 +487,9 @@ event.register(tes3.event.loaded, function()
     ordering = false
     lastLog, logCount = {}, 0
     restartTick()
+    for _, cell in ipairs(tes3.getActiveCells()) do      -- actors already in the world when the save loaded
+        for ref in cell:iterateReferences({ tes3.objectType.npc, tes3.objectType.creature }) do rearmRecovery(ref) end
+    end
 end)
 event.register("mwcompanions:changed", function()
     core.rebuildPluginLists()            -- the excluded plugins may have changed in the Mod Config menu

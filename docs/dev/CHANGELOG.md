@@ -41,6 +41,9 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- mwcompanions resilient followers: a collapsed companion whose recovery timer was not in the save stayed on
+  wander where it fell, for good (Jiub, found in the water off Seyda Neen). Its recovery is now started again
+  when the save loads and whenever it comes into a loaded cell.
 - mwcriminal evening locks: a home with no owner on its door whose household is all dead is no longer locked
   (no one is left to lock it). What is seen is kept in the save per cell, so it stays open after the interior
   leaves memory, until someone alive is seen there again.

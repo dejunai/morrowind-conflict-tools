@@ -65,6 +65,7 @@ tes3 = {
   refs = {},
   menuMode = function() return false end,
   getReference = function(id) return tes3.refs[id] end,
+  getActiveCells = function() return activeCells or {} end,
   positionCell = function(p) positioned[#positioned + 1] = p; p.reference.position = p.position; p.reference.cell = p.cell end,
   setAIWander = function(p) p.reference.mobile.package = { type = tes3.aiPackage.wander } end,
   setAIFollow = function(p) p.reference.mobile.package = { type = tes3.aiPackage.follow, targetActor = tes3.mobilePlayer } end,
@@ -291,6 +292,31 @@ check(s.resistedPercent == 100, "harmful spells between friends are resisted")
 s = { caster = tes3.player, target = f.reference, effect = { object = { isHarmful = false, id = 75 } }, resistedPercent = 0 }
 handlers.spellResist(s)
 check(s.resistedPercent == 0, "healing still lands")
+''')
+
+
+def test_collapsed_companion_gets_up_after_a_load_without_its_timer():
+    run(r'''
+on("resilient")
+local j = actor("jiub", { package = "wander", data = { mwcompanionsCollapsed = true } })
+activeCells = { { iterateReferences = function()
+  local done = false
+  return function() if not done then done = true; return j.reference end end
+end } }
+timers = {}
+handlers.loaded()                                   -- the save kept the mark, not the timer
+local t = timers[#timers]
+check(t and t.p.callback == "mwcompanions:recover" and t.p.data.id == "jiub", "a loaded save re-arms the recovery")
+handlers["timer:mwcompanions:recover"]({ timer = { data = t.p.data } })
+check(j.package.type == tes3.aiPackage.follow and not j.reference.data.mwcompanionsCollapsed, "and he follows again")
+activeCells = nil
+j.reference.data.mwcompanionsCollapsed = true
+timers = {}
+handlers.mobileActivated({ reference = j.reference })
+check(#timers == 1 and timers[1].p.callback == "mwcompanions:recover", "so does coming into a loaded cell")
+timers = {}
+handlers.mobileActivated({ reference = actor("other").reference })
+check(#timers == 0, "nothing for an actor that is not collapsed")
 ''')
 
 
