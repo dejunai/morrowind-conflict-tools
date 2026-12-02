@@ -14,7 +14,7 @@ import mwdialog_scriptfix as SF  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, "tools", "MWRecompile", "MWRecompile.exe")
-pytestmark = pytest.mark.skipif(not os.path.isfile(EXE), reason="MWRecompile not available")
+pytestmark = pytest.mark.skipif(os.name != "nt" or not os.path.isfile(EXE), reason="MWRecompile (Windows) not available")
 
 LOOP = 'Begin LoopScript\r\nshort done\r\nif ( GetSoundPlaying "Hum" == 0 )\r\n\tPlayLoopSound3DVP "Hum" 0.5, 1.0\r\nendif\r\nEnd\r\n'
 SHOT = 'Begin ShotScript\r\nif ( GetSoundPlaying "Bell" == 0 )\r\n\tPlaySound3D "Bell"\r\nendif\r\nEnd\r\n'

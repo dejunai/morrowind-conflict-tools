@@ -735,9 +735,13 @@ A bare `--full` (not `--dry-run`, no `--preserve-saves`) that finds `.ess` saves
 ### `basic` (the bare flag)
 
 - **Topic renames** (`apply_plan`): nameless topics keep no name; a rename would move their responses to another topic.
-- **ScriptFix** (`--scriptfix`, and inside `--fix`): not built, since it adds script variables a saved game holds values for. `--scriptfix` on its own exits 1; `--fix` prints "Sound-script patch: not rebuilt". `--scriptfix-undo` and `--scriptfix-report` still work.
+- **ScriptFix** (`--scriptfix`, and inside `--fix`): not built, since it adds script variables a saved game holds values for. `--scriptfix` on its own exits 1; `--fix` prints "Script-fix patch: not rebuilt". `--scriptfix-undo` and `--scriptfix-report` still work.
 - **Cell Fixes** (`keeps_deletions`): a rebuild of `mwdialog_check Cell Fixes.esp`, or its removal when no rebuilt interior is chosen any more, is skipped when the new build would no longer delete an object the current build deletes while every plugin it was built on is still active (the object would come back beside the copy the save has). "Built on" is the active plugins recorded in `mwdialog_patch_inputs.json` (else the patch's masters). When one of them is gone, the rebuild goes ahead (keeping the old build would leave a missing master, or delete an object whose other copy went with that plugin). This also covers the start-of-run rebuild by `release_lost_doubles`.
 - **Old Performers patch**: an earlier version's `mwdialog_check Performers Patch.esp` is not set aside.
+- **Still done in `basic`:** Cell Fixes is rebuilt (only the case above is held back), so a new build can delete
+  more objects mid-playthrough: objects left hanging in the sky, doubled objects. It can also give owners to
+  things a mod added with none, and put together objects one mod moved and another replaced. A save made
+  before keeps its own copies of objects it has already loaded. Only `strict` leaves Cell Fixes as it is.
 
 ### `strict` (everything in `basic`, and)
 

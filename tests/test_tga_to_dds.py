@@ -1,5 +1,6 @@
 """A TGA/BMP texture a mod's own world model draws gets a mipmapped DXT DDS beside it (the game loads the .dds in
 its place), unless a .dds of that name exists anywhere already."""
+import os
 import struct
 
 import pytest
@@ -82,8 +83,8 @@ def test_tga_read_ignores_colour_map_fields_without_a_colour_map():
                          ids=["bmp", "tga-junk-colour-map", "tga-palette"])   # short: pytest puts the id in the env
 def test_apply_writes_a_mipmapped_dds_and_moves_the_original_to_off(tmp_path, name, data):
     g, df = game(tmp_path)
-    if not ah.MP.find_texconv(str(g)):
-        pytest.skip("texconv.exe not found")
+    if os.name != "nt" or not ah.MP.find_texconv(str(g)):
+        pytest.skip("texconv.exe (Windows) not found")
     mod = g / "staging" / "Gauntlets"
     put(mod, "Meshes/a/gauntlet.nif", nif(name))
     src = put(mod, "Textures/" + name, data)

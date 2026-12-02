@@ -65,6 +65,17 @@ this rule were tested after release and are marked post-release.
   listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
 
 ### Changed
+- Review of 0.96-beta (Perplexity):
+  - Cell Fixes' objects-adrift rule also keeps a build in the sky. Four or more of one plugin's high objects
+    within 2048 units of each other, at any heights, now count like a stash, so a sky island's lowest piece is
+    kept. Before, the height-band rule protected the pieces above it, but the bottom piece could be deleted.
+  - `--preserve-saves=basic`: README, MORE_INFO and `--help` now say outright that it still rebuilds Cell
+    Fixes. Objects adrift in the sky and doubled objects can be deleted, and unowned things given owners,
+    mid-playthrough. Only `strict` leaves Cell Fixes alone.
+  - luafix: an in-place write (kept so Vortex's hard links stay shared) that fails now writes the original
+    bytes straight back before raising, so neither name is left half written.
+  - Tests outside Windows: LuaJIT tests use a `luajit` on PATH or skip, and the tes3conv, texconv and
+    MWRecompile tests skip, since the bundled tools are Windows programs.
 - deploy.py retires files an earlier deploy shipped that the project no longer has (renamed or deleted, per git
   history): backed up like an overwrite, then removed, and ROLLBACK.ps1 puts them back. A copy changed in the
   target is kept, with a warning. Before this, the old `mwsoundfix` helper stayed in the deployed lua tools
