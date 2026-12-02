@@ -323,10 +323,12 @@ check(#timers == 0, "nothing for an actor that is not collapsed")
 def test_a_companion_with_no_ai_package_follows_again():
     run(r'''
 on()
-local lost = actor("jiub", { companion = 1 })              -- companion = 1, no active package at all
-local waiting = actor("waits", { companion = 1, package = "wander" })
+local seen = { mwcompanionsFollowed = true }               -- seen following the player before
+local lost = actor("jiub", { companion = 1, data = seen })  -- companion = 1, no active package at all
+local waiting = actor("waits", { companion = 1, package = "wander", data = { mwcompanionsFollowed = true } })
 local stranger = actor("stranger")
-local list = { lost.reference, waiting.reference, stranger.reference }
+local unhired = actor("_arh_comp_ag", { companion = 1 })   -- Companions of Morrowind: companion = 1 before hiring
+local list = { lost.reference, waiting.reference, stranger.reference, unhired.reference }
 activeCells = { { iterateReferences = function()
   local i = 0
   return function() i = i + 1; return list[i] end
@@ -337,6 +339,7 @@ for _, fn in ipairs(delayed) do fn() end
 check(lost.package and lost.package.type == tes3.aiPackage.follow, "the lost companion follows the player again")
 check(waiting.package.type == tes3.aiPackage.wander, "one told to wait keeps waiting")
 check(stranger.package == nil, "not a companion: left alone")
+check(unhired.package == nil, "companion = 1 but never seen following: not recruited")
 lost.package = nil
 delayed = {}
 handlers.menuExit()
@@ -364,7 +367,7 @@ end
 local realFollow = tes3.setAIFollow
 
 -- AI running but the planner takes nothing: the reference is disabled and enabled once
-local dead = actor("deadplanner", { companion = 1 })
+local dead = actor("deadplanner", { companion = 1, data = { mwcompanionsFollowed = true } })
 local r = dead.reference
 local rebuiltOnce = false
 r.disable = function(self) self.disabled = true end
@@ -388,7 +391,7 @@ settle()
 check(not rebuiltOnce, "not rebuilt twice in one load")
 
 -- AI not running at all: the engine's AI distance check is forced, and then it follows
-local idle = actor("idle", { companion = 1 })
+local idle = actor("idle", { companion = 1, data = { mwcompanionsFollowed = true } })
 pm.allMobileActors = {}
 tes3.setAIFollow = function(p) if distanceChecks > 0 then realFollow(p) end end
 list = { idle.reference }
@@ -410,6 +413,7 @@ local j = actor("jiub", { companion = 1, package = "follow" })
 party(j)
 tes3.worldController = { mobManager = { processManager = { allMobileActors = { j }, allPlanners = {} } } }
 tick()                                                  -- seen following: watched
+check(j.reference.data.mwcompanionsFollowed, "seen following: marked in its saved data, so it may be repaired")
 handlers.infoResponse({ reference = j.reference, command = "AiWander 0 0 0 0", info = { id = "123" },
   dialogue = { id = "meet somewhere" } })
 j.package = nil                                         -- the order is gone

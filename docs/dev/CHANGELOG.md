@@ -70,6 +70,9 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- mwcompanions: the repair that makes a companion with no AI package follow again only takes one it has seen
+  following the player (marked in the companion's saved data). Companions of Morrowind sets `companion = 1` on
+  its people before they are hired, so an unhired Argonian on an Immersive Travel silt strider joined the player.
 - `--soundfix` (the MWSoundFix patch) also rewrites a script that names its own object as the target of AddItem
   or RemoveItem (`"NV_P_Crate"->AddItem ...` in NV_P_Crate's own script) to the implicit form, which acts on the
   running reference. The Stolen Sweetrolls' crate restocking itself that way sent the engine into endless

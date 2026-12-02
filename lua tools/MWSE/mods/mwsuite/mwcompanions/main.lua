@@ -279,6 +279,9 @@ local function refollow(mob)
     if not ref or mob.isDead or mob.inCombat or ref.disabled then return false end
     if hasPackage(mob) then return false end
     if core.isAttendMeCompanion(ref) or core.followerKind(mob) ~= 2 then return false end
+    -- only one seen following the player (marked in its saved data): Companions of Morrowind sets companion = 1
+    -- on its people before they are hired, with no AI package at all (one on a silt strider joined, 2026-12-01)
+    if not (ref.data and ref.data.mwcompanionsFollowed) then return false end
     tes3.setAIFollow({ reference = ref, target = tes3.player })
     if not reported[ref.id] then
         reported[ref.id] = true
@@ -320,6 +323,7 @@ local function watchFollowers(list)
         if f.kind == 2 and hasPackage(f.mobile) then
             local ref = f.mobile.reference
             if not watched[ref.id] then watched[ref.id] = tes3.makeSafeObjectHandle(ref) end
+            if ref.data and not ref.data.mwcompanionsFollowed then ref.data.mwcompanionsFollowed = true end
         end
     end
     for id, handle in pairs(watched) do
