@@ -252,8 +252,16 @@ function core.isInvitedHere()
     return here ~= nil and here.id == core.invitedCell
 end
 
+-- Intruder judges by cell name and hour alone: an invited guest, or a home whose household is all dead, has no one
+-- to trespass against
+function core.intruderExempt()
+    if core.isInvitedHere() then return true end
+    local here = tes3.getPlayerCell()
+    return here ~= nil and here.isInterior == true and core.householdDead(here)
+end
+
 -- Intruder's handlers that turn the household hostile (seeing, talking) or forbid resting are passed over while
--- the player is invited. Wrapped once, in place in MWSE's event table with their own priorities; Intruder's files
+-- core.intruderExempt(). Wrapped once, in place in MWSE's event table with their own priorities; Intruder's files
 -- are not edited. The rule is read first: once wrapped, its detectSneak handler is no longer found by its file.
 local INTRUDER_EVENTS = { "detectSneak", "activate", "uiShowRestMenu" }
 function core.wrapIntruder()
@@ -269,7 +277,7 @@ function core.wrapIntruder()
                 local original = h.fn
                 event.unregister(name, original)
                 event.register(name, function(e)
-                    if core.isInvitedHere() then return end
+                    if core.intruderExempt() then return end
                     return original(e)
                 end, { priority = h.priority })
                 core.intruderWrapped = core.intruderWrapped + 1

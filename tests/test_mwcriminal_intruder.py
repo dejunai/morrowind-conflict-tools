@@ -99,6 +99,17 @@ check(fire("activate", {}) == nil and not fire("uiShowRestMenu", rest) and not r
 here = { id = "Balmora, Next Door House" }
 fire("activate", {})
 check(INTRUDER_CALLS == 3, "in any other cell Intruder runs")
+local function shack(npcs)
+  return { id = "Seyda Neen, Foryn Gilnith's Shack", isInterior = true,
+    iterateReferences = function() local i = 0; return function() i = i + 1; return npcs[i] end end }
+end
+here = shack({ { isDead = true } })
+rest = {}
+fire("uiShowRestMenu", rest)
+check(not rest.block and INTRUDER_CALLS == 3, "a home whose household is all dead: Intruder doesn't forbid rest")
+here = shack({ { isDead = true }, {} })
+fire("uiShowRestMenu", rest)
+check(rest.block and INTRUDER_CALLS == 4, "someone still lives there: Intruder runs")
 print("OK")
 """
 

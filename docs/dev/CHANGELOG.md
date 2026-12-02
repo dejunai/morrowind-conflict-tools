@@ -41,6 +41,9 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- mwcriminal: Intruder no longer forbids resting (or turns anyone hostile) in a home whose household is all
+  dead, such as a killed owner's shack: it judges by cell name and hour alone, and there is no one left to trespass
+  against.
 - mwcompanions: a companion (`companion = 1`) left with no AI package at all stood still, was missing from the
   follower list and the HUD, and its script's follow part never ran (Jiub; seen live: package nil, AI on, not
   knocked down). It gets its follow on the player back after a load, a cell change, a closed menu or dialogue,
