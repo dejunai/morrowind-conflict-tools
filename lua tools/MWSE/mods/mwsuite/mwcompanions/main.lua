@@ -206,13 +206,26 @@ local function plannerState(mob)
                 get(function() return pk.isStarted end) == "true" and " started" or "")
         end
     end
+    local function plannerListed()
+        for _, p in ipairs(tes3.worldController.mobManager.processManager.allPlanners) do
+            if p == pl then return true end
+        end
+        return false
+    end
     return string.format("cur=%s nextOpen=%s slots=[%s] engineId=%s knockedOut=%s canMove=%s freeAction=%s behavior=%s "
-        .. "aiRunning=%s",
+        .. "aiRunning=%s | packageCount=%s combatSession=%s inCombat=%s hostiles=%s target=%s beforeCombat=%s "
+        .. "plannerOwnsMobile=%s plannerListed=%s activeAI=%s",
         get(function() return pl.currentPackageIndex end), get(function() return pl.nextOpenPackageIndex end),
         table.concat(slots, " "), get(function() return tes3.getCurrentAIPackageId({ reference = mob.reference }) end),
         get(function() return mob.isKnockedOut end), get(function() return mob.canMove end),
         get(function() return mob.hasFreeAction end), get(function() return mob.actionData.aiBehaviorState end),
-        get(function() return aiRunning(mob) end))
+        get(function() return aiRunning(mob) end),
+        get(function() return mob.actionData.aiPackageCount end), get(function() return mob.combatSession ~= nil end),
+        get(function() return mob.inCombat end), get(function() return #mob.hostileActors end),
+        get(function() local t = mob.actionData.target; return t and t.reference.id end),
+        get(function() return mob.actionBeforeCombat.aiBehaviorState end),
+        get(function() return pl.mobile == mob end), get(function() return plannerListed() end),
+        get(function() return mob.activeAI end))
 end
 
 local function hasPackage(mob)
@@ -271,6 +284,20 @@ local function refollow(mob)
         reported[ref.id] = true
         mwse.log("[%s] %s is a companion with no AI package: following the player again (further repairs of it "
             .. "are not logged this load)%s  before: %s", NAME, idOf(mob), "\n", plannerState(mob))
+        -- the same readings from a healthy actor nearby, to compare against
+        for _, cell in ipairs(tes3.getActiveCells()) do
+            local healthy
+            for other in cell:iterateReferences(tes3.objectType.npc) do
+                if other ~= ref and other.mobile and not other.mobile.isDead and hasPackage(other.mobile) then
+                    healthy = other.mobile
+                    break
+                end
+            end
+            if healthy then
+                mwse.log("[%s]   healthy %s: %s", NAME, idOf(healthy), plannerState(healthy))
+                break
+            end
+        end
         checkLater(ref)
     end
     return true
