@@ -395,6 +395,9 @@ local function getDynamicDefaults()
         -- Robe-n-Hood: a helmet that isn't one of its hoods or weather hats is never removed
         robenHoodHelmetsEnabled = true,
 
+        -- Enchanting Realism: diseases/abilities it hands out for the enchanting menu are taken back at once
+        enchantingRealismSpellsEnabled = true,
+
         -- Potion drinking sound: gulp from CSO or Impact Sounds when present, else Drink
         potionDrinkSoundEnabled = true,
 

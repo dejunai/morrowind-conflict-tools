@@ -421,6 +421,18 @@ itHoursCategory:createYesNoButton({
 })
 
 -- Immersive Travel: no fights reach the player during a trip
+local erCategory = behavior:createCategory("Enchanting Realism: No Paralysis From Enchanters")
+
+erCategory:createYesNoButton({
+    label = "Take Back Spells That Act Just by Being Had",
+    description = "To fill the enchanting menu, Enchanting Realism gives you every Magicka Expanded spell while you "
+        .. "ask an enchanter, including ones that aren't cast: the Weather Magic pack's Ash Shell Paralysis is a "
+        .. "disease, and it froze the player after the conversation. With this on, any disease, ability, curse or "
+        .. "blight it gives is taken back at once; the castable spells stay for the menu. Its files are not edited. "
+        .. "Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "enchantingRealismSpellsEnabled", table = config }),
+})
+
 local rnhCategory = behavior:createCategory("Robe-n-Hood: Keep Given Helmets")
 
 rnhCategory:createYesNoButton({

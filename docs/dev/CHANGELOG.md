@@ -100,6 +100,12 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- mwpluginpatches enchantingRealismSpells: when an enchanter answers "- to enchant", Enchanting Realism gives the
+  player every spell Magicka Expanded tracks, to fill the enchanting menu. That included the Weather Magic pack's
+  Ash Shell Paralysis, a disease. The player was left paralysed after the conversation, and Modernized 1st Person
+  Experience's view roll built up into a slow lean while they couldn't move (Galbedir). Any spell it gives that
+  acts just by being had (disease, ability, curse, blight) is now taken back at once; castable ones stay for the
+  menu. MCM: Enchanting Realism: No Paralysis From Enchanters.
 - mwpluginpatches UI Expansion topics: UI Expansion keeps, on each topic row, the response the topic gave when it
   first coloured the list, and greys the row only once that response has been heard. A conversation that moves a
   quest on (Caius Cosades's orders) changes a topic's response, so asked topics stayed amber while others greyed.

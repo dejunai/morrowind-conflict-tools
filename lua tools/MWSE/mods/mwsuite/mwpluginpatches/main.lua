@@ -37,6 +37,7 @@ local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravel
 local immersiveTravelHours = require("mwpluginpatches.patches.immersiveTravelHours")
 local immersiveTravelBubble = require("mwpluginpatches.patches.immersiveTravelBubble")
 local robenHoodHelmets = require("mwpluginpatches.patches.robenHoodHelmets")
+local enchantingRealismSpells = require("mwpluginpatches.patches.enchantingRealismSpells")
 local mcaSitters = require("mwpluginpatches.patches.mcaSitters")
 local ltbdRebuiltCells = require("mwpluginpatches.patches.ltbdRebuiltCells")
 local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
@@ -172,6 +173,10 @@ local function onInitialized()
     if config.robenHoodHelmetsEnabled and robenHoodHelmets.installed() then
         local ok, err = pcall(robenHoodHelmets.init)
         if not ok then mwse.log("[mwpluginpatches] Robe-n-Hood helmet guard failed to start: %s", tostring(err)) end
+    end
+    if config.enchantingRealismSpellsEnabled and enchantingRealismSpells.installed() then
+        local ok, err = pcall(enchantingRealismSpells.init)
+        if not ok then mwse.log("[mwpluginpatches] Enchanting Realism spell guard failed to start: %s", tostring(err)) end
     end
 
     if (config.mrMapTravelVisitedEnabled and config.isMechanicsRemasteredInstalled())
