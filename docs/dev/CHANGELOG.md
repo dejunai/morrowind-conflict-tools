@@ -36,10 +36,14 @@ this rule were tested after release and are marked post-release.
   (for example Note to Hrisskar after Vanilla Quest Tweaks' warn-Fargoth ending disables Hrisskar). It opens
   again if one of them comes back. This replaces the Clean Tales of Seyda Neen "illegible handwriting" and
   Bitter and Blighted "Abaesen-Pulu Egg Mine" patches; both topics are caught by the general rule.
-- mwpluginpatches: dialogue typo fixes through infoGetText (no plugin is edited), listed by plugin; each fix
-  names its topic, info id and broken passage, so a changed or missing line is left alone. First fix: Clean
-  Tales of Seyda Neen, Iyani's "those eggs" line after Egg Hunt ("the mea thatl I cooked" -> "the meat that
-  I cooked").
+- mwpluginpatches: dialogue and journal typo fixes through infoGetText (no plugin is edited), switched by "Fix
+  Dialogue and Journal Typos" (Plugin Patches, Quests page). The fixes are plain text, one per line
+  (`plugin | topic | wrong text | right text`): the suite's own in `mwpluginpatches\typos.txt`, and the user's
+  in `MWSE\config\mwpluginpatches_typos.txt`, made with notes on first start and never overwritten. A fix only
+  changes a line that still comes from that plugin, under that topic, and still holds the wrong text. Fixes so
+  far: Clean Tales of Seyda Neen, Iyani's "those eggs" line after Egg Hunt ("the mea thatl I cooked"); AFFresh's
+  "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of"; Service Requirements' refusal
+  "obligated to server you".
 - mwconsole: a "Clear stuck combat" quick key (unbound by default) for when the engine keeps the player in
   combat after every fight is over: every actor on the player's hostile list stops combat, then the player.
 - mwcustomclasspersistence: the race, sex, face and hair accepted in the race menu are saved and picked again

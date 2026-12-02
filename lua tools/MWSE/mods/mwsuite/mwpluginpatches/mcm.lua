@@ -254,6 +254,18 @@ questTidyCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "questTidyEnabled", table = config }),
 })
 
+local typoCategory = quests:createCategory("Typo Fixes (all plugins)")
+
+typoCategory:createYesNoButton({
+    label = "Fix Dialogue and Journal Typos",
+    description = "Corrects misspelled dialogue and journal lines as the game shows them; no plugin is edited. "
+        .. "The suite's fixes are in Data Files\\MWSE\\mods\\mwsuite\\mwpluginpatches\\typos.txt (replaced when the "
+        .. "suite is updated). Add your own to Data Files\\MWSE\\config\\mwpluginpatches_typos.txt, one per line: "
+        .. "plugin | topic | wrong text | right text (the file explains it, and is never overwritten). A fix only "
+        .. "changes a line that still comes from that plugin and still holds the wrong text. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "textFixesEnabled", table = config }),
+})
+
 -- SECTION 11c: GUILD OF VAMPIRE HUNTERS
 local mertaCategory = quests:createCategory(string.format("Guild of Vampire Hunters: Kill Merta%s",
     getStatusText(config.isGuildOfVampireHuntersActive())))
