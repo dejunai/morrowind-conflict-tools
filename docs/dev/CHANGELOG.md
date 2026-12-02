@@ -41,6 +41,10 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- mwcompanions: a companion (`companion = 1`) left with no AI package at all stood still, was missing from the
+  follower list and the HUD, and its script's follow part never ran (Jiub; seen live: package nil, AI on, not
+  knocked down). It gets its follow on the player back after a load, a cell change, a closed menu or dialogue,
+  and on the follower sweep. One told to wait (a wander package) and Attend Me companions are left alone.
 - mwcompanions resilient followers: a collapsed companion whose recovery timer was not in the save stayed on
   wander where it fell, for good (Jiub, found in the water off Seyda Neen). Its recovery is now started again
   when the save loads and whenever it comes into a loaded cell.

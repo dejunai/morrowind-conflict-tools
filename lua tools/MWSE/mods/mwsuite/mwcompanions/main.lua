@@ -179,6 +179,29 @@ local function onMouseButtonDown(e)
     if ok and open then openOrderWindow() end
 end
 
+-- A companion (companion = 1) left with no AI package at all stands still, off the follower list and the HUD, and its
+-- script's follow part never runs (2026-12-01: Jiub, package nil, AI on, not knocked down). Being told to wait is a
+-- wander package, so no package is never meant: it gets its follow on the player back. Attend Me runs its own.
+local function refollow(mob)
+    local ref = mob and mob.reference
+    if not ref or mob.isDead or mob.inCombat or ref.disabled then return false end
+    local ok, p = pcall(function() return mob.aiPlanner and mob.aiPlanner:getActivePackage() end)
+    if not ok or p ~= nil then return false end
+    if core.isAttendMeCompanion(ref) or core.followerKind(mob) ~= 2 then return false end
+    tes3.setAIFollow({ reference = ref, target = tes3.player })
+    mwse.log("[%s] %s is a companion with no AI package: following the player again", NAME, idOf(mob))
+    return true
+end
+
+local function refollowAll()
+    if not config.enabled or not tes3.player then return end
+    for _, cell in ipairs(tes3.getActiveCells()) do
+        for ref in cell:iterateReferences(tes3.objectType.npc) do
+            if ref.mobile then refollow(ref.mobile) end
+        end
+    end
+end
+
 local function sweep()
     if not config.enabled or not tes3.player or tes3.menuMode() then return end
     local list = followers()
@@ -190,6 +213,7 @@ local function sweep()
         local mob = f.mobile
         -- the engine can end a follower's fight with the weapon still out, and it then stays out
         if atEase and f.kind == 2 and mob.weaponReady and not mob.inCombat then mob.weaponReady = false end
+        if f.kind == 2 then refollow(mob) end
         if config.followerTraits then setTraits(mob) end
         if config.levitateWater then
             matchPlayer(mob, "levitate", "mwcompanionsLevitate")
@@ -429,6 +453,7 @@ local function onCellChanged(e)
     if not config.enabled or not e.previousCell then return end
     if config.muteOnCellChange then muteUntil = os.clock() + 3 end
     if config.warp or config.levitateWater then timer.delayOneFrame(sweep) end
+    timer.delayOneFrame(refollowAll)
 end
 
 -- one MWSE.log line per switch that duplicates an original option still switched on
@@ -475,6 +500,7 @@ event.register(tes3.event.initialized, function()
     event.register(QL_REACTIVATE, onQuickLootReactivate, { priority = 1000 })
     event.register(tes3.event.cellChanged, onCellChanged)
     event.register(tes3.event.mobileActivated, onMobileActivated)
+    event.register(tes3.event.menuExit, function() timer.delayOneFrame(refollowAll) end)   -- after a dialogue
     core.rebuildPluginLists()
     readAttendMeHotkey()
     if config.enabled then warnOverlaps() end
@@ -490,6 +516,7 @@ event.register(tes3.event.loaded, function()
     for _, cell in ipairs(tes3.getActiveCells()) do      -- actors already in the world when the save loaded
         for ref in cell:iterateReferences({ tes3.objectType.npc, tes3.objectType.creature }) do rearmRecovery(ref) end
     end
+    timer.delayOneFrame(refollowAll)
 end)
 event.register("mwcompanions:changed", function()
     core.rebuildPluginLists()            -- the excluded plugins may have changed in the Mod Config menu

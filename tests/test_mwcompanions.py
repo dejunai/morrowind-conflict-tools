@@ -320,6 +320,32 @@ check(#timers == 0, "nothing for an actor that is not collapsed")
 ''')
 
 
+def test_a_companion_with_no_ai_package_follows_again():
+    run(r'''
+on()
+local lost = actor("jiub", { companion = 1 })              -- companion = 1, no active package at all
+local waiting = actor("waits", { companion = 1, package = "wander" })
+local stranger = actor("stranger")
+local list = { lost.reference, waiting.reference, stranger.reference }
+activeCells = { { iterateReferences = function()
+  local i = 0
+  return function() i = i + 1; return list[i] end
+end } }
+delayed = {}
+handlers.loaded()
+for _, fn in ipairs(delayed) do fn() end
+check(lost.package and lost.package.type == tes3.aiPackage.follow, "the lost companion follows the player again")
+check(waiting.package.type == tes3.aiPackage.wander, "one told to wait keeps waiting")
+check(stranger.package == nil, "not a companion: left alone")
+lost.package = nil
+delayed = {}
+handlers.menuExit()
+for _, fn in ipairs(delayed) do fn() end
+check(lost.package and lost.package.type == tes3.aiPackage.follow, "and again after a dialogue")
+activeCells = nil
+''')
+
+
 def test_collapse_instead_of_death():
     run(r'''
 on("resilient")
