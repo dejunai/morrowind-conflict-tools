@@ -35,6 +35,7 @@ local affreshShippingLog = require("mwpluginpatches.patches.affreshShippingLog")
 local killMertaFix = require("mwpluginpatches.patches.killMertaFix")
 local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravelAutosave")
 local immersiveTravelHours = require("mwpluginpatches.patches.immersiveTravelHours")
+local immersiveTravelBubble = require("mwpluginpatches.patches.immersiveTravelBubble")
 local mcaSitters = require("mwpluginpatches.patches.mcaSitters")
 local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
 local emptyBarterHide = require("mwpluginpatches.patches.emptyBarterHide")
@@ -161,6 +162,10 @@ local function onInitialized()
     if config.immersiveTravelHoursEnabled and config.isImmersiveTravelInstalled() then
         local ok, err = pcall(immersiveTravelHours.init)
         if not ok then mwse.log("[mwpluginpatches] Immersive Travel hours intercept failed to start: %s", tostring(err)) end
+    end
+    if config.immersiveTravelBubbleEnabled and config.isImmersiveTravelInstalled() then
+        local ok, err = pcall(immersiveTravelBubble.init)
+        if not ok then mwse.log("[mwpluginpatches] Immersive Travel bubble failed to start: %s", tostring(err)) end
     end
 
     if (config.mrMapTravelVisitedEnabled and config.isMechanicsRemasteredInstalled())

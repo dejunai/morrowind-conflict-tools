@@ -404,6 +404,21 @@ itHoursCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "immersiveTravelHoursEnabled", table = config }),
 })
 
+-- Immersive Travel: no fights reach the player during a trip
+local itBubbleCategory = behavior:createCategory(string.format("Immersive Travel: Safe Trips%s",
+    getStatusText(config.isImmersiveTravelInstalled())))
+
+itBubbleCategory:createYesNoButton({
+    label = "Calm Hostile Actors Near the Mount",
+    description = "Immersive Travel (rfuzzo) takes away fighting and activating while you ride a silt strider, "
+        .. "boat, or other mount, but an actor that is already fighting (a cliff racer, say) can still attack you. "
+        .. "With this on, while a trip is in progress any actor within about half a cell of you, or hostile to "
+        .. "you, gets Fight 0 and its combat stopped. Its own Fight comes back when the trip ends or it is left "
+        .. "behind. Your companions and Immersive Travel's own crew and passengers are left alone. Immersive "
+        .. "Travel's files are not edited. Off unless Immersive Travel is installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "immersiveTravelBubbleEnabled", table = config }),
+})
+
 -- Potion drinking sound: gulp samples, or the game's Drink sound
 local potionDrinkStatus = potionDrinkSound.hasGulpSamples() and " [Gulp samples detected]" or " [Vanilla Drink]"
 local potionDrinkCategory = behavior:createCategory("Potion Drinking Sound" .. potionDrinkStatus)

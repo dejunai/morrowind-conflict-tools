@@ -384,6 +384,9 @@ local function getDynamicDefaults()
         -- Immersive Travel: hide Take me to... when a Service Refusal info matches
         immersiveTravelHoursEnabled = config.isImmersiveTravelInstalled(),
 
+        -- Immersive Travel: actors near the mount, or hostile to the player, get Fight 0 for the trip
+        immersiveTravelBubbleEnabled = config.isImmersiveTravelInstalled(),
+
         -- Potion drinking sound: gulp from CSO or Impact Sounds when present, else Drink
         potionDrinkSoundEnabled = true,
 

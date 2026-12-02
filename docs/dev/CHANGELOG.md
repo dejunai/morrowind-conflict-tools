@@ -22,6 +22,12 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- mwpluginpatches immersiveTravelBubble: during an Immersive Travel trip (silt strider, boat), any actor within
+  about half a cell of the player, or hostile to the player, gets Fight 0 and its combat stopped. A cliff racer
+  could take aggro mid-trip while the player could not fight back. Its own Fight comes back when the trip ends
+  or it is left behind (kept in `ref.data`, so a save or cell unload mid-trip still restores it). Companions and
+  Immersive Travel's own crew and passengers are left alone. The trip is read from Immersive Travel's own
+  `isTraveling`, found through its save handler as mwsaveguard does. MCM: Immersive Travel: Safe Trips.
 - Cell Fixes: a placed object one mod moves and another mod, not built on it, replaces in place (another object
   at the original spot) is put together: the replacement goes where the mover put it, whichever of the two
   loads last. The mover's own copies of the original object left at the original spot get the replacement
