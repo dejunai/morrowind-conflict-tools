@@ -20,22 +20,6 @@ function config.isPsGuardActive()
 end
 config.isPAndSActive = config.isPsGuardActive
 
-function config.isTalesOfSeydaNeenActive()
-    return tes3.isModActive("Clean Tales of Seyda Neen.esp")
-        or tes3.isModActive("Tales of Seyda Neen.esp")
-        or tes3.isModActive("Tales of Seyda Neen.ESP")
-        or tes3.getObject("den_message_bottle2") ~= nil
-end
-
-function config.isBitterAndBlightedActive()
-    return tes3.isModActive("BitterAndBlightedRemastered.ESP")
-        or tes3.isModActive("BitterAndBlighted.ESP")
-        or tes3.isModActive("Clean_BitterAndBlighted.ESP")
-        or tes3.isModActive("UltraClean_BitterAndBlighted.ESP")
-        or tes3.findGlobal("MW_AbaeMineFix") ~= nil
-        or tes3.findGlobal("MW_BitterQueenDead") ~= nil
-end
-
 function config.isTrainerLogActive()
     return tes3.isModActive("Trainer Log.esp")
         or tes3.isModActive("Trainer Log - AEA.esp")
@@ -257,8 +241,6 @@ local function getDynamicDefaults()
     local fnf = config.isFriendsAndFrensActive()
     local lostHeir = config.isLostHeirActive()
     local mabr = config.isMabrDistActive()
-    local tales = config.isTalesOfSeydaNeenActive()
-    local bitter = config.isBitterAndBlightedActive()
     local trainerLog = config.isTrainerLogActive()
     local coastGuard = config.isCoastGuardContrabandActive()
     local bardic = config.isBardicInspirationActive()
@@ -297,11 +279,8 @@ local function getDynamicDefaults()
         pAndSFixesEnabled = ps,
         psGuardFixEnabled = ps,
 
-        -- Clean Tales of Seyda Neen: Illegible Handwriting filter
-        talesHandwritingFixEnabled = tales,
-
-        -- Bitter and Blighted: Abaesen-Pulu Egg Mine topic filter
-        bitterAndBlightedTopicFixEnabled = bitter,
+        -- Quest tidy: quest topics hidden after their quest, quests closed when no one can finish them
+        questTidyEnabled = true,
 
         -- Trainer Log: Auto-Unlock Training Topics
         trainerLogUnlockEnabled = trainerLog,

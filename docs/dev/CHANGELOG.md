@@ -22,6 +22,13 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- mwpluginpatches quest tidy, for every quest plugin: `mwdialog_check --fix` reads the load order's dialogue
+  into `MWSE\config\mwpluginpatches_quests.json`. A topic only one plugin has, that tests one quest's journal
+  only and that nobody teaches outside that quest, is hidden once the quest is finished. A started quest that
+  only named speakers can finish is closed when all of them are dead or have been disabled for 72 game hours
+  (for example Note to Hrisskar after Vanilla Quest Tweaks' warn-Fargoth ending disables Hrisskar). It opens
+  again if one of them comes back. This replaces the Clean Tales of Seyda Neen "illegible handwriting" and
+  Bitter and Blighted "Abaesen-Pulu Egg Mine" patches; both topics are caught by the general rule.
 - mwpluginpatches: dialogue typo fixes through infoGetText (no plugin is edited), listed by plugin; each fix
   names its topic, info id and broken passage, so a changed or missing line is left alone. First fix: Clean
   Tales of Seyda Neen, Iyani's "those eggs" line after Egg Hunt ("the mea thatl I cooked" -> "the meat that

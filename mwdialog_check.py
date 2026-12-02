@@ -118,6 +118,7 @@ from mwdialog_cellmods import (  # noqa: E402,F401
     STRANDED_KEEP_TAGS, STRANDED_MOVE_TAGS, doubled_objects, overlap_objects, write_collide_data, write_float_data, write_stranded_data,
     FLOAT_SETTLED_FILE, read_float_settled, write_float_settled,
     PERFORMERS_DATA, write_performer_data)
+from mwdialog_quests import QUESTS_DATA, write_quest_data  # noqa: E402
 from mwdialog_datatree import (  # noqa: E402,F401
     asset_health_module, asset_owner_folder, collect_sound_files, DataTree, GENERATED_RECORD, generated_rels, hard_link_names,
     IGNORED_MAP_RE, longpaths_module, mastercheck_module, ModelAssets, _real_dir, sound_names_under, VortexRepo)
@@ -5520,6 +5521,7 @@ def write_suite_data(args, plugins, order, ref_hist, land_v, labels, name_of, de
                      ("the distant land overrides", lambda: write_ghost_statics(
                          os.path.dirname(os.path.abspath(args.data_dir)), args.data_dir, plugins)),
                      (PERFORMERS_DATA, lambda: write_performer_data(args, order, ref_hist, labels)),
+                     (QUESTS_DATA, lambda: write_quest_data(args, order)),
                      (STRANDED_DATA, lambda: write_stranded_data(args, order, lost))):
         try:
             fn()
@@ -5965,6 +5967,10 @@ def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, au
             write_performer_data(args, order, ref_hist, labels)
         except (OSError, ValueError) as e:
             print(f"  (could not write {PERFORMERS_DATA}: {e})", file=sys.stderr)
+        try:
+            write_quest_data(args, order)
+        except (OSError, ValueError, FormatError) as e:
+            print(f"  (could not write {QUESTS_DATA}: {e})", file=sys.stderr)
         print("  Working through distant land (which hidden objects to leave out of it), please be patient...",
               file=sys.stderr, flush=True)
         try:

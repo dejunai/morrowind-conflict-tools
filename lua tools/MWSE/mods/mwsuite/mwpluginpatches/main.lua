@@ -7,8 +7,7 @@ local jiubDelay = require("mwpluginpatches.patches.jiubDelay")
 local friendsAndFrensLore = require("mwpluginpatches.patches.friendsAndFrensLore")
 local lostHeirDelay = require("mwpluginpatches.patches.lostHeirDelay")
 local mabrDist = require("mwpluginpatches.patches.mabrDist")
-local talesHandwritingFix = require("mwpluginpatches.patches.talesHandwritingFix")
-local bitterAndBlightedTopicFix = require("mwpluginpatches.patches.bitterAndBlightedTopicFix")
+local questTidy = require("mwpluginpatches.patches.questTidy")
 local trainerLogUnlock = require("mwpluginpatches.patches.trainerLogUnlock")
 local coastGuardContraband = require("mwpluginpatches.patches.coastGuardContraband")
 local graphicHerbalismRespawn = require("mwpluginpatches.patches.graphicHerbalismRespawn")
@@ -112,14 +111,9 @@ local function onInitialized()
     -- Looping sound scripts (Cave Drips, Yet Another Better Sounds Patch, Expanded Sounds) are left to
     -- conflict-tools --soundfix, which rewrites every GetSoundPlaying-guarded loop at its root.
 
-    -- 10. Clean Tales of Seyda Neen: Illegible Handwriting Dialogue Filter
-    if config.talesHandwritingFixEnabled and config.isTalesOfSeydaNeenActive() then
-        talesHandwritingFix.init()
-    end
-
-    -- 10b. Bitter and Blighted: Abaesen-Pulu Egg Mine topic filter
-    if config.bitterAndBlightedTopicFixEnabled and config.isBitterAndBlightedActive() then
-        bitterAndBlightedTopicFix.init()
+    -- 10. Quest tidy (every quest plugin, from mwdialog_check's quest data)
+    if config.questTidyEnabled then
+        questTidy.init()
     end
 
     -- 11. Trainer Log: Auto-Unlock Training Topics

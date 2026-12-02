@@ -241,24 +241,17 @@ mabrCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "mabrDistSuppressionEnabled", table = config }),
 })
 
--- SECTION 11: CLEAN TALES OF SEYDA NEEN
-local talesCategory = quests:createCategory(string.format("Clean Tales of Seyda Neen: Dialogue Fix%s",
-    getStatusText(config.isTalesOfSeydaNeenActive())))
+-- SECTION 11: QUEST TIDY
+local questTidyCategory = quests:createCategory("Quest Tidy (all quest plugins)")
 
-talesCategory:createYesNoButton({
-    label = "Filter 'Illegible Handwriting' Topic",
-    description = "Once you have finished the message-in-a-bottle quest, people stop offering the 'illegible handwriting' topic. If you started the quest while the topic was hidden, you get the topic back. Needs a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "talesHandwritingFixEnabled", table = config }),
-})
-
--- SECTION 11b: BITTER AND BLIGHTED
-local bitterCategory = quests:createCategory(string.format("Bitter and Blighted: Dialogue Fix%s",
-    getStatusText(config.isBitterAndBlightedActive())))
-
-bitterCategory:createYesNoButton({
-    label = "Hide 'Abaesen-Pulu Egg Mine' Topic After the Quest",
-    description = "Once you have finished Bitter and Blighted (cured the queen, killed her, or turned Arrille down), people in Seyda Neen stop offering the 'Abaesen-Pulu Egg Mine' topic. Needs a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "bitterAndBlightedTopicFixEnabled", table = config }),
+questTidyCategory:createYesNoButton({
+    label = "Hide Finished Quests' Topics, Close Quests No One Can Finish",
+    description = "A topic that only one quest teaches and talks about stops being offered once that quest is "
+        .. "finished. A started quest that only named people can finish is closed when all of them are dead, "
+        .. "or have been taken out of the world for three game days (another plugin removed them); it opens "
+        .. "again if one of them comes back. Both lists come from MWSE\\config\\mwpluginpatches_quests.json, "
+        .. "which mwdialog_check --fix writes from your load order. No plugin is edited. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "questTidyEnabled", table = config }),
 })
 
 -- SECTION 11c: GUILD OF VAMPIRE HUNTERS
