@@ -22,6 +22,10 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- mwpluginpatches: dialogue typo fixes through infoGetText (no plugin is edited), listed by plugin; each fix
+  names its topic, info id and broken passage, so a changed or missing line is left alone. First fix: Clean
+  Tales of Seyda Neen, Iyani's "those eggs" line after Egg Hunt ("the mea thatl I cooked" -> "the meat that
+  I cooked").
 - mwconsole: a "Clear stuck combat" quick key (unbound by default) for when the engine keeps the player in
   combat after every fight is over: every actor on the player's hostile list stops combat, then the player.
 - mwcustomclasspersistence: the race, sex, face and hair accepted in the race menu are saved and picked again

@@ -39,6 +39,7 @@ local immersiveTravelHours = require("mwpluginpatches.patches.immersiveTravelHou
 local mcaSitters = require("mwpluginpatches.patches.mcaSitters")
 local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
 local emptyBarterHide = require("mwpluginpatches.patches.emptyBarterHide")
+local textFixes = require("mwpluginpatches.patches.textFixes")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -179,6 +180,9 @@ local function onInitialized()
         local ok, err = pcall(emptyBarterHide.init)
         if not ok then mwse.log("[mwpluginpatches] Empty barter hide failed to start: %s", tostring(err)) end
     end
+
+    -- Dialogue typo fixes: each is tied to its plugin, topic, info id and broken passage.
+    textFixes.init()
 
     -- Morrowind Comes Alive sitters: facing kept around Small QoL's activate turn
     -- (priority 10000 / -10000) and MCA eaters lifted onto their seat once per actor.
