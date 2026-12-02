@@ -36,6 +36,7 @@ local killMertaFix = require("mwpluginpatches.patches.killMertaFix")
 local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravelAutosave")
 local immersiveTravelHours = require("mwpluginpatches.patches.immersiveTravelHours")
 local immersiveTravelBubble = require("mwpluginpatches.patches.immersiveTravelBubble")
+local robenHoodHelmets = require("mwpluginpatches.patches.robenHoodHelmets")
 local mcaSitters = require("mwpluginpatches.patches.mcaSitters")
 local ltbdRebuiltCells = require("mwpluginpatches.patches.ltbdRebuiltCells")
 local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
@@ -167,6 +168,10 @@ local function onInitialized()
     if config.immersiveTravelBubbleEnabled and config.isImmersiveTravelInstalled() then
         local ok, err = pcall(immersiveTravelBubble.init)
         if not ok then mwse.log("[mwpluginpatches] Immersive Travel bubble failed to start: %s", tostring(err)) end
+    end
+    if config.robenHoodHelmetsEnabled and robenHoodHelmets.installed() then
+        local ok, err = pcall(robenHoodHelmets.init)
+        if not ok then mwse.log("[mwpluginpatches] Robe-n-Hood helmet guard failed to start: %s", tostring(err)) end
     end
 
     if (config.mrMapTravelVisitedEnabled and config.isMechanicsRemasteredInstalled())

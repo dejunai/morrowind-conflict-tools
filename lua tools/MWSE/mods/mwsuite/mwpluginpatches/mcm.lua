@@ -421,6 +421,18 @@ itHoursCategory:createYesNoButton({
 })
 
 -- Immersive Travel: no fights reach the player during a trip
+local rnhCategory = behavior:createCategory("Robe-n-Hood: Keep Given Helmets")
+
+rnhCategory:createYesNoButton({
+    label = "Never Remove a Helmet That Isn't Robe-n-Hood's",
+    description = "Robe-n-Hood removes, and so deletes, whatever helmet an NPC wears when it decides the NPC "
+        .. "never owned one, then puts on a hood or weather hat. A helmet you gave a companion vanished that way. "
+        .. "With this on, an NPC wearing a helmet that isn't one of Robe-n-Hood's hoods or weather hats is marked as "
+        .. "owning it, so Robe-n-Hood leaves it on (and adds no hat over it). Robe-n-Hood's files are not edited. "
+        .. "Helmets already lost don't come back. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "robenHoodHelmetsEnabled", table = config }),
+})
+
 local itBubbleCategory = behavior:createCategory(string.format("Immersive Travel: Safe Trips%s",
     getStatusText(config.isImmersiveTravelInstalled())))
 

@@ -392,6 +392,9 @@ local function getDynamicDefaults()
         -- Immersive Travel: actors near the mount, or hostile to the player, get Fight 0 for the trip
         immersiveTravelBubbleEnabled = config.isImmersiveTravelInstalled(),
 
+        -- Robe-n-Hood: a helmet that isn't one of its hoods or weather hats is never removed
+        robenHoodHelmetsEnabled = true,
+
         -- Potion drinking sound: gulp from CSO or Impact Sounds when present, else Drink
         potionDrinkSoundEnabled = true,
 

@@ -22,6 +22,12 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- mwpluginpatches robenHoodHelmets: Robe-n-Hood marks an NPC it first saw bareheaded as never owning a helmet. On
+  every weather change and load after that, it deletes whatever helmet the NPC wears (`tes3.removeItem`) and
+  puts on a hood or weather hat. A helmet the player gave Jiub vanished that way, more than once; Robe-n-Hood
+  only spares followers while they are on a follow package. Now, just before its handlers run, an NPC wearing
+  a helmet that isn't one of its hoods or weather hats (read from its own staticConfig and leveled lists) is
+  marked as owning it, so Robe-n-Hood leaves it on. MCM: Robe-n-Hood: Keep Given Helmets.
 - mwcriminal: a steal-standing key (Left Ctrl by default; Theft settings, "Steal standing: hold this key").
   With "Must sneak to steal" on, holding it while you take something owned counts as sneaking, for things a
   sneaking crouch can't see (a high shelf, the back of a counter).
