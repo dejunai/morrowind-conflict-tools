@@ -52,6 +52,12 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- `--soundfix` (the MWSoundFix patch) also rewrites a script that names its own object as the target of AddItem
+  or RemoveItem (`"NV_P_Crate"->AddItem ...` in NV_P_Crate's own script) to the implicit form, which acts on the
+  running reference. The Stolen Sweetrolls' crate restocking itself that way sent the engine into endless
+  recursion when you left Arrille's after sleeping, and the game ran out of stack (no MWSE crash report could
+  be written). Only scripts attached to exactly one object and never started with StartScript are touched;
+  27 on this load order. The usual fidelity gate applies.
 - AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
   mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
 - mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
@@ -162,11 +168,6 @@ Tests: 3.15 2472 passed, 44 skipped; 3.9 2509 passed, 7 skipped (also in mwdialo
   loose `.fnt` is read (`font_texture_problem` in `mwdialog_datatree.py`). (2026-11-30)
 
 ### Fixed
-- AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
-  mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
-- mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
-  merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
-  first item.
 - The tools' TGA reader skipped colour-map bytes a TGA without a colour map doesn't have, misreading such
   files (splash screens and the new texture conversion).
 - A dry run (`--dry-run`) of mwdialog_check writes nothing into the game folder or Data Files, and
@@ -469,11 +470,6 @@ Tests: 3.15 2472 passed, 44 skipped; 3.9 2509 passed, 7 skipped (also in mwdialo
 Tests (post-release): 3.15 1739 passed, 85 skipped; 3.9 1767 passed, 57 skipped.
 
 ### Fixed
-- AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
-  mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
-- mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
-  merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
-  first item.
 - Asset check: when a model names a texture the game cannot find, `--fix` first looks for a real texture
   with the same file name (in `.Orphaned`, an undeployed Vortex folder, another Data Files folder, Vortex
   staging or a BSA) and copies it to the path the model names. A grey placeholder (or flat normal map)
@@ -499,11 +495,6 @@ Tests (post-release): 3.15 1731 passed, 85 skipped; 3.9 1759 passed, 57 skipped.
   nil guard on `.target.mobile`. (4abdbf2)
 
 ### Fixed
-- AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
-  mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
-- mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
-  merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
-  first item.
 - `test_version.py` still collects in a checkout that does not vendor `release.py`. (3ad8705)
 
 ### Changed
@@ -542,11 +533,6 @@ Tests (post-release): 3.15 1710 passed, 82 skipped; 3.9 1736 passed, 56 skipped.
 - `docs\dev` ships in a deploy too (it was already in the 0.91 zip). (b45e6cc)
 
 ### Fixed
-- AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
-  mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
-- mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
-  merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
-  first item.
 - README: the tes3conv line now says tes3conv is bundled under `tools\tes3conv\`; `tes3diff.py` is a
   developer script and is not deployed. (b45e6cc)
 

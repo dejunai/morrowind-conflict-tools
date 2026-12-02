@@ -18,11 +18,23 @@ pytestmark = pytest.mark.skipif(not os.path.isfile(EXE), reason="MWRecompile not
 
 LOOP = 'Begin LoopScript\r\nshort done\r\nif ( GetSoundPlaying "Hum" == 0 )\r\n\tPlayLoopSound3DVP "Hum" 0.5, 1.0\r\nendif\r\nEnd\r\n'
 SHOT = 'Begin ShotScript\r\nif ( GetSoundPlaying "Bell" == 0 )\r\n\tPlaySound3D "Bell"\r\nendif\r\nEnd\r\n'
+# a container's script that names its own container (Stolen Sweetrolls' NV_P_Crate ran the game out of stack), and
+# one shared by two containers, where "Box_A"-> means Box_A and is left alone
+CRATE = 'Begin CrateScript\r\nif ( GetItemCount "bread" == 0 )\r\n\t"NV_Crate"->AddItem "bread" 3 ; restock\r\nendif\r\nEnd\r\n'
+SHARED = 'Begin SharedScript\r\n"Box_A"->AddItem "bread" 1\r\nEnd\r\n'
+# attached to Box_C but also started from another script: it may run with no reference, so it is left alone
+STARTED = 'Begin StartedScript\r\n"Box_C"->AddItem "bread" 1\r\nEnd\r\n'
+STARTER = 'Begin StarterScript\r\nStartScript StartedScript\r\nEnd\r\n'
 STALE = 'Begin StaleScript\r\nif ( GetSoundPlaying "Hum" == 0 )\r\n\tPlayLoopSound3DVP "Hum" 0.5, 1.0\r\nendif\r\nEnd\r\n'
 
 
 def scpt(name, text):
     return rec("SCPT", sub("SCHD", z(name).ljust(32, b"\0")[:32] + struct.pack("<5I", 0, 0, 0, 0, 0)) + sub("SCTX", text.encode()))
+
+
+def cont(name, script):
+    return rec("CONT", sub("NAME", z(name)) + sub("MODL", z("c.nif")) + sub("CNDT", struct.pack("<f", 50.0))
+               + sub("FLAG", struct.pack("<I", 8)) + sub("SCRI", z(script)))
 
 
 def soun(name, fn):
@@ -38,7 +50,11 @@ def game(tmp_path):
         w.setnchannels(1), w.setsampwidth(2), w.setframerate(22050), w.writeframes(b"\0\0" * 44100)
     src = data / "src.esm"
     plugin(src, [], [soun("Hum", "fx\\hum.wav"), soun("Bell", "fx\\bell.wav"),
-                     scpt("LoopScript", LOOP), scpt("ShotScript", SHOT), scpt("StaleScript", STALE)])
+                     scpt("LoopScript", LOOP), scpt("ShotScript", SHOT), scpt("StaleScript", STALE),
+                     rec("MISC", sub("NAME", z("bread")) + sub("MODL", z("b.nif"))),
+                     scpt("CrateScript", CRATE), scpt("SharedScript", SHARED), cont("NV_Crate", "CrateScript"),
+                     cont("Box_A", "SharedScript"), cont("Box_B", "SharedScript"),
+                     scpt("StartedScript", STARTED), scpt("StarterScript", STARTER), cont("Box_C", "StartedScript")])
     r = subprocess.run([EXE, str(src), "-o", str(data / "Morrowind.esm"), "--no-backup", "-q", "-d", str(data)],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
@@ -80,7 +96,8 @@ def test_patch_built_gated_slotted_and_undone(game):
     assert SF.run_soundfix(args_for(game), plugins_of(game), []) == 0
     patch = game / "Data Files" / SF.SOUNDFIX_NAME
     got = scripts_in(patch)
-    assert set(got) == {"loopscript", "shotscript"}                       # StaleScript failed the gate
+    assert set(got) == {"loopscript", "shotscript", "cratescript"}        # StaleScript failed the gate
+    assert '\tAddItem "bread" 3 ; restock' in got["cratescript"] and '"NV_Crate"' not in got["cratescript"]
     assert "if ( mwsfOn1 == 0 )" in got["loopscript"]
     assert "set mwsfT1 to ( 2.0000 - GetSecondsPassed )" in got["shotscript"]
     report = (game / SF.REPORT_FILE).read_text(encoding="utf-8")
@@ -90,6 +107,7 @@ def test_patch_built_gated_slotted_and_undone(game):
     assert data["scripts"]["loopscript"]["loopFlags"] == ["mwsfOn1"] and data["scripts"]["shotscript"]["loopFlags"] == []
     assert data["scripts"]["loopscript"]["repairs"] == ["loop: hum"]               # shown in its MCM page
     assert data["scripts"]["shotscript"]["repairs"] == ["one-shot: bell"]
+    assert data["scripts"]["cratescript"]["repairs"] == ["AddItem/RemoveItem on its own object made implicit (1)"]
     # a second build reads the originals, not its own patch, and gives the same scripts
     assert SF.run_soundfix(args_for(game), plugins_of(game) + [(SF.SOUNDFIX_NAME, str(patch))], []) == 0
     assert scripts_in(patch) == got

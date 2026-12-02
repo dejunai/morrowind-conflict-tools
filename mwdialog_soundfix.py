@@ -313,6 +313,64 @@ def rewrite(text, length_of, loop_mode="flag"):
                           for g in groups]
 
 
+# --------------------------------------------------------------------------- a script naming its own object
+
+SELF_ITEM_RE = re.compile(r"^(\s*)(\"[^\"]*\"|[A-Za-z0-9_\-.']+)\s*->\s*((?:add|remove)item)(?![A-Za-z0-9_])", re.I)
+
+
+START_RE = re.compile(r"\bstartscript\s*,?\s*\"?([A-Za-z0-9_\-.']+)", re.I)
+
+
+def self_target(text, own):
+    """(new text, count): AddItem / RemoveItem lines that name the script's own object as their explicit target
+    become implicit ones, which act on the running reference. The engine resolved such a line, on a container
+    with no instance of its own yet, to the base record, and its add-to-every-instance loop then found that
+    same container again forever: the game ran out of stack (The Stolen Sweetrolls' NV_P_Crate, 2026-12-01).
+    own: the one object id (lower case) the script is attached to."""
+    nl = "\r\n" if "\r\n" in text else "\n"
+    out, n = [], 0
+    for ln in text.split(nl):
+        code, comment = split_comment(ln)
+        m = SELF_ITEM_RE.match(code)
+        if m and _unquote(m.group(2)).lower() == own:
+            ln = m.group(1) + m.group(3) + code[m.end():] + comment
+            n += 1
+        out.append(ln)
+    return nl.join(out), n
+
+
+def script_owners(plugins):
+    """{script id lower: {object ids lower}}: each object's last SCRI in load order, our patch left out. A script
+    any script or dialogue result starts with StartScript is left out: it may run with no reference, or on
+    another one, where an implicit target is not its own object."""
+    script_of, started = {}, set()
+    for name, path in plugins:
+        if name.lower() == SOUNDFIX_NAME.lower():
+            continue
+        for _off, tag, flags, body in iter_records(read_plugin_bytes(path)):
+            if tag in ("SCPT", "INFO"):
+                code = first_sub(body, b"SCTX" if tag == "SCPT" else b"BNAM")
+                if code:
+                    started.update(t.lower() for t in START_RE.findall(cstr(code)))
+                continue
+            if tag in ("DIAL", "CELL", "LAND", "PGRD", "TES3", "GMST", "GLOB"):
+                continue
+            scri = first_sub(body, b"SCRI")
+            oid = first_sub(body, b"NAME")
+            if oid is None:
+                continue
+            oid = cstr(oid).lower()
+            if flags & 0x20 or not scri:
+                script_of.pop(oid, None)
+            else:
+                script_of[oid] = cstr(scri).lower()
+    owners = {}
+    for oid, sid in script_of.items():
+        if sid not in started:
+            owners.setdefault(sid, set()).add(oid)
+    return owners
+
+
 # ----------------------------------------------------------------------------------------- sounds and lengths
 
 class SoundLengths:
@@ -461,17 +519,24 @@ def build(args, plugins, bsas, exe):
     mode = getattr(args, "soundfix_loop_mode", None) or "flag"
     lengths = SoundLengths(data_dir, plugins, bsas)
     scripts = winning_scripts(plugins)
-    plans, skipped = {}, {}
+    owners = script_owners(plugins)
+    plans, skipped, selfref = {}, {}, {}
     for sid, (owner, raw, text) in scripts.items():
         low = text.lower()
-        if "getsoundplaying" not in low or not any(p in low for p in PLAYS):
-            continue
-        try:
-            new, groups = rewrite(text, lengths, mode)
+        new, groups = text, []
+        if "getsoundplaying" in low and any(p in low for p in PLAYS):
+            try:
+                new, groups = rewrite(text, lengths, mode)
+            except Skip as e:
+                if "no play under" not in str(e):
+                    skipped[sid] = (owner, str(e))
+        own = owners.get(sid, ())
+        if len(own) == 1 and "item" in low:     # attached to several objects, "X"-> means X, not itself
+            new, n = self_target(new, next(iter(own)))
+            if n:
+                selfref[sid] = n
+        if groups or selfref.get(sid):
             plans[sid] = (owner, raw, new, groups)
-        except Skip as e:
-            if "no play under" not in str(e):
-                skipped[sid] = (owner, str(e))
     if not plans:
         return [], [], {}, skipped
     masters = masters_for({o for o, _r, _n, _g in plans.values()}, plugins)
@@ -505,7 +570,7 @@ def build(args, plugins, bsas, exe):
                 skipped[sid] = (owner, f"the rewritten script didn't compile ({status}): {msg}".strip())
                 continue
             records.append(compiled[sid])
-            patched[sid] = {"owner": owner, "groups": groups}
+            patched[sid] = {"owner": owner, "groups": groups, "selfTarget": selfref.get(sid, 0)}
     return records, masters, patched, skipped
 
 
@@ -518,6 +583,8 @@ def write_report(game_dir, patched, skipped, mode, dry_run):
     for sid, info in sorted(patched.items(), key=lambda kv: (kv[1]["owner"].lower(), kv[0])):
         what = "; ".join(f"{g['kind']} {', '.join(g['sounds'])}" + (f" on {g['ref']}" if g["ref"] else "")
                          for g in info["groups"])
+        if info.get("selfTarget"):
+            what = "; ".join(filter(None, [what, f"{info['selfTarget']} AddItem/RemoveItem on its own object made implicit"]))
         lines.append(f"  {info['owner']}\t{sid}\t{what}")
     lines += ["", "LEFT AS THEY ARE (class X)"]
     for sid, (owner, why) in sorted(skipped.items(), key=lambda kv: (kv[1][0].lower(), kv[0])):
@@ -603,7 +670,9 @@ def run_soundfix(args, plugins, bsas, standalone=True):
     data = {"version": 1, "plugin": SOUNDFIX_NAME, "loopMode": mode, "built": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "scripts": {sid: {"owner": i["owner"], "loopFlags": [g["var"] for g in i["groups"] if g["kind"] == "loop"],
                               "repairs": [("loop: " if g["kind"] == "loop" else "one-shot: ") + ", ".join(g["sounds"])
-                                          + (f" (on {g['ref']})" if g["ref"] else "") for g in i["groups"]]}
+                                          + (f" (on {g['ref']})" if g["ref"] else "") for g in i["groups"]]
+                              + ([f"AddItem/RemoveItem on its own object made implicit ({i['selfTarget']})"]
+                                 if i.get("selfTarget") else [])}
                         for sid, i in sorted(patched.items())},       # repairs: shown in its MCM page
             # left as they are, with the reason: mwsoundguard quotes it when one of them runs away, so a log line
             # says why the recompile didn't take it (and a stale patch shows as "built by older code")
