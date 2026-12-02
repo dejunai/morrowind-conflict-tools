@@ -403,6 +403,31 @@ activeCells = nil
 ''')
 
 
+def test_a_companion_losing_its_package_is_logged_with_what_happened_before():
+    run(r'''
+on("warp")
+local j = actor("jiub", { companion = 1, package = "follow" })
+party(j)
+tes3.worldController = { mobManager = { processManager = { allMobileActors = { j }, allPlanners = {} } } }
+tick()                                                  -- seen following: watched
+handlers.infoResponse({ reference = j.reference, command = "AiWander 0 0 0 0", info = { id = "123" },
+  dialogue = { id = "meet somewhere" } })
+j.package = nil                                         -- the order is gone
+logs = {}
+tick()
+local found
+for _, l in ipairs(logs) do if l:find("now has no AI package", 1, true) then found = l end end
+check(found, "the loss is logged")
+check(found:find("meet somewhere", 1, true) and found:find("AiWander 0 0 0 0", 1, true), "with the dialogue before it")
+logs = {}
+tick()
+local again = false
+for _, l in ipairs(logs) do if l:find("now has no AI package", 1, true) then again = true end end
+check(not again, "logged once")
+tes3.worldController = nil
+''')
+
+
 def test_collapse_instead_of_death():
     run(r'''
 on("resilient")

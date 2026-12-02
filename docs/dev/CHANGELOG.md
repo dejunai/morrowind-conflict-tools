@@ -48,6 +48,12 @@ this rule were tested after release and are marked post-release.
   The package is checked a second later (an actor takes a new package on its next AI update). Still none: if
   the engine is not running the actor's AI, its AI distance check is forced once; otherwise the reference is
   disabled and enabled once per load so the engine builds a new planner. Each step is logged.
+- mwcompanions: a collapsed companion whose object has a second reference (a clone) never got up: the recovery
+  looked it up by object id and found the other one. It now finds the collapsed reference itself.
+- mwcompanions: a companion that goes from following to no AI package at all is logged with the last 30
+  companion events before it (dialogue results run on it, damage, collapse, recovery, combat, cell changes), to
+  find the cause of Jiub's lost package; a fresh actor of his follows and survives collapse and recovery, his
+  own mobile takes no package at all.
 - mwcompanions resilient followers: a collapsed companion whose recovery timer was not in the save stayed on
   wander where it fell, for good (Jiub, found in the water off Seyda Neen). Its recovery is now started again
   when the save loads and whenever it comes into a loaded cell.

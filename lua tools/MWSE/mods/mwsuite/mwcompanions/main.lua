@@ -303,6 +303,39 @@ local function refollow(mob)
     return true
 end
 
+-- shortcut: a watch for the moment a following companion is left with no package (cause unknown: Jiub,
+-- 2026-12-01), with the last companion events; drop it once the cause is found and fixed
+local watched = {}   -- reference id -> safe handle, companions seen following this load
+local history = {}   -- the last companion events, oldest first (at most HISTORY)
+local HISTORY = 30
+
+local function note(mob, what)
+    if not (mob and mob.reference and watched[mob.reference.id]) then return end
+    history[#history + 1] = string.format("%.1f %s: %s", os.clock(), idOf(mob), what)
+    if #history > HISTORY then table.remove(history, 1) end
+end
+
+local function watchFollowers(list)
+    for _, f in ipairs(list) do
+        if f.kind == 2 and hasPackage(f.mobile) then
+            local ref = f.mobile.reference
+            if not watched[ref.id] then watched[ref.id] = tes3.makeSafeObjectHandle(ref) end
+        end
+    end
+    for id, handle in pairs(watched) do
+        local ref = handle:valid() and handle:getObject()
+        local mob = ref and ref.mobile
+        if not mob or mob.isDead then
+            watched[id] = nil
+        elseif not hasPackage(mob) then
+            watched[id] = nil
+            mwse.log("[%s] %s, a following companion, now has no AI package. What happened to companions "
+                .. "before it (oldest first):%s  %s%s  now: %s", NAME, idOf(mob), "\n",
+                #history > 0 and table.concat(history, "\n  ") or "(nothing noted)", "\n", plannerState(mob))
+        end
+    end
+end
+
 local function refollowAll()
     if not config.enabled or not tes3.player then return end
     for _, cell in ipairs(tes3.getActiveCells()) do
@@ -319,6 +352,7 @@ local function sweep()
     local canWarp = config.warp and not core.attendMeHandlesWarping()
     local me = tes3.mobilePlayer
     local atEase = config.sheatheAfterCombat and not (me.inCombat or me.weaponReady or me.castReady)
+    watchFollowers(list)
     for _, f in ipairs(list) do
         local mob = f.mobile
         -- the engine can end a follower's fight with the weapon still out, and it then stays out
@@ -355,6 +389,7 @@ end
 -- collapse instead of death: health back, knocked out, waiting where it fell, then following again
 local function collapse(mob, attacker)
     local ref = mob.reference
+    note(mob, "collapsed instead of dying (combat stopped, wander, fatigue -16000)")
     mob:stopCombat(true)
     mob.health.current = math.max(1, mob.health.base * config.collapseHealth / 100)
     if attacker and attacker ~= tes3.mobilePlayer and attacker.actionData and attacker.actionData.target == mob then
@@ -368,14 +403,26 @@ local function collapse(mob, attacker)
         data = { id = ref.id } })
 end
 
+-- the collapsed reference itself: tes3.getReference finds the first reference of an object, which is another
+-- one when the object has two (a clone), and that one isn't collapsed, so the collapsed one never got up
+local function collapsedRef(id)
+    for _, cell in ipairs(tes3.getActiveCells()) do
+        for ref in cell:iterateReferences({ tes3.objectType.npc, tes3.objectType.creature }) do
+            if ref.id == id and ref.data and ref.data.mwcompanionsCollapsed then return ref end
+        end
+    end
+    return tes3.getReference(id)
+end
+
 local function recover(e)
-    local ref = tes3.getReference(e.timer.data.id)
+    local ref = collapsedRef(e.timer.data.id)
     if not ref or not (ref.data and ref.data.mwcompanionsCollapsed) then return end
     if not ref.mobile then   -- in a cell that isn't loaded: try again later
         timer.start({ type = timer.simulate, duration = 10, callback = "mwcompanions:recover", data = e.timer.data })
         return
     end
     if ref.data then ref.data.mwcompanionsCollapsed = nil end
+    note(ref.mobile, "got up after collapsing (fatigue restored, follow given)")
     ref.mobile.fatigue.currentRaw = ref.mobile.fatigue.base
     tes3.setAIFollow({ reference = ref, target = tes3.player })
 end
@@ -445,6 +492,7 @@ end
 local function onDamage(e)
     if not config.enabled then return end
     local mob, attacker = e.mobile, e.attacker
+    if e.damage and e.damage ~= 0 then note(mob, string.format("damaged %.0f by %s", e.damage, idOf(attacker))) end
     local data = mob.reference.data
     if config.escortProtection and mob ~= tes3.mobilePlayer then
         if downed[mob.reference.id] then
@@ -496,6 +544,7 @@ end
 local function onCombatStarted(e)
     if not config.enabled then return end
     local actor, target = e.actor, e.target
+    note(actor, "combat started against " .. idOf(target))
     if config.escortSelfDefense and target ~= tes3.mobilePlayer and core.isEscort(actor)
         and not core.isSelfDefense(actor, target) then
         local handle = tes3.makeSafeObjectHandle(actor.reference)
@@ -561,6 +610,10 @@ end
 
 local function onCellChanged(e)
     if not config.enabled or not e.previousCell then return end
+    if next(watched) then
+        history[#history + 1] = string.format("%.1f player entered %s", os.clock(), tostring(e.cell and e.cell.id))
+        if #history > HISTORY then table.remove(history, 1) end
+    end
     if config.muteOnCellChange then muteUntil = os.clock() + 3 end
     if config.warp or config.levitateWater then timer.delayOneFrame(sweep) end
     timer.delayOneFrame(refollowAll)
@@ -610,6 +663,14 @@ event.register(tes3.event.initialized, function()
     event.register(QL_REACTIVATE, onQuickLootReactivate, { priority = 1000 })
     event.register(tes3.event.cellChanged, onCellChanged)
     event.register(tes3.event.mobileActivated, onMobileActivated)
+    event.register(tes3.event.combatStopped, function(e) note(e.actor, "combat stopped") end)
+    event.register(tes3.event.infoResponse, function(e)       -- a dialogue result that runs on a watched companion
+        local ref = e.reference
+        if ref and ref.mobile and e.command and e.command ~= "" then
+            note(ref.mobile, string.format("dialogue %s '%s': %s", tostring(e.info and e.info.id),
+                tostring(e.dialogue and e.dialogue.id), (e.command:gsub("%s+", " ")):sub(1, 120)))
+        end
+    end)
     event.register(tes3.event.menuExit, function() timer.delayOneFrame(refollowAll) end)   -- after a dialogue
     core.rebuildPluginLists()
     readAttendMeHotkey()
@@ -623,6 +684,7 @@ event.register(tes3.event.loaded, function()
     ordering = false
     lastLog, logCount = {}, 0
     reported, rebuilt, forced = {}, {}, {}
+    watched, history = {}, {}
     restartTick()
     for _, cell in ipairs(tes3.getActiveCells()) do      -- actors already in the world when the save loaded
         for ref in cell:iterateReferences({ tes3.objectType.npc, tes3.objectType.creature }) do rearmRecovery(ref) end
