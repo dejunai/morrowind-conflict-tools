@@ -52,6 +52,9 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
+  merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
+  first item.
 - mwcriminal: Intruder no longer forbids resting (or turns anyone hostile) in a home whose household is all
   dead, such as a killed owner's shack: it judges by cell name and hour alone, and there is no one left to trespass
   against.
@@ -157,6 +160,9 @@ Tests: 3.15 2472 passed, 44 skipped; 3.9 2509 passed, 7 skipped (also in mwdialo
   loose `.fnt` is read (`font_texture_problem` in `mwdialog_datatree.py`). (2026-11-30)
 
 ### Fixed
+- mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
+  merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
+  first item.
 - The tools' TGA reader skipped colour-map bytes a TGA without a colour map doesn't have, misreading such
   files (splash screens and the new texture conversion).
 - A dry run (`--dry-run`) of mwdialog_check writes nothing into the game folder or Data Files, and
@@ -459,6 +465,9 @@ Tests: 3.15 2472 passed, 44 skipped; 3.9 2509 passed, 7 skipped (also in mwdialo
 Tests (post-release): 3.15 1739 passed, 85 skipped; 3.9 1767 passed, 57 skipped.
 
 ### Fixed
+- mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
+  merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
+  first item.
 - Asset check: when a model names a texture the game cannot find, `--fix` first looks for a real texture
   with the same file name (in `.Orphaned`, an undeployed Vortex folder, another Data Files folder, Vortex
   staging or a BSA) and copies it to the path the model names. A grey placeholder (or flat normal map)
@@ -484,6 +493,9 @@ Tests (post-release): 3.15 1731 passed, 85 skipped; 3.9 1759 passed, 57 skipped.
   nil guard on `.target.mobile`. (4abdbf2)
 
 ### Fixed
+- mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
+  merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
+  first item.
 - `test_version.py` still collects in a checkout that does not vendor `release.py`. (3ad8705)
 
 ### Changed
@@ -522,6 +534,9 @@ Tests (post-release): 3.15 1710 passed, 82 skipped; 3.9 1736 passed, 56 skipped.
 - `docs\dev` ships in a deploy too (it was already in the 0.91 zip). (b45e6cc)
 
 ### Fixed
+- mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
+  merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
+  first item.
 - README: the tes3conv line now says tes3conv is bundled under `tools\tes3conv\`; `tes3diff.py` is a
   developer script and is not deployed. (b45e6cc)
 

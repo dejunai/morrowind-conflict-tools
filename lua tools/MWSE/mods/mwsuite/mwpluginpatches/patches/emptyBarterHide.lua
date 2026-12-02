@@ -132,8 +132,22 @@ function this.isItemType(item)
     return this.ITEM_TYPES[item.objectType] == true
 end
 
+-- an unrestocked leveled list stands for its items: the engine's trade check takes real items only (a list threw
+-- "Invalid item parameter" once per stack), so ask about the first item it can give
+local function realItem(item)
+    local leveled = tes3 and tes3.objectType and tes3.objectType.leveledItem
+    for _ = 1, 8 do                                   -- lists of lists; bounded
+        if not item or leveled == nil or item.objectType ~= leveled then return item end
+        local node = item.list and item.list[1]
+        item = node and node.object
+    end
+    return nil
+end
+
 function this.tradesItem(actor, reference, item)
     if not item then return false end
+    item = realItem(item)
+    if not item then return true end                  -- an empty list: leave Barter alone
     if tes3 and type(tes3.checkMerchantTradesItem) == "function" then
         local ok, trades = pcall(tes3.checkMerchantTradesItem, {
             item = item,
