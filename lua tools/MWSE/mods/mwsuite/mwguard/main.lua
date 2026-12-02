@@ -41,7 +41,7 @@ local defaults = {
     logTimestampMode = "wallclock", -- "wallclock" ([17:42:33]) or "elapsed" ([000042] since start)
     exemptMods = {
         "mwguard", "mwcriminal", "mwcompanions", "mwhangwatch", "mwfloatfix", "mwstranded", "mwcollide",
-        "mwperformers", "mwinfoloop", "mwsoundguard", "mwsoundfix", "mwsaveguard", "mwwarnsuppression",
+        "mwperformers", "mwinfoloop", "mwsoundguard", "mwscriptfix", "mwsaveguard", "mwwarnsuppression",
         "mwpersonaleffects", "mwpluginpatches", "mwconsole", "mwmouseguard",
         "mwteleportguard", "mwexitguard", "mwcustomclasspersistence", "mwquicktoggle", "mwdialogtrace"
     },

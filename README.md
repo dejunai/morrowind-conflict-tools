@@ -4,7 +4,7 @@ A comprehensive, automated maintenance and conflict resolution suite for **The E
 
 The suite is engineered for massive, complex mod lists (hundreds of plugins, tens of thousands of assets) and provides two primary automated workflows:
 1. **`vortex_tidy.py`** - Staging-level mod directory sanitizer, file structure organizer, asset validator, and Lua patcher.
-2. **`mwdialog_check.py`** - Game-level plugin validator, dialogue fixer, cell conflict resolver, automated patch builder (AutoMerge, Multipatch, SoundFix), and mlox-compatible load-order sorter.
+2. **`mwdialog_check.py`** - Game-level plugin validator, dialogue fixer, cell conflict resolver, automated patch builder (AutoMerge, Multipatch, ScriptFix), and mlox-compatible load-order sorter.
 
 > [!IMPORTANT]
 > **Detailed Function Architecture & Empirical Fix Catalog**:
@@ -43,7 +43,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
   - [Dialogue & INFO Chain Healing](#dialogue--info-chain-healing)
   - [Cell Conflicts & Footing Rescue](#cell-conflicts--footing-rescue)
   - [AutoMerge & Multipatch](#automerge--multipatch)
-  - [Audio Script Recompilation (--soundfix)](#audio-script-recompilation---soundfix)
+  - [Audio Script Recompilation (--scriptfix)](#audio-script-recompilation---scriptfix)
   - [MWSE Lua AST Analysis & KnownBugs](#mwse-lua-ast-analysis--knownbugs)
 - [MWSE Suite (CR-18)](#mwse-suite-cr-18)
 - [OpenMW Converter (experimental)](#openmw-converter-experimental)
@@ -118,7 +118,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
    - **AutoMerge (`--auto-merge`)**: Finds active `.esp` plugins with no cell, land, or pathgrid edits that can move together without changing what wins against any other plugin, merges them into `mwdialog_check AutoMerge.esp` (or `--merge-name`), and deactivates the inputs.
    - **Multipatch (`--multipatch`)**: Builds `mwdialog_check Multipatch.esp` like tes3cmd multipatch: merged leveled lists, fog-bugged cells (illegal fog density 0 is set to 0.01), and reverted cell names, plus objects several mods change, merged field by field, unless `--no-merge-objects` is passed. Beast-race NPCs (the winning race record's beast flag) with no model or a humanoid skeleton (`base_anim.nif`, `base_anim_female.nif`) get the beast skeleton `base_animkna.nif`, and those with a mod's pose model that lacks the beast bones (toes, tail) get a copy of the pose with them grafted, unless `--no-beast-skeleton`. Load it last.
    - **Doubled performers**: no plugin is built for them. The `mwperformers` MWSE module lets one performer per inn perform, in the game, and removes no one; it works only in the interiors `mwperformers_data.json` lists (each interior with performers placed in it, written with the other suite data). A `mwdialog_check Performers Patch.esp` left by an earlier version is set aside (kept as a backup) and taken out of the load order by `--fix`.
-   - **SoundFix**: Recompiles problematic audio scripts using `MWRecompile` into `mwdialog_check - MWSoundFix.esp`, replacing broken `GetSoundPlaying` polling loops with state variables. `--fix` rebuilds this patch unless `--no-soundfix` is passed. `--soundfix` runs that step on its own.
+   - **ScriptFix**: Recompiles problematic audio scripts using `MWRecompile` into `mwdialog_check - MWScriptFix.esp`, replacing broken `GetSoundPlaying` polling loops with state variables. `--fix` rebuilds this patch unless `--no-scriptfix` is passed. `--scriptfix` runs that step on its own.
 6. **Load-Order Sorter (`--sort`)**:
    - Built-in mlox-compatible topological sorter (implemented in `mwdialog_check.py`; `mwdialog_loadorder.py` parses rules and stores the order).
    - Evaluates custom rules from `generated\mwdialog_check.rules.txt` (`[Order]`, `[NearStart]`, `[NearEnd]`, `[Exact]`; `--sort` keeps a `[Context]` section there itself), then mlox's `mlox\mlox_user.txt` and `mlox\mlox_base.txt` in the game folder. A rule that contradicts an earlier one is skipped.
@@ -169,9 +169,9 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 | :--- | :--- | :--- |
 | `--version` | *(flag)* | Print the package version and exit. |
 | *(default)* | `[DATA_DIR]` | Runs non-destructive validation on active plugins and outputs conflict reports. |
-| `--full` | *(flag)* | Starts from scratch. Aborts (exit 2) if a plugin's master is missing from Data Files. Replays the answers remembered in `mwdialog_conflict_answers.json` unless `--fresh-answers`. Then: undo the auto-merge (when there is one); turn back on what earlier runs turned off (and drop their conflict rules, rebuilt-interior choices and asset stand-ins); `--add-all-esp` if given; turn off redundant plugins (asking in a console; `--no-redundant` skips it); a cell-conflicts report (asking only hard incompatibilities); sort; set the old Multipatch aside; clean and fix with the asset check, no Multipatch yet (footing and SoundFix run as part of `--fix`); sort again; stop and open `mwdialog_report.txt` if any ERROR remains; otherwise AutoMerge, sort, `--all`, sort again; stop again on ERROR; then offer interactive `--cell-conflicts`. `--yes`: no questions; `--add-all-esp`: add every plugin first; `--play`: start the game at the end. With `--preserve-saves=strict` there is no reset, unmerge or redundant step, and the steps it runs hold back what `strict` holds back (the auto-merge is kept as it is); `--preserve-saves` / `basic` is passed on to every step. Prints a per-step summary; exit 2 when a step fails or an ERROR stops it. A bare `--full` (not `--dry-run`, no `--preserve-saves`) that finds `.ess` saves in the game's `Saves` folder asks `[y/N]` first (it rewrites plugins and the load order; mid-playthrough use `--preserve-saves=strict`). `--yes` skips the question; with no console and no `--yes` it refuses and changes nothing. |
+| `--full` | *(flag)* | Starts from scratch. Aborts (exit 2) if a plugin's master is missing from Data Files. Replays the answers remembered in `mwdialog_conflict_answers.json` unless `--fresh-answers`. Then: undo the auto-merge (when there is one); turn back on what earlier runs turned off (and drop their conflict rules, rebuilt-interior choices and asset stand-ins); `--add-all-esp` if given; turn off redundant plugins (asking in a console; `--no-redundant` skips it); a cell-conflicts report (asking only hard incompatibilities); sort; set the old Multipatch aside; clean and fix with the asset check, no Multipatch yet (footing and ScriptFix run as part of `--fix`); sort again; stop and open `mwdialog_report.txt` if any ERROR remains; otherwise AutoMerge, sort, `--all`, sort again; stop again on ERROR; then offer interactive `--cell-conflicts`. `--yes`: no questions; `--add-all-esp`: add every plugin first; `--play`: start the game at the end. With `--preserve-saves=strict` there is no reset, unmerge or redundant step, and the steps it runs hold back what `strict` holds back (the auto-merge is kept as it is); `--preserve-saves` / `basic` is passed on to every step. Prints a per-step summary; exit 2 when a step fails or an ERROR stops it. A bare `--full` (not `--dry-run`, no `--preserve-saves`) that finds `.ess` saves in the game's `Saves` folder asks `[y/N]` first (it rewrites plugins and the load order; mid-playthrough use `--preserve-saves=strict`). `--yes` skips the question; with no console and no `--yes` it refuses and changes nothing. |
 | `--all` | *(flag)* | `--clean`, then `--fix`, then `--multipatch`. |
-| `--fix` | *(flag)* | After the report, show a fix plan and apply it after you confirm. `.esp` files are fixed in place (backed up first); masters (`.esm`) through `mwdialog_check - ESM fixes.esp`. Also rebuilds Cell Fixes (`mwdialog_check Cell Fixes.esp`: doubled objects, footing moves, exterior float drops, pathgrids), SoundFix unless `--no-soundfix`, the MWSE suite data, and `MWSE\config\mwsoundguard_data.json`. `.esm` files are never rewritten. |
+| `--fix` | *(flag)* | After the report, show a fix plan and apply it after you confirm. `.esp` files are fixed in place (backed up first); masters (`.esm`) through `mwdialog_check - ESM fixes.esp`. Also rebuilds Cell Fixes (`mwdialog_check Cell Fixes.esp`: doubled objects, footing moves, exterior float drops, pathgrids), ScriptFix unless `--no-scriptfix`, the MWSE suite data, and `MWSE\config\mwsoundguard_data.json`. `.esm` files are never rewritten. |
 | `--dry-run` | *(flag)* | With `--fix` (or other writing steps): show the plan but change nothing. |
 | `--yes` | *(flag)* | With `--fix`: apply without asking. |
 | `--play` | *(flag)* | Start `Morrowind.exe` directly, skipping the Morrowind Launcher (after any other steps given, e.g. `--sort --play`; not after a failed step, and skipped with `--dry-run`). Refuses (exit 3) when a plugin's master is missing, off, or loads after it, and (exit 4) when a core file or one of our patches no longer matches its recorded hash (see `--play-force`). Writes `generated\mwdialog_load_order.txt` into `Morrowind.ini`'s `[Game Files]`, brings `Data Files` up to date with `lua tools\` (removing, with a backup, what it deployed earlier for a mod or file `lua tools\` no longer has), and sets `SteamAppId` so Steam doesn't redirect to the Launcher. On its own, just does that and starts the game. |
@@ -188,7 +188,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 | `--plugins` | `<PLUGINS ...>` | Explicit load order (file names in Data Files), instead of the active load order. |
 | `--only` | `<PLUGINS ...>` | Report (and fix) only issues coming from these plugins. Not an alias of `--plugins`. |
 | `--ini` | `<PATH>` | Path to `Morrowind.ini` (default: the one in the game folder; its `[Archives]` are read). The plugin list is `generated\mwdialog_load_order.txt`, made from this ini the first time, and written back into it whenever a run changes it, and by `--play`. |
-| `--openmw-cfg` | `<PATH>` | Reads `content=` and `data=` from `openmw.cfg`. With it (or `--plugins`), `Morrowind.ini` is never written; with it, `--fix` also skips SoundFix, the MWSE suite data and the sound cache. |
+| `--openmw-cfg` | `<PATH>` | Reads `content=` and `data=` from `openmw.cfg`. With it (or `--plugins`), `Morrowind.ini` is never written; with it, `--fix` also skips ScriptFix, the MWSE suite data and the sound cache. |
 | `--vortex-dir`, `--staging` | `<PATH>` | Vortex's mod staging folder, searched for files that exist there but were never deployed (default: Vortex's own setting). |
 | `--no-vortex` | *(flag)* | Disables Vortex staging integration. Automatic when Vortex is not installed (no `%APPDATA%\Vortex`). Mod Organizer 2 is not supported: its mods are not in Data Files. |
 | `--vortex-downloads`, `--downloads` | `<PATH>` | Vortex download folder, to read a plugin's original header from its download archive when `--fix` has rewritten it (default: Vortex's own setting). |
@@ -258,16 +258,17 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 | `--no-merge-objects` | *(flag)* | With `--multipatch`: don't merge objects several mods change. |
 | `--no-beast-skeleton` | *(flag)* | With `--multipatch`: don't give beast-race NPCs with no model or a humanoid skeleton the beast skeleton, nor graft the beast bones into a copy of a pose model that lacks them. |
 
-#### Sound Repair & SoundFix
+#### Sound Repair & ScriptFix
 | Switch | Argument | Description |
 | :--- | :--- | :--- |
-| `--soundfix` | *(flag)* | Recompiles problematic audio scripts into `mwdialog_check - MWSoundFix.esp`. Only scripts whose source recompiles to their shipped bytecode are changed; `generated\mwdialog_soundfix_report.txt` lists the rest. Already runs as part of `--fix` unless `--no-soundfix`. With `--dry-run`: report only. Not built with `--preserve-saves` (exit 1 on its own; skipped inside `--fix`). |
-| `--soundfix-report` | *(flag)* | Reports scripts eligible for soundfix without compiling. |
-| `--soundfix-undo` | *(flag)* | Takes the SoundFix patch out (backed up first), with its helper data. |
-| `--soundfix-loop-mode` | `flag`/`restart` | `flag` (default): a loop starts once, re-armed on a game load and by the `mwsoundfix` MWSE helper when its object comes back; `restart`: also restarted on every cell change (for an install without MWSE). |
-| `--no-soundfix` | *(flag)* | Skip audio script recompilation during `--fix`. |
+| `--scriptfix` | *(flag)* | Recompiles problematic audio scripts into `mwdialog_check - MWScriptFix.esp`. Only scripts whose source recompiles to their shipped bytecode are changed; `generated\mwdialog_scriptfix_report.txt` lists the rest. Already runs as part of `--fix` unless `--no-scriptfix`. With `--dry-run`: report only. Not built with `--preserve-saves` (exit 1 on its own; skipped inside `--fix`). |
+| `--scriptfix-report` | *(flag)* | Reports scripts eligible for scriptfix without compiling. |
+| `--scriptfix-undo` | *(flag)* | Takes the ScriptFix patch out (backed up first), with its helper data. |
+| `--scriptfix-loop-mode` | `flag`/`restart` | `flag` (default): a loop starts once, re-armed on a game load and by the `mwscriptfix` MWSE helper when its object comes back; `restart`: also restarted on every cell change (for an install without MWSE). |
+| `--no-scriptfix` | *(flag)* | Skip audio script recompilation during `--fix`. |
+| `--soundfix`, `--soundfix-report`, `--soundfix-undo`, `--soundfix-loop-mode`, `--no-soundfix` | | The old names of the five switches above, still accepted. |
 | `--repair-sounds` | *(flag)* | Re-saves sound files the active plugins play that the game can hang or crash on (24/32-bit or odd-codec WAVs, MP3s with damaged or huge tags), under the same names. Needs ffmpeg. Originals go to `<mod folder>\Off\<plugin>\<path>`. No plugin is changed. Missing files are not synthesized here; `--fix` / `--asset-check` create silent stand-ins for those. |
-| `--mwrecompile` | `<PATH>` | `MWRecompile.exe` for `--soundfix` (default: the `MWRECOMPILE` environment variable, then `tools\MWRecompile\`, then PATH). |
+| `--mwrecompile` | `<PATH>` | `MWRecompile.exe` for `--scriptfix` (default: the `MWRECOMPILE` environment variable, then `tools\MWRecompile\`, then PATH). |
 
 #### Asset Management & Health
 | Switch | Argument | Description |
@@ -293,7 +294,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 | `--no-master-guard` | *(flag)* | Skip the master mismatch check. |
 | `--bug-reports` | *(flag)* | Write `<plugin>.bugreport.txt` for plugins with problems of their own (also done by `--fix` and `--asset-check`). |
 | `--no-bug-reports` | *(flag)* | Don't write `<plugin>.bugreport.txt` files. |
-| `--preserve-saves` | `[basic\|strict]` | Keep a game in progress working. The bare flag means `basic` (a following Data Files path is still the folder, not the value); `--preserve-saves=strict` (or `--preserve-saves strict`) for more. `basic` skips `--soundfix` (it adds script variables), the topic renames, any rebuild or removal of Cell Fixes that would bring back an object it deletes, and setting aside an old Performers patch. `strict` does all that and also keeps the active plugins, the auto-merge and Cell Fixes exactly as they are (`--unmerge` / `--reenable` refused, `--auto-merge` kept, doubled/redundant/conflict turn-offs reported only), and skips the reference clean-ups and persistence flips. What it holds back is reported. Details: [MORE_INFO.md](docs/MORE_INFO.md#15-keeping-a-game-in-progress---preserve-saves). |
+| `--preserve-saves` | `[basic\|strict]` | Keep a game in progress working. The bare flag means `basic` (a following Data Files path is still the folder, not the value); `--preserve-saves=strict` (or `--preserve-saves strict`) for more. `basic` skips `--scriptfix` (it adds script variables), the topic renames, any rebuild or removal of Cell Fixes that would bring back an object it deletes, and setting aside an old Performers patch. `strict` does all that and also keeps the active plugins, the auto-merge and Cell Fixes exactly as they are (`--unmerge` / `--reenable` refused, `--auto-merge` kept, doubled/redundant/conflict turn-offs reported only), and skips the reference clean-ups and persistence flips. What it holds back is reported. Details: [MORE_INFO.md](docs/MORE_INFO.md#15-keeping-a-game-in-progress---preserve-saves). |
 | `--restore` | `<PLUGINS ...>` | Puts each plugin's newest backup back (keeping the file date) and exits. |
 | `--restore-all` | *(flag)* | Reverts all plugins to their oldest original backups (what is replaced is backed up first). With `--dry-run` it only lists them. |
 | `--undo-all` | *(flag)* | Undoes the plugin fixes in one go: `--restore-all`, then `--redundant-undo`, then `--reenable`, each run in turn with `--yes`, `--dry-run` and `--ini` passed on. Every step runs; one with nothing to do is fine. Exit `2` when a step failed. |
@@ -408,11 +409,11 @@ When multiple mods edit the same worldspace, landscape vertices and exterior obj
 - **AutoMerge (`mwdialog_check AutoMerge.esp`)**: Frees plugin slots by merging active `.esp` files that have no cell, land, or pathgrid edits and can move together without changing what wins against any other plugin. The inputs are deactivated and recorded so `--unmerge` can put them back.
 - **Multipatch (`mwdialog_check Multipatch.esp`)**: Like tes3cmd multipatch: merged leveled lists, illegal fog density `0.0` set to `0.01`, and reverted exterior cell names. By default it also merges objects several mods change, field by field (like TES3Merge), unless `--no-merge-objects` is passed. Beast-race NPCs (the winning race record's beast flag) with no model or a humanoid skeleton (`base_anim.nif`, `base_anim_female.nif`) get the beast skeleton `base_animkna.nif`; beast-race NPCs whose pose model lacks the beast bones get a copy with them grafted (`Meshes\mwdialog_beastpose\`), unless `--no-beast-skeleton`.
 
-### Audio Script Recompilation (--soundfix)
+### Audio Script Recompilation (--scriptfix)
 A notorious Morrowind engine quirk causes `GetSoundPlaying` to return `0` for certain object sounds. Scripts written as `if ( GetSoundPlaying == 0 ) PlayLoopSound3D ...` execute every single frame, choking the audio channel and causing severe stutter.
-- `--soundfix` (and `--fix`, unless `--no-soundfix`) locates these polling loops across all active plugin scripts.
-- Rewrites the script logic to manage loop state using an internal tracking flag (`mwdialog_soundfix.rewrite`).
-- Invokes `tools\MWRecompile\MWRecompile.exe` to compile the rewritten source into `mwdialog_check - MWSoundFix.esp`.
+- `--scriptfix` (and `--fix`, unless `--no-scriptfix`) locates these polling loops across all active plugin scripts.
+- Rewrites the script logic to manage loop state using an internal tracking flag (`mwdialog_scriptfix.rewrite`).
+- Invokes `tools\MWRecompile\MWRecompile.exe` to compile the rewritten source into `mwdialog_check - MWScriptFix.esp`.
 
 ### MWSE Lua AST Analysis & KnownBugs
 Unlike crude regex-based matchers, `mwdialog_luafix.py` uses a pure-Python lexical scanner and parser (`mwdialog_lua.py`) to build an AST for Lua 5.1/LuaJIT code:
@@ -509,7 +510,7 @@ When the tools are not installed inside the game folder, their records go straig
 - `tools\ffmpeg.exe` & `tools\ffprobe.exe`: Audio inspection, format conversion, silent stand-in synthesis, and sound durations for `mwsoundguard_data.json` (LGPL static build).
   - `tools\7z\7z.exe`: Archive inspection for download master verification (LGPL / unRAR). Optional: `--no-archive-lookup` skips it.
   - `tools\luajit\luajit.exe`: Bytecode syntax verification of patched Lua mods (MIT).
-  - `tools\MWRecompile\MWRecompile.exe`: Recompiles rewritten sound scripts for `--soundfix`.
+  - `tools\MWRecompile\MWRecompile.exe`: Recompiles rewritten sound scripts for `--scriptfix`.
 
 ---
 

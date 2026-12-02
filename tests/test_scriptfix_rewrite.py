@@ -1,8 +1,8 @@
-"""--soundfix's rewriter: a sound started only while GetSoundPlaying says it isn't playing gets its own state
+"""--scriptfix's rewriter: a sound started only while GetSoundPlaying says it isn't playing gets its own state
 (a flag for a loop, a one-frame-early timer for a one-shot); anything it can't prove safe is left alone."""
 import pytest
 
-import mwdialog_soundfix as SF   # noqa: E402  (conftest put the tools on sys.path)
+import mwdialog_scriptfix as SF   # noqa: E402  (conftest put the tools on sys.path)
 from conftest import m          # noqa: F401  (loads the tools)
 
 LEN = {"plx_wa_cloudy": 48.45, "bell": 10.0}.get
@@ -95,7 +95,7 @@ def test_late_declarations_and_a_stray_endif_are_handled_like_the_cs():
     lines = new.split("\r\n")
     assert lines.index("short x") < lines.index(next(ln for ln in lines if ln.startswith("short mwsfEp")))
     assert lines.index(next(ln for ln in lines if ln.startswith("short mwsfEp"))) < lines.index("if ( mwsfOn1 == 0 )    "
-                                                                                                 '; MWSoundFix: was ( GetSoundPlaying "x" == 0 )')
+                                                                                                 '; MWScriptFix: was ( GetSoundPlaying "x" == 0 )')
 
 
 @pytest.mark.parametrize("src, why", [

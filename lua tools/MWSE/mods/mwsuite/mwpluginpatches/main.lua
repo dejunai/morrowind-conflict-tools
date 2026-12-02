@@ -109,7 +109,7 @@ local function onInitialized()
     end
 
     -- Looping sound scripts (Cave Drips, Yet Another Better Sounds Patch, Expanded Sounds) are left to
-    -- conflict-tools --soundfix, which rewrites every GetSoundPlaying-guarded loop at its root.
+    -- conflict-tools --scriptfix, which rewrites every GetSoundPlaying-guarded loop at its root.
 
     -- 10. Quest tidy (every quest plugin, from mwdialog_check's quest data)
     if config.questTidyEnabled then

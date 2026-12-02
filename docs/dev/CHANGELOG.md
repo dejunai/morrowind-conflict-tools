@@ -22,6 +22,13 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- Cell Fixes: a placed object one mod moves and another mod, not built on it, replaces in place (another object
+  at the original spot) is put together: the replacement goes where the mover put it, whichever of the two
+  loads last. The mover's own copies of the original object left at the original spot get the replacement
+  too. A later plugin built on both is left to decide. This builds what the hand-made
+  "The_Stolen_Sweetrolls - Seyda Neen Patch.esp" did (the Sweetrolls house and window with Shabby Seyda Neen
+  and abotWindowsGlow) and 568 more such clashes on this load order (window, kelp, menhir, creature and
+  sound-emitter replacers against mods that moved the same objects).
 - mwpluginpatches quest tidy, for every quest plugin: `mwdialog_check --fix` reads the load order's dialogue
   into `MWSE\config\mwpluginpatches_quests.json`. A topic only one plugin has, that tests one quest's journal
   only and that nobody teaches outside that quest, is hidden once the quest is finished. A started quest that
@@ -48,6 +55,13 @@ this rule were tested after release and are marked post-release.
   listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
 
 ### Changed
+- `--soundfix` is now `--scriptfix` (it fixes more than sound loops); the old switches (`--soundfix`,
+  `--soundfix-report`, `--soundfix-undo`, `--soundfix-loop-mode`, `--no-soundfix`) still work. Its patch is
+  `mwdialog_check - MWScriptFix.esp`, its data `MWSE\config\mwscriptfix_data.json` and its MWSE helper
+  `mwscriptfix` (MCM page "Script Repairs"). The next build removes `mwdialog_check - MWSoundFix.esp` (backed
+  up) and `mwsoundfix_data.json`, and `--play` prunes the old helper. A save made with the old patch names it
+  as a missing file once on load; the game carries on. The MWSF_Epoch global and the mwsf* script variables
+  keep their names, since saves hold their values.
 - mwperformers MCM: "Listed Performers" shows only places with more than one performer (the others have no one
   to pick between); the summary says so.
 

@@ -45,7 +45,7 @@ BASIC = {
                     "--pack-report"},
     "mwdialog_check": {"data_dir", "--only", "--min-severity", "--fix", "--dry-run", "--yes", "--all", "--full",
                        "--clean", "--multipatch", "--asset-check", "--cell-conflicts", "--redundant", "--auto-merge",
-                       "--unmerge", "--sort", "--restore-dates", "--undo-all", "--soundfix", "--play"},
+                       "--unmerge", "--sort", "--restore-dates", "--undo-all", "--scriptfix", "--play"},
     "mwdialog_luafix": {"paths", "--apply", "--yes", "--undo", "--diff", "--all"},
 }
 

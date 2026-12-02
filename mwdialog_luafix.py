@@ -156,7 +156,7 @@ OWN_MODS_FALLBACK = frozenset({
     "mwcollide", "mwcompanions", "mwconsole", "mwcriminal", "mwcustomclasspersistence", "mwdialogtrace",
     "mwexitguard", "mwfloatfix", "mwguard", "mwhangwatch", "mwinfoloop",
     "mwmouseguard", "mwperformers", "mwpersonaleffects", "mwplainpaperfix", "mwpluginpatches",
-    "mwquicktoggle", "mwsaveguard", "mwsoundfix", "mwsoundguard", "mwstranded", "mwteleportguard",
+    "mwquicktoggle", "mwsaveguard", "mwscriptfix", "mwsoundguard", "mwstranded", "mwteleportguard",
     "mwwarnsuppression", "mwmanager", "mwmanagermenu", "mwsuite"})
 OWN_MODS = OWN_MODS_FALLBACK                        # backward-compatible alias for the fallback list
 _OWN_MODS_WARNED = set()

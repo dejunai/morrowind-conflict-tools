@@ -77,25 +77,25 @@ do
     end
 end
 
--- mwsoundfix_data.json (mwdialog_check --soundfix): which scripts the recompile rewrote, and why it left others
-local soundfix
+-- mwscriptfix_data.json (mwdialog_check --scriptfix): which scripts the recompile rewrote, and why it left others
+local scriptfix
 do
-    local ok, data = pcall(mwse.loadConfig, "mwsoundfix_data")
-    if ok and type(data) == "table" and type(data.scripts) == "table" then soundfix = data end
+    local ok, data = pcall(mwse.loadConfig, "mwscriptfix_data")
+    if ok and type(data) == "table" and type(data.scripts) == "table" then scriptfix = data end
 end
 
 -- why a runaway is still possible: one line for the log
-local function soundfixNote(scriptId)
+local function scriptfixNote(scriptId)
     if not scriptId or scriptId == "" or scriptId == "?" or scriptId == "none" then
         return "no script on the object: the sound is the object's own (a light's or door's), an MWSE mod's "
             .. "or another script's; recompiling this object's script can't change it"
     end
-    if not soundfix then return "mwsoundfix_data.json not found: --soundfix hasn't been run" end
+    if not scriptfix then return "mwscriptfix_data.json not found: --scriptfix hasn't been run" end
     local id = scriptId:lower()
-    if soundfix.scripts[id] then return "MWSoundFix rewrote this script (" .. tostring(soundfix.scripts[id].owner) .. ")" end
-    local sk = type(soundfix.skipped) == "table" and soundfix.skipped[id]
-    if sk then return "MWSoundFix left this script as it is: " .. tostring(sk.why) end
-    return "not in MWSoundFix: the script has no GetSoundPlaying-guarded play (the restarts come from elsewhere)"
+    if scriptfix.scripts[id] then return "MWScriptFix rewrote this script (" .. tostring(scriptfix.scripts[id].owner) .. ")" end
+    local sk = type(scriptfix.skipped) == "table" and scriptfix.skipped[id]
+    if sk then return "MWScriptFix left this script as it is: " .. tostring(sk.why) end
+    return "not in MWScriptFix: the script has no GetSoundPlaying-guarded play (the restarts come from elsewhere)"
 end
 
 local function cachedDuration(snd, pitch)
@@ -214,7 +214,7 @@ local function reportRunaway(ref, snd, path, rec, why)
     ownLog("  started by: %s%s", rec.caller and ("Lua " .. rec.caller)
         or "no Lua caller seen (the engine, an mwscript, or a mod that calls tes3.playSound through a saved copy)",
         lastRemover[ref] and ("; last tes3.removeSound on this object from " .. lastRemover[ref]) or "")
-    ownLog("  soundfix: %s", soundfixNote(d.script))
+    ownLog("  scriptfix: %s", scriptfixNote(d.script))
     if playing == "no" and rec.loop then
         ownLog("  note: the engine reports this loop as not playing, so a script that checks GetSoundPlaying "
             .. "before PlayLoopSound3D will keep asking; mwsoundguard keeps one copy and drops the rest.")

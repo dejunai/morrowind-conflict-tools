@@ -1,11 +1,15 @@
-"""mwdialog_soundfix.py - --soundfix: scripts that only start a sound while GetSoundPlaying says it isn't playing
-restart it every frame wherever the engine answers 0 (as it does on this install for object sounds). They are
-rewritten to keep their own state and recompiled with MWRecompile into 'mwdialog_check - MWSoundFix.esp'.
+"""mwdialog_scriptfix.py - --scriptfix (was --soundfix, still accepted): scripts rewritten and recompiled with
+MWRecompile into 'mwdialog_check - MWScriptFix.esp' (was MWSoundFix.esp; the old file is removed on the next build).
+Two rules: sound loops (below), and AddItem/RemoveItem lines that name the script's own object (self_target).
+The MWSF_Epoch global and the mwsf* locals keep their names: saved games hold their values.
+
+Scripts that only start a sound while GetSoundPlaying says it isn't playing restart it every frame wherever the
+engine answers 0 (as it does on this install for object sounds). They are rewritten to keep their own state.
 
 Version 1 of GROK_RECOMPILE_SOUND_SCRIPTS_PLAN.MD (v4):
   * a loop (PlayLoopSound3D*) under `GetSoundPlaying X == 0` becomes a flag: started once, re-armed on a game load
-    (the MWSF_Epoch global, bumped by the mwsoundfix MWSE helper) and, in flag mode, when its reference becomes
-    active again (the helper zeroes the flags this module lists in mwsoundfix_data.json). --soundfix-loop-mode
+    (the MWSF_Epoch global, bumped by the mwscriptfix MWSE helper) and, in flag mode, when its reference becomes
+    active again (the helper zeroes the flags this module lists in mwscriptfix_data.json). --scriptfix-loop-mode
     restart also stops and restarts it on a cell change, for an install without MWSE;
   * a one-shot (PlaySound*, 3D or 2D) under the same guard becomes a timer: it may play again one frame before
     its length / pitch has passed;
@@ -32,9 +36,10 @@ from mwdialog_tes3 import (  # noqa: E402
     cstr, dec, enc, first_sub, iter_records, iter_subs, pack_sub, read_header_masters, read_plugin_bytes,
     write_plugin_bytes)
 
-SOUNDFIX_NAME = "mwdialog_check - MWSoundFix.esp"
-DATA_JSON = "mwsoundfix_data.json"                  # Data Files\MWSE\config\, read by mwsuite.mwsoundfix
-REPORT_FILE = "mwdialog_soundfix_report.txt"
+SCRIPTFIX_NAME = "mwdialog_check - MWScriptFix.esp"
+DATA_JSON = "mwscriptfix_data.json"                  # Data Files\MWSE\config\, read by mwsuite.mwscriptfix
+REPORT_FILE = "mwdialog_scriptfix_report.txt"
+OLD_NAME, OLD_DATA = "mwdialog_check - MWSoundFix.esp", "mwsoundfix_data.json"   # before the rename
 EPOCH = "MWSF_Epoch"
 MIN_ONESHOT = 0.10                                  # seconds: the shortest replay interval written
 PLAYS = ("playloopsound3dvp", "playloopsound3d", "playsound3dvp", "playsound3d", "playsoundvp", "playsound")
@@ -233,7 +238,7 @@ def rewrite(text, length_of, loop_mode="flag"):
                 else:
                     test = f"( {grp['var']} <= 0 )" if g[2] == "off" else f"( {grp['var']} > 0 )"
                 comment = split_comment(lines[i])[1].strip()
-                note = f"; MWSoundFix: was {m.group(3).strip()}" + (f"  {comment}" if comment else "")
+                note = f"; MWScriptFix: was {m.group(3).strip()}" + (f"  {comment}" if comment else "")
                 replace[i] = f"{m.group(1)}{m.group(2)} {test}    {note}"
             continue
         p = PLAY_RE.match(code)
@@ -244,8 +249,8 @@ def rewrite(text, length_of, loop_mode="flag"):
             refpfx = code[:code.lower().index(p.group(2).lower())].strip()
             if grp["kind"] == "loop":
                 if loop_mode == "restart":
-                    before.setdefault(i, []).append(f"{indent}{refpfx}StopSound {p.group(3)}    ; MWSoundFix: never two copies")
-                after.setdefault(i, []).append(f"{indent}set {grp['var']} to 1    ; MWSoundFix")
+                    before.setdefault(i, []).append(f"{indent}{refpfx}StopSound {p.group(3)}    ; MWScriptFix: never two copies")
+                after.setdefault(i, []).append(f"{indent}set {grp['var']} to 1    ; MWScriptFix")
             else:
                 pitch = p and play_args(p.group(2).lower(), p.group(4))
                 length = length_of(_unquote(p.group(3)))
@@ -255,13 +260,13 @@ def rewrite(text, length_of, loop_mode="flag"):
                     raise Skip(f"line {i + 1}: no length known for '{_unquote(p.group(3))}'")
                 d = max(MIN_ONESHOT, round(length / pitch, 4))
                 after.setdefault(i, []).append(
-                    f"{indent}set {grp['var']} to ( {d:.4f} - GetSecondsPassed )    ; MWSoundFix: {length:.2f} s / pitch {pitch:g}, one frame early")
+                    f"{indent}set {grp['var']} to ( {d:.4f} - GetSecondsPassed )    ; MWScriptFix: {length:.2f} s / pitch {pitch:g}, one frame early")
             continue
         s = STOP_RE.match(code)
         if s:
             grp = group_of(_unquote(s.group(1)), _unquote(s.group(2)))
             if grp:
-                after.setdefault(i, []).append(f"{indent}set {grp['var']} to 0    ; MWSoundFix")
+                after.setdefault(i, []).append(f"{indent}set {grp['var']} to 0    ; MWScriptFix")
     for grp in groups:
         for i in grp["guards"]:
             if i not in replace:
@@ -284,17 +289,17 @@ def rewrite(text, length_of, loop_mode="flag"):
             raise Skip("declares variables after statements that test or play the sound")
         if any(re.match(r"^\s*return\b", codes[i], re.I) for i in range(first, at)):
             raise Skip("declares variables after a 'return'")
-    top = ["", "short mwsfEp    ; MWSoundFix (mwdialog_check --soundfix): MWSF_Epoch last seen"]
+    top = ["", "short mwsfEp    ; MWScriptFix (mwdialog_check --scriptfix): MWSF_Epoch last seen"]
     for g in groups:
         what = ", ".join(f'"{s}"' for s in sorted(g["sounds"]))
-        top.append(f"short {g['var']}    ; MWSoundFix: 1 = {what} loop running" if g["kind"] == "loop" else
-                   f"float {g['var']}    ; MWSoundFix: seconds until {what} may play again")
-    top += ["if ( mwsfEp != MWSF_Epoch )    ; MWSoundFix: re-arm after a game load", "\tset mwsfEp to MWSF_Epoch"]
+        top.append(f"short {g['var']}    ; MWScriptFix: 1 = {what} loop running" if g["kind"] == "loop" else
+                   f"float {g['var']}    ; MWScriptFix: seconds until {what} may play again")
+    top += ["if ( mwsfEp != MWSF_Epoch )    ; MWScriptFix: re-arm after a game load", "\tset mwsfEp to MWSF_Epoch"]
     top += [f"\tset {g['var']} to 0" for g in groups]
     top.append("endif")
     loops = [g for g in groups if g["kind"] == "loop"]
     if loop_mode == "restart" and loops:
-        top += ["if ( CellChanged == 1 )    ; MWSoundFix: restart mode: re-arm after a cell change"]
+        top += ["if ( CellChanged == 1 )    ; MWScriptFix: restart mode: re-arm after a cell change"]
         top += [f"\tset {g['var']} to 0" for g in loops]
         top.append("endif")
     for g in groups:
@@ -345,7 +350,7 @@ def script_owners(plugins):
     another one, where an implicit target is not its own object."""
     script_of, started = {}, set()
     for name, path in plugins:
-        if name.lower() == SOUNDFIX_NAME.lower():
+        if name.lower() in (SCRIPTFIX_NAME.lower(), OLD_NAME.lower()):
             continue
         for _off, tag, flags, body in iter_records(read_plugin_bytes(path)):
             if tag in ("SCPT", "INFO"):
@@ -464,7 +469,7 @@ def winning_scripts(plugins):
     """{script id lower: (plugin name, raw record, source text)} of the scripts that win, our patch left out."""
     out = {}
     for name, path in plugins:
-        if name.lower() == SOUNDFIX_NAME.lower():
+        if name.lower() in (SCRIPTFIX_NAME.lower(), OLD_NAME.lower()):
             continue
         for _off, tag, flags, body in iter_records(read_plugin_bytes(path)):
             if tag != "SCPT":
@@ -516,7 +521,7 @@ def build(args, plugins, bsas, exe):
     """Scan, rewrite, gate and compile. Returns (records for the patch, masters, patched, skipped):
     patched {id: info}, skipped {id: (owner, reason)}."""
     data_dir = os.path.abspath(args.data_dir)
-    mode = getattr(args, "soundfix_loop_mode", None) or "flag"
+    mode = getattr(args, "scriptfix_loop_mode", None) or "flag"
     lengths = SoundLengths(data_dir, plugins, bsas)
     scripts = winning_scripts(plugins)
     owners = script_owners(plugins)
@@ -540,10 +545,10 @@ def build(args, plugins, bsas, exe):
     if not plans:
         return [], [], {}, skipped
     masters = masters_for({o for o, _r, _n, _g in plans.values()}, plugins)
-    with tempfile.TemporaryDirectory(prefix="mwsoundfix-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="mwscriptfix-") as tmp:
         # the fidelity gate: the unchanged source must give back the shipped bytecode
         stage = os.path.join(tmp, "gate.esp")
-        write_plugin_bytes(stage, plugin_bytes(masters, [r for _o, r, _n, _g in plans.values()], "MWSoundFix gate"))
+        write_plugin_bytes(stage, plugin_bytes(masters, [r for _o, r, _n, _g in plans.values()], "MWScriptFix gate"))
         rows = run_mwrecompile(exe, data_dir, stage, os.path.join(tmp, "gate.tsv"))
         for sid in list(plans):
             status, msg = rows.get(sid, ("missing", ""))
@@ -557,7 +562,7 @@ def build(args, plugins, bsas, exe):
         stage = os.path.join(tmp, "patch.esp")
         out = os.path.join(tmp, "compiled.esp")
         write_plugin_bytes(stage, plugin_bytes(masters, [epoch_global()] + [with_source(r, n) for _o, r, n, _g in plans.values()],
-                                               "MWSoundFix stage"))
+                                               "MWScriptFix stage"))
         rows = run_mwrecompile(exe, data_dir, stage, os.path.join(tmp, "patch.tsv"), out)
         records, patched = [epoch_global()], {}
         compiled = {}
@@ -576,9 +581,9 @@ def build(args, plugins, bsas, exe):
 
 def write_report(game_dir, patched, skipped, mode, dry_run):
     path = (MP.cache_path if dry_run else MP.state_path)(game_dir, REPORT_FILE)   # a dry run: never the game folder
-    lines = [f"; {REPORT_FILE}: mwdialog_check --soundfix ({time.strftime('%Y-%m-%d %H:%M')}"
+    lines = [f"; {REPORT_FILE}: mwdialog_check --scriptfix ({time.strftime('%Y-%m-%d %H:%M')}"
              + (", dry run: nothing installed" if dry_run else "") + f"; loop mode {mode})",
-             f"; {len(patched)} script(s) rewritten into {SOUNDFIX_NAME}; {len(skipped)} left as they are "
+             f"; {len(patched)} script(s) rewritten into {SCRIPTFIX_NAME}; {len(skipped)} left as they are "
              "(still guarded by mwsoundguard).", "", "REWRITTEN"]
     for sid, info in sorted(patched.items(), key=lambda kv: (kv[1]["owner"].lower(), kv[0])):
         what = "; ".join(f"{g['kind']} {', '.join(g['sounds'])}" + (f" on {g['ref']}" if g["ref"] else "")
@@ -601,9 +606,9 @@ def _code_digest():
         return hashlib.sha1(f.read().replace(b"\r\n", b"\n")).hexdigest()[:12]
 
 
-def soundfix_is_stale(data_dir):
-    """True when mwsoundfix_data.json was written by a different version of this module (the plugin then
-    holds the old rules' choices: rerun --soundfix)."""
+def scriptfix_is_stale(data_dir):
+    """True when mwscriptfix_data.json was written by a different version of this module (the plugin then
+    holds the old rules' choices: rerun --scriptfix)."""
     try:
         with open(os.path.join(data_dir, "MWSE", "config", DATA_JSON), encoding="utf-8") as f:
             return json.load(f).get("code") != _code_digest()
@@ -615,30 +620,30 @@ def _load_order_with(args, add):
     """Put the patch in the load order (just before the Multipatch, else last), or take it out."""
     from mwdialog_loadorder import read_load_order, set_game_files
     cur = read_load_order(args) or []
-    rest = [n for n in cur if n.lower() != SOUNDFIX_NAME.lower()]
+    rest = [n for n in cur if n.lower() not in (SCRIPTFIX_NAME.lower(), OLD_NAME.lower())]
     if add:
         at = next((i for i, n in enumerate(rest) if n.lower() == "mwdialog_check multipatch.esp"), len(rest))
-        new = rest[:at] + [SOUNDFIX_NAME] + rest[at:]
+        new = rest[:at] + [SCRIPTFIX_NAME] + rest[at:]
     else:
         new = rest
     if new != cur:
         game_dir = os.path.dirname(os.path.abspath(args.data_dir))
-        set_game_files(args.ini or os.path.join(game_dir, "Morrowind.ini"), new, "--soundfix")
+        set_game_files(args.ini or os.path.join(game_dir, "Morrowind.ini"), new, "--scriptfix")
         return True
     return False
 
 
-def run_soundfix(args, plugins, bsas, standalone=True):
-    """--soundfix (and the --fix step). Returns an exit code: 0 done, 1 nothing to do / skipped, 2 failed."""
+def run_scriptfix(args, plugins, bsas, standalone=True):
+    """--scriptfix (and the --fix step). Returns an exit code: 0 done, 1 nothing to do / skipped, 2 failed."""
     data_dir = os.path.abspath(args.data_dir)
     game_dir = os.path.dirname(data_dir)
-    print("\n" + "=" * 70 + "\nSOUND SCRIPTS (--soundfix)\n" + "=" * 70)
+    print("\n" + "=" * 70 + "\nSCRIPT FIXES (--scriptfix)\n" + "=" * 70)
     exe = MP.find_mwrecompile(game_dir, getattr(args, "mwrecompile", None))
     if not exe:
         print("  MWRecompile.exe not found (tools\\MWRecompile\\, --mwrecompile, or MWRECOMPILE): skipped.")
         return 2 if standalone else 1
-    mode = getattr(args, "soundfix_loop_mode", None) or "flag"
-    dry = bool(args.dry_run or getattr(args, "soundfix_report", False))
+    mode = getattr(args, "scriptfix_loop_mode", None) or "flag"
+    dry = bool(args.dry_run or getattr(args, "scriptfix_report", False))
     sf_t0 = time.time()
     try:
         records, masters, patched, skipped = build(args, plugins, bsas, exe)
@@ -649,25 +654,27 @@ def run_soundfix(args, plugins, bsas, standalone=True):
     print(f"  {len(patched)} script(s) rewritten, {len(skipped)} left as they are (report: {os.path.basename(report)})")
     if dry:
         print("  Dry run: nothing installed.")
-        print(f"[{int(time.time() - sf_t0)}s] Sound-script patch: report only")
+        print(f"[{int(time.time() - sf_t0)}s] Script-fix patch: report only")
         return 0
-    path = os.path.join(data_dir, SOUNDFIX_NAME)
+    path = os.path.join(data_dir, SCRIPTFIX_NAME)
     data_path = os.path.join(data_dir, "MWSE", "config", DATA_JSON)
     if not patched:
         return undo(args, quiet=True) or 1
+    for gone in retire_old(data_dir):
+        print(f"  {gone}: removed (renamed to {SCRIPTFIX_NAME if gone == OLD_NAME else DATA_JSON})")
     import mwdialog_backup as MB
     st = os.stat(path) if os.path.exists(path) else None
     if st:
         shutil.copy2(path, MB.backup_path(path))
-    desc = f"MWSoundFix: {len(patched)} sound scripts rewritten to keep their own state; generated, do not edit"
+    desc = f"MWScriptFix: {len(patched)} scripts rewritten (sound loops, own-object targets); generated, do not edit"
     write_plugin_bytes(path, plugin_bytes(masters, records, desc), keep_times=st)
     if st is None:
         from mwdialog_patchfile import next_free_date
-        when = next_free_date(data_dir, SOUNDFIX_NAME)
+        when = next_free_date(data_dir, SCRIPTFIX_NAME)
         if when:
             os.utime(path, (when, when))
     os.makedirs(os.path.dirname(data_path), exist_ok=True)
-    data = {"version": 1, "plugin": SOUNDFIX_NAME, "loopMode": mode, "built": time.strftime("%Y-%m-%dT%H:%M:%S"),
+    data = {"version": 1, "plugin": SCRIPTFIX_NAME, "loopMode": mode, "built": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "scripts": {sid: {"owner": i["owner"], "loopFlags": [g["var"] for g in i["groups"] if g["kind"] == "loop"],
                               "repairs": [("loop: " if g["kind"] == "loop" else "one-shot: ") + ", ".join(g["sounds"])
                                           + (f" (on {g['ref']})" if g["ref"] else "") for g in i["groups"]]
@@ -683,32 +690,49 @@ def run_soundfix(args, plugins, bsas, standalone=True):
         json.dump(data, f, indent=1)
     os.replace(tmp, data_path)
     moved = _load_order_with(args, True)
-    print(f"  {SOUNDFIX_NAME}: written ({len(records) - 1} script(s))" + ("; added to the load order" if moved else ""))
-    print(f"  {DATA_JSON}: written for the mwsoundfix MWSE helper")
-    print(f"[{int(time.time() - sf_t0)}s] Sound-script patch: {len(patched)} script(s) rewritten, "
+    print(f"  {SCRIPTFIX_NAME}: written ({len(records) - 1} script(s))" + ("; added to the load order" if moved else ""))
+    print(f"  {DATA_JSON}: written for the mwscriptfix MWSE helper")
+    print(f"[{int(time.time() - sf_t0)}s] Script-fix patch: {len(patched)} script(s) rewritten, "
           f"{len(skipped)} left as they are")
     return 0
 
 
+def retire_old(data_dir):
+    """The patch and data file under their names from before the rename to scriptfix (backed up first)."""
+    done = []
+    old = os.path.join(data_dir, OLD_NAME)
+    if os.path.exists(old):
+        import mwdialog_backup as MB
+        shutil.copy2(old, MB.backup_path(old))
+        os.remove(old)
+        done.append(OLD_NAME)
+    old = os.path.join(data_dir, "MWSE", "config", OLD_DATA)
+    if os.path.exists(old):
+        os.remove(old)
+        done.append(OLD_DATA)
+    return done
+
+
 def undo(args, quiet=False):
-    """--soundfix-undo: take the patch out (backed up first), with its helper data and its load-order entry."""
+    """--scriptfix-undo: take the patch out (backed up first), with its helper data and its load-order entry."""
     data_dir = os.path.abspath(args.data_dir)
-    path = os.path.join(data_dir, SOUNDFIX_NAME)
+    path = os.path.join(data_dir, SCRIPTFIX_NAME)
     data_path = os.path.join(data_dir, "MWSE", "config", DATA_JSON)
     done = []
     if args.dry_run:
-        print(f"  Dry run: would remove {SOUNDFIX_NAME} and {DATA_JSON}.")
+        print(f"  Dry run: would remove {SCRIPTFIX_NAME} and {DATA_JSON}.")
         return 0
     if os.path.exists(path):
         import mwdialog_backup as MB
         shutil.copy2(path, MB.backup_path(path))
         os.remove(path)
-        done.append(SOUNDFIX_NAME)
+        done.append(SCRIPTFIX_NAME)
     if os.path.exists(data_path):
         os.remove(data_path)
         done.append(DATA_JSON)
+    done += retire_old(data_dir)
     if _load_order_with(args, False):
         done.append("its load-order entry")
     if done or not quiet:
-        print("  --soundfix-undo: removed " + (", ".join(done) if done else "nothing (not installed)"))
+        print("  --scriptfix-undo: removed " + (", ".join(done) if done else "nothing (not installed)"))
     return 0

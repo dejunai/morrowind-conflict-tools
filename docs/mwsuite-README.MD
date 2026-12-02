@@ -37,7 +37,7 @@ Morrowind Conflict Tools started as a scripted dialogue repair utility. It now s
 | **Performers** | Lets one bard or musician perform per building. You can also pause the animation during conversation, change the wait before playing resumes, or choose a performer again in the current building. |
 | **Dialogue Loops** | Can check dialogue at startup when the load order changes and stop loops during conversations. Separate controls govern whether to let a line through to break a loop, skip recurring **Choice** responses, and trace every chosen reply. Clearing the last check requests a new scan on the next launch. |
 | **Sound Guard** | Stops repeated object sounds from stacking up. Loop gap is in seconds. The runaway count controls when a loop is reported, and the rate setting caps rapid repeats of short sounds. Actor-loop monitoring logs repeats on actors for diagnosis. |
-| **Sound Repairs** | Lists the script repairs built by the offline sound-fix pass. Use **Previous** and **Next** to browse up to 100 entries per page. If the page is empty, the suite has no repair list to display. |
+| **Script Repairs** | Lists the script repairs built by the offline script-fix pass (sound loops, and scripts that named their own object). Use **Previous** and **Next** to browse up to 100 entries per page. If the page is empty, the suite has no repair list to display. |
 
 ## Console and gameplay
 

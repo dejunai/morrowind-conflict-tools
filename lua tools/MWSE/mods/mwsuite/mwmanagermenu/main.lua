@@ -21,7 +21,7 @@ local tabLabels = {
     mwwarnsuppression = "Warnings", mwconsole = "Console", mwpluginpatches = "Patches",
     mwfloatfix = "Floating Items", mwcollide = "Doubled Objects", mwstranded = "Stranded Objects",
     mwperformers = "Performers", mwinfoloop = "Dialogue Loops", mwsoundguard = "Sound Guard",
-    mwsoundfix = "Sound Repairs", mwguard = "Guard & Watch", mwexitguard = "Exit Guard",
+    mwscriptfix = "Script Repairs", mwguard = "Guard & Watch", mwexitguard = "Exit Guard",
     mwquicktoggle = "Quick Keys", mwcustomclasspersistence = "Custom Classes",
     mwcriminal = "Crime & Locks", mwcompanions = "Companions",
     mwdialogtrace = "Dialogue Trace",
@@ -66,7 +66,7 @@ end
 local SUITE = {
     "mwsaveguard", "mwteleportguard", "mwmouseguard", "mwwarnsuppression",
     "mwconsole", "mwpluginpatches", "mwfloatfix", "mwcollide", "mwstranded",
-    "mwperformers", "mwinfoloop", "mwsoundguard", "mwsoundfix", "mwguard",
+    "mwperformers", "mwinfoloop", "mwsoundguard", "mwscriptfix", "mwguard",
     "mwexitguard", "mwquicktoggle", "mwcustomclasspersistence",
     "mwcriminal", "mwcompanions", "mwdialogtrace",
 }

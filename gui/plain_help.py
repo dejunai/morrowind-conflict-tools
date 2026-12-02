@@ -128,14 +128,14 @@ PLAIN = {
         "--no-reduce-textures": "With Asset check: keep textures larger than 2048 pixels at full size.",
         "--no-reduce-splash": "With Asset check: keep loading-screen pictures wider than 2048 pixels at full size.",
         "--no-doubled": "With Fix: don't look for (or turn off) plugins that place the same objects twice.",
-        "--soundfix": "Fix mod scripts that restart a sound over and over (a stuck or stuttering sound), in a "
+        "--scriptfix": "Fix mod scripts that restart a sound over and over (a stuck or stuttering sound), in a "
                       "separate patch plugin. Fix does this too. Scripts it can't change safely are listed in "
                       "a report.",
-        "--soundfix-report": "Only write the sound-script report; change nothing.",
-        "--soundfix-undo": "Take out the sound-script patch (it is backed up first).",
-        "--soundfix-loop-mode": "How fixed sound loops start again: flag (the default, needs MWSE) or restart "
+        "--scriptfix-report": "Only write the sound-script report; change nothing.",
+        "--scriptfix-undo": "Take out the sound-script patch (it is backed up first).",
+        "--scriptfix-loop-mode": "How fixed sound loops start again: flag (the default, needs MWSE) or restart "
                                 "(on every cell change, for a game without MWSE).",
-        "--no-soundfix": "With Fix: don't rebuild the sound-script patch.",
+        "--no-scriptfix": "With Fix: don't rebuild the sound-script patch.",
         "--preserve-saves": "Keep a game in progress working: skip the changes that can break an existing save. "
                             "basic skips the risky changes; strict also keeps your active plugins and merges "
                             "exactly as they are.",

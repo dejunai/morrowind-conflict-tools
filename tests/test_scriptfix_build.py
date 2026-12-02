@@ -1,4 +1,4 @@
-"""--soundfix end to end with the real MWRecompile: the fidelity gate, the patch plugin, its helper data, its
+"""--scriptfix end to end with the real MWRecompile: the fidelity gate, the patch plugin, its helper data, its
 load-order slot, and undo. Builds a tiny game; skipped when tools\\MWRecompile\\ isn't there."""
 import json
 import os
@@ -10,7 +10,7 @@ import wave
 import pytest
 
 from conftest import m, plugin, rec, sub, z
-import mwdialog_soundfix as SF  # noqa: E402
+import mwdialog_scriptfix as SF  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, "tools", "MWRecompile", "MWRecompile.exe")
@@ -73,8 +73,8 @@ def game(tmp_path):
 
 
 def args_for(game, **kw):
-    a = dict(data_dir=str(game / "Data Files"), ini=str(game / "Morrowind.ini"), dry_run=False, soundfix_report=False,
-             soundfix_loop_mode="flag", mwrecompile=EXE)
+    a = dict(data_dir=str(game / "Data Files"), ini=str(game / "Morrowind.ini"), dry_run=False, scriptfix_report=False,
+             scriptfix_loop_mode="flag", mwrecompile=EXE)
     a.update(kw)
     return types.SimpleNamespace(**a)
 
@@ -93,8 +93,15 @@ def scripts_in(path):
 
 
 def test_patch_built_gated_slotted_and_undone(game):
-    assert SF.run_soundfix(args_for(game), plugins_of(game), []) == 0
-    patch = game / "Data Files" / SF.SOUNDFIX_NAME
+    # the patch under its name from before the rename is taken out, file and load-order entry
+    data = game / "Data Files"
+    (data / SF.OLD_NAME).write_bytes((data / "mwdialog_check Multipatch.esp").read_bytes())
+    (data / "MWSE" / "config").mkdir(parents=True)
+    (data / "MWSE" / "config" / SF.OLD_DATA).write_text("{}", encoding="utf-8")
+    m.write_load_order(str(game), ["Morrowind.esm", SF.OLD_NAME, "mwdialog_check Multipatch.esp"], "test")
+    assert SF.run_scriptfix(args_for(game), plugins_of(game), []) == 0
+    assert not (data / SF.OLD_NAME).exists() and not (data / "MWSE" / "config" / SF.OLD_DATA).exists()
+    patch = game / "Data Files" / SF.SCRIPTFIX_NAME
     got = scripts_in(patch)
     assert set(got) == {"loopscript", "shotscript", "cratescript"}        # StaleScript failed the gate
     assert '\tAddItem "bread" 3 ; restock' in got["cratescript"] and '"NV_Crate"' not in got["cratescript"]
@@ -102,20 +109,20 @@ def test_patch_built_gated_slotted_and_undone(game):
     assert "set mwsfT1 to ( 2.0000 - GetSecondsPassed )" in got["shotscript"]
     report = (game / SF.REPORT_FILE).read_text(encoding="utf-8")
     assert "stalescript" in report and "doesn't recompile to the bytecode it ships with" in report
-    assert m.read_load_order(args_for(game)) == ["Morrowind.esm", SF.SOUNDFIX_NAME, "mwdialog_check Multipatch.esp"]
+    assert m.read_load_order(args_for(game)) == ["Morrowind.esm", SF.SCRIPTFIX_NAME, "mwdialog_check Multipatch.esp"]
     data = json.loads((game / "Data Files" / "MWSE" / "config" / SF.DATA_JSON).read_text(encoding="utf-8"))
     assert data["scripts"]["loopscript"]["loopFlags"] == ["mwsfOn1"] and data["scripts"]["shotscript"]["loopFlags"] == []
     assert data["scripts"]["loopscript"]["repairs"] == ["loop: hum"]               # shown in its MCM page
     assert data["scripts"]["shotscript"]["repairs"] == ["one-shot: bell"]
     assert data["scripts"]["cratescript"]["repairs"] == ["AddItem/RemoveItem on its own object made implicit (1)"]
     # a second build reads the originals, not its own patch, and gives the same scripts
-    assert SF.run_soundfix(args_for(game), plugins_of(game) + [(SF.SOUNDFIX_NAME, str(patch))], []) == 0
+    assert SF.run_scriptfix(args_for(game), plugins_of(game) + [(SF.SCRIPTFIX_NAME, str(patch))], []) == 0
     assert scripts_in(patch) == got
     SF.undo(args_for(game))
     assert not patch.exists() and m.read_load_order(args_for(game)) == ["Morrowind.esm", "mwdialog_check Multipatch.esp"]
 
 
 def test_dry_run_installs_nothing(game):
-    assert SF.run_soundfix(args_for(game, dry_run=True), plugins_of(game), []) == 0
-    assert not (game / "Data Files" / SF.SOUNDFIX_NAME).exists() and not (game / SF.REPORT_FILE).exists()
+    assert SF.run_scriptfix(args_for(game, dry_run=True), plugins_of(game), []) == 0
+    assert not (game / "Data Files" / SF.SCRIPTFIX_NAME).exists() and not (game / SF.REPORT_FILE).exists()
     assert os.path.isfile(SF.MP.cache_path(str(game), SF.REPORT_FILE))     # a dry run's report: not in the game

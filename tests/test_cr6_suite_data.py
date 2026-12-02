@@ -126,7 +126,7 @@ def test_fix_refreshes_the_suite_data_from_the_load_order_file_last():
 
     at = first("run_cell_conflicts(args, final_plugins, aux_only=True)")
     assert first("run_multipatch(args, plugins, world)") < at
-    assert first("mwdialog_soundfix.run_soundfix(args, sf_plugins") < at
+    assert first("mwdialog_scriptfix.run_scriptfix(args, sf_plugins") < at
     assert any(i < at and t in ("final_plugins, _b, _d = resolve(args, Report())",
                                 "(final_plugins, _b, _d) = resolve(args, Report())")
                for i, t in enumerate(steps))

@@ -2,7 +2,7 @@
 mwfloatfix, mwcollide and mwstranded group by plugin (header), cell (bulleted, indented) and object (indented
 further, no bullet); mwperformers groups by cell (header) with each performer bulleted under it and its plugin
 after it, under a note that one bard per place is picked at random each playthrough. 100 objects to a page with
-Previous/Next and Page X of Y, as mwsoundfix's page does. The file is read only when the page is opened, and
+Previous/Next and Page X of Y, as mwscriptfix's page does. The file is read only when the page is opened, and
 the parse is kept until the file changes.
 Every string is ASCII: the indents are label borders (borderLeft), never no-break spaces, whose UTF-8 lead byte
 the game's fonts draw as a letter. test_mwsuite_ui_strings_are_ascii checks the whole suite."""
