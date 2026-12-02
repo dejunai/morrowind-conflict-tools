@@ -184,7 +184,7 @@ end
 -- wander package, so no package is never meant: it gets its follow on the player back. Attend Me runs its own.
 -- shortcut: the planner state is logged once per actor per session while the cause of the lost package is unknown
 -- (setAIFollow did not take on Jiub); drop it once that is fixed
-local reported = {}
+local reported, rebuilt = {}, {}
 local function plannerState(mob)
     local function get(fn) local ok, v = pcall(fn); return ok and tostring(v) or "err" end
     local pl = mob.aiPlanner
@@ -216,8 +216,28 @@ local function refollow(mob)
     if first then
         reported[ref.id] = true
         mwse.log("[%s] %s is a companion with no AI package: following the player again (further repairs of it "
-            .. "are not logged this session)%s  before: %s%s  after:  %s", NAME, idOf(mob), "\n", before, "\n",
+            .. "are not logged this load)%s  before: %s%s  after:  %s", NAME, idOf(mob), "\n", before, "\n",
             plannerState(mob))
+    end
+    -- a dead planner takes no package at all (Jiub: cur=0 nextOpen=0 slots=[] after setAIFollow): disabling and
+    -- enabling the reference makes the engine build a new mobile and planner from the actor's AI config, which
+    -- setAIFollow has just set to follow. Once per actor per load, so a planner that still fails can't loop.
+    local okNow, now = pcall(function() return mob.aiPlanner and mob.aiPlanner:getActivePackage() end)
+    if okNow and now == nil and not rebuilt[ref.id] then
+        rebuilt[ref.id] = true
+        local handle = tes3.makeSafeObjectHandle(ref)
+        ref:disable()
+        timer.delayOneFrame(function()
+            if not handle:valid() then return end
+            local r = handle:getObject()
+            r:enable()
+            timer.delayOneFrame(function()
+                if not handle:valid() or not r.mobile then return end
+                tes3.setAIFollow({ reference = r, target = tes3.player })
+                mwse.log("[%s] %s's AI planner took no package: disabled and enabled it to rebuild the planner%s"
+                    .. "  now: %s", NAME, idOf(r.mobile), "\n", plannerState(r.mobile))
+            end)
+        end)
     end
     return true
 end
@@ -541,6 +561,7 @@ event.register(tes3.event.loaded, function()
     muteUntil = 0
     ordering = false
     lastLog, logCount = {}, 0
+    reported, rebuilt = {}, {}
     restartTick()
     for _, cell in ipairs(tes3.getActiveCells()) do      -- actors already in the world when the save loaded
         for ref in cell:iterateReferences({ tes3.objectType.npc, tes3.objectType.creature }) do rearmRecovery(ref) end

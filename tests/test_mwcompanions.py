@@ -342,6 +342,29 @@ delayed = {}
 handlers.menuExit()
 for _, fn in ipairs(delayed) do fn() end
 check(lost.package and lost.package.type == tes3.aiPackage.follow, "and again after a dialogue")
+
+-- a dead planner: setAIFollow takes nothing until the reference is disabled and enabled
+local dead = actor("deadplanner", { companion = 1 })
+local r = dead.reference
+local rebuiltOnce = false
+r.disable = function(self) self.disabled = true end
+r.enable = function(self) self.disabled = false; rebuiltOnce = true end
+local realFollow = tes3.setAIFollow
+tes3.setAIFollow = function(p) if rebuiltOnce then realFollow(p) end end
+list = { r }
+delayed = {}
+handlers.menuExit()
+local i = 1
+while delayed[i] do delayed[i](); i = i + 1 end
+check(rebuiltOnce and not r.disabled, "disabled and enabled once")
+check(dead.package and dead.package.type == tes3.aiPackage.follow, "follows after the rebuild")
+dead.package, rebuiltOnce = nil, false
+delayed = {}
+handlers.menuExit()
+i = 1
+while delayed[i] do delayed[i](); i = i + 1 end
+check(not rebuiltOnce, "not rebuilt twice in one load")
+tes3.setAIFollow = realFollow
 activeCells = nil
 ''')
 
