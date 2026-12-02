@@ -66,6 +66,16 @@ def test_the_replacement_goes_where_the_mover_put_it_and_the_copy_is_replaced_to
     assert ("Master.esm", 2) not in refs                       # nobody touched the barrel
 
 
+def test_the_next_run_with_its_own_cell_fixes_loaded_gives_the_same(tmp_path):
+    data, args, order = _setup(tmp_path)
+    m.fix_cell_winners(args, [(n, str(data / n)) for n in order])
+    first = _refs(data)
+    order = order + [m.CELL_WINNER_PATCH]            # it loads in game: built on both, but it is our own
+    m.write_load_order(str(tmp_path), order, "test")
+    m.fix_cell_winners(args, [(n, str(data / n)) for n in order])
+    assert _refs(data) == first and first[("Master.esm", 1)] == ("house_shabby", -9500)
+
+
 def test_a_patch_built_on_both_is_left_to_decide(tmp_path):
     data, args, order = _setup(tmp_path, patch=True)
     m.fix_cell_winners(args, [(n, str(data / n)) for n in order])

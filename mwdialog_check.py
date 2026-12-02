@@ -6719,11 +6719,16 @@ def moved_and_replaced(order, ctx, cells, out, heads, out_heads, put, edit_block
     in the load order built on both (a hand-made patch) is left to decide. Chosen interiors are left to the
     cell winners. Returns report lines."""
     pos_of = ctx["pos"]
+    # our own patches are in the history (they load in game) but are rebuilt from it: the last Cell Fixes, made by
+    # this rule, would otherwise count as a plugin built on both and turn the rule off every other run. The
+    # auto-merge stays: the plugins merged into it are only there.
+    ours = {x.lower() for x in OUR_PATCHES} - {AUTO_MERGE_NAME.lower()}
     rows, copies = [], defaultdict(list)         # (cell key, mover) -> [(old id, new NAME, original spot, renamer)]
     for key, refs in ctx["ref_hist"].items():
         if key[0] == "i" and key[1] in cells:
             continue
         for bk, vers in refs.items():
+            vers = [v for v in vers if v[1] not in ours]
             if len(vers) < 3 or bk in out.get(key, {}):
                 continue
             vers = sorted(vers, key=lambda v: pos_of.get(v[1], -1))
@@ -6783,7 +6788,8 @@ def moved_and_replaced(order, ctx, cells, out, heads, out_heads, put, edit_block
             for grp, blks in (("p", pers), ("t", temp)):
                 for blk in blks:
                     bk = block_key(blk, ms, mover)
-                    if bk is None or bk[0] != mover or len(hist.get(bk, ())) != 1 or bk in out.get(key, {}):
+                    if bk is None or bk[0] != mover or bk in out.get(key, {}) or \
+                            len([v for v in hist.get(bk, ()) if v[1] not in ours]) != 1:
                         continue
                     oid = next((cstr(d) for s_, d in blk if s_ == "NAME"), "").lower()
                     dd = next((d for s_, d in blk if s_ == "DATA" and len(d) >= 24), None)
