@@ -100,6 +100,11 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- mwpluginpatches UI Expansion topics: UI Expansion keeps, on each topic row, the response the topic gave when it
+  first coloured the list, and greys the row only once that response has been heard. A conversation that moves a
+  quest on (Caius Cosades's orders) changes a topic's response, so asked topics stayed amber while others greyed.
+  The kept response is now cleared before each refresh, so UI Expansion looks up the current one. Its files are
+  not edited.
 - Cell Fixes: a rebuilt interior's lighting/fog (AMBI) and water height are the winner's, written out in the
   patch's CELL head. Before, the head was copied from the last plugin other than the loser; when that head had
   no AMBI the game kept the one loaded before it, which could be the loser's (loser after the winner, then a
