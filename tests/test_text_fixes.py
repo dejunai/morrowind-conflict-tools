@@ -32,6 +32,11 @@ assert(get("1", ESP, "those eggs", LINE) == nil, "other info")
 assert(get(ID, ESP, "those eggs", "x", "Edited: the mea thatl I cooked") == "Edited: the mea thatl I cooked",
   "text another handler set is used, not the original")
 assert(get(ID, ESP, "those eggs", "x", "Ed: loved the mea thatl I cooked") == "Ed: loved the meat that I cooked")
+local J = "Fine-Mouth in Seyda Neen asked me to find his fried, Sky-Crest, who may have been captured."
+assert(get("158910408169132160", "AFFresh.esm", "AF_NotSoGreatEscape", J) ==
+  "Fine-Mouth in Seyda Neen asked me to find his friend, Sky-Crest, who may have been captured.", "journal entry")
+assert(get("32580306162791019296", "AFFresh.esm", "Sky-Crest", "He is true friend of mine.") ==
+  "He is a true friend of mine.", "Fine-Mouth's line")
 """
 
 

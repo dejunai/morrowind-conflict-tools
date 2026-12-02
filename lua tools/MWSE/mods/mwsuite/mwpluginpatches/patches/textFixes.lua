@@ -10,6 +10,14 @@ textFixes.fixes = {
         { topic = "those eggs", info = "29832147911071617594",
           find = "loved the mea thatl I cooked", replace = "loved the meat that I cooked" },
     },
+    ["AFFresh.esm"] = {
+        -- The Not So Great Escape: journal entry, "fried" for "friend"
+        { topic = "AF_NotSoGreatEscape", info = "158910408169132160",
+          find = "his fried, Sky-Crest", replace = "his friend, Sky-Crest" },
+        -- Fine-Mouth on Sky-Crest
+        { topic = "Sky-Crest", info = "32580306162791019296",
+          find = "He is true friend of", replace = "He is a true friend of" },
+    },
 }
 
 local byInfo = {}

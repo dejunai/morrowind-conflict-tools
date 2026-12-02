@@ -157,8 +157,6 @@ ENC = "cp1252"
 OFFICIAL_MASTERS = ("morrowind.esm", "tribunal.esm", "bloodmoon.esm")
 
 
-# master -> (wrong, right) in the text of its responses and journal entries. Whole phrases: "fried" is also a word
-TEXT_TYPOS = {"affresh.esm": (("his fried,", "his friend,"), ("He is true friend of", "He is a true friend of"))}
 REMAP_RADIUS = 64       # a renumbered master reference is the same object within this many units
 
 VANILLA_PLUGIN_LIMIT = 255   # the original engine loads at most this many plugins
@@ -2709,16 +2707,6 @@ class World:
 
         DELETE = ("delete",)
         never = "deleted response: its filter names something that doesn't exist, so it can never play"
-
-        found, text = [], info.text                 # one fix for all of a response's typos: set_text replaces it
-        for master in t.defined_by.get((info.id or "").lower(), []):
-            for wrong, right in TEXT_TYPOS.get(master, ()):
-                if wrong in text:
-                    text = text.replace(wrong, right)
-                    found.append((wrong, right))
-        if found:
-            add("ERROR", "typo: " + "; ".join(f"'{w}' should read '{r_}'" for w, r_ in found),
-                ("set_text", text), "corrected it to " + ", ".join(f"'{r_}'" for _w, r_ in found))
 
         # speaker filters
         if info.actor and not self._exists(ACTOR_TAGS, info.actor):

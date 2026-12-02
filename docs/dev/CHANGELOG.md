@@ -52,6 +52,8 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
+  mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
 - mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
   merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
   first item.
@@ -160,6 +162,8 @@ Tests: 3.15 2472 passed, 44 skipped; 3.9 2509 passed, 7 skipped (also in mwdialo
   loose `.fnt` is read (`font_texture_problem` in `mwdialog_datatree.py`). (2026-11-30)
 
 ### Fixed
+- AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
+  mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
 - mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
   merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
   first item.
@@ -465,6 +469,8 @@ Tests: 3.15 2472 passed, 44 skipped; 3.9 2509 passed, 7 skipped (also in mwdialo
 Tests (post-release): 3.15 1739 passed, 85 skipped; 3.9 1767 passed, 57 skipped.
 
 ### Fixed
+- AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
+  mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
 - mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
   merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
   first item.
@@ -493,6 +499,8 @@ Tests (post-release): 3.15 1731 passed, 85 skipped; 3.9 1759 passed, 57 skipped.
   nil guard on `.target.mobile`. (4abdbf2)
 
 ### Fixed
+- AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
+  mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
 - mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
   merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
   first item.
@@ -534,6 +542,8 @@ Tests (post-release): 3.15 1710 passed, 82 skipped; 3.9 1736 passed, 56 skipped.
 - `docs\dev` ships in a deploy too (it was already in the 0.91 zip). (b45e6cc)
 
 ### Fixed
+- AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
+  mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
 - mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
   merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
   first item.
