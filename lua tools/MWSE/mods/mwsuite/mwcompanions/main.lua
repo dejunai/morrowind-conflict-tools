@@ -182,14 +182,43 @@ end
 -- A companion (companion = 1) left with no AI package at all stands still, off the follower list and the HUD, and its
 -- script's follow part never runs (2026-12-01: Jiub, package nil, AI on, not knocked down). Being told to wait is a
 -- wander package, so no package is never meant: it gets its follow on the player back. Attend Me runs its own.
+-- shortcut: the planner state is logged once per actor per session while the cause of the lost package is unknown
+-- (setAIFollow did not take on Jiub); drop it once that is fixed
+local reported = {}
+local function plannerState(mob)
+    local function get(fn) local ok, v = pcall(fn); return ok and tostring(v) or "err" end
+    local pl = mob.aiPlanner
+    local slots = {}
+    for i = 0, 31 do
+        local ok, pk = pcall(function() return pl.packages[i] end)
+        if ok and pk then
+            slots[#slots + 1] = string.format("%d:%s%s%s", i, get(function() return pk.type end),
+                get(function() return pk.isDone end) == "true" and " done" or "",
+                get(function() return pk.isStarted end) == "true" and " started" or "")
+        end
+    end
+    return string.format("cur=%s nextOpen=%s slots=[%s] engineId=%s knockedOut=%s canMove=%s freeAction=%s behavior=%s",
+        get(function() return pl.currentPackageIndex end), get(function() return pl.nextOpenPackageIndex end),
+        table.concat(slots, " "), get(function() return tes3.getCurrentAIPackageId({ reference = mob.reference }) end),
+        get(function() return mob.isKnockedOut end), get(function() return mob.canMove end),
+        get(function() return mob.hasFreeAction end), get(function() return mob.actionData.aiBehaviorState end))
+end
+
 local function refollow(mob)
     local ref = mob and mob.reference
     if not ref or mob.isDead or mob.inCombat or ref.disabled then return false end
     local ok, p = pcall(function() return mob.aiPlanner and mob.aiPlanner:getActivePackage() end)
     if not ok or p ~= nil then return false end
     if core.isAttendMeCompanion(ref) or core.followerKind(mob) ~= 2 then return false end
+    local first = not reported[ref.id]
+    local before = first and plannerState(mob)
     tes3.setAIFollow({ reference = ref, target = tes3.player })
-    mwse.log("[%s] %s is a companion with no AI package: following the player again", NAME, idOf(mob))
+    if first then
+        reported[ref.id] = true
+        mwse.log("[%s] %s is a companion with no AI package: following the player again (further repairs of it "
+            .. "are not logged this session)%s  before: %s%s  after:  %s", NAME, idOf(mob), "\n", before, "\n",
+            plannerState(mob))
+    end
     return true
 end
 
