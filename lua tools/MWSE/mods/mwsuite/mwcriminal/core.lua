@@ -42,6 +42,14 @@ function core.isSneaking()
     return tes3.mobilePlayer ~= nil and tes3.mobilePlayer.isSneaking
 end
 
+--- sneaking, or holding the steal-standing key: some things can't be seen from a sneaking crouch
+function core.meansToSteal()
+    if core.isSneaking() then return true end
+    local key = config.standingStealKey
+    local ic = key and key.keyCode and tes3.worldController and tes3.worldController.inputController
+    return ic ~= nil and ic:isKeyDown(key.keyCode) == true
+end
+
 -- A faction owner whose plugin left the rank at -1 ("any rank": 5244 placed things in Dej's load order, 2516 of
 -- them in TR_Mainland, 45 in Morrowind.esm) is open to everyone through tes3.hasOwnershipAccess: MWSE compares the
 -- player's rank, -1 for a non-member, with the requirement, and -1 >= -1. OpenMW asks for membership first, and so

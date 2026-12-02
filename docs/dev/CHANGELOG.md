@@ -22,6 +22,9 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- mwcriminal: a steal-standing key (Left Ctrl by default; Theft settings, "Steal standing: hold this key").
+  With "Must sneak to steal" on, holding it while you take something owned counts as sneaking, for things a
+  sneaking crouch can't see (a high shelf, the back of a counter).
 - mwpluginpatches immersiveTravelBubble: during an Immersive Travel trip (silt strider, boat), any actor within
   about half a cell of the player, or hostile to the player, gets Fight 0 and its combat stopped. A cliff racer
   could take aggro mid-trip while the player could not fight back. Its own Fight comes back when the trip ends

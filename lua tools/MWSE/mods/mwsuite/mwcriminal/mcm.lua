@@ -26,6 +26,13 @@ page:createYesNoButton({ label = "Enable crime and lock changes", description = 
 local theft = page:createCategory("Theft")
 yesNo(theft, "sneakToSteal", "Must sneak to steal",
     "Things that belong to someone (items, containers) can only be taken or opened while sneaking, so a stray click is never a theft. Replaces Accidental Theft Protection.")
+theft:createKeyBinder({
+    label = "Steal standing: hold this key",
+    description = "With 'Must sneak to steal' on, holding this key while you take something owned counts as sneaking, "
+        .. "for the places where a sneaking crouch can't see the item (a high shelf, the back of a counter). Default: "
+        .. "Left Ctrl. If your sneak key is Left Ctrl too, pick another one here.",
+    variable = mwse.mcm.createTableVariable({ id = "standingStealKey", table = config }),
+})
 yesNo(theft, "factionOwnership", "Faction goods are owned for outsiders",
     "Some plugins (Tamriel Rebuilt most of all) give a faction's things no rank, and the game then lets anyone take them, or anything in a container like that, as if nobody owned them. With this on they belong to the faction: members of any rank take them freely, everyone else steals them (sneak first with 'Must sneak to steal'), in the inventory and in Quick Loot alike. Rank requirements a plugin does set work as in vanilla.")
 yesNo(theft, "readStanding", "Read owned books standing (Take is red)",

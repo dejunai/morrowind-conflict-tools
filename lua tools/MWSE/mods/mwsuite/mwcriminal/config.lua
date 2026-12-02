@@ -26,6 +26,12 @@ local defaults = {
         ["Cait's Critters Unleashed 2.0.esp"] = true,
     },
     pluginFightCap = 70,
+    standingStealKey = {       -- held: owned things can be taken standing (where sneaking hides them from view)
+        keyCode = tes3.scanCode.lCtrl,
+        isShiftDown = false,
+        isAltDown = false,
+        isControlDown = false,
+    },
     inspectorKey = {
         keyCode = tes3.scanCode.k,
         isShiftDown = false,

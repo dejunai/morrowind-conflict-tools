@@ -276,7 +276,7 @@ end
 
 local function takeSheet(ref, book)
     local owned = core.isOwned(ref)
-    if owned and (config.plainPaperRequireSneak or config.sneakToSteal) and not core.isSneaking() then return false end
+    if owned and (config.plainPaperRequireSneak or config.sneakToSteal) and not core.meansToSteal() then return false end
     local count = math.max(ref.stackSize or 1, 1)
     local owner = owned and tes3.getOwner({ reference = ref }) or nil
     -- the item data goes with the item: a world object left holding it is written twice by a save, which can crash it
@@ -331,7 +331,7 @@ local function onActivate(e)
             return
         end
     end
-    if config.sneakToSteal and not sneaking and core.isOwned(ref) then return false end
+    if config.sneakToSteal and not core.meansToSteal() and core.isOwned(ref) then return false end
 end
 
 local function onBookMenu(e)

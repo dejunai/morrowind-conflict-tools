@@ -14,6 +14,7 @@ HARNESS = r'''
 handlers, sounds, soundAt, notices, boxes, added, crimes, timers, logs, createdSounds = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
 legacyConfigs, installed = {}, {}
 local shift = false
+heldKey = nil                                           -- the key the stub input controller holds down
 local saved
 mwse = {
   loadConfig = function(name, defaults)
@@ -37,7 +38,7 @@ V.__add = function(a, b) return vec(a.x + b.x, a.y + b.y, a.z + b.z) end
 V.__mul = function(a, s) return vec(a.x * s, a.y * s, a.z * s) end
 local inventory = {}
 tes3 = {
-  scanCode = { k = 37 },
+  scanCode = { k = 37, lCtrl = 29 },
   objectType = { door = 1, npc = 2, container = 3, book = 4, faction = 5, creature = 6, sound = 7, miscItem = 8 },
   bookType = { book = 0, scroll = 1 },
   actorType = { creature = 1, npc = 2 },
@@ -54,7 +55,8 @@ tes3 = {
   menuMode = function() return false end,
   findActorsInProximity = function() return {} end,
   worldController = { hour = { value = 12 }, daysPassed = 1,
-    inputController = { isShiftDown = function() return shift end } },
+    inputController = { isShiftDown = function() return shift end,
+      isKeyDown = function(_, code) return code == heldKey end } },
   refs = {},
   getLocked = function(p) return p.reference.locked == true end,
   lock = function(p)
@@ -207,7 +209,7 @@ local legacy = {
   inspectorKey = { keyCode = 12, isShiftDown = true, isAltDown = false, isControlDown = true },
   debugMode = true,
 }
-tes3 = { scanCode = { k = 37 } }
+tes3 = { scanCode = { k = 37, lCtrl = 29 } }
 mwse = {
   loadConfig = function(name, defaults)
     if name == "mwcriminal" then
@@ -706,6 +708,14 @@ config.sneakToSteal = true
 reset()
 local protected = item(tes3.objectType.book, { bookType = 1, text = "", owner = who.object })
 check(activate(protected) == false and #added == 0, "the theft protection still takes precedence")
+heldKey = 29                                            -- Left Ctrl, the steal-standing key
+reset()
+local onShelf = item(tes3.objectType.miscItem, { id = "cup_high", owner = who.object })
+check(activate(onShelf) == nil, "holding the steal-standing key takes an owned item standing")
+heldKey = nil
+reset()
+check(activate(item(tes3.objectType.miscItem, { id = "cup_high2", owner = who.object })) == false,
+  "without it, sneaking is still needed")
 ''')
 
 
