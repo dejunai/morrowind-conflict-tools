@@ -37,6 +37,7 @@ local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravel
 local immersiveTravelHours = require("mwpluginpatches.patches.immersiveTravelHours")
 local immersiveTravelBubble = require("mwpluginpatches.patches.immersiveTravelBubble")
 local mcaSitters = require("mwpluginpatches.patches.mcaSitters")
+local ltbdRebuiltCells = require("mwpluginpatches.patches.ltbdRebuiltCells")
 local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
 local emptyBarterHide = require("mwpluginpatches.patches.emptyBarterHide")
 local textFixes = require("mwpluginpatches.patches.textFixes")
@@ -189,6 +190,11 @@ local function onInitialized()
         local ok, err = pcall(mcaSitters.init)
         if not ok then mwse.log("[mwpluginpatches] MCA sitters intercept failed to start: %s", tostring(err)) end
     end
+
+    -- Let There Be Darkness: interiors Cell Fixes rebuilt keep their own lighting, not LTBD's table for the
+    -- original layout (its table is read on each cellChanged, so before the first one is soon enough).
+    local okLtbd, errLtbd = pcall(ltbdRebuiltCells.init)
+    if not okLtbd then mwse.log("[mwpluginpatches] Let There Be Darkness patch failed to start: %s", tostring(errLtbd)) end
 
     mwse.log("[mwpluginpatches] Unified plugin compatibility patches initialized.")
 end

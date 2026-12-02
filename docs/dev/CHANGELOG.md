@@ -80,6 +80,22 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- Cell Fixes: a rebuilt interior's lighting/fog (AMBI) and water height are the winner's, written out in the
+  patch's CELL head. Before, the head was copied from the last plugin other than the loser; when that head had
+  no AMBI the game kept the one loaded before it, which could be the loser's (loser after the winner, then a
+  plugin that only adds an object). `--fix` also lists the rebuilt interiors in
+  `MWSE\config\mwpluginpatches_rebuilt.json`.
+- mwpluginpatches ltbdRebuiltCells (new): Let There Be Darkness sets an interior's ambient, fog and sun colour
+  from a table by place name, tuned for the original layout. Balmora, South Wall Cornerclub as
+  South Wall_TG_Hideout.esp builds it (ambient 55,35,35, no sun) got ambient 20,20,20 and a blue sun: dark
+  corners and glaring lamps. The interiors Cell Fixes rebuilt are taken out of that table (module table only,
+  LTBD's files untouched), so LTBD scales the rebuilt room's own colours with its sliders.
+- mwpluginpatches mcaSitters: a sitter (eater or MCA drinker) with no seat where it was placed sits in mid-air
+  when a layout mod, Cell Fixes or mwstranded moved its stool (MCA's drinker in the Cornerclub was 126 units
+  from the nearest one). It is moved onto the nearest free stool, chair or bench on its floor within 192
+  units, facing the seat's way, one sitter per seat; if none is free it is left and logged. Done in the game,
+  not offline: MCA's sitters come from levelled lists, the seat offset depends on the deployed .kf, and which
+  seats are taken depends on who is in the cell.
 - mwcompanions: the repair that makes a companion with no AI package follow again only takes one it has seen
   following the player (marked in the companion's saved data). Companions of Morrowind sets `companion = 1` on
   its people before they are hired, so an unhired Argonian on an Immersive Travel silt strider joined the player.

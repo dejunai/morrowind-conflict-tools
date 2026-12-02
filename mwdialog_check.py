@@ -6702,6 +6702,35 @@ def head_with_final_name(key, head, plugin, named):
     return head
 
 
+CELL_SETTING_SUBS = (("AMBI",), ("WHGT", "INTV"))   # lighting and fog; water height (either form)
+REBUILT_DATA = "mwpluginpatches_rebuilt.json"     # Data Files\MWSE\config\: Cell Fixes' rebuilt interiors
+
+
+def settled_head(heads, winner=None):
+    """The last of heads (a cell's heads in load order, the loser's left out) as Cell Fixes writes it, with the
+    lighting and water of the winner's head (winner: that head, or None), as they go with its layout. A setting
+    the head would leave out is kept by the game from the plugin loaded before, which may be the loser, so
+    each one is written: the winner's, else the latest of heads that has it."""
+    head = [list(x) for x in heads[-1]]
+    for group in CELL_SETTING_SUBS:
+        src = next(([n, d] for h in [winner or []] + heads[::-1] for n, d in h if n in group), None)
+        if src:
+            head = [x for x in head if x[0] not in group] + [src]
+    return head
+
+
+def write_rebuilt_data(data_dir, cells):
+    """The interiors Cell Fixes rebuilt, for mwpluginpatches (a lighting table made for another layout of the
+    place is not used there)."""
+    out_dir = os.path.join(data_dir, "MWSE", "config")
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, REBUILT_DATA)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "generated": time.strftime("%Y-%m-%d %H:%M:%S"), "cells": sorted(cells)}, f,
+                  ensure_ascii=False, indent=1)
+    os.replace(path + ".tmp", path)
+
+
 MOVED_FAR, COPY_NEAR = 1.0, 8.0     # moved: further than this from the original spot; a copy: this close to it
 
 
@@ -7006,6 +7035,7 @@ def fix_cell_winners(args, plugins, report=None):
     out = defaultdict(dict)                      # cell key -> {(owner, index): (group, block to write)}
     out_heads, pgrds, used = {}, [], set()
     kept_bk = defaultdict(set)                   # interior -> the loser's objects left in
+    rebuilt = []                                 # the chosen interiors' names, as the winner's layout
 
     def put(key, grp, bk, blk):
         out[key][bk] = (grp, blk)
@@ -7018,7 +7048,8 @@ def fix_cell_winners(args, plugins, report=None):
             print(f"  '{cell}': no plugin has this interior any more; skipped")
             continue
         others = [h for pl, h in hs if pl != l]
-        out_heads[key] = others[-1] if others else hs[-1][1]
+        out_heads[key] = settled_head(others, next((h for pl, h in reversed(hs) if pl == w), None))             if others else hs[-1][1]
+        rebuilt.append(cell)
         removed, kept, restored, gone_doors = [], [], 0, []
         text = b"\n".join(loser_text[l])
         for (c, bk), vers in xver.items():
@@ -7062,6 +7093,12 @@ def fix_cell_winners(args, plugins, report=None):
                   f"layout's walls): {', '.join(sorted(set(kept))[:12])}{' ...' if len(set(kept)) > 12 else ''}")
         for dn in sorted(set(gone_doors)):
             print(f"      its door from here to '{dn}' goes too: check that place can still be reached")
+
+    if not args.dry_run:
+        try:
+            write_rebuilt_data(data_dir, rebuilt)
+        except OSError as e:
+            print(f"  (could not write {REBUILT_DATA}: {e})", file=sys.stderr)
 
     # doors into the chosen interiors
     good = defaultdict(list)                     # interior -> [(DODT, source cell key)]

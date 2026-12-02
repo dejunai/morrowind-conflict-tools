@@ -336,6 +336,22 @@ gitdLightsCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "gitdWindowLightsEnabled", table = config }),
 })
 
+-- Let There Be Darkness: rebuilt interiors (patches/ltbdRebuiltCells)
+local ltbdCategory = behavior:createCategory(string.format("Let There Be Darkness: Rebuilt Interiors%s",
+    getStatusText(config.isLetThereBeDarknessInstalled())))
+
+ltbdCategory:createYesNoButton({
+    label = "Rebuilt Interiors Keep Their Own Lighting",
+    description = "Let There Be Darkness sets each interior's ambient, fog and sun colour from its own table "
+        .. "by place name, made for the place as the original game builds it. Where mwdialog_check's Cell "
+        .. "Fixes uses another mod's rebuilt version of a place, those colours light a different room, so "
+        .. "parts of it go too dark and its lamps glare. With this on, those places are taken out of the "
+        .. "table and Let There Be Darkness scales the rebuilt room's own colours with its sliders, as it "
+        .. "does for any place not in its table. Let There Be Darkness's files are not edited. Off unless "
+        .. "Let There Be Darkness is installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "ltbdRebuiltCellsEnabled", table = config }),
+})
+
 -- Store Entrance Chimes: ring on exit
 local chimesCategory = behavior:createCategory(string.format("Store Entrance Chimes: Exit Ring%s",
     getStatusText(config.isStoreEntranceChimesActive())))

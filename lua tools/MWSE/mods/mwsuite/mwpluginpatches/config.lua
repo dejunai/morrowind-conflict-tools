@@ -153,6 +153,11 @@ function config.isGlowInTheDahrkInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/GlowInTheDahrk/interop.lua")) or false
 end
 
+-- Let There Be Darkness (patches/ltbdRebuiltCells): interiors Cell Fixes rebuilt keep their own lighting
+function config.isLetThereBeDarknessInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/RFD/LetThereBeDarkness/main.lua")) or false
+end
+
 -- Mechanics Remastered (patches/mapFastTravel): world-map fast travel only to places visited
 function config.isMechanicsRemasteredInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/MechanicsRemastered/mechanics/fasttravel.lua"))
@@ -397,6 +402,9 @@ local function getDynamicDefaults()
         -- lift MCA eaters onto their seat when a seat-rooted AM\\xAM_Eater.kf wins
         mcaSitterFacingEnabled = config.isMcaActive(),
         mcaSitterSeatEnabled = config.isMcaActive(),
+
+        -- Let There Be Darkness: interiors Cell Fixes rebuilt keep their own lighting, not LTBD's table
+        ltbdRebuiltCellsEnabled = config.isLetThereBeDarknessInstalled(),
     }
 end
 
