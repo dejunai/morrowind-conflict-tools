@@ -184,7 +184,16 @@ end
 -- wander package, so no package is never meant: it gets its follow on the player back. Attend Me runs its own.
 -- shortcut: the planner state is logged once per actor per session while the cause of the lost package is unknown
 -- (setAIFollow did not take on Jiub); drop it once that is fixed
-local reported, rebuilt = {}, {}
+local reported, rebuilt, forced = {}, {}, {}
+
+-- whether the engine runs this actor's AI now (its list of mobiles with running AI)
+local function aiRunning(mob)
+    for _, m in ipairs(tes3.worldController.mobManager.processManager.allMobileActors) do
+        if m == mob then return true end
+    end
+    return false
+end
+
 local function plannerState(mob)
     local function get(fn) local ok, v = pcall(fn); return ok and tostring(v) or "err" end
     local pl = mob.aiPlanner
@@ -197,47 +206,72 @@ local function plannerState(mob)
                 get(function() return pk.isStarted end) == "true" and " started" or "")
         end
     end
-    return string.format("cur=%s nextOpen=%s slots=[%s] engineId=%s knockedOut=%s canMove=%s freeAction=%s behavior=%s",
+    return string.format("cur=%s nextOpen=%s slots=[%s] engineId=%s knockedOut=%s canMove=%s freeAction=%s behavior=%s "
+        .. "aiRunning=%s",
         get(function() return pl.currentPackageIndex end), get(function() return pl.nextOpenPackageIndex end),
         table.concat(slots, " "), get(function() return tes3.getCurrentAIPackageId({ reference = mob.reference }) end),
         get(function() return mob.isKnockedOut end), get(function() return mob.canMove end),
-        get(function() return mob.hasFreeAction end), get(function() return mob.actionData.aiBehaviorState end))
+        get(function() return mob.hasFreeAction end), get(function() return mob.actionData.aiBehaviorState end),
+        get(function() return aiRunning(mob) end))
+end
+
+local function hasPackage(mob)
+    local ok, p = pcall(function() return mob.aiPlanner and mob.aiPlanner:getActivePackage() end)
+    return not ok or p ~= nil
+end
+
+-- a package given to an actor is only taken in on its next AI update, so it is checked a second later. Still none:
+-- an actor whose AI the engine is not running (aiRunning=false) gets a fresh distance check; one whose AI runs
+-- gets its reference disabled and enabled, so the engine builds a new mobile and planner from its AI config, which
+-- setAIFollow has set to follow. Each at most once per actor per load, so a failing actor can't loop.
+local function checkLater(ref)
+    local handle = tes3.makeSafeObjectHandle(ref)
+    timer.start({ type = timer.simulate, duration = 1, callback = function()
+        if not handle:valid() then return end
+        local r = handle:getObject()
+        local mob = r.mobile
+        if not mob or hasPackage(mob) then
+            if mob then mwse.log("[%s] %s follows again: %s", NAME, idOf(mob), plannerState(mob)) end
+            return
+        end
+        local running = aiRunning(mob)
+        mwse.log("[%s] %s still has no AI package a second later: %s", NAME, idOf(mob), plannerState(mob))
+        if not running and not forced[r.id] then
+            forced[r.id] = true
+            local pm = tes3.worldController.mobManager.processManager
+            pcall(pm.checkPlayerDistance, pm)
+            tes3.setAIFollow({ reference = r, target = tes3.player })
+            mwse.log("[%s]   its AI was not running: forced the engine's AI distance check (now aiRunning=%s)", NAME,
+                tostring(aiRunning(mob)))
+            checkLater(r)
+        elseif not rebuilt[r.id] then
+            rebuilt[r.id] = true
+            r:disable()
+            timer.delayOneFrame(function()
+                if not handle:valid() then return end
+                r:enable()
+                timer.delayOneFrame(function()
+                    if not handle:valid() or not r.mobile then return end
+                    tes3.setAIFollow({ reference = r, target = tes3.player })
+                    mwse.log("[%s]   disabled and enabled it to rebuild its AI planner", NAME)
+                    checkLater(r)
+                end)
+            end)
+        end
+    end })
 end
 
 local function refollow(mob)
     local ref = mob and mob.reference
     if not ref or mob.isDead or mob.inCombat or ref.disabled then return false end
-    local ok, p = pcall(function() return mob.aiPlanner and mob.aiPlanner:getActivePackage() end)
-    if not ok or p ~= nil then return false end
+    if hasPackage(mob) then return false end
     if core.isAttendMeCompanion(ref) or core.followerKind(mob) ~= 2 then return false end
-    local first = not reported[ref.id]
-    local before = first and plannerState(mob)
     tes3.setAIFollow({ reference = ref, target = tes3.player })
-    if first then
+    if not reported[ref.id] then
         reported[ref.id] = true
         mwse.log("[%s] %s is a companion with no AI package: following the player again (further repairs of it "
-            .. "are not logged this load)%s  before: %s%s  after:  %s", NAME, idOf(mob), "\n", before, "\n",
-            plannerState(mob))
-    end
-    -- a dead planner takes no package at all (Jiub: cur=0 nextOpen=0 slots=[] after setAIFollow): disabling and
-    -- enabling the reference makes the engine build a new mobile and planner from the actor's AI config, which
-    -- setAIFollow has just set to follow. Once per actor per load, so a planner that still fails can't loop.
-    local okNow, now = pcall(function() return mob.aiPlanner and mob.aiPlanner:getActivePackage() end)
-    if okNow and now == nil and not rebuilt[ref.id] then
-        rebuilt[ref.id] = true
-        local handle = tes3.makeSafeObjectHandle(ref)
-        ref:disable()
-        timer.delayOneFrame(function()
-            if not handle:valid() then return end
-            local r = handle:getObject()
-            r:enable()
-            timer.delayOneFrame(function()
-                if not handle:valid() or not r.mobile then return end
-                tes3.setAIFollow({ reference = r, target = tes3.player })
-                mwse.log("[%s] %s's AI planner took no package: disabled and enabled it to rebuild the planner%s"
-                    .. "  now: %s", NAME, idOf(r.mobile), "\n", plannerState(r.mobile))
-            end)
-        end)
+            .. "are not logged this load)%s  before: %s", NAME, idOf(mob), "\n", plannerState(mob))
+        checkLater(ref)
     end
     return true
 end
@@ -561,7 +595,7 @@ event.register(tes3.event.loaded, function()
     muteUntil = 0
     ordering = false
     lastLog, logCount = {}, 0
-    reported, rebuilt = {}, {}
+    reported, rebuilt, forced = {}, {}, {}
     restartTick()
     for _, cell in ipairs(tes3.getActiveCells()) do      -- actors already in the world when the save loaded
         for ref in cell:iterateReferences({ tes3.objectType.npc, tes3.objectType.creature }) do rearmRecovery(ref) end

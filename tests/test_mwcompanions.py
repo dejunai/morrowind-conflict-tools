@@ -343,28 +343,62 @@ handlers.menuExit()
 for _, fn in ipairs(delayed) do fn() end
 check(lost.package and lost.package.type == tes3.aiPackage.follow, "and again after a dialogue")
 
--- a dead planner: setAIFollow takes nothing until the reference is disabled and enabled
+-- runs every one-frame callback and every one-second check until none is left (not the repeating sweep)
+local function settle()
+  local busy = true
+  while busy do
+    busy = false
+    local i = 1
+    while delayed[i] ~= nil do
+      local fn = delayed[i]; delayed[i] = false
+      if fn then fn(); busy = true end
+      i = i + 1
+    end
+    for _, t in ipairs(timers) do
+      if not t.ran and t.p.iterations ~= -1 and t.p.duration == 1 and type(t.p.callback) == "function" then
+        t.ran = true; t.p.callback(); busy = true
+      end
+    end
+  end
+end
+local realFollow = tes3.setAIFollow
+
+-- AI running but the planner takes nothing: the reference is disabled and enabled once
 local dead = actor("deadplanner", { companion = 1 })
 local r = dead.reference
 local rebuiltOnce = false
 r.disable = function(self) self.disabled = true end
 r.enable = function(self) self.disabled = false; rebuiltOnce = true end
-local realFollow = tes3.setAIFollow
+local distanceChecks = 0
+local pm = { allMobileActors = { dead } }
+function pm.checkPlayerDistance() distanceChecks = distanceChecks + 1 end
+tes3.worldController = { mobManager = { processManager = pm } }
 tes3.setAIFollow = function(p) if rebuiltOnce then realFollow(p) end end
 list = { r }
-delayed = {}
-handlers.menuExit()
-local i = 1
-while delayed[i] do delayed[i](); i = i + 1 end
+delayed, timers = {}, {}
+handlers.loaded()
+settle()
 check(rebuiltOnce and not r.disabled, "disabled and enabled once")
 check(dead.package and dead.package.type == tes3.aiPackage.follow, "follows after the rebuild")
+check(distanceChecks == 0, "its AI was running: no distance check")
 dead.package, rebuiltOnce = nil, false
-delayed = {}
+delayed, timers = {}, {}
 handlers.menuExit()
-i = 1
-while delayed[i] do delayed[i](); i = i + 1 end
+settle()
 check(not rebuiltOnce, "not rebuilt twice in one load")
+
+-- AI not running at all: the engine's AI distance check is forced, and then it follows
+local idle = actor("idle", { companion = 1 })
+pm.allMobileActors = {}
+tes3.setAIFollow = function(p) if distanceChecks > 0 then realFollow(p) end end
+list = { idle.reference }
+delayed, timers = {}, {}
+handlers.loaded()
+settle()
+check(distanceChecks == 1, "the distance check is forced once")
+check(idle.package and idle.package.type == tes3.aiPackage.follow, "and then it follows")
 tes3.setAIFollow = realFollow
+tes3.worldController = nil
 activeCells = nil
 ''')
 

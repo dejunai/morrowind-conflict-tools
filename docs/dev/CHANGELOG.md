@@ -45,8 +45,9 @@ this rule were tested after release and are marked post-release.
   follower list and the HUD, and its script's follow part never ran (Jiub; seen live: package nil, AI on, not
   knocked down). It gets its follow on the player back after a load, a cell change, a closed menu or dialogue,
   and on the follower sweep. One told to wait (a wander package) and Attend Me companions are left alone.
-  When its AI planner takes no package at all (Jiub, logged: no slots, nothing queued, after setAIFollow), the
-  reference is disabled and enabled once per load so the engine builds a new planner, then follows.
+  The package is checked a second later (an actor takes a new package on its next AI update). Still none: if
+  the engine is not running the actor's AI, its AI distance check is forced once; otherwise the reference is
+  disabled and enabled once per load so the engine builds a new planner. Each step is logged.
 - mwcompanions resilient followers: a collapsed companion whose recovery timer was not in the save stayed on
   wander where it fell, for good (Jiub, found in the water off Seyda Neen). Its recovery is now started again
   when the save loads and whenever it comes into a loaded cell.
