@@ -31,7 +31,10 @@ Any other switch is refused with exit code 2 and NOTHING is done.
 What ships: the files git tracks that deploy_manifest.txt includes (and does not exclude). Tests, .git and CI
 files, deploy.py and its own files, sync.py, tes3diff.py, the dummy stand-in folder, generated records, audits,
 backups and personal notes never ship, whatever the
-manifest says. Nothing in TARGET is ever deleted; files only TARGET has (records, plans, backups, caches) stay.
+manifest says. Files only TARGET has (records, plans, backups, caches) stay. The one removal: a file an earlier
+deploy shipped that the project no longer has (git history says it was tracked, and TARGET's copy matches a
+committed version) is retired - backed up like an overwrite, then removed; ROLLBACK.ps1 puts it back. A copy
+changed in TARGET is kept, with a WARNING.
 
 Before copying it backs up every file it will overwrite to <backups>\conflict-tools-deploy-<stamp>\ with
 SHA256SUMS.txt, NEW_FILES.txt (files the deploy adds) and ROLLBACK.ps1 (relative paths; it restores the old
@@ -186,6 +189,34 @@ def ship_list(tracked, rules):
             raise DeployError(f"two files would go to {d}: {dests[d.lower()]} and {rel}")
         dests[d.lower()] = rel
     return sorted(out.items(), key=lambda x: x[1].lower())
+
+
+def removed_files(project, tracked):
+    """Project paths git once tracked that it no longer does (deleted or renamed away), any branch."""
+    try:
+        r = subprocess.run(["git", "-C", project, "log", "--all", "--diff-filter=D", "--no-renames", "--name-only",
+                            "--format=", "-z"], capture_output=True, check=False, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    now = {t.lower() for t in tracked}
+    return sorted({p for p in r.stdout.decode("utf-8", "replace").replace("\n", "\0").split("\0")
+                   if p and p.lower() not in now})
+
+
+def retire_plan(project, target, rules, tracked):
+    """(retire, kept): files a past deploy shipped that the project no longer has, still in TARGET. A copy that
+    matches a version git knows is ours untouched: retired (backed up, then removed). Anything else was changed
+    in TARGET: kept, with a warning. Without this, a renamed module's old files stay and keep being used (the
+    renamed mwsoundfix MWSE helper, which --play deployed into Data Files again on every launch)."""
+    retire, kept = [], []
+    for rel, dest in ship_list(removed_files(project, tracked), rules):
+        dst = os.path.join(target, *dest.split("/"))
+        if not os.path.isfile(dst):
+            continue
+        with open(dst, "rb") as f:
+            ids = _blob_ids(f.read())
+        (retire if ids & set(_git_history(project, rel)) else kept).append((rel, dest))
+    return retire, kept
 
 
 def tracked_files(project=None):
@@ -362,7 +393,7 @@ def backup(target, backups, todo, stamp=None):
         folder = f"{base}-{n}"
     os.makedirs(folder)
     sums = []
-    for _rel, dest in todo["update"]:
+    for _rel, dest in todo["update"] + todo.get("retire", []):
         src = os.path.join(target, *dest.split("/"))
         keep = os.path.join(folder, name, *dest.split("/"))
         os.makedirs(os.path.dirname(keep), exist_ok=True)
@@ -400,6 +431,14 @@ def copy_all(project, target, todo):
     for rel, dest in todo["new"] + todo["update"]:
         if _sha(os.path.join(project, *rel.split("/"))) != _sha(os.path.join(target, *dest.split("/"))):
             bad.append(dest)
+    for _rel, dest in todo.get("retire", []):          # backed up and hash-checked by backup() first
+        dst = os.path.join(target, *dest.split("/"))
+        os.remove(dst)
+        d = os.path.dirname(dst)
+        while _inside(d, target) and os.path.normcase(d) != os.path.normcase(os.path.abspath(target)) \
+                and os.path.isdir(d) and not os.listdir(d):
+            os.rmdir(d)
+            d = os.path.dirname(d)
     return bad
 
 
@@ -433,13 +472,16 @@ def main(argv=None, project=None, ini=None, probe=None):
         if _inside(backups, target) or (game and _inside(backups, game)):
             raise DeployError(f"the backups folder {backups} is inside the target or its game install; pass "
                               f"--backups with a folder outside it")
-        files = ship_list(tracked_files(project), read_manifest(os.path.join(project, "deploy_manifest.txt")))
+        tracked = tracked_files(project)
+        rules = read_manifest(os.path.join(project, "deploy_manifest.txt"))
+        files = ship_list(tracked, rules)
         if not files:
             raise DeployError("deploy_manifest.txt ships nothing")
         if os.path.exists(target) and not os.path.isdir(target):
             raise DeployError(f"{target} is not a folder")
         todo = plan(project, target, files) if os.path.isdir(target) else \
             {"new": list(files), "update": [], "same": [], "skip": []}
+        todo["retire"], kept_old = retire_plan(project, target, rules, tracked) if os.path.isdir(target) else ([], [])
     except (DeployError, OSError) as e:
         print(f"deploy.py: {e}. Nothing was done.", file=sys.stderr)
         return 1
@@ -447,6 +489,10 @@ def main(argv=None, project=None, ini=None, probe=None):
     print(f"  {len(files)} file(s) ship by deploy_manifest.txt; backups go under {backups}")
     show("new", [d for _r, d in todo["new"]])
     show("updated", [d for _r, d in todo["update"]])
+    show("retired (the project no longer has them; backed up, then removed)", [d for _r, d in todo["retire"]])
+    for _r, dest in kept_old:
+        print(f"WARNING: kept {dest}: the project no longer has it, but the target's copy was changed there; "
+              f"delete it from the target if it is not wanted")
     print(f"unchanged: {len(todo['same'])}")
     for dest, why in todo["skip"]:
         how = ("the target has a later committed version than the project's" if why == "lineage"
@@ -464,7 +510,7 @@ def main(argv=None, project=None, ini=None, probe=None):
         return 1
     if target_arg or backups_arg:
         write_ini({"target": target, "backups": backups_arg and backups or saved.get("backups")}, ini)
-    if not (todo["new"] or todo["update"]):
+    if not (todo["new"] or todo["update"] or todo["retire"]):
         print("Nothing to copy: the target is up to date.")
         return 0
     try:
@@ -474,8 +520,8 @@ def main(argv=None, project=None, ini=None, probe=None):
     except (DeployError, OSError) as e:
         print(f"deploy.py: {e}", file=sys.stderr)
         return 1
-    print(f"Backup: {folder} ({len(todo['update'])} file(s) kept, {len(todo['new'])} new listed; ROLLBACK.ps1 undoes "
-          f"this deploy)")
+    print(f"Backup: {folder} ({len(todo['update'])} file(s) kept, {len(todo['new'])} new listed, "
+          f"{len(todo['retire'])} retired; ROLLBACK.ps1 undoes this deploy)")
     if bad:
         show("ERROR: these copies do not match the project's files (hash check)", bad)
         return 1

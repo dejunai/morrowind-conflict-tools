@@ -55,6 +55,10 @@ this rule were tested after release and are marked post-release.
   listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
 
 ### Changed
+- deploy.py retires files an earlier deploy shipped that the project no longer has (renamed or deleted, per git
+  history): backed up like an overwrite, then removed, and ROLLBACK.ps1 puts them back. A copy changed in the
+  target is kept, with a warning. Before this, the old `mwsoundfix` helper stayed in the deployed lua tools
+  after the rename, and `--play` put it back into Data Files on every launch, so its MCM page still showed.
 - `--soundfix` is now `--scriptfix` (it fixes more than sound loops); the old switches (`--soundfix`,
   `--soundfix-report`, `--soundfix-undo`, `--soundfix-loop-mode`, `--no-soundfix`) still work. Its patch is
   `mwdialog_check - MWScriptFix.esp`, its data `MWSE\config\mwscriptfix_data.json` and its MWSE helper
