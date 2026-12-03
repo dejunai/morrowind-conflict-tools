@@ -111,6 +111,11 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- Quests for Clans and Vampire Legends: the placed Fake Gold Coin uses a non-currency ID to avoid the engine's
+  unknown-gold warning. Its appearance, value and ownership are carried over. Previously collected coins keep
+  their original ID.
+- Store Entrance Chimes waits half a real-time second after leaving a shop to give the cell transition time
+  to finish. Another cell change or save load during that delay cancels the pending chime.
 - Copilot review of 0.96-beta:
   - `mwdialog_check` stops with "needs Python 3.9 or newer" on an older Python, instead of failing later with
     an unclear error. `mwdialog_check.bat` and `vortex_tidy.bat` skip the Windows Store `python.exe`
