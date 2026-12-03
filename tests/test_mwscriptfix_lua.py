@@ -161,6 +161,7 @@ local page = {
   end,
 }
 mwse = { log = function(f, ...) logs[#logs + 1] = string.format(f, ...) end,
+  Logger = { new = function() return { outputFile = true, info = function(_, ...) mwse.log(...) end } end },
          mcm = { createTemplate = function() return { createPage = function() return page end, register = function() end } end },
          loadConfig = function()
            local scripts = SCRIPTS

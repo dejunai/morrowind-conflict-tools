@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 -- Let There Be Darkness (RedFurryDemon) sets an interior's ambient, fog and sun
 -- colour from a table by cell name (RFD.LetThereBeDarkness.overrides, "TLaD"
 -- or "DL"), tuned for the place as the official game builds it. In an interior
@@ -45,7 +47,7 @@ function this.init()
     if not ok or type(overrides) ~= "table" then return false end
     local hit = this.apply(overrides, cells)
     if #hit > 0 then
-        mwse.log("[mwpluginpatches] Let There Be Darkness: %d interior(s) Cell Fixes rebuilt keep their own "
+        logInfo("[mwpluginpatches] Let There Be Darkness: %d interior(s) Cell Fixes rebuilt keep their own "
             .. "lighting (scaled by LTBD's sliders) instead of LTBD's table for the original layout: %s",
             #hit, table.concat(hit, "; "))
     end

@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 local CONFIG_NAME = "mwpluginpatches"
 
 local config = {}
@@ -466,7 +468,7 @@ end
 
 if config.mcaPartySize == 3 then
     config.mcaPartySize = 2
-    mwse.log("[mwpluginpatches] MCA party size 3 was invalid; changed it to MCA's largest option (2-20).")
+    logInfo("[mwpluginpatches] MCA party size 3 was invalid; changed it to MCA's largest option (2-20).")
     needsSave = true
 end
 if needsSave then

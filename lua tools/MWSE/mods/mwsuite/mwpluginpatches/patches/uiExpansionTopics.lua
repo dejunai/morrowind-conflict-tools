@@ -16,6 +16,8 @@ heard: asked topics stayed amber, while those whose response hadn't changed grey
 cleared on every preUpdate here, between clicks, so each refresh looks up the one the topic gives now.
 ]]
 
+local logInfo = require("suitelog").info
+
 local this = {}
 
 local FIRST = 1000000                       -- the element's preUpdate: before any painter
@@ -42,7 +44,7 @@ function this.init()
     event.register(tes3.event.uiActivated, function(e)
         if e.newlyCreated then e.element:registerAfter("preUpdate", waitForTopics, FIRST) end
     end, { filter = "MenuDialog", priority = FIRST_EVENT })
-    mwse.log("[mwpluginpatches] UI Expansion: topic colours wait until the topic list exists.")
+    logInfo("[mwpluginpatches] UI Expansion: topic colours wait until the topic list exists.")
 end
 
 return this

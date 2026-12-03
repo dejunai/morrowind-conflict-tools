@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 -- Quest tidy, for every quest plugin at once, from MWSE\config\mwpluginpatches_quests.json (mwdialog_check --fix
 -- reads the load order's dialogue for it, because MWSE can't read conditions or result scripts):
 --   topics: a topic only one quest teaches and talks about is hidden once that quest is finished (the plugin's
@@ -80,12 +82,12 @@ local function checkStuck()
             end
             if not closed and allGone and setOpen(quest, false) then
                 s.closed[id] = true
-                mwse.log("[mwpluginpatches] Quest tidy: %s can't be finished any more (%s gone), closed.", quest.id,
+                logInfo("[mwpluginpatches] Quest tidy: %s can't be finished any more (%s gone), closed.", quest.id,
                     table.concat(speakers, ", "))
                 tes3.messageBox("A quest in your journal can no longer be finished and has been closed.")
             elseif closed and back and setOpen(quest, true) then
                 s.closed[id] = nil
-                mwse.log("[mwpluginpatches] Quest tidy: %s opened again, a speaker who can finish it is back.", quest.id)
+                logInfo("[mwpluginpatches] Quest tidy: %s opened again, a speaker who can finish it is back.", quest.id)
             elseif closed then
                 setOpen(quest, false)             -- the flag may not survive a reload: set it again
             end
@@ -104,7 +106,7 @@ function questTidy.init()
     if ready then return true end
     local data = mwse.loadConfig("mwpluginpatches_quests")
     if type(data) ~= "table" then
-        mwse.log("[mwpluginpatches] Quest tidy: MWSE\\config\\mwpluginpatches_quests.json is missing (run mwdialog_check --fix).")
+        logInfo("[mwpluginpatches] Quest tidy: MWSE\\config\\mwpluginpatches_quests.json is missing (run mwdialog_check --fix).")
         return false
     end
     local journal, topicType = tes3.dialogueType.journal, tes3.dialogueType.topic
@@ -136,7 +138,7 @@ function questTidy.init()
         event.register(tes3.event.cellChanged, checkStuck)
     end
     ready = true
-    mwse.log("[mwpluginpatches] Quest tidy: %d quest topic(s) hidden after their quest, %d quest(s) closed if "
+    logInfo("[mwpluginpatches] Quest tidy: %d quest topic(s) hidden after their quest, %d quest(s) closed if "
         .. "everyone who can finish them is gone.", t, q)
     return true
 end

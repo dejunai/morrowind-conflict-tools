@@ -3,6 +3,8 @@
     demand when the player activates something; nothing is scanned per frame or kept in a growing table (only
     the keyring containers are remembered, as safe handles).
 ]]
+
+local logInfo = require("suitelog").info
 local config = require("mwcriminal.config")
 
 local core = {}
@@ -247,7 +249,7 @@ function core.intruderRule()
         end
     end
     if not core.intruder and lfs.fileexists("Data Files\\MWSE\\mods\\Syanide\\Intruder\\main.lua") then
-        mwse.log("[mwcriminal] Intruder is installed, but its trespass rule could not be read (another version?); "
+        logInfo("[mwcriminal] Intruder is installed, but its trespass rule could not be read (another version?); "
             .. "evening locks follow mwcriminal's own rule only.")
     end
     return core.intruder or nil
@@ -750,7 +752,7 @@ function core.rebuildDetectionPlugins()
         end
     end
     if plugins > 0 then   -- nothing listed is installed: no line
-        mwse.log("[mwcriminal] %d creature(s) from %d listed plugin(s) are ignored as sneak witnesses up to fight %d",
+        logInfo("[mwcriminal] %d creature(s) from %d listed plugin(s) are ignored as sneak witnesses up to fight %d",
             count, plugins, core.pluginFightCap())
     end
     return count

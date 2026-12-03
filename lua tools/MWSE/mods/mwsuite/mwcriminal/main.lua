@@ -3,6 +3,8 @@
     One activate handler (priority 9300, above abot Door Locks and Modern Lockpicking so it decides first), one
     detectSneak handler and one book-menu hook. Each behavior has its own MCM switch; all start off.
 ]]
+
+local logInfo = require("suitelog").info
 local config = require("mwcriminal.config")
 local core = require("mwcriminal.core")
 local interop = require("mwcriminal.interop")
@@ -479,7 +481,7 @@ local function warnOverlaps()
         if c[1] and c[2] then conflicts[#conflicts + 1] = c[3] end
     end
     if #conflicts > 0 then
-        mwse.log("[mwcriminal] Warning: enabled switches overlap mwcriminal: %s. Turn one off.",
+        logInfo("[mwcriminal] Warning: enabled switches overlap mwcriminal: %s. Turn one off.",
             table.concat(conflicts, ", "))
     end
 end

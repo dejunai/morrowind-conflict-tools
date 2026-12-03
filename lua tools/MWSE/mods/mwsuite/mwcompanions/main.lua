@@ -3,6 +3,8 @@
     Smart Companions and Easy Escort parts). One 1-second timer, only while a switch that needs it is on; no
     per-frame handler. Followers come from the engine's friendlyActors list each time; nothing is cached.
 ]]
+
+local logInfo = require("suitelog").info
 local config = require("mwcompanions.config")
 local core = require("mwcompanions.core")
 
@@ -84,7 +86,7 @@ local function logStopped(mob, target, why)
         if logCount > 200 then lastLog, logCount = {}, 1 end
     end
     lastLog[key] = now
-    mwse.log("[%s] %s does not start a fight with %s: %s", NAME, idOf(mob), idOf(target), why or "?")
+    logInfo("[%s] %s does not start a fight with %s: %s", NAME, idOf(mob), idOf(target), why or "?")
 end
 
 --- follower `mob` may start a fight with `target` under the switches (partyFight: target is in the player's fight)
@@ -129,7 +131,7 @@ local function joinPlayersFight(list)
             end
             if best and mayEngage(mob, best, true, true) then
                 if config.debugLog then
-                    mwse.log("[%s] %s joins the player's fight against %s", NAME, idOf(mob), idOf(best))
+                    logInfo("[%s] %s joins the player's fight against %s", NAME, idOf(mob), idOf(best))
                 end
                 startChecked(mob, best)
             end
@@ -244,17 +246,17 @@ local function checkLater(ref)
         local r = handle:getObject()
         local mob = r.mobile
         if not mob or hasPackage(mob) then
-            if mob then mwse.log("[%s] %s follows again: %s", NAME, idOf(mob), plannerState(mob)) end
+            if mob then logInfo("[%s] %s follows again: %s", NAME, idOf(mob), plannerState(mob)) end
             return
         end
         local running = aiRunning(mob)
-        mwse.log("[%s] %s still has no AI package a second later: %s", NAME, idOf(mob), plannerState(mob))
+        logInfo("[%s] %s still has no AI package a second later: %s", NAME, idOf(mob), plannerState(mob))
         if not running and not forced[r.id] then
             forced[r.id] = true
             local pm = tes3.worldController.mobManager.processManager
             pcall(pm.checkPlayerDistance, pm)
             tes3.setAIFollow({ reference = r, target = tes3.player })
-            mwse.log("[%s]   its AI was not running: forced the engine's AI distance check (now aiRunning=%s)", NAME,
+            logInfo("[%s]   its AI was not running: forced the engine's AI distance check (now aiRunning=%s)", NAME,
                 tostring(aiRunning(mob)))
             checkLater(r)
         elseif not rebuilt[r.id] then
@@ -266,7 +268,7 @@ local function checkLater(ref)
                 timer.delayOneFrame(function()
                     if not handle:valid() or not r.mobile then return end
                     tes3.setAIFollow({ reference = r, target = tes3.player })
-                    mwse.log("[%s]   disabled and enabled it to rebuild its AI planner", NAME)
+                    logInfo("[%s]   disabled and enabled it to rebuild its AI planner", NAME)
                     checkLater(r)
                 end)
             end)
@@ -285,7 +287,7 @@ local function refollow(mob)
     tes3.setAIFollow({ reference = ref, target = tes3.player })
     if not reported[ref.id] then
         reported[ref.id] = true
-        mwse.log("[%s] %s is a companion with no AI package: following the player again (further repairs of it "
+        logInfo("[%s] %s is a companion with no AI package: following the player again (further repairs of it "
             .. "are not logged this load)%s  before: %s", NAME, idOf(mob), "\n", plannerState(mob))
         -- the same readings from a healthy actor nearby, to compare against
         for _, cell in ipairs(tes3.getActiveCells()) do
@@ -297,7 +299,7 @@ local function refollow(mob)
                 end
             end
             if healthy then
-                mwse.log("[%s]   healthy %s: %s", NAME, idOf(healthy), plannerState(healthy))
+                logInfo("[%s]   healthy %s: %s", NAME, idOf(healthy), plannerState(healthy))
                 break
             end
         end
@@ -333,7 +335,7 @@ local function watchFollowers(list)
             watched[id] = nil
         elseif not hasPackage(mob) then
             watched[id] = nil
-            mwse.log("[%s] %s, a following companion, now has no AI package. What happened to companions "
+            logInfo("[%s] %s, a following companion, now has no AI package. What happened to companions "
                 .. "before it (oldest first):%s  %s%s  now: %s", NAME, idOf(mob), "\n",
                 #history > 0 and table.concat(history, "\n  ") or "(nothing noted)", "\n", plannerState(mob))
         end
@@ -647,7 +649,7 @@ local function warnOverlaps()
         if c[1] and c[2] then conflicts[#conflicts + 1] = c[3] end
     end
     if #conflicts > 0 then
-        mwse.log("[%s] Warning: enabled switches overlap mwcompanions: %s. Turn one off.", NAME,
+        logInfo("[%s] Warning: enabled switches overlap mwcompanions: %s. Turn one off.", NAME,
             table.concat(conflicts, ", "))
     end
 end

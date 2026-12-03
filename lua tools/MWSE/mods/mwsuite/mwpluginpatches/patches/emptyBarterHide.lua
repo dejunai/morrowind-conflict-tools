@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 -- Hide the dialogue Barter button when the speaker has no barter
 -- gold and nothing the engine would currently put in the buy list.
 -- Equipped items, gold coins and bound items are skipped, matching
@@ -577,7 +579,7 @@ function this.init()
     end
     event.register("uiActivated", this.onMenuDialog, { filter = "MenuDialog", priority = this.MENU_PRIORITY })
     active = true
-    mwse.log("[mwpluginpatches] Barter is hidden when the speaker has no barter gold and nothing the engine would currently sell.")
+    logInfo("[mwpluginpatches] Barter is hidden when the speaker has no barter gold and nothing the engine would currently sell.")
     return true
 end
 

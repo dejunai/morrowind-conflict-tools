@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 -- Dialogue and journal typo fixes, applied through infoGetText: no plugin is edited.
 -- The fixes are plain text, one per line:   plugin | topic | wrong text | right text
 --   typos.txt beside this mod: the suite's own list (replaced when the suite is updated);
@@ -107,7 +109,7 @@ function textFixes.init()
     if config.textFixesEnabled == false then return false end
     local n = textFixes.load()
     event.register("infoGetText", textFixes.onInfoGetText)
-    mwse.log("[mwpluginpatches] typo fixes: %d loaded (typos.txt, and yours in MWSE\\config\\mwpluginpatches_typos.txt)", n)
+    logInfo("[mwpluginpatches] typo fixes: %d loaded (typos.txt, and yours in MWSE\\config\\mwpluginpatches_typos.txt)", n)
     return true
 end
 

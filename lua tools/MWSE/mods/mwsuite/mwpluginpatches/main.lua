@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 local config = require("mwpluginpatches.config")
 
 local autoStartup = require("mwpluginpatches.patches.autoStartup")
@@ -74,10 +76,10 @@ end
 
 local function onInitialized()
     if not config.enabled then
-        mwse.log("[mwpluginpatches] Off: no patch is applied (turn it on in its MCM, then restart).")
+        logInfo("[mwpluginpatches] Off: no patch is applied (turn it on in its MCM, then restart).")
         return
     end
-    mwse.log("[mwpluginpatches] Initializing unified plugin compatibility patches...")
+    logInfo("[mwpluginpatches] Initializing unified plugin compatibility patches...")
 
     -- 1. AutoStartup (MCA & Ebonheart Underworks)
     if (config.mcaEnabled and config.isMcaActive()) or (config.euEnabled and config.isEbonheartUnderworksActive()) then
@@ -206,7 +208,7 @@ local function onInitialized()
     local okLtbd, errLtbd = pcall(ltbdRebuiltCells.init)
     if not okLtbd then mwse.log("[mwpluginpatches] Let There Be Darkness patch failed to start: %s", tostring(errLtbd)) end
 
-    mwse.log("[mwpluginpatches] Unified plugin compatibility patches initialized.")
+    logInfo("[mwpluginpatches] Unified plugin compatibility patches initialized.")
 end
 
 event.register(tes3.event.initialized, onInitialized)

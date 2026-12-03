@@ -25,7 +25,7 @@
     Memory:        a 32-bit Morrowind has 4 GB of address space in all. When
                    it is 80% used (the level can be set), a short on-screen
                    notice comes up (it never opens a menu or takes the mouse)
-                   and one line goes to MWSE.log; the biggest users that can
+                   and a warning goes to mwhangwatch.log; the biggest users that can
                    be seen from inside the game go to the log: the textures of
                    everything in the loaded cells (by file size, largest
                    first, and by texture folder, which usually points at a
@@ -555,10 +555,6 @@ local function memWarning(mb, pct)
     if not pcall(tes3.messageBox, { message = text, duration = MEM_TOAST_SECONDS }) then
         pcall(tes3.messageBox, text)
     end
-    -- the same, as one line in MWSE.log, so a late session at the limit still shows in MWSE.log
-    pcall(mwse.log, "[mwhangwatch] MEMORY WARNING: %.0f%% used (%.0f of %d MB). Details: MWSE\\logs\\mwhangwatch.log",
-        pct, mb, ADDRESS_SPACE_MB)
-
     -- 2. Safely log detailed diagnostics to mwhangwatch.log in protected call
     pcall(function()
         openLog()

@@ -15,7 +15,8 @@ SCRIPT = r"""
 local handlers = {}
 event = { register = function(name, fn, o) table.insert(handlers, { fn = fn, p = o and o.priority or 0 }) end }
 local logged = {}
-mwse = { log = function(f, ...) logged[#logged + 1] = string.format(f, ...) end }
+mwse = { log = function(f, ...) logged[#logged + 1] = string.format(f, ...) end,
+  Logger = { new = function() return { outputFile = true, info = function(_, ...) mwse.log(...) end } end }, }
 lfs = { fileexists = function() return true end }
 package.loaded["mwpluginpatches.config"] = {}
 local paralysis = { id = "OJ_ME_ConjureAshShellParalysis", castType = 3 }

@@ -143,6 +143,15 @@ def tes3conv():
     return _Tes3conv(t, exe)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _lua_suite_module_path():
+    # LuaJIT harnesses load modules directly, without the game's suite bootstrap.
+    modules = os.path.join(SRC, "lua tools", "MWSE", "mods", "mwsuite", "?.lua")
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("LUA_PATH", modules + ";" + os.environ.get("LUA_PATH", ";"))
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _fresh_caches():
     if hasattr(m, "_READ_CACHE"):

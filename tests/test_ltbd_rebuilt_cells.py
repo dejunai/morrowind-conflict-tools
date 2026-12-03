@@ -18,6 +18,7 @@ pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not a
 BOOT = r"""
 local logs, data = {}, nil
 mwse = { log = function(fmt, ...) logs[#logs + 1] = string.format(fmt, ...) end,
+  Logger = { new = function() return { outputFile = true, info = function(_, ...) mwse.log(...) end } end },
          loadConfig = function(name) if name == "mwpluginpatches_rebuilt" then return data end return nil end,
          saveConfig = function() end }
 event = { register = function() end }

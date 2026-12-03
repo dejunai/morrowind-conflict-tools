@@ -13,7 +13,7 @@
     It works only in the interiors MWSE\config\mwperformers_data.json lists (written by mwdialog_check --fix and
     --cell-conflicts: each interior with performers placed in it, and who); anywhere else it does nothing. A listed
     performer not found in the place is logged once a session. Without the list it handles no one, and one line in
-    MWSE.log says so. The Mod Config menu can pick again for the place you're in. Off: everyone performs again.
+    MWSE\logs\mwsuite.log says so. The Mod Config menu can pick again for the place you're in. Off: everyone performs again.
     Its Listed Performers page shows that list by place (read only when it is opened).
     Performers that an older version hid (disabled) are shown again when their place is next visited.
     Decisions are written to Data Files\MWSE\logs\mwperformers.log.
@@ -28,6 +28,8 @@
     runs; menuExit / cellChanged are a backstop for any performer left plain.
 ]]
 
+local logInfo = require("suitelog").info
+
 local CONFIG_NAME = "mwperformers"
 local config = mwse.loadConfig(CONFIG_NAME, { enabled = false, log = true, dialogueAnimation = true, restoreDelay = 3 })
 
@@ -41,7 +43,7 @@ do
             if type(cellId) == "string" and type(list) == "table" then known[cellId:lower()] = list end
         end
     else
-        mwse.log("[mwperformers] MWSE\\config\\mwperformers_data.json is missing: no performers are handled "
+        logInfo("[mwperformers] MWSE\\config\\mwperformers_data.json is missing: no performers are handled "
             .. "(mwdialog_check --fix, or --cell-conflicts, writes it)")
     end
 end
@@ -181,21 +183,11 @@ local function holdScript(script)
     end
 end
 
--- MWSE logs "An unhandled exception occurred: Animation file failed to load." from its C++ side for every plain-animation
--- swap, even inside pcall (the plain animation has no custom animation layer, which MWSE checks for after it has
--- already swapped the model). The swap works; the entry is harmless. So the entry is never a mystery in MWSE.log,
--- a notice naming the NPC and the file is written just before it, always (not only when the mod's own log is on).
-local function noticeExpectedThrow(ref, file)
+-- MWSE can report a missing override layer after applying a plain animation.
+local function notePlainAnimation(ref, file)
     local ok, who = pcall(describe, ref)
-    local text = string.format(
-        "[mwperformers] NOTICE: stopping the performance of %s by loading the plain animation '%s'. This animation "
-        .. "has no custom (override) animation file, so MWSE will log 'An unhandled exception occurred: Animation "
-        .. "file failed to load.' immediately after this line. That entry is expected and harmless: the plain "
-        .. "animation is applied, and playback and the restore of the performer's own animation are unaffected. "
-        .. "No action is needed.",
-        ok and who or "an NPC", tostring(file))
-    pcall(mwse.log, "%s", text)
-    log("%s", text)
+    logInfo("[mwperformers] %s: loading %s (MWSE can report a missing override layer after the swap)",
+        ok and who or "an NPC", file)
 end
 
 local function plainAnim(base)
@@ -217,7 +209,7 @@ local function stopPerforming(ref)
             -- MWSE swaps the model first and only then looks for an override layer; a plain animation has none, so it
             -- throws "Animation file failed to load" with the plain animation loaded all the same. Count it as loaded.
             local file = plainAnim(base)
-            noticeExpectedThrow(ref, file)
+            notePlainAnimation(ref, file)
             pcall(tes3.loadAnimation, { reference = ref, file = file })
             animStopped[ref] = ref.sceneNode
         end
@@ -452,7 +444,7 @@ local function stopAnimation(ref)
         -- plain animation on him all the same: count it as loaded, or restoreAnimation never gives his own back.
         touched[ref] = state.handle
         local file = plainAnim(base)
-        noticeExpectedThrow(ref, file)
+        notePlainAnimation(ref, file)
         local ok, err = pcall(tes3.loadAnimation, { reference = ref, file = file })
         if not ok and not loggedPlainThrow then
             loggedPlainThrow = true

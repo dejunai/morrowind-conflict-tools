@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 -- Store Entrance Chimes (R-Zero) places a Door Chime activator in tradehouses and
 -- taverns. Its script rings a random one of four sounds when the player enters the
 -- cell near the chime, or activates the chime by hand. The Alternative version no
@@ -180,7 +182,7 @@ function this.init()
     event.register(ev.cellChanged or "cellChanged", this.onCellChanged)
     event.register(ev.loaded or "loaded", this.onLoaded)
     active = true
-    mwse.log("[mwpluginpatches] Store Entrance Chimes: leaving a chimed shop through a door rings the chime once. Store Entrance Chimes' files are not edited.")
+    logInfo("[mwpluginpatches] Store Entrance Chimes: leaving a chimed shop through a door rings the chime once. Store Entrance Chimes' files are not edited.")
     return true
 end
 

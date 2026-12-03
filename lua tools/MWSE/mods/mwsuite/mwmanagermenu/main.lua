@@ -10,6 +10,8 @@
     mwhangwatch has no tab of its own: its settings are in mwguard's "Guard & Hang Watch" menu.
 ]]
 
+local logInfo = require("suitelog").info
+
 local NAME = "MW Conflict Tools"
 local PER_ROW = 4
 -- The game supplies these slots. Font replacers can override them in Morrowind.ini.
@@ -226,7 +228,7 @@ event.register("modConfigReady", function()
         end
         combined.template = aggregate
         register(NAME, combined)
-        mwse.log("[mwmanagermenu] %d suite mod(s) under one Mod Config Menu entry: %s", table.size(captured), NAME)
+        logInfo("[mwmanagermenu] %d suite mod(s) under one Mod Config Menu entry: %s", table.size(captured), NAME)
     end
 end, { priority = -1000 })
 

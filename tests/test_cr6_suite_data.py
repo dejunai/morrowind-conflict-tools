@@ -147,6 +147,7 @@ timer = { real = 1, delayOneFrame = function(f) f() end }
 lfs = { attributes = function(p) if p == "Data Files\\Cell Fixes.esp" then return { size = SIZE_NOW, modification = 7 } end end,
         mkdir = function() end }
 mwse = { log = function(fmt, ...) logged[#logged + 1] = string.format(fmt, ...) end,
+  Logger = { new = function() return { outputFile = true, info = function(_, ...) mwse.log(...) end } end },
          loadConfig = function(name, defaults)
     if name == "mwfloatfix" then defaults.enabled = true; defaults.log = false; return defaults end
     if name == "mwfloatfix_data" then return { sources = { ["Cell Fixes.esp"] = { size = 100, mtime = 7 } },

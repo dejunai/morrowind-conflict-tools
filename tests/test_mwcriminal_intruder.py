@@ -45,7 +45,12 @@ event = {
   end,
 }
 local logged = {}
-mwse = { log = function(fmt, ...) logged[#logged + 1] = string.format(fmt, ...) end }
+mwse = {
+  log = function() error("unsupported Intruder versions must stay out of MWSE.log") end,
+  Logger = { new = function()
+    return { outputFile = true, info = function(_, fmt, ...) logged[#logged + 1] = string.format(fmt, ...) end }
+  end },
+}
 local installed = false
 lfs = { fileexists = function(p) return installed and p:lower():find("syanide\\intruder\\main.lua", 1, true) ~= nil end }
 tes3 = { objectType = {} }
@@ -72,7 +77,7 @@ event.unregister("detectSneak", INTRUDER_HANDLER)    -- another Intruder version
 core.intruder, installed = nil, true
 check(core.intruderRule() == nil and not core.intruderTrespass({ id = "Balmora, Hlaalo House" }, 23),
   "unreadable rule: the hook is off")
-check(#logged == 1 and logged[1]:find("could not be read", 1, true), "one MWSE.log line says so")
+check(#logged == 1 and logged[1]:find("could not be read", 1, true), "one suite log line says so")
 core.intruderRule()
 check(#logged == 1, "and only once")
 print("OK")

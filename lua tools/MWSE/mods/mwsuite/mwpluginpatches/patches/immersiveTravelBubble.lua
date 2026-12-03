@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 -- Immersive Travel (rfuzzo) puts the player on a silt strider, boat or other
 -- mount and takes away fighting and activating for the trip. Its own
 -- combatStart block does not stop an actor that is already fighting, so a
@@ -123,7 +125,7 @@ function this.init()
     event.register(ev.loaded or "loaded", this.onLoaded)
     event.register(ev.mobileActivated or "mobileActivated", this.onMobileActivated)
     active = true
-    mwse.log("[mwpluginpatches] Immersive Travel: hostile actors near the mount are calmed for the trip. Immersive Travel's files are not edited.")
+    logInfo("[mwpluginpatches] Immersive Travel: hostile actors near the mount are calmed for the trip. Immersive Travel's files are not edited.")
     return true
 end
 

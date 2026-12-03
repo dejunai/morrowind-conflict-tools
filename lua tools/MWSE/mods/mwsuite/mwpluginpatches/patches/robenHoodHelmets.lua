@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 -- Robe-n-Hood (jett) remembers, the first time it sees an NPC, whether that NPC wears a helmet
 -- (ref.data.jett_permanentHelm). One that didn't is treated as never owning one: on every weather change and
 -- every time it is loaded, the helmet it wears is taken for one of Robe-n-Hood's own hats and removed with
@@ -80,7 +82,7 @@ function this.init()
     event.register(tes3.event.weatherChangedImmediate, onWeather, { priority = 10 })
     event.register(tes3.event.mobileActivated, onMobileActivated, { priority = 0 })
     ready = true
-    mwse.log("[mwpluginpatches] Robe-n-Hood: a helmet that isn't one of its hoods or weather hats is kept (it "
+    logInfo("[mwpluginpatches] Robe-n-Hood: a helmet that isn't one of its hoods or weather hats is kept (it "
         .. "deleted helmets the player gave).")
     return true
 end

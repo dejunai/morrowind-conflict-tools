@@ -548,7 +548,8 @@ include = function() end
 lfs = { mkdir = function() end }
 io.open = function() return { write = function(_, ...) for _, s in ipairs({ ... }) do lines[#lines + 1] = s end end,
                               flush = function() end } end
-mwse = { log = function(fmt, ...) logged[#logged + 1] = string.format(fmt, ...) end, saveConfig = function() end,
+mwse = { log = function(fmt, ...) logged[#logged + 1] = string.format(fmt, ...) end,
+  Logger = { new = function() return { outputFile = true, info = function(_, ...) mwse.log(...) end } end }, saveConfig = function() end,
          loadConfig = function(name, d)
            if name == "mwperformers_data" then return DATA end
            d.enabled = true; d.log = true; return d end }
@@ -567,7 +568,7 @@ def _known(data):
     return out.stdout
 
 
-def test_without_the_list_no_one_is_handled_and_mwse_log_says_so_once():
+def test_without_the_list_no_one_is_handled_and_suite_log_says_so_once():
     out = _known("nil")
     assert out.count("mwperformers_data.json is missing: no performers are handled") == 1
     assert "lines=\n" in out or out.rstrip().endswith("lines=")              # its own log: nothing decided

@@ -148,8 +148,8 @@ function mcm.build(main)
     eff:createTextField({ label = "Words that mark a visual-effect node",
         description = "Comma-separated. A scene node whose name contains one of these counts as a visual effect.",
         variable = var(config.effects, "vfxWords") })
-    eff:createOnOffButton({ label = "Copy reports to MWSE.log",
-        description = "Also writes the inspector's console lines to MWSE.log.",
+    eff:createOnOffButton({ label = "Copy reports to the suite log",
+        description = "Also writes the inspector's console lines to MWSE\\logs\\mwsuite.log.",
         variable = var(config.effects, "logToMWSE") })
     eff:createButton({ buttonText = "Inspect my character now", label = "Inspect",
         description = "Opens the effect inspector on your character. Needs a loaded game.",

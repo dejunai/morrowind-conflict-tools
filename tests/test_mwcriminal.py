@@ -27,6 +27,9 @@ mwse = {
   end,
   saveConfig = function(name, c) saved = c end,
   log = function(fmt, ...) logs[#logs + 1] = string.format(fmt, ...) end,
+  Logger = { new = function()
+    return { outputFile = true, info = function(_, fmt, ...) logs[#logs + 1] = string.format(fmt, ...) end }
+  end },
 }
 lfs = { fileexists = function(path) return installed[path] == true end }
 local V = {}
@@ -901,7 +904,7 @@ local ids = core.creatureIdsOf([[INSTALL]] .. "\\Data Files\\abotWaterLife.esm")
 check(ids and #ids == 3 and ids[2] == "ab01redparrot", "CREA ids read from the plugin file, other records skipped")
 logs = {}
 check(core.rebuildDetectionPlugins() == 3, "three creatures from one listed plugin")
-check(logs[1]:find("3 creature", 1, true), "MWSE.log says how many")
+check(logs[1]:find("3 creature", 1, true), "the suite log says how many")
 
 local function creature(id, fight, opts)
   opts = opts or {}

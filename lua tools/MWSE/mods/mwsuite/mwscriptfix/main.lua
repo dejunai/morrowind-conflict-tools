@@ -13,6 +13,8 @@
     Idle (nothing registered) when the patch isn't active. It never blocks a sound and saves nothing of its own.
 ]]
 
+local logInfo = require("suitelog").info
+
 local PATCH = "mwdialog_check - MWScriptFix.esp"
 local flagsByScript = {}
 local errors = 0
@@ -52,7 +54,7 @@ end
 
 local function start()
     if not tes3.findGlobal("MWSF_Epoch") then
-        mwse.log("[mwscriptfix] idle: %s is not active", PATCH)
+        logInfo("[mwscriptfix] idle: %s is not active", PATCH)
         return
     end
     local ok, data = pcall(mwse.loadConfig, "mwscriptfix_data")
@@ -65,13 +67,13 @@ local function start()
             end
         end
     else
-        mwse.log("[mwscriptfix] mwscriptfix_data.json missing or unreadable: loops re-arm on loads only")
+        logInfo("[mwscriptfix] mwscriptfix_data.json missing or unreadable: loops re-arm on loads only")
     end
     event.register(tes3.event.loaded, guarded(onLoaded))
     if count > 0 and not (type(data) == "table" and data.loopMode == "restart") then
         event.register(tes3.event.referenceActivated, guarded(onReferenceActivated))
     end
-    mwse.log("[mwscriptfix] ready: %d script(s) with loop flags", count)
+    logInfo("[mwscriptfix] ready: %d script(s) with loop flags", count)
 end
 
 event.register(tes3.event.initialized, start)

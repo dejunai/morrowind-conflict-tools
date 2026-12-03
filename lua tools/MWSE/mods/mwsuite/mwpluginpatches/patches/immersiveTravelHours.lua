@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 -- Immersive Travel (rfuzzo) adds a "Take me to..." button on the
 -- dialogue menu for caravaners, shipmasters, and other guides. That
 -- button is added whenever the speaker has travel destinations, even
@@ -272,7 +274,7 @@ function this.init()
     end
     event.register("uiActivated", this.onMenuDialog, { filter = "MenuDialog", priority = this.MENU_PRIORITY })
     active = true
-    mwse.log("[mwpluginpatches] Immersive Travel: Take me to... gives the NPC's Service Refusal reply instead of travelling when vanilla Travel would refuse. Immersive Travel's files are not edited.")
+    logInfo("[mwpluginpatches] Immersive Travel: Take me to... gives the NPC's Service Refusal reply instead of travelling when vanilla Travel would refuse. Immersive Travel's files are not edited.")
     return true
 end
 

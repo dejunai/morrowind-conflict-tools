@@ -42,6 +42,7 @@ mwse = {
   end,
   saveConfig = function() end,
   log = function(fmt, ...) logs[#logs + 1] = string.format(fmt, ...) end,
+  Logger = { new = function() return { outputFile = true, info = function(_, ...) mwse.log(...) end } end },
 }
 local V = {}
 V.__index = V

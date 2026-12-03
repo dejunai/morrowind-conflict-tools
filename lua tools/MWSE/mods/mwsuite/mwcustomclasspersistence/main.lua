@@ -19,10 +19,17 @@
       - the name is the text of "MenuCreateClass_NameSpace"
 ]]
 
+local logInfo = require("suitelog").info
+
 local CONFIG_FILE = "savedCustomClasses"
 local CHARGEN_ID = "newclassid_chargen"
 local SLOT = { "One", "Two", "Three", "Four", "Five" }
-local log = function(fmt, ...) mwse.log("[mwcustomclasspersistence] " .. fmt, ...) end
+local function log(fmt, ...)
+    logInfo("[mwcustomclasspersistence] " .. fmt, ...)
+end
+local function logError(fmt, ...)
+    mwse.log("[mwcustomclasspersistence] " .. fmt, ...)
+end
 
 local function trim(s) return (s or ""):match("^%s*(.-)%s*$") end
 local function loadSaved() return mwse.loadConfig(CONFIG_FILE, {}) or {} end
@@ -123,7 +130,7 @@ local function onMenuCreateClass(e)
         if ok then
             log("'%s' loaded into the Create Class menu.", data.name)
         else
-            log("Could not load '%s' into the Create Class menu: %s", data.name, err)
+            logError("Could not load '%s' into the Create Class menu: %s", data.name, err)
             tes3.messageBox("The saved class '%s' could not be loaded. Check every choice before accepting.", data.name)
         end
     end
@@ -181,7 +188,7 @@ local function setAttributeTexts(menu, texts)
     end
     walk(menu)
     if #found ~= 2 then
-        log("Choose Class menu: expected 2 attribute labels, found %d.", #found)
+        logError("Choose Class menu: expected 2 attribute labels, found %d.", #found)
         return
     end
     for i = 1, 2 do found[i].text = texts[i] end
@@ -335,7 +342,7 @@ local function onMenuRaceSex(e)
             if ok and done then
                 log("Picked the saved look: %s %s, %s, %s.", look.race, look.female and "female" or "male", look.head, look.hair)
             else
-                log("Could not pick the saved look: %s", tostring(ok and why or done))
+                logError("Could not pick the saved look: %s", tostring(ok and why or done))
             end
         end, timer.real)
     end

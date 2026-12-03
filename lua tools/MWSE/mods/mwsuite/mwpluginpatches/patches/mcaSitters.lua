@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 -- Morrowind Comes Alive bar sitters (MCA.esm, script MCA_sitters), and other
 -- Animated Morrowind eaters.
 --
@@ -100,7 +102,7 @@ this.logged = {}
 local function logOnce(key, fmt, ...)
     if this.logged[key] then return end
     this.logged[key] = true
-    mwse.log("[mwpluginpatches] " .. fmt, ...)
+    logInfo("[mwpluginpatches] " .. fmt, ...)
 end
 
 local function lower(s)
@@ -292,7 +294,7 @@ function this.eaterKind()
     local action = (kind == "seat") and "eaters are lifted onto their seat"
         or (kind == "floor") and "MCA's own eater animation is deployed; eaters are left as they are"
         or "not recognised; eaters are left as they are"
-    mwse.log("[mwpluginpatches] MCA sitters: %s is %s (%s); %s.", this.EATER_KF, kind, tostring(detail), action)
+    logInfo("[mwpluginpatches] MCA sitters: %s is %s (%s); %s.", this.EATER_KF, kind, tostring(detail), action)
     return kind
 end
 
@@ -316,7 +318,7 @@ function this.drinkerKind()
         end
     end
     this.kfCache.drinker = kind
-    mwse.log("[mwpluginpatches] MCA sitters: %s is %s (%s); %s.", this.DRINKER_KF, kind, tostring(detail),
+    logInfo("[mwpluginpatches] MCA sitters: %s is %s (%s); %s.", this.DRINKER_KF, kind, tostring(detail),
         kind == "noRest" and "drinkers keep their seated drink as their resting pose" or "drinkers are left as they are")
     return kind
 end
@@ -431,7 +433,7 @@ function this.latch(ref, offset, onTop)
         end
     end)
     if not ok or not best then
-        mwse.log("[mwpluginpatches] MCA sitters: %s has no seat where it was placed and no free one within %d "
+        logInfo("[mwpluginpatches] MCA sitters: %s has no seat where it was placed and no free one within %d "
             .. "units; left where it is.", tostring(ref.id), this.LATCH_RADIUS)
         return "no seat"
     end
@@ -441,7 +443,7 @@ function this.latch(ref, offset, onTop)
     ref.position = tes3vector3.new(x, y, bestZ)
     ref.facing = f
     this.claimed[best] = ref
-    mwse.log("[mwpluginpatches] MCA sitters: %s had no seat where it was placed (%s); moved onto %s %.0f units "
+    logInfo("[mwpluginpatches] MCA sitters: %s had no seat where it was placed (%s); moved onto %s %.0f units "
         .. "away, facing its way.", tostring(ref.id), from, tostring(best.id), bestD)
     return "latched"
 end
@@ -574,7 +576,7 @@ function this.init()
     event.register(tes3.event.loaded, this.onLoaded)
     event.register(tes3.event.mobileDeactivated, this.onMobileDeactivated)
     event.register(tes3.event.combatStarted, this.onCombatStarted)
-    mwse.log("[mwpluginpatches] Morrowind Comes Alive sitters: facing kept on activate (%s), eater seat height and "
+    logInfo("[mwpluginpatches] Morrowind Comes Alive sitters: facing kept on activate (%s), eater seat height and "
         .. "drinker pose (%s).",
         facingOn() and "on" or "off", seatOn() and "on" or "off")
     return true

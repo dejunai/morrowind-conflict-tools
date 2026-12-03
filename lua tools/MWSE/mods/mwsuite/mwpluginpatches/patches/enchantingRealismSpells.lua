@@ -1,3 +1,5 @@
+
+local logInfo = require("suitelog").info
 -- Enchanting Realism (Expansion): asking an enchanter "- to enchant" or "Variety of Enchantments" gives the player
 -- every spell Magicka Expanded tracks, so the enchanting menu offers every effect, and takes them back on menu exit.
 -- That list also holds spells that aren't cast: the Weather Magic pack's "Ash Shell Paralysis" is a disease with a
@@ -48,7 +50,7 @@ local function onAfter()
         end
     end
     if #taken > 0 then
-        mwse.log("[mwpluginpatches] Enchanting Realism: took back %d spell(s) that act just by being had: %s",
+        logInfo("[mwpluginpatches] Enchanting Realism: took back %d spell(s) that act just by being had: %s",
             #taken, table.concat(taken, ", "))
     end
 end
@@ -64,7 +66,7 @@ function this.init()
     event.register(tes3.event.postInfoResponse, onBefore, { priority = 1 })     -- Enchanting Realism: priority 0
     event.register(tes3.event.postInfoResponse, onAfter, { priority = -1 })
     ready = true
-    mwse.log("[mwpluginpatches] Enchanting Realism: diseases, abilities and curses it hands out for the enchanting "
+    logInfo("[mwpluginpatches] Enchanting Realism: diseases, abilities and curses it hands out for the enchanting "
         .. "menu are taken back at once.")
     return true
 end
