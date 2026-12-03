@@ -22,6 +22,9 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- The checker reports malformed pathgrids, broken placed-door destinations, missing NPC class/race/faction/spell
+  links, and height differences along adjacent winning LAND records. See the [December 3 repair follow-up](RECORD_REPAIR_FOLLOWUP.md)
+  for the findings still open in the Steam load order.
 - Suite development: after editing or refreshing the **lua tools** payload, run
   **python mwdialog_paths.py --deploy-lua** from **conflict-tools** with the game closed. This runs the same
   backup and hash-tracked Lua deployment as **--play** without launching the game. A blocked copy returns
@@ -117,6 +120,13 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- Cell Fixes skips malformed pathgrids during routing and interior restoration. Multipatch drops deleted cells
+  from its fog and exterior-name passes, including the deleted Dome of Udok from Sotha Sil Expanded.
+- `--fix` and `--full` remember explicit choices about authored content. `--discard-fix-answers` clears them.
+  Dry runs defer questions and writes. Third-party master size fields require `--sync-master-sizes`.
+  Filtered fixes preserve shared patches, and hidden placeholder references retain their numbers across builds.
+- MWConsole's Developer page shows the current user-script setting after confirmation or a redraw. Its new
+  command name and Lua fields save a one-line snippet directly from the MCM.
 - Bard dialogue uses an installed third-person animation set with an override layer when available. The borrowed
   sets only replace Idle9, so the dialogue uses the actor's normal Idle without MWSE's missing-layer warning.
 - Float Fix warns when the hide confirmation targets a static object that could be architecture. Closing the

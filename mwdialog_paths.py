@@ -53,6 +53,7 @@ TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
 PLANS_DIR = os.path.join(TOOL_DIR, "plans")                # vortex_tidy's and luafix's plans (written, then applied)
 
 
+READ_ONLY = False                         # mwdialog_check --dry-run, scoped to the call
 GENERATED_DIR = os.path.join(TOOL_DIR, "generated")       # the tools' own files, when installed in the game
 LOG_CAPTURES_DIR = os.path.join(TOOL_DIR, "reports", "log-captures")   # --play --capture-logs
 
@@ -65,6 +66,8 @@ def state_path(base, name):
     if os.path.isabs(name) or os.path.normcase(os.path.abspath(base)) != os.path.normcase(os.path.dirname(TOOL_DIR)):
         return os.path.join(base, name)
     new, old = os.path.join(GENERATED_DIR, name), os.path.join(base, name)
+    if READ_ONLY:
+        return old if not os.path.exists(new) and os.path.exists(old) else new
     os.makedirs(GENERATED_DIR, exist_ok=True)
     if not os.path.exists(new) and os.path.exists(old):
         os.replace(old, new)
@@ -95,7 +98,8 @@ def cache_path(base, name):
     if os.path.normcase(os.path.dirname(os.path.abspath(routed))) != os.path.normcase(os.path.abspath(base)):
         return routed
     folder = os.path.join(os.environ.get(CACHE_DIR_ENV) or GENERATED_DIR, "game-" + game_key(base))
-    os.makedirs(folder, exist_ok=True)
+    if not READ_ONLY:
+        os.makedirs(folder, exist_ok=True)
     return os.path.join(folder, name)
 LUA_TOOLS_DIR = os.path.join(TOOL_DIR, "lua tools")        # the suite's MWSE Lua mods, laid out as in Data Files
 
@@ -1639,6 +1643,8 @@ def _remembered(kind):
 def _remember(kind, path):
     """Keep a folder that resolved (only one Vortex's marker vouches for), so a later run finds it even when
     Vortex's settings can't be read. Written only when it changes; never touches Vortex's files."""
+    if READ_ONLY:
+        return
     fn = _paths_record()
     ok = is_vortex_staging(path) if kind == "staging" else is_vortex_downloads(path)
     if not fn or not ok:
