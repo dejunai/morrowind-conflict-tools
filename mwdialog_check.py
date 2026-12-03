@@ -10583,6 +10583,7 @@ def full_reset(args, game_dir):
       - plugins turned off (doubled by --fix, or by --cell-conflicts) are turned back on
       - the [Order] rules --cell-conflicts added are taken out of the rules file
       - the stand-in files the asset check made are removed (the asset check makes what's still needed)
+      - plugins the load order lists that aren't in Data Files are taken out: --full works on the files there now
     (Our generated patches need nothing: --fix and --multipatch always rebuild them from scratch.)
     The auto-merge is undone as the step before this one."""
     rec = read_disabled(game_dir)
@@ -10598,6 +10599,10 @@ def full_reset(args, game_dir):
     print(f"  [Order] rules from earlier --cell-conflicts runs removed: {len(earlier)}")
     print(f"  stand-in files from earlier asset checks removed: {'yes' if has_gen else 'none recorded'}")
     print(f"  rebuilt-interior choices from earlier --cell-conflicts runs removed: {len(read_cell_winners(game_dir))}")
+    lookup = index_dir(os.path.abspath(args.data_dir))
+    order = read_load_order(args) or []
+    gone = [n for n in order if n.lower() not in lookup]
+    print(f"  plugins in the load order but not in Data Files, taken out: {', '.join(gone) or 'none'}")
     if args.dry_run:
         print("  (dry run: nothing changed)")
         return 0
@@ -10611,6 +10616,8 @@ def full_reset(args, game_dir):
         main([args.data_dir, "--remove-generated"])
     if read_cell_winners(game_dir) and not getattr(args, "use_answers", False):
         write_cell_winners(game_dir, {})     # --use-answers keeps them: the rebuilt-place choices stand
+    if gone:
+        write_load_order(game_dir, [n for n in order if n.lower() in lookup], "--full (not in Data Files)")
     return 0
 
 
@@ -10736,12 +10743,13 @@ def _sync_one_plugin_master_sizes(path, plugin, sizes, verdicts, ref_err, backup
     return True
 
 
-def _count_unfixable_errors(args):
-    """ERROR findings a later --fix would not auto-repair (used by --full's mid-check when patches are deferred)."""
+def _unfixable_errors(args):
+    """[(plugin, topic, message)]: ERROR findings a later --fix would not auto-repair (used by --full's mid-check
+    when patches are deferred)."""
     report = Report()
     plugins, bsas, data_dirs = resolve(args, report)
     if not plugins:
-        return sum(1 for i in report.issues if i[0] == "ERROR")
+        return [(p, t, msg) for sev, p, t, _i, msg in report.issues if sev == "ERROR"]
     world = scan(args, plugins, bsas, data_dirs, report)
     esp_plans, esm_plans, _skipped, _manual = plan_fixes(report, world, plugins, None, True)
     planned = {(p.lower(), x[2]) for plans in (esp_plans, esm_plans)
@@ -10751,7 +10759,7 @@ def _count_unfixable_errors(args):
     covered = set()
     for pn in (PATCH_NAME, PLACE_PATCH_NAME):
         covered |= patch_contents(os.path.join(args.data_dir, pn))
-    n = 0
+    out = []
     for sev, plugin, topic, info, msg in report.issues:
         if sev != "ERROR" or is_our_patch(plugin):
             continue
@@ -10760,8 +10768,8 @@ def _count_unfixable_errors(args):
             continue
         if covered_by_patches((sev, plugin, topic, info, msg), covered):
             continue
-        n += 1
-    return n
+        out.append((plugin, topic, msg))
+    return out
 
 
 def full_check(args, game_dir, stage, allow_fixable=False):
@@ -10780,15 +10788,19 @@ def full_check(args, game_dir, stage, allow_fixable=False):
                 errors += 1
     if errors and allow_fixable:
         try:
-            unfix = _count_unfixable_errors(args)
+            unfix = _unfixable_errors(args)
         except (OSError, FormatError, ValueError) as e:
             print(f"--full: could not classify fixable errors after {stage} ({e}); treating them as unfixable.")
-            unfix = errors
-        if unfix == 0:
+            unfix = [None] * errors
+        if not unfix:
             print(f"--full: {errors} error(s) after {stage} that the last --fix will repair; continuing.")
             return 0
-        errors = unfix
-        print(f"--full: {errors} unfixable error(s) left after {stage}; stopping here so nothing builds on them.")
+        print(f"--full: {len(unfix)} unfixable error(s) left after {stage}; stopping here so nothing builds on them. "
+              f"The report's other {errors - len(unfix)} error(s) are ones the last --fix repairs (our patches are "
+              f"built on that pass):")
+        for x in [u for u in unfix if u][:10]:
+            print(f"  {x[0]}" + (f" [{x[1]}]" if x[1] else "") + f": {x[2]}")
+        errors = len(unfix)
     elif errors:
         print(f"--full: {errors} error(s) left after {stage}; stopping here so nothing builds on them.")
     if errors:
