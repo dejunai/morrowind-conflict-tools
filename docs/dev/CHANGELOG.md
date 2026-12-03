@@ -111,6 +111,12 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- Bard dialogue uses an installed third-person animation set with an override layer when available. The borrowed
+  sets only replace Idle9, so the dialogue uses the actor's normal Idle without MWSE's missing-layer warning.
+- MW Criminal defaults to K for standing theft. Hold it while standing to steal, or press it while sneaking
+  to open the detection inspector when both actions share the key. Separate key bindings still work.
+- Float Fix warns when the hide confirmation targets a static object that could be architecture. Closing the
+  console clears its previous selection from consideration for the hide hotkey.
 - Quests for Clans and Vampire Legends: the placed Fake Gold Coin uses a non-currency ID to avoid the engine's
   unknown-gold warning. Its appearance, value and ownership are carried over. Previously collected coins keep
   their original ID.
