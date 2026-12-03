@@ -14,7 +14,7 @@ Morrowind Conflict Tools started as a scripted dialogue repair utility. It now s
 | Tab | What it does |
 | --- | --- |
 | **Save Guard** | Lets quicksaves and autosaves wait for loading to settle. Set the delay in seconds. Separate switches handle stray player copies, validation before loading a save, and notices about saves blocked by another mod. If Well Behaved Sound Replacers is detected, its tavern-performance save block can be relaxed separately. |
-| **Teleport** | Holds a move triggered by dialogue until you leave the conversation. Choose whether companions follow, whether the conversation offers only **Goodbye** while a move is pending, and whether the screen fades. The fade slider is in seconds. |
+| **Teleport** | Holds a move triggered by dialogue until you leave the conversation. Choose whether companions follow, whether the conversation offers only **Goodbye** while a move is pending, and whether the screen fades. The fade slider is in seconds. Doors whose interior the tools found missing (the list `--fix` writes) are removed with their frame, or locked in place when removing them would leave a hole; activating one says the doorway is blocked. |
 | **Mouse** | Keeps the pointer within Morrowind so the wheel does not scroll a second screen. You can choose gameplay and menus separately. The pointer is released when you leave the window. |
 | **Warnings** | Filters selected groups of repetitive warning messages. The general switch controls the filter and the individual switches choose the groups. Disable the filter when you need to collect those messages. |
 | **Guard & Watch** | **Memory & Hang Log** shows or warns about address-space use and can record what the game was doing. **Lua Profiler** times Lua handlers and writes reports. These features have separate switches. |
@@ -36,8 +36,9 @@ Morrowind Conflict Tools started as a scripted dialogue repair utility. It now s
 | **Stranded Objects** | Uses the tools' results for objects and actors left outside a rebuilt interior. Moving useful objects and hiding stranded scenery have separate switches. Reload the results to apply your choices to the current room. |
 | **Performers** | Lets one bard or musician perform per building. You can also pause the animation during conversation, change the wait before playing resumes, or choose a performer again in the current building. |
 | **Dialogue Loops** | Can check dialogue at startup when the load order changes and stop loops during conversations. Separate controls govern whether to let a line through to break a loop, skip recurring **Choice** responses, and trace every chosen reply. Clearing the last check requests a new scan on the next launch. |
+| **Dialogue Trace** | A read-only trace of which reply the game picks for each topic or choice button, and why the others were passed over. Off by default; turning it on needs no restart. Separate switches add every lookup (voice, service, script), routine topic population (thousands of lines) and lookups other Lua mods make. Output: **Data Files/MWSE/logs/mwdialogtrace.log**, new each launch. |
 | **Sound Guard** | Stops repeated object sounds from stacking up. Loop gap is in seconds. The runaway count controls when a loop is reported, and the rate setting caps rapid repeats of short sounds. Actor-loop monitoring logs repeats on actors for diagnosis. |
-| **Script Repairs** | Lists the script repairs built by the offline script-fix pass (sound loops, and scripts that named their own object). Use **Previous** and **Next** to browse up to 100 entries per page. If the page is empty, the suite has no repair list to display. |
+| **Script Repairs** | Lists the script repairs built by the offline script-fix pass (`--scriptfix`: sound loops, and scripts that named their own object). Use **Previous** and **Next** to browse up to 100 entries per page. If the page is empty, the suite has no repair list to display. |
 
 ## Console and gameplay
 
@@ -46,14 +47,14 @@ Morrowind Conflict Tools started as a scripted dialogue repair utility. It now s
 | **Console** | Adds console commands and completion, a selection-details panel and a magic-effect inspector. **Settings** controls what is available, when suggestions appear and which key opens the selection details. **Commands** lists available commands. **Developer** controls saved Lua commands, their safety restrictions, and their instruction limit. **Remove my active magic effects** acts immediately in a loaded game. |
 | **Quick Keys** | Pressing the quick key for an item already equipped can take it off. The second switch can restore the previously equipped item, such as the shield you were holding before a two-handed weapon. |
 | **Custom Classes** | Saves classes you make through **Create Class**. When starting another character, find those classes at the bottom of the class list. |
-| **Crime & Locks** | Controls sneak-to-steal behavior, reading owned books and plain paper, sneaking detection, and locked-door rules. The inspector shows who can see you. The companion detection list and the separate **Blacklist** for objects have different jobs. Shift+activate an object to exempt it from this module, and use **Remove** to restore normal handling. |
+| **Crime & Locks** | Controls sneak-to-steal behavior (hold the **Steal standing** key, K by default, to take something owned without sneaking), faction goods that plugins left without a rank, reading owned books and plain paper, sneaking detection, and locked-door rules. The inspector shows who can see you. The companion detection list and the separate **Blacklist** for objects have different jobs. Shift+activate an object to exempt it from this module, and use **Remove** to restore normal handling. |
 | **Companions** | Controls when followers catch up, share movement abilities, join fights or recover after a killing blow. The **Excluded Plugins** page excludes creatures supplied by selected plugins. **Blacklist** excludes specific actors. **Whitelist** takes precedence for listed actors who are actually following you. Check the options you already use in Smart Companions or Attend Me before enabling overlapping features. |
 
 ## Compatibility Patches
 
 Open **Patches** and use its master switch. Each patch heading names the mod it works with and tells you whether that mod was detected. Existing choices are saved. **Restart Morrowind after changing a patch setting.**
 
-- **Quests:** Dialogue, quest timing, rewards and starting equipment.
+- **Quests:** Dialogue, quest timing, rewards and starting equipment. **Typo Fixes** corrects misspellings in dialogue and journal text from any plugin. The suite's list is **Data Files/MWSE/mods/mwsuite/mwpluginpatches/typos.txt** (replaced on update). Add your own to **Data Files/MWSE/config/mwpluginpatches_typos.txt**, one per line: `plugin | topic | wrong text | right text`. A fix only changes a line that still comes from that plugin and still holds the wrong text.
 - **Startup:** Answers startup questions for supported mods and handles selected startup messages.
 - **Interface:** Dialogue topic display, indicators, and console output related to supported mods.
 - **Gameplay:** Harvest timing, follower HUD behavior, combat visuals, and other interactions.
