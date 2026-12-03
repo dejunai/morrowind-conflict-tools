@@ -166,7 +166,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 
 #### Pipeline & High-Level Execution
 
-`--fix` and `--full` apply proven repairs through the usual plan. When a repair could change authored dialogue, scripts, assets, inventories, ownership, or object identity, the console offers **A** to apply, **K** to keep the original, or **Enter** to defer. The game-specific `mwdialog_fix_answers.json` remembers explicit choices. With `--no-interactive` or redirected output, saved approvals apply and undecided changes wait.
+`--fix` and `--full` apply proven repairs through the usual plan, without asking. A repair that changes authored dialogue, scripts, assets, inventories, ownership, or object identity prints one `Fix - <plugin>:` line saying what it changes and why. A change answered **keep** in an earlier version (in the game-specific `mwdialog_fix_answers.json`) is still left alone.
 
 | Switch | Argument | Description |
 | :--- | :--- | :--- |
@@ -177,7 +177,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 | `--fix` | *(flag)* | After the report, show a fix plan and apply it after you confirm. `.esp` files are fixed in place (backed up first); masters (`.esm`) through `mwdialog_check - ESM fixes.esp`. Also rebuilds Cell Fixes (`mwdialog_check Cell Fixes.esp`: doubled objects, footing moves, exterior float drops, pathgrids), ScriptFix unless `--no-scriptfix`, the MWSE suite data, and `MWSE\config\mwsoundguard_data.json`. `.esm` files are never rewritten. |
 | `--dry-run` | *(flag)* | Preview the plan and review candidates. Fixes, prompts, reports, cache writes and changes to saved decisions are deferred. |
 | `--yes` | *(flag)* | Confirm the automatic repair plan and apply approved content changes. A console still asks about new content candidates. |
-| `--discard-fix-answers` | *(flag)* | Clear `mwdialog_fix_answers.json`. Combine with `--fix` or `--full` to review again. |
+| `--discard-fix-answers` | *(flag)* | Clear `mwdialog_fix_answers.json`, so changes answered **keep** in an earlier version are applied too. |
 | `--sync-master-sizes` | *(flag)* | With `--fix` or `--full`, update eligible third-party ESP master size fields with backups. The default reports stale sizes. |
 | `--play` | *(flag)* | Start `Morrowind.exe` directly, skipping the Morrowind Launcher (after any other steps given, e.g. `--sort --play`; not after a failed step, and skipped with `--dry-run`). Refuses (exit 3) when a plugin's master is missing, off, or loads after it, and (exit 4) when a core file or one of our patches no longer matches its recorded hash (see `--play-force`). Writes `generated\mwdialog_load_order.txt` into `Morrowind.ini`'s `[Game Files]`, brings `Data Files` up to date with `lua tools\` (removing, with a backup, what it deployed earlier for a mod or file `lua tools\` no longer has), and sets `SteamAppId` so Steam doesn't redirect to the Launcher. On its own, just does that and starts the game. |
 | `--play-anyway` | *(flag)* | With `--play`: start even if a plugin's master is missing or loads after it, or your mods changed since our patches were built (a seriously bad idea: run `--fix` instead). |

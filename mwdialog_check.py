@@ -279,36 +279,15 @@ class FixReview:
             self.path = None
 
     def approve(self, plugin, identity, issue, action, *, carried=False):
-        """True to apply, False to keep the original, None when a decision is pending."""
+        """True to apply, False to keep the original (only for a change answered "keep" before). Never asks: every
+        change is applied, with one line saying what changes and why (user, 2026-12-03: no prompts; with nobody to
+        answer, an undecided change used to be skipped, so MWManager and the GUI lost these repairs)."""
         key = hashlib.sha256(repr((plugin.lower(), identity, issue, action)).encode("utf-8", "surrogatepass")).hexdigest()
-        answer = self.answers.get(key)
-        if key in self.shown:
-            return (True if carried else None) if answer is None else answer == "apply"
-        self.shown.add(key)
-        if self.args.dry_run or answer is None:
-            print(f"  Fix review - {plugin}: {issue}\n    Proposed: {action}")
-        if self.args.dry_run:
-            print(f"    Dry run ({answer or 'decision pending'}). Deferred.")
-        elif answer is None and self.path and cell_conflicts_interactive(self.args):
-            while True:
-                try:
-                    choice = input("    [a]pply, [k]eep original, or Enter to defer: ").strip().lower()
-                except EOFError:
-                    choice = ""
-                if choice in ("a", "apply", "k", "keep", ""):
-                    break
-            if choice:
-                answer = "apply" if choice in ("a", "apply") else "keep"
-                # Write immediately so Ctrl+C or a later failed repair does not lose the choice.
-                saved = {**self.answers, key: answer}
-                with atomic_open(self.path, encoding="utf-8") as f:
-                    json.dump(saved, f, indent=2, sort_keys=True)
-                    f.write("\n")
-                self.answers = saved
-        elif answer is None:
-            print("    Existing override retained pending review." if carried
-                  else "    Deferred for an interactive --fix or --full.")
-        return (True if carried else None) if answer is None else answer == "apply"
+        keep = self.answers.get(key) == "keep"
+        if key not in self.shown:
+            self.shown.add(key)
+            print(f"  Fix - {plugin}: {issue}\n    {'Kept as it is (answered keep before)' if keep else action}")
+        return not keep
 
 
 def fix_review(args):
@@ -4149,10 +4128,8 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
     place_path = os.path.join(args.data_dir, PLACE_PATCH_NAME)
     defer_patches = defer_generated_fixes(args) or only is not None
     refresh_patches = not defer_patches and any(os.path.isfile(p) for p in (patch_path, place_path))
-    hold_esm_patch = False
 
     def approved(plugin, off, op, action, issue):
-        nonlocal hold_esm_patch
         original = None
         if op[0] in ("set_text", "set_name") or op == ("delete",):
             data = read_plugin_bytes(paths[plugin])
@@ -4162,10 +4139,7 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
             original = content_id(b"".join(pack_sub(tag, value)
                                            for tag, value in iter_subs(data[off + 16:off + 16 + size], off)
                                            if tag not in ("PNAM", "NNAM")))
-        decision = review_record_change(review, plugin, op, action, issue, original)
-        if decision is None and (plugin, issue) in hidden and os.path.isfile(patch_path):
-            hold_esm_patch = True
-        return decision
+        return review_record_change(review, plugin, op, action, issue, original)
 
     def review_plans(plans):
         for plugin, plan in list(plans.items()):
@@ -4241,17 +4215,7 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
                                                 or fx.get("lev_drop") or fx.get("npco")):
             issue = f"{fx['tag']} {fx['id']}: " + "; ".join(m for m, _a in fx["msgs"])
             action = "; ".join(a for _m, a in fx["msgs"])
-            decision = review.approve(pl, (fx["tag"], fx["id"].lower()), issue, action)
-            if decision is None and not in_place and os.path.isfile(patch_path):
-                try:
-                    if fx["tag"] == "CELL":
-                        hold_esm_patch |= any(tag == "CELL" and cell_key(body)[0] == fx["key"]
-                                              for _o, tag, _f, body in iter_records(read_plugin_bytes(patch_path)))
-                    else:
-                        hold_esm_patch |= extract_record(patch_path, fx["tag"], fx["id"].lower()) is not None
-                except (OSError, FormatError):
-                    pass
-            if not decision:
+            if not review.approve(pl, (fx["tag"], fx["id"].lower()), issue, action):
                 continue
         (item_esp if in_place else item_esm).setdefault(pl, []).append(fx)
     generated = list({g[0].lower(): g for g in world.generated}.values()) if (only is None) else []
@@ -4266,8 +4230,6 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
         return True
     if refresh_patches:
         print("  Existing generated repair patches will be reconciled with the current plan.")
-    if hold_esm_patch:
-        print(f"  {PATCH_NAME}: existing build retained while an override awaits review.")
     total = print_plan("", esp_plans)
     total += print_plan(f"   (fixed through {PATCH_NAME})", esm_plans, hidden)
     if item_esp or item_esm:
@@ -4605,7 +4567,7 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
                 or getattr(args, "_cell_deletes", None) or conflict_records_for_patch:
             print("  ESM / placeholder patches: deferred to an unfiltered final --fix.")
     else:
-        if not hold_esm_patch and (esm_plans or early or early_placed or item_esm or os.path.exists(patch_path)
+        if (esm_plans or early or early_placed or item_esm or os.path.exists(patch_path)
                                    or conflict_records_for_patch or getattr(args, "_cell_deletes", None)):
             build_patch()                      # also clears out what older versions put in it
         if placeholders or placements or os.path.exists(place_path):
@@ -4614,7 +4576,7 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
     def rescan_list():
         """The load order as the game will see it: ESM patch where it loads, placeholder patch last."""
         order = list(plugins)
-        if patch_built[0] or hold_esm_patch:
+        if patch_built[0]:
             pos = min(getattr(args, "esm_patch_pos", len(order)), len(order))
             order.insert(pos, (PATCH_NAME, patch_path))
         if place_built[0]:
@@ -4676,7 +4638,7 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
                 print(f"  {plugin}: {k} change(s) written")
             except (OSError, FormatError) as e:
                 print(f"  {plugin}: NOT changed ({e})")
-        if follow_esm and not defer_patches and not hold_esm_patch:
+        if follow_esm and not defer_patches:
             for plugin, plan in follow_esm.items():
                 dest = esm_plans.setdefault(plugin, defaultdict(list))
                 for off, items in plan.items():
@@ -4691,7 +4653,7 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
                 break
     log.extend(patch_log)
     log.extend(place_log)
-    patch_path = patch_path if patch_built[0] or hold_esm_patch else None
+    patch_path = patch_path if patch_built[0] else None
 
     with MT.open_log(args.fix_log, "a", encoding="utf-8") as f:
         import datetime
@@ -11436,7 +11398,7 @@ def check_parser():
                          "stand, and asks only about new conflicts); incompatible plugins are still asked about "
                          "before patches are built")
     tc.add_argument("--discard-fix-answers", action="store_true",
-                    help=f"discard {FIX_ANSWERS_FILE}; combine with --fix or --full to review again")
+                    help=f"discard {FIX_ANSWERS_FILE}: changes answered keep in an earlier version are applied too")
     tc.add_argument("--sync-master-sizes", action="store_true",
                     help="with --fix or --full: update compatible third-party ESP master sizes")
     tc.add_argument("--use-answers", action="store_true",
@@ -11457,8 +11419,7 @@ def check_parser():
                          f"the earlier one's to be hidden (default {COLLIDE_SWAP_RADIUS:g}; 0: only the same object, "
                          f"within {COLLIDE_RADIUS:g})")
     tc.add_argument("--no-interactive", action="store_true",
-                    help="skip new cell-conflict and repair review questions; fix reviews replay saved "
-                         "answers and defer undecided changes (also when output goes to a file)")
+                    help="skip new cell-conflict questions (also when output goes to a file); repairs never ask")
     tc.add_argument("--vortex-dir", "--staging", dest="vortex_dir", metavar="PATH",
                     help="Vortex's mod staging folder, searched for files that exist there but were never deployed "
                          "(default: Vortex's own setting)")

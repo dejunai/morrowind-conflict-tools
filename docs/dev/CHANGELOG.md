@@ -135,8 +135,11 @@ this rule were tested after release and are marked post-release.
   from its fog and exterior-name passes. The Steam repair removed three redundant deletion headers for the Domes
   of Kasia, Serlyn and Udok from the backed-up generated Multipatch. Sotha Sil Expanded still supplies the original
   deletions, and the patch hash recorded for `--play` matches the repaired file. (2053332, 0050cc4)
-- `--fix` and `--full` review repairs that can change authored content. Both Apply and Keep decisions are remembered.
-  Unattended runs replay saved decisions and defer undecided changes. `--discard-fix-answers` resets the saved answers.
+- `--fix` and `--full` print one `Fix - <plugin>:` line for each repair that changes authored content (dialogue,
+  scripts, assets, inventories, ownership, object identity), saying what changes and why. They apply it without
+  asking: the review questions added in 2053332 were removed, because with nobody to answer (MWManager, the GUI,
+  redirected output) an undecided repair was skipped. A change answered keep before stays kept;
+  `--discard-fix-answers` forgets those. (2053332, this change)
   Dry runs defer prompts, repair writes, reports, and cache and settings updates. (2053332)
 - Third-party ESP master-size synchronization requires `--sync-master-sizes`. Same-count repairs preserve the
   header record count. Byte-identical repairs skip plugin writes and backups, and unchanged generated patches
