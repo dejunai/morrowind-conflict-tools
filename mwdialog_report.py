@@ -48,6 +48,9 @@ BINARY_EXT = {".sqlite", ".sqlite3", ".db", ".bin", ".dll", ".exe", ".esp", ".es
               ".mp3", ".wav", ".ogg", ".mpg", ".bik", ".pyc"}
 PLACEHOLDERS = ("<MORROWIND>", "<STAGING>", "<DOWNLOADS>", "<USERPROFILE>")
 USERNAME_PLACEHOLDER = "<USERNAME>"
+# Windows account names that are ordinary words: not scrubbed as words, since they say nothing about who it is
+COMMON_ACCOUNT_NAMES = frozenset(("user", "users", "owner", "admin", "administrator", "guest", "default", "game",
+                                  "games", "player", "test", "home", "pc", "windows", "public"))
 COMPUTER_PLACEHOLDER = "<COMPUTERNAME>"
 SID_PLACEHOLDER = "<SID>"
 SID_RE = re.compile(r"\bS-1-5-21(?:-\d+)+", re.I)       # a Windows account id (Application Error events name it)
@@ -128,7 +131,9 @@ class Scrubber:
             parts.append(f"(?P<p{i}>{rx})")
             self.tags.append(tag)
         self.paths = re.compile("|".join(parts), re.I) if parts else None
-        self.user = _token_regex(names)
+        # an account named "User" or "Admin" would turn those words in every log line into <USERNAME>; a name that
+        # short or that common says nothing about who it is, and the profile folder is replaced by its path anyway
+        self.user = _token_regex([n for n in names if len(n) >= 3 and n.lower() not in COMMON_ACCOUNT_NAMES])
         self.computer = _token_regex(computers)
 
     def scrub(self, text):

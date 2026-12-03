@@ -43,6 +43,12 @@ Vanilla Morrowind sorts masters first, then by file modification date; the
 tool reproduces that for the ini and folder-scan modes.
 """
 
+import sys
+
+if sys.version_info < (3, 9):
+    sys.exit("mwdialog_check needs Python 3.9 or newer; this is Python %d.%d (%s)"
+             % (sys.version_info[0], sys.version_info[1], sys.executable))
+
 import argparse
 import bisect
 from contextlib import redirect_stderr
@@ -9162,6 +9168,37 @@ def run_redundant_undo(args):
     return 0
 
 
+def unfinished_writes(data_dir):
+    """Lines about the <plugin>.mwdtmp files safe_write_bytes left in Data Files: a write that failed or was cut
+    off, so the plugin itself may be half written. Says which copy reads as a whole plugin; changes nothing."""
+    # shortcut: Data Files' top level only, where plugins live; a walk of the whole folder on every run is too slow
+    try:
+        names = sorted(n for n in os.listdir(data_dir) if n.lower().endswith(".mwdtmp"))
+    except OSError:
+        return []
+
+    def whole(path):
+        try:
+            validate_plugin_bytes(read_plugin_bytes(path))
+            return True
+        except (OSError, FormatError):
+            return False
+    lines = []
+    for n in names:
+        tmp = os.path.join(data_dir, n)
+        plugin = tmp[:-len(".mwdtmp")]
+        if not os.path.exists(plugin):
+            what = "the plugin itself is missing; rename this file to it"
+        elif whole(plugin):
+            what = "the plugin reads whole, so this copy can be deleted (it holds a change that wasn't applied)"
+        elif whole(tmp):
+            what = "the plugin is damaged and this copy reads whole: rename this file over it"
+        else:
+            what = "neither reads as a whole plugin: restore the plugin from a backup or reinstall its mod"
+        lines.append(f"WARNING: {n} is left from a write that didn't finish; {what}.")
+    return lines
+
+
 def release_redundant(args):
     """A plugin --redundant turned off comes back on when the plugin kept in its place is gone (not in Data
     Files, or no longer active)."""
@@ -11054,6 +11091,9 @@ def _main(argv=None):
                 drop_vanished_added_masters(args)
             except (OSError, UnicodeError, ValueError) as e:
                 print(f"(could not check {ADDED_MASTERS_RECORD}: {e})", file=sys.stderr)
+        if getattr(args, "data_dir", None) and os.path.isdir(args.data_dir):
+            for line in unfinished_writes(args.data_dir):
+                print(line, file=sys.stderr)
         if (getattr(args, "data_dir", None) and os.path.isdir(args.data_dir)
                 and args.reenable is None and not args.full and preserve_saves(args) != "strict"):
             try:

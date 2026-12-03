@@ -100,6 +100,17 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- Copilot review of 0.96-beta:
+  - `mwdialog_check` stops with "needs Python 3.9 or newer" on an older Python, instead of failing later with
+    an unclear error. `mwdialog_check.bat` and `vortex_tidy.bat` skip the Windows Store `python.exe`
+    placeholder, which only opens the Store, and use the first real Python on PATH.
+  - A `<plugin>.mwdtmp` left in Data Files by a plugin write that failed or was cut off is reported at the
+    start of each run, with which copy reads as a whole plugin (delete the leftover, or rename it over a
+    damaged plugin). Nothing is changed.
+  - mwconsole's "Safe mode for scripts" now says it guards against mistakes, not a script written to get
+    round it (scripts can still reach the unblocked functions through `_G`).
+  - Report scrubbing no longer replaces a Windows account name that is very short or an ordinary word (User,
+    Admin, Owner...) everywhere it appears as a word; the profile folder path is still replaced.
 - mwpluginpatches enchantingRealismSpells: when an enchanter answers "- to enchant", Enchanting Realism gives the
   player every spell Magicka Expanded tracks, to fill the enchanting menu. That included the Weather Magic pack's
   Ash Shell Paralysis, a disease. The player was left paralysed after the conversation, and Modernized 1st Person

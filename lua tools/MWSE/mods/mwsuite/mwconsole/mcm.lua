@@ -208,7 +208,7 @@ function mcm.build(main)
             end
         end })
     devCat:createOnOffButton({ label = "Safe mode for scripts",
-        description = "Blocks the riskiest functions (quit, run programs, delete or rename files, writing files outside MWSE\\config\\mwconsole). Turning this off shows a second warning.",
+        description = "Blocks the riskiest functions (quit, run programs, delete or rename files, writing files outside MWSE\\config\\mwconsole) when a script calls them by their usual names. It guards against mistakes, not against a script written to get round it: a script can still reach the unblocked functions through _G. Run only scripts you trust. Turning this off shows a second warning.",
         variable = var(config.userScripts, "safeMode"),
         callback = function()
             if not config.userScripts.safeMode and not config.userScripts.unsafeWarned then
