@@ -51,6 +51,13 @@ if sys.version_info < (3, 9):
 
 import argparse
 import bisect
+# Also imported here because other code reads them through mwdialog_check (the tests, mwdialog_assets, # vortex_tidy,
+# mwdialog_longpaths, MWManager): BACKUP_DIR, CONFLICT_BLACKLIST_MARK, DUMMY_DIR, DUMMY_KF, FULLSIZE_DIR,
+# NORMAL_MAP_RE, PLUGIN_EXTS, REPAIRED_SIDECAR, _ASSET_BACKUP_OF, _BSA_MEMO, _OBJECT_INFO, _READ_CACHE, _sha256_file,
+# backup_candidates, bak_home, bsa_file_names, dds_level_size, dds_reduce, dec, enc, fix_item_body, game_dir_of,
+# keep_new_original, merge_fields, merge_levlist, mp3_first_frame, nif_texture_names, nif_texture_refs, off_dest,
+# parse_levlist, placeholder_dds, placeholder_icon, plugin_summary, read_float_settled, record_bases, record_repair,
+# sound_names_under, stand_in_bytes.
 from contextlib import redirect_stderr
 import json
 import math
@@ -83,72 +90,74 @@ if sys.modules.get(__name__) is not None:
 
 # The reusable parts live in smaller modules; every name is imported back, so mwdialog_check.X still works.
 from mwdialog_tes3 import (  # noqa: E402,F401
-    atomic_open,
-    ACTOR_TAGS, ASSET_SUBS, cell_key, COMPARE_OPS, CONDITION_TYPES, cstr, dec,
-    DIAL_TYPES, digest, ENAM_TAGS, enc, first_sub, forget_cached, FormatError,
-    has_sub, ICON_TAGS, ID_TAGS, ITEM_TAGS, iter_records, iter_subs, JOURNAL,
-    MODEL_TAGS, _mw_bytes_errors, MW_ERRORS, pack_str, pack_sub, plugin_masters, _READ_CACHE,
-    _READ_CACHE_MAX, read_header_masters, read_plugin_bytes, record_id, REF_TAGS, safe_write_bytes, set_hedr_count,
-    set_link, SUBTYPE_AT, _tag, _TAGS, validate_plugin_bytes, write_plugin_bytes)
-from mwdialog_bsa import (  # noqa: E402,F401
-    _bsa_directory, _bsa_file_names, bsa_file_names, _bsa_index, bsa_index, _BSA_MEMO, _bsa_memo)
+    atomic_open, ACTOR_TAGS, ASSET_SUBS, cell_key, COMPARE_OPS, CONDITION_TYPES, cstr, dec, DIAL_TYPES, digest, enc,
+    first_sub, forget_cached, FormatError, has_sub, ID_TAGS, ITEM_TAGS, iter_records, iter_subs, JOURNAL, MW_ERRORS,
+    pack_str, pack_sub, plugin_masters, _READ_CACHE, read_header_masters, read_plugin_bytes, record_id, REF_TAGS,
+    safe_write_bytes, set_hedr_count, set_link, SUBTYPE_AT, validate_plugin_bytes, write_plugin_bytes
+)
+from mwdialog_bsa import bsa_file_names, bsa_index, _BSA_MEMO  # noqa: E402,F401
 from mwdialog_media import (  # noqa: E402,F401
-    DDS_BLOCK_FOURCC, DDS_DXGI_BLOCK, DDS_DXGI_BPP, dds_info, dds_level_size, dds_reduce, DUMMY_DIR, DUMMY_KF, dummy_dir, dummy_path,
-    DUMMY_NIF, mp3_first_frame, _NIF_EXT_RE, nif_is_empty, _NIF_TEX_CHARS, _NIF_TEX_OK, nif_text_keys_lf,
-    nif_texture_names, nif_texture_refs, placeholder_dds, placeholder_icon, silent_audio, sound_file_problem, _SOUND_PROBLEMS,
-    SOUND_ROOTS, stand_in_bytes, TEXT_KEY_TAG, TEXTURE_MAX_EDGE)
+    dds_info, dds_level_size, dds_reduce, DUMMY_DIR, DUMMY_KF, dummy_dir, dummy_path, DUMMY_NIF, mp3_first_frame,
+    _NIF_TEX_CHARS, _NIF_TEX_OK, nif_text_keys_lf, nif_texture_names, nif_texture_refs, placeholder_dds,
+    placeholder_icon, sound_file_problem, _SOUND_PROBLEMS, SOUND_ROOTS, stand_in_bytes, TEXT_KEY_TAG, TEXTURE_MAX_EDGE
+)
 from mwdialog_backup import (  # noqa: E402,F401
     backup_candidates, BACKUP_DIR, backup_path, bak_home, chain_tail, game_dir_of, stamped_backup,
     index_dir)
 from mwdialog_loadorder import (  # noqa: E402,F401
-    BAD_RULE_ENTRIES, default_ini, game_files_overflow, ini_game_files, INI_SECTION_LIMIT, LOAD_ORDER_FILE, LOAD_ORDER_WRITTEN,
-    name_matcher, parse_rules, PLUGIN_EXTS, read_ini_sections, read_load_order, rule_entry_lines, rule_entry_ok,
-    RULE_TAG, set_game_files, sort_vanilla, truncated_game_files, warn_overflow, write_ini_game_files, write_load_order)
+    BAD_RULE_ENTRIES, default_ini, game_files_overflow, ini_game_files, INI_SECTION_LIMIT, LOAD_ORDER_FILE,
+    LOAD_ORDER_WRITTEN, name_matcher, parse_rules, PLUGIN_EXTS, read_ini_sections, read_load_order, rule_entry_lines,
+    set_game_files, sort_vanilla, truncated_game_files, write_ini_game_files, write_load_order
+)
 from mwdialog_records import (  # noqa: E402,F401
-    block_digest, block_key, clean_cell, COND_KINDS, defined_names, extract_record, height_at,
-    index_masters, JUNKCELL_SUBTYPES, land_heights, merge_fields, MERGE_FILE_FIELDS, MERGE_GROUPS, merge_levlist,
-    MERGE_LISTS, merge_object, MERGE_REF_FIELDS, parse_levlist, plugin_references, record_refs, remap_frmr,
-    rewrite_cell_refs, SPEAKER_SUBS, split_cell, unresolved_refs,
-    late_scales, misplaced_duplicates, drop_cell_refs, deleted_refs_cell)
+    block_digest, block_key, clean_cell, defined_names, extract_record, height_at, index_masters, land_heights,
+    merge_fields, merge_levlist, parse_levlist, plugin_references, record_refs, remap_frmr, rewrite_cell_refs,
+    split_cell, unresolved_refs, late_scales, misplaced_duplicates, drop_cell_refs, deleted_refs_cell
+)
 from mwdialog_state import (  # noqa: E402,F401
-    add_conflict_blacklist, add_incompatible_loser, ADDED_MASTERS_RECORD, CELL_WINNER_PATCH, CELL_WINNERS_FILE, CONFLICT_ANSWERS_FILE, CONFLICT_BLACKLIST_FILE, CONFLICT_BLACKLIST_MARK,
-    conflict_blacklisted, INCOMPATIBLE_LOSERS_FILE, migrate_conflict_blacklist, read_incompatible_losers,
-    CONFLICT_RULE_NOTE, CONFLICT_RULES_HEADER, DISABLED_RECORD, mark_merge_rebuild, MERGE_REBUILD_RECORD, MERGE_RECORD, merged_away,
-    NORMAL_MAP_RE, note_promoted_rules, PROMOTED_END, PROMOTED_START, read_added_masters, read_cell_winners, read_conflict_answers,
-    read_conflict_blacklist, read_disabled, read_generated_record, read_merge_rebuild, read_merge_record, read_redundant, record_bases,
-    REDUNDANT_RECORD, RULES_FILE, split_conflict_rules, write_added_masters, write_cell_winners, write_conflict_answers, write_disabled,
-    write_generated_record, write_merge_rebuild, write_merge_record, write_redundant)
+    add_conflict_blacklist, add_incompatible_loser, ADDED_MASTERS_RECORD, CELL_WINNER_PATCH, CELL_WINNERS_FILE,
+    CONFLICT_ANSWERS_FILE, CONFLICT_BLACKLIST_FILE, CONFLICT_BLACKLIST_MARK, conflict_blacklisted,
+    INCOMPATIBLE_LOSERS_FILE, read_incompatible_losers, CONFLICT_RULES_HEADER, DISABLED_RECORD, mark_merge_rebuild,
+    MERGE_REBUILD_RECORD, MERGE_RECORD, merged_away, NORMAL_MAP_RE, read_added_masters, read_cell_winners,
+    read_conflict_answers, read_conflict_blacklist, read_disabled, read_merge_rebuild, read_merge_record,
+    read_redundant, record_bases, REDUNDANT_RECORD, RULES_FILE, split_conflict_rules, write_added_masters,
+    write_cell_winners, write_conflict_answers, write_disabled, write_merge_rebuild, write_merge_record,
+    write_redundant
+)
 from mwdialog_cellmods import (  # noqa: E402,F401
-    COLLIDE_SWAP_RADIUS, COLLIDE_DATA, COLLIDE_RADIUS, COLLIDE_SKIP_TAGS, COLLIDE_STRUCTURE_RE, INVISIBLE_RE, _OBJECT_INFO,
-    object_info, RELOCATE_MIN_NEW, report_rearranged, REWORK_FRACTION, REWORK_MIN_DELETED, STRANDED_DATA, STRANDED_DISTANCE,
-    STRANDED_KEEP_TAGS, STRANDED_MOVE_TAGS, doubled_objects, overlap_objects, write_collide_data, write_float_data, write_stranded_data,
-    FLOAT_SETTLED_FILE, read_float_settled, write_float_settled,
-    PERFORMERS_DATA, write_performer_data)
+    COLLIDE_SWAP_RADIUS, COLLIDE_DATA, COLLIDE_RADIUS, _OBJECT_INFO, object_info, report_rearranged, STRANDED_DATA,
+    doubled_objects, overlap_objects, write_collide_data, write_float_data, write_stranded_data, FLOAT_SETTLED_FILE,
+    read_float_settled, write_float_settled, PERFORMERS_DATA, write_performer_data
+)
 from mwdialog_quests import QUESTS_DATA, write_quest_data  # noqa: E402
 from mwdialog_datatree import (  # noqa: E402,F401
-    asset_health_module, asset_owner_folder, collect_sound_files, DataTree, GENERATED_RECORD, generated_rels, hard_link_names,
-    IGNORED_MAP_RE, longpaths_module, mastercheck_module, ModelAssets, _real_dir, sound_names_under, VortexRepo)
+    asset_health_module, asset_owner_folder, collect_sound_files, DataTree, GENERATED_RECORD, generated_rels,
+    hard_link_names, IGNORED_MAP_RE, longpaths_module, mastercheck_module, ModelAssets, sound_names_under, VortexRepo
+)
 from mwdialog_console import (  # noqa: E402,F401
-    ask, begin_count, cap_fix_log, console_interactive, count_title, end_count,
-    FIX_LOG_ARCHIVE, FIX_LOG_CAP, fix_log_line, set_title)
+    ask, begin_count, cap_fix_log, console_interactive, count_title, end_count, fix_log_line, set_title
+)
 from mwdialog_masters import (  # noqa: E402,F401
-    add_master, added_master_in_use, check_masters_for_play, covered_by_patches, FIXABLE_EXT, master_closure, _refs_use_master,
-    remove_master, write_inplace)
+    add_master, added_master_in_use, check_masters_for_play, covered_by_patches, FIXABLE_EXT, master_closure,
+    remove_master, write_inplace
+)
 from mwdialog_patchfile import (  # noqa: E402,F401
     apply_item_fixes, fix_item_body, next_free_date, PATCH_NAME, patch_supports, PLACEHOLDER_CELL, placeholder_cell,
     read_td_renames, renamed_copy,
     placeholder_record, write_patch)
 from mwdialog_redundant import (  # noqa: E402,F401
-    AUTO_SKIP_TAGS, describe_overlap, describe_plugin, disable_dependents, find_redundant, _id_text, lua_named_plugins, lua_required_plugins,
-    _OBJECT_USE, object_use, OUR_PATCHES, PATCH_WORD_RE, PERFORMER_PATCH, PLACE_PATCH_NAME, plugin_profile,
-    plugin_summary, read_checked_masters, REDUNDANT_MAX_VERSIONS, REDUNDANT_VARIANT_MIN, REDUNDANT_VARIANT_SAME, REDUNDANT_VARIANT_SHARE, relied_on, relied_on_text,
-    _same_mod_name, _type_text, USE_OBJ_TAGS, vortex_mod_name)
+    describe_overlap, describe_plugin, disable_dependents, find_redundant, lua_named_plugins, lua_required_plugins,
+    object_use, OUR_PATCHES, PERFORMER_PATCH, PLACE_PATCH_NAME, plugin_profile, plugin_summary, read_checked_masters,
+    relied_on, relied_on_text
+)
 from mwdialog_generated import (  # noqa: E402,F401
-    _ASSET_BACKUP_OF, backup_asset_original, find_vortex_root, FOLLOWUP_RE, FULLSIZE_DIR, keep_new_original, record_repair, off_dest,
-    original_mod_guess, reduce_textures, REDUCED_RECORD, _repaired_hashes, REPAIRED_SIDECAR, replace_asset_in_place, run_remove_generated,
-    run_restore_textures, _sha256_file, write_generated)
+    _ASSET_BACKUP_OF, backup_asset_original, FULLSIZE_DIR, keep_new_original, record_repair, off_dest,
+    original_mod_guess, reduce_textures, REDUCED_RECORD, REPAIRED_SIDECAR, replace_asset_in_place,
+    run_remove_generated, run_restore_textures, _sha256_file, write_generated
+)
 from mwdialog_restore import (  # noqa: E402,F401
-    BAK_RE, CLEANUP_BAK_RE, DATES_UNDO_FILE, restore_all, restore_backups, restore_dates, run_clean_up, run_clean_up_undo)
+    DATES_UNDO_FILE, restore_all, restore_backups, restore_dates, run_clean_up, run_clean_up_undo
+)
 from mwdialog_ownership import door_owner_verdicts, item_owner_verdicts, unowned_added_verdicts  # noqa: E402,F401
 from mwdialog_footing import (  # noqa: E402,F401
     ADRIFT_GAP, find_adrift, find_float_drops, find_footing, ModelShapes, Placements, RESCUE_DATA, SUNK as ACTOR_SUNK, write_rescue_data,
@@ -9100,19 +9109,58 @@ def _run_redundant(args):
 
 UNDO_ALL_STEPS = (("--restore-all", "plugins back to their originals"),
                   ("--redundant-undo", "plugins turned off as redundant back on"),
-                  ("--reenable", "plugins turned off as doubled back on"))
+                  ("--reenable", "plugins turned off as doubled back on"),
+                  ("--remove-generated", "stand-in files --fix made for missing assets taken out"),
+                  ("--restore-textures", "textures --fix reduced back to full size"))
+TIDY_JOURNAL = "vortex_tidy_journal.jsonl"     # vortex_tidy's record of each --apply, in the same state folder
+TIDY_UNDO_MAX = 100                            # --undo takes back one --apply at a time: at most this many
+
+
+def tidy_applies(game_dir):
+    """How many vortex_tidy --apply runs its journal still holds (each --undo takes back the last one)."""
+    try:
+        with open(MP.state_path(game_dir, TIDY_JOURNAL), encoding="utf-8") as f:
+            heads = [json.loads(ln) for ln in f if ln.strip().startswith('{"run"')]
+    except (OSError, ValueError):
+        return 0
+    return len({h.get("apply") or id(h) for h in heads})
+
+
+def undo_tidy(args):
+    """The last --undo-all step: vortex_tidy.py --undo, once for each --apply in its journal, newest first (its
+    asset repairs, Lua patches and moves). Returns (label, exit code)."""
+    game_dir = os.path.dirname(os.path.abspath(args.data_dir))
+    left = tidy_applies(game_dir)
+    if args.dry_run or not left:
+        print(f"vortex_tidy: {left} --apply run(s) to take back" + (" (--undo, newest first)" if left else ""))
+        return "vortex_tidy --undo", 0
+    tidy = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vortex_tidy.py")
+    for _ in range(TIDY_UNDO_MAX):
+        rc = subprocess.run([sys.executable, tidy, "--undo"], cwd=game_dir).returncode
+        now = tidy_applies(game_dir)
+        if rc != 0 or now >= left or now == 0:
+            break                                    # done, failed, or stuck on a file it won't put back
+        left = now
+    still = tidy_applies(game_dir)
+    if still:
+        print(f"vortex_tidy: {still} --apply run(s) not taken back (the reason is above); run "
+              f"vortex_tidy.bat --undo again once it is resolved")
+    return "vortex_tidy --undo", 2 if still else 0
 
 
 def run_undo_all(args):
-    """--undo-all: --restore-all, then --redundant-undo, then --reenable, each as its own run (with --yes,
-    --dry-run and --ini passed on). Every step runs; a step with nothing to do is not a failure. Exit 2 when
-    a step failed, else 0."""
+    """--undo-all: --restore-all, --redundant-undo, --reenable, --remove-generated and --restore-textures, each as
+    its own run (with --yes, --dry-run and --ini passed on), then vortex_tidy's --undo for every --apply it
+    journaled. Every step runs; a step with nothing to do is not a failure. Exit 2 when a step failed, else 0."""
     common = [args.data_dir] + (["--ini", args.ini] if args.ini else []) \
         + (["--yes"] if args.yes else []) + (["--dry-run"] if args.dry_run else [])
     results = []
+    total = len(UNDO_ALL_STEPS) + 1
     for n, (switch, what) in enumerate(UNDO_ALL_STEPS, 1):
-        print(f"\n--- undo-all {n}/{len(UNDO_ALL_STEPS)}: {switch} ({what})")
+        print(f"\n--- undo-all {n}/{total}: {switch} ({what})")
         results.append((switch, main(common + [switch])))
+    print(f"\n--- undo-all {total}/{total}: vortex_tidy --undo (its moves, Lua patches and asset repairs)")
+    results.append(undo_tidy(args))
     failed = [s for s, rc in results if rc and rc >= 2]
     print(f"\nundo-all{' (dry run)' if args.dry_run else ''}: "
           + ", ".join(f"{s} {'failed' if rc and rc >= 2 else 'done'}" for s, rc in results))
@@ -11044,8 +11092,10 @@ def check_parser():
     fx.add_argument("--restore-all", action="store_true",
                     help="undo everything: put every plugin back to its oldest .bak (the original), back up what it replaces, and exit")
     fx.add_argument("--undo-all", action="store_true",
-                    help="undo the plugin fixes in one go: --restore-all, then --redundant-undo, then --reenable "
-                         "(--yes, --dry-run and --ini are passed on)")
+                    help="undo the fixes in one go: --restore-all, --redundant-undo, --reenable, "
+                         "--remove-generated and --restore-textures (--yes, --dry-run and --ini are passed on), "
+                         "then vortex_tidy --undo for every --apply it journaled (its moves, Lua patches and asset "
+                         "repairs)")
     fx.add_argument("--clean-up", action="store_true",
                     help="delete the .bak backups between each installed or parked plugin's oldest and "
                          "newest; delete every backup of a plugin no longer installed or parked; when that "

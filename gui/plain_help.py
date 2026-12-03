@@ -67,8 +67,9 @@ PLAIN = {
         "--no-placeholders": "With Fix: don't add a stand-in gold coin for objects a script needs but no mod "
                              "provides.",
         "--restore-all": "Put every plugin back to its original, from its oldest backup, then stop.",
-        "--undo-all": "Undo all the plugin fixes at once: originals back, and the plugins the tools turned off "
-                      "turned back on.",
+        "--undo-all": "Undo everything at once: original plugins back, the plugins the tools turned off turned "
+                      "back on, stand-in files removed, reduced textures back to full size, and every Vortex tidy "
+                      "(moves, Lua patches, asset repairs) taken back.",
         "--clean-up": "Delete old backup files, keeping each plugin's original and newest backup. Backups of "
                       "plugins you no longer have are deleted too. Try with Dry run first.",
         "--clean-up-undo": "Put back the backups the last Clean up set aside (deleted ones can't come back).",

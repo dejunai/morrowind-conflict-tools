@@ -74,6 +74,13 @@ this rule were tested after release and are marked post-release.
   listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
 
 ### Changed
+- `--undo-all` also undoes the asset changes. After `--restore-all`, `--redundant-undo` and `--reenable` it runs
+  `--remove-generated` (stand-ins out) and `--restore-textures` (reduced textures back to full size). It then
+  runs `vortex_tidy --undo` once for every `--apply` in tidy's journal (its moves, Lua patches and asset
+  repairs), as a separate process, until none is left or one can't be put back (exit 2, and it says so). With
+  `--dry-run` it only reports how many tidy runs there are.
+- `mwdialog_check.py` no longer imports 65 names it never uses (Copilot audit D2). The 38 that other code reads
+  through it (tests, `mwdialog_assets`, `vortex_tidy`, `mwdialog_longpaths`, MWManager) stay, listed in a comment.
 - Review of 0.96-beta (Perplexity):
   - Cell Fixes' objects-adrift rule also keeps a build in the sky. Four or more of one plugin's high objects
     within 2048 units of each other, at any heights, now count like a stash, so a sky island's lowest piece is
