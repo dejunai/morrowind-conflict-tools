@@ -619,6 +619,7 @@ class World:
         self.door_dest = defaultdict(set)  # lowercase interior name a door leads to -> plugins with that door
         self.teleport_doors = {}           # reference identity -> winning placed door and destination
         self.cell_records = {}             # cell key -> (winning plugin, deleted?)
+        self.authored_cells = {}           # same history, excluding our generated overrides
         self.npc_links = {}                # NPC id -> links in its winning record
         self.land_edges = {}               # exterior grid -> (load index, plugin, west/east/south/north heights)
         self.models = defaultdict(list)    # (tag, id lower) -> [(load index, plugin, {(sub, kind): file}, deleted, id)]
@@ -873,6 +874,10 @@ class World:
                 elif sname == "DODT":
                     cur[9] = len(sdata) == 24
         self.cell_records[key] = (name, cell_deleted)
+        if key[0] == "i" and not is_our_patch(name):
+            previous = self.authored_cells.get(key)
+            if not cell_deleted or previous is None or not previous[1]:
+                self.authored_cells[key] = (name, cell_deleted)
         if multipatch_source(name, cells=True):
             self._track_multipatch_cell(body, name, key, deleted=cell_deleted)
         self.cell_loads.append((len(self.loaded), name, key, cstr(nm or b"").strip(), nrefs))
@@ -2721,18 +2726,35 @@ class World:
         except FormatError as e:
             self.r.add("WARN", plugin, label, "", f"malformed pathgrid: {e}")
 
-    def _check_door_destinations(self):
+    def missing_door_destinations(self):
         for (source, ref), (plugin, cell, label, obj, dest, changed_by) in self.teleport_doors.items():
             if obj.lower() not in self.ids["DOOR"] or self.cell_records[cell][1]:
                 continue
-            target = self.cell_records.get(("i", dest.lower()))
-            if target is None or target[1]:
-                reason = f"was deleted by '{target[0]}'" if target else "does not exist"
-                attribution = f" (destination last set by '{changed_by}')" if changed_by != plugin else ""
-                related = ([target[0]] if target else []) + ([changed_by] if attribution else [])
-                self.r.add("WARN", plugin, f"cell {label}", f"{obj} ({source} #{ref:#x})",
-                           f"door destination interior '{dest}' {reason}{attribution}",
-                           related_plugins=related)
+            target_key = ("i", dest.lower())
+            target = self.cell_records.get(target_key)
+            if target is not None and not target[1]:
+                continue
+            authored = self.authored_cells.get(target_key)
+            deleting_mod = authored[0] if authored and authored[1] else None
+            if deleting_mod is None and target is not None and not is_our_patch(target[0]):
+                deleting_mod = target[0]
+            origin = os.path.basename(self.paths.get(source, source))
+            door_mod = changed_by if not is_our_patch(changed_by) else origin
+            yield {"source": origin, "form": ref, "cell": cell[1] if cell[0] == "i" else f"#{cell[1]},{cell[2]}",
+                   "label": label, "id": obj, "destination": dest, "doorMod": door_mod,
+                   "destinationMod": deleting_mod, "plugin": plugin}
+
+    def _check_door_destinations(self):
+        for door in self.missing_door_destinations():
+            plugin, deleting_mod = door["plugin"], door["destinationMod"]
+            reason = f"was deleted by '{deleting_mod}'" if deleting_mod else "does not exist"
+            changed_by = door["doorMod"]
+            attribution = f" (destination last set by '{changed_by}')" if changed_by != plugin else ""
+            related = ([deleting_mod] if deleting_mod else []) + ([changed_by] if attribution else [])
+            self.r.add("WARN", plugin, f"cell {door['label']}",
+                       f"{door['id']} ({door['source'].lower()} #{door['form']:#x})",
+                       f"door destination interior '{door['destination']}' {reason}{attribution}",
+                       related_plugins=related)
 
     def _check_npc_links(self):
         for at, plugin, npc, links in self.npc_links.values():
@@ -7041,6 +7063,19 @@ def settled_head(heads, winner=None):
         if src:
             head = [x for x in head if x[0] not in group] + [src]
     return head
+
+
+def write_missing_door_data(data_dir, world):
+    """Snapshot of broken named teleport destinations for MWSE after --fix."""
+    doors = list(world.missing_door_destinations())
+    path = os.path.join(data_dir, "MWSE", "config", "mwteleportguard_doors.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with atomic_open(path, encoding="utf-8") as f:
+        json.dump({"version": 1, "doors": doors,
+                   "plugins": [name for name in world.loaded if not is_our_patch(name)],
+                   "generated": [name.lower() for name in OUR_PATCHES]}, f, indent=2)
+        f.write("\n")
+    print(f"  Missing door destinations: {len(doors)} reference(s) ({os.path.basename(path)})")
 
 
 def write_rebuilt_data(data_dir, cells):
@@ -11960,6 +11995,7 @@ def _main(argv=None):
             try:
                 final_plugins, _b, _d = resolve(args, Report())
                 run_cell_conflicts(args, final_plugins, aux_only=True)
+                write_missing_door_data(args.data_dir, world)
             except (OSError, FormatError, ValueError) as e:
                 print(f"  (the suite's data was not refreshed: {e})", file=sys.stderr)
 
