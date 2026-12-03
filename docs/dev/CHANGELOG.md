@@ -24,26 +24,26 @@ this rule were tested after release and are marked post-release.
 ### Added
 - The checker reports malformed pathgrids, broken placed-door destinations, missing NPC class/race/faction/spell
   links, and height differences along adjacent winning LAND records. See the [December 3 repair follow-up](RECORD_REPAIR_FOLLOWUP.md)
-  for the findings still open in the Steam load order.
+  for the findings still open in the Steam load order. (2053332)
 - Suite development: after editing or refreshing the **lua tools** payload, run
   **python mwdialog_paths.py --deploy-lua** from **conflict-tools** with the game closed. This runs the same
   backup and hash-tracked Lua deployment as **--play** without launching the game. A blocked copy returns
-  exit 2. Make suite changes in the payload so deployment keeps the installed files and their hashes in sync.
+  exit 2. Make suite changes in the payload so deployment keeps the installed files and their hashes in sync. (a48f7d6)
 - mwpluginpatches robenHoodHelmets: Robe-n-Hood marks an NPC it first saw bareheaded as never owning a helmet. On
   every weather change and load after that, it deletes whatever helmet the NPC wears (`tes3.removeItem`) and
   puts on a hood or weather hat. A helmet the player gave Jiub vanished that way, more than once; Robe-n-Hood
   only spares followers while they are on a follow package. Now, just before its handlers run, an NPC wearing
   a helmet that isn't one of its hoods or weather hats (read from its own staticConfig and leveled lists) is
-  marked as owning it, so Robe-n-Hood leaves it on. MCM: Robe-n-Hood: Keep Given Helmets.
+  marked as owning it, so Robe-n-Hood leaves it on. MCM: Robe-n-Hood: Keep Given Helmets. (aa4bda1)
 - mwcriminal: hold `K` while standing to take owned items with "Must sneak to steal" on. This helps with
   high shelves or the back of a counter. When both actions share `K`, tap it while sneaking to open the
-  detection inspector. The two keys can also be bound separately in the MCM.
+  detection inspector. The two keys can also be bound separately in the MCM. (58662f5, 4b58b0b)
 - mwpluginpatches immersiveTravelBubble: during an Immersive Travel trip (silt strider, boat), any actor within
   about half a cell of the player, or hostile to the player, gets Fight 0 and its combat stopped. A cliff racer
   could take aggro mid-trip while the player could not fight back. Its own Fight comes back when the trip ends
   or it is left behind (kept in `ref.data`, so a save or cell unload mid-trip still restores it). Companions and
   Immersive Travel's own crew and passengers are left alone. The trip is read from Immersive Travel's own
-  `isTraveling`, found through its save handler as mwsaveguard does. MCM: Immersive Travel: Safe Trips.
+  `isTraveling`, found through its save handler as mwsaveguard does. MCM: Immersive Travel: Safe Trips. (1dd2778)
 - Cell Fixes: a placed object one mod moves and another mod, not built on it, replaces in place (another object
   at the original spot) is put together: the replacement goes where the mover put it, whichever of the two
   loads last. The mover's own copies of the original object left at the original spot get the replacement
@@ -65,7 +65,7 @@ this rule were tested after release and are marked post-release.
   changes a line that still comes from that plugin, under that topic, and still holds the wrong text. Fixes so
   far: Clean Tales of Seyda Neen, Iyani's "those eggs" line after Egg Hunt ("the mea thatl I cooked"); AFFresh's
   "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of"; Service Requirements' refusal
-  "obligated to server you".
+  "obligated to server you". (3e14d46)
 - mwconsole: a "Clear stuck combat" quick key (unbound by default) for when the engine keeps the player in
   combat after every fight is over: every actor on the player's hostile list stops combat, then the player.
 - mwcustomclasspersistence: the race, sex, face and hair accepted in the race menu are saved and picked again
@@ -82,19 +82,19 @@ this rule were tested after release and are marked post-release.
 
 ### Changed
 - Asset scans reuse relative paths and find empty folders that need ASCII renames during the same walk.
-  The plugin read cache tracks its byte total as files are loaded, replaced, or evicted.
-- Routine MWSE suite messages go to the suite and module logs. Errors remain visible in `MWSE.log`.
+  The plugin read cache tracks its byte total as files are loaded, replaced, or evicted. (afae413)
+- Routine MWSE suite messages go to the suite and module logs. Errors remain visible in `MWSE.log`. (d812087)
 - Dialogue Trace leaves routine topic population off by default and distinguishes confirmed results from
   results whose post-response event never arrived. Hang Watch repeats detailed reference rankings only when
-  the census changes or a slow frame triggers a report.
+  the census changes or a slow frame triggers a report. (25e8f1e)
 - `--undo-all` also undoes the asset changes. After `--restore-all`, `--redundant-undo` and `--reenable` it runs
   `--remove-generated` (stand-ins out) and `--restore-textures` (reduced textures back to full size). It then
   runs `vortex_tidy --undo` once for every `--apply` in tidy's journal (its moves, Lua patches and asset
   repairs), as a separate process, until none is left or one can't be put back (exit 2, and it says so). With
-  `--dry-run` it only reports how many tidy runs there are.
+  `--dry-run` it only reports how many tidy runs there are. (b2d8d60)
 - `mwdialog_check.py` no longer imports 65 names it never uses (Copilot audit D2). The 38 that other code reads
-  through it (tests, `mwdialog_assets`, `vortex_tidy`, `mwdialog_longpaths`, MWManager) stay, listed in a comment.
-- Review of 0.96-beta (Perplexity):
+  through it (tests, `mwdialog_assets`, `vortex_tidy`, `mwdialog_longpaths`, MWManager) stay, listed in a comment. (b2d8d60)
+- Review of 0.96-beta (Perplexity, 44be920):
   - Cell Fixes' objects-adrift rule also keeps a build in the sky. Four or more of one plugin's high objects
     within 2048 units of each other, at any heights, now count like a stash, so a sky island's lowest piece is
     kept. Before, the height-band rule protected the pieces above it, but the bottom piece could be deleted.
@@ -120,26 +120,36 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
-- Cell Fixes skips malformed pathgrids during routing and interior restoration. Multipatch drops deleted cells
-  from its fog and exterior-name passes, including the deleted Dome of Udok from Sotha Sil Expanded.
-- `--fix` and `--full` remember explicit choices about authored content. `--discard-fix-answers` clears them.
-  Dry runs defer questions and writes. Third-party master size fields require `--sync-master-sizes`.
-  Filtered fixes preserve shared patches, and hidden placeholder references retain their numbers across builds.
+- Cell Fixes skips malformed pathgrids during routing and interior restoration. Multipatch excludes deleted cells
+  from its fog and exterior-name passes. The Steam repair removed three redundant deletion headers for the Domes
+  of Kasia, Serlyn and Udok from the backed-up generated Multipatch. Sotha Sil Expanded still supplies the original
+  deletions, and the patch hash recorded for `--play` matches the repaired file. (2053332, 0050cc4)
+- `--fix` and `--full` review repairs that can change authored content. Both Apply and Keep decisions are remembered.
+  Unattended runs replay saved decisions and defer undecided changes. `--discard-fix-answers` resets the saved answers.
+  Dry runs defer prompts, repair writes, reports, and cache and settings updates. (2053332)
+- Third-party ESP master-size synchronization requires `--sync-master-sizes`. Same-count repairs preserve the
+  header record count. Byte-identical repairs skip plugin writes and backups, and unchanged generated patches
+  still refresh the manifest used by `--play`. `--only` preserves shared patches. Hidden placeholder references
+  retain their numbers across builds, including when objects are removed and later return. (2053332)
+- Result-script checks recognize actual Journal and AddTopic commands and preserve quoted semicolons and message
+  text. Mesh aliases are checked against their source before a plugin is retargeted. An overridden broken asset
+  record stays in its plugin when a later working version masks it. Master-name repair uses active targets, and
+  duplicate placement repair keeps a copy that another plugin edits. (2053332)
 - MWConsole's Developer page shows the current user-script setting after confirmation or a redraw. Its new
-  command name and Lua fields save a one-line snippet directly from the MCM.
+  command name and Lua fields save a one-line snippet directly from the MCM. (099f450)
 - Bard dialogue uses an installed third-person animation set with an override layer when available. The borrowed
-  sets only replace Idle9, so the dialogue uses the actor's normal Idle without MWSE's missing-layer warning.
+  sets only replace Idle9, so the dialogue uses the actor's normal Idle without MWSE's missing-layer warning. (4b58b0b)
 - Float Fix warns when the hide confirmation targets a static object that could be architecture. Closing the
-  console clears its previous selection from consideration for the hide hotkey.
+  console clears its previous selection from consideration for the hide hotkey. (4b58b0b)
 - Quests for Clans and Vampire Legends: the placed Fake Gold Coin uses a non-currency ID to avoid the engine's
   unknown-gold warning. Its appearance, value and ownership are carried over. Previously collected coins keep
-  their original ID.
+  their original ID. (68a60ee)
 - Store Entrance Chimes waits half a real-time second after leaving a shop to give the cell transition time
-  to finish. Another cell change or save load during that delay cancels the pending chime.
-- SSQN uses its existing fallback for quest icons whose image files are missing.
+  to finish. Another cell change or save load during that delay cancels the pending chime. (68a60ee)
+- SSQN uses its existing fallback for quest icons whose image files are missing. (25e8f1e)
 - `--scriptfix` also guards explicit weather-driven sound loops with a per-reference flag so the same loop
-  starts once until its script stops it.
-- Copilot review of 0.96-beta:
+  starts once until its script stops it. (25e8f1e)
+- Copilot review of 0.96-beta (89fc292):
   - `mwdialog_check` stops with "needs Python 3.9 or newer" on an older Python, instead of failing later with
     an unclear error. `mwdialog_check.bat` and `vortex_tidy.bat` skip the Windows Store `python.exe`
     placeholder, which only opens the Store, and use the first real Python on PATH.
@@ -155,31 +165,31 @@ this rule were tested after release and are marked post-release.
   Ash Shell Paralysis, a disease. The player was left paralysed after the conversation, and Modernized 1st Person
   Experience's view roll built up into a slow lean while they couldn't move (Galbedir). Any spell it gives that
   acts just by being had (disease, ability, curse, blight) is now taken back at once; castable ones stay for the
-  menu. MCM: Enchanting Realism: No Paralysis From Enchanters.
+  menu. MCM: Enchanting Realism: No Paralysis From Enchanters. (b6bf89f)
 - mwpluginpatches UI Expansion topics: UI Expansion keeps, on each topic row, the response the topic gave when it
   first coloured the list, and greys the row only once that response has been heard. A conversation that moves a
   quest on (Caius Cosades's orders) changes a topic's response, so asked topics stayed amber while others greyed.
-  The kept response is now cleared before each refresh, so UI Expansion looks up the current one. Its files are
-  not edited.
+  The kept response is now cleared before each refresh, so UI Expansion looks up the current one.
+  (0264313, changelog 6502e6e)
 - Cell Fixes: a rebuilt interior's lighting/fog (AMBI) and water height are the winner's, written out in the
   patch's CELL head. Before, the head was copied from the last plugin other than the loser; when that head had
   no AMBI the game kept the one loaded before it, which could be the loser's (loser after the winner, then a
   plugin that only adds an object). `--fix` also lists the rebuilt interiors in
-  `MWSE\config\mwpluginpatches_rebuilt.json`.
+  `MWSE\config\mwpluginpatches_rebuilt.json`. (88b750e)
 - mwpluginpatches ltbdRebuiltCells (new): Let There Be Darkness sets an interior's ambient, fog and sun colour
   from a table by place name, tuned for the original layout. Balmora, South Wall Cornerclub as
   South Wall_TG_Hideout.esp builds it (ambient 55,35,35, no sun) got ambient 20,20,20 and a blue sun: dark
   corners and glaring lamps. The interiors Cell Fixes rebuilt are taken out of that table (module table only,
-  LTBD's files untouched), so LTBD scales the rebuilt room's own colours with its sliders.
+  LTBD's files untouched), so LTBD scales the rebuilt room's own colours with its sliders. (88b750e)
 - mwpluginpatches mcaSitters: a sitter (eater or MCA drinker) with no seat where it was placed sits in mid-air
   when a layout mod, Cell Fixes or mwstranded moved its stool (MCA's drinker in the Cornerclub was 126 units
   from the nearest one). It is moved onto the nearest free stool, chair or bench on its floor within 192
   units, facing the seat's way, one sitter per seat; if none is free it is left and logged. Done in the game,
   not offline: MCA's sitters come from levelled lists, the seat offset depends on the deployed .kf, and which
-  seats are taken depends on who is in the cell.
+  seats are taken depends on who is in the cell. (88b750e)
 - mwcompanions: the repair that makes a companion with no AI package follow again only takes one it has seen
   following the player (marked in the companion's saved data). Companions of Morrowind sets `companion = 1` on
-  its people before they are hired, so an unhired Argonian on an Immersive Travel silt strider joined the player.
+  its people before they are hired, so an unhired Argonian on an Immersive Travel silt strider joined the player. (0203019)
 - `--soundfix` (the MWSoundFix patch) also rewrites a script that names its own object as the target of AddItem
   or RemoveItem (`"NV_P_Crate"->AddItem ...` in NV_P_Crate's own script) to the implicit form, which acts on the
   running reference. The Stolen Sweetrolls' crate restocking itself that way sent the engine into endless
@@ -190,7 +200,7 @@ this rule were tested after release and are marked post-release.
   mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
 - mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
   merchant's unrestocked stock. It checks the possible items in the list and keeps Barter visible if any can
-  be sold or if the list cannot be resolved safely.
+  be sold or if the list cannot be resolved safely. (25e8f1e)
 - mwcriminal: Intruder no longer forbids resting (or turns anyone hostile) in a home whose household is all
   dead, such as a killed owner's shack: it judges by cell name and hour alone, and there is no one left to trespass
   against.
@@ -214,6 +224,10 @@ this rule were tested after release and are marked post-release.
   (no one is left to lock it). What is seen is kept in the save per cell, so it stays open after the interior
   leaves memory, until someone alive is seen there again.
 - README: `--collide-radius` still described the old rule (anything within 32 units hidden).
+
+### Documentation
+- Reconciled the December 2 evening changelog and added the December 3 Steam deployment and open findings to
+  the [record repair follow-up](RECORD_REPAIR_FOLLOWUP.md). (311de0d, 0050cc4)
 
 ## [0.96-beta] - 2026-11-30
 
