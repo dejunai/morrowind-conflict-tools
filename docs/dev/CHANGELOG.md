@@ -27,7 +27,9 @@ this rule were tested after release and are marked post-release.
   surroundings cannot be verified, and tells the player the doorway is blocked on activation. Each affected
   door gets one notice in `MWSE.log`, with the source, destination, authored deletion, and reason in `mwsuite.log`.
   The guard restores its own changes when a destination returns or the generated list no longer matches the
-  installed load order.
+  installed load order. The December 3 Steam deployment generated data for 49 doors across 834 active plugins.
+  The detailed log names the authored mod responsible when it can be identified, even if Cell Fixes carries
+  the deletion forward. (c58e199)
 - The checker reports malformed pathgrids, broken placed-door destinations, missing NPC class/race/faction/spell
   links, and height differences along adjacent winning LAND records. See the [December 3 repair follow-up](RECORD_REPAIR_FOLLOWUP.md)
   for the findings still open in the Steam load order. (2053332)
@@ -128,7 +130,7 @@ this rule were tested after release and are marked post-release.
 ### Fixed
 - `--full` keeps the old Cell Fixes file available for save protection and excludes its records from
   scans until the final rebuild. The final scan uses the rebuilt patch or the version save protection
-  retained. A dry run previews the rebuild without treating an old patch as new.
+  retained. A dry run previews the rebuild without treating an old patch as new. (565a709)
 - Cell Fixes skips malformed pathgrids during routing and interior restoration. Multipatch excludes deleted cells
   from its fog and exterior-name passes. The Steam repair removed three redundant deletion headers for the Domes
   of Kasia, Serlyn and Udok from the backed-up generated Multipatch. Sotha Sil Expanded still supplies the original
@@ -236,7 +238,7 @@ this rule were tested after release and are marked post-release.
 
 ### Documentation
 - Reconciled the December 2 evening changelog and added the December 3 Steam deployment and open findings to
-  the [record repair follow-up](RECORD_REPAIR_FOLLOWUP.md). (311de0d, 0050cc4)
+  the [record repair follow-up](RECORD_REPAIR_FOLLOWUP.md). (311de0d, 0050cc4, cded6f0)
 
 ## [0.96-beta] - 2026-11-30
 
