@@ -139,7 +139,7 @@ this rule were tested after release and are marked post-release.
 - `--full` works on the plugins in Data Files now: its reset step takes out of the load order the plugins that are
   gone (a mod uninstalled in Vortex), instead of stopping the run on a file it can't read. When `--full` does stop
   mid-run, it names the unfixable error(s) and says the report's other errors are ones its last `--fix` repairs (our
-  patches are built on that pass), such as `Morrowind.esm`'s PNAM links. (this change)
+  patches are built on that pass), such as `Morrowind.esm`'s PNAM links. (cbac04a)
 - `--full` keeps the old Cell Fixes file available for save protection and excludes its records from
   scans until the final rebuild. The final scan uses the rebuilt patch or the version save protection
   retained. A dry run previews the rebuild without treating an old patch as new. (565a709)
