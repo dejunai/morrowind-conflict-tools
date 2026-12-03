@@ -169,3 +169,9 @@ def test_cli_picks_newest_saves_and_dry_run_writes_nothing(tmp_path, capsys):
 def test_pad_leaves_locals_alone_when_the_data_does_not_match_its_counts(bad):
     subs = [("SLCS", struct.pack("<3I", 2, 0, 0)), ("SLSD", bad)]
     assert MS.pad_locals(subs, (2, 0, 0), (3, 0, 0)) is None
+
+
+@pytest.mark.parametrize("flag", ["--unscrew-saves", "--unfuq-saves"])
+def test_aliases(flag):
+    assert m.parse_check_argv(["x", flag, "3"]).update_saves == "3"
+    assert m.parse_check_argv(["x", flag]).update_saves == "15"

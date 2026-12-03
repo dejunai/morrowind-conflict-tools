@@ -11358,7 +11358,8 @@ def check_parser():
                     help="recommend merges --auto-merge doesn't make (plugins with cells, land or "
                          "pathgrids), grouped by kind; read-only: writes mwdialog_merge_plan.txt and .json. "
                          "Merges that place objects in cells need a new game")
-    mg.add_argument("--update-saves", nargs="?", const="15", metavar="N|all",
+    mg.add_argument("--update-saves", "--unscrew-saves", "--unfuq-saves", dest="update_saves", nargs="?", const="15",
+                    metavar="N|all",
                     help="bring the most recent saved games up to date after a run changed the load order: "
                          "renamed patches, plugin sizes, references Cell Fixes now deletes, locals --scriptfix "
                          "added; reports plugins gone or merged. N saves (default 15) or =all. Each save is backed "
