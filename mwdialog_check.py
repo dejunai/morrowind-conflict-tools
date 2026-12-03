@@ -11346,6 +11346,10 @@ def check_parser():
                     help="recommend merges --auto-merge doesn't make (plugins with cells, land or "
                          "pathgrids), grouped by kind; read-only: writes mwdialog_merge_plan.txt and .json. "
                          "Merges that place objects in cells need a new game")
+    mg.add_argument("--update-saves", nargs="?", const="15", metavar="N|all",
+                    help="report what the most recent saved games need after a run changed the load order "
+                         "(plugins gone or merged, references Cell Fixes now deletes, scripts with new locals); "
+                         "N saves (default 15) or =all. Report only for now: nothing is written")
     mg.add_argument("--plan-size", type=int, default=8, metavar="N",
                     help="with --merge-plan: at most N plugins per merge (small patches aren't capped)")
     mg.add_argument("--no-follow-up", "--no-follow-fix", dest="no_follow_fix", action="store_true",
@@ -11671,7 +11675,7 @@ def _main(argv=None):
     if args.play:
         actions = (args.sort, args.add_all_esp, args.clean, args.fix, args.multipatch, args.patch_esm,
                    args.header, args.trace, args.restore, args.restore_all, args.undo_all, args.restore_dates, args.csv,
-                   args.clean_up, args.clean_up_undo, args.merge, args.auto_merge, args.merge_plan, args.unmerge is not None, args.cell_conflicts, args.reenable is not None, args.remove_generated,
+                   args.clean_up, args.clean_up_undo, args.merge, args.auto_merge, args.merge_plan, args.update_saves, args.unmerge is not None, args.cell_conflicts, args.reenable is not None, args.remove_generated,
                    args.redundant, args.redundant_auto, args.redundant_undo is not None, args.restore_textures,
                    args.update_rules)
         if not any(actions):                 # --play on its own: just start the game
@@ -11722,6 +11726,15 @@ def _main(argv=None):
 
     report = Report()
     plugins, bsas, data_dirs = resolve(args, report)
+    if args.update_saves:
+        import mwdialog_saves as MS
+        try:
+            count = MS.parse_count(args.update_saves)
+        except ValueError:
+            print(f"--update-saves: expected a number of saves or 'all', not {args.update_saves!r}")
+            return 2
+        data_dir = os.path.abspath(args.data_dir)
+        return MS.update_saves(plugins, data_dir, os.path.dirname(data_dir), count)
     if args.merge_plan:
         import mwdialog_mergeplan as MPL
         data_dir = os.path.abspath(args.data_dir)
