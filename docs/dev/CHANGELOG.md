@@ -22,6 +22,10 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- Suite development: after editing or refreshing the **lua tools** payload, run
+  **python mwdialog_paths.py --deploy-lua** from **conflict-tools** with the game closed. This runs the same
+  backup and hash-tracked Lua deployment as **--play** without launching the game. A blocked copy returns
+  exit 2. Make suite changes in the payload so deployment keeps the installed files and their hashes in sync.
 - mwpluginpatches robenHoodHelmets: Robe-n-Hood marks an NPC it first saw bareheaded as never owning a helmet. On
   every weather change and load after that, it deletes whatever helmet the NPC wears (`tes3.removeItem`) and
   puts on a hood or weather hat. A helmet the player gave Jiub vanished that way, more than once; Robe-n-Hood

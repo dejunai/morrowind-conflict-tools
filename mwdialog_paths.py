@@ -378,11 +378,11 @@ def deployed_history(prev):
     return out + [h for h in (hist if isinstance(hist, list) else []) if isinstance(h, str) and h not in out]
 
 
-def lua_newer_line(rel, why, src_dir=None):
+def lua_newer_line(rel, why, src_dir=None, command="--play"):
     """The one warning line --play prints for a deployed Lua file it left alone because it is the newer one."""
     how = ("lua tools has a version --play deployed before it" if why == "lineage"
            else "changed outside --play, after lua tools' copy")
-    return (f"--play: WARNING: kept {os.path.join('Data Files', rel)}, newer than lua tools' copy ({how}); copy it "
+    return (f"{command}: WARNING: kept {os.path.join('Data Files', rel)}, newer than lua tools' copy ({how}); copy it "
             f"into {src_dir or LUA_TOOLS_DIR}, or delete it so --play deploys lua tools' copy.")
 
 
@@ -901,17 +901,17 @@ def prune_lua_deploy(data_dir, src, old, res, prune_dir=None):
     return res
 
 
-def lua_prune_report(res):
+def lua_prune_report(res, command="--play"):
     """[(to_stderr, line)]: what deploy_lua_tools pruned or left, for --play to print."""
     out = []
     if not res:
         return out
     if res.get("manifest_error"):
-        out.append((True, f"--play: lua tools deploy record: {res['manifest_error']}. Nothing was removed this "
+        out.append((True, f"{command}: lua tools deploy record: {res['manifest_error']}. Nothing was removed this "
                           f"time; a new record is written from what is deployed now."))
     pruned = res.get("pruned") or []
     if pruned:
-        out.append((False, f"--play: removed {len(pruned)} file(s) that earlier --play runs deployed from lua tools "
+        out.append((False, f"{command}: removed {len(pruned)} file(s) that earlier --play runs deployed from lua tools "
                            f"and lua tools no longer has (copies and journal in {res['prune_backup']}; put them "
                            f"back with: python mwdialog_paths.py --undo-lua-prune):"))
         by_mod = {}
@@ -928,15 +928,15 @@ def lua_prune_report(res):
                 out.append((False, f"      {p['rel']}{tag}"))
     edited = res.get("edited") or []
     if edited:
-        out.append((True, f"--play: WARNING: {len(edited)} removed file(s) had been EDITED after --play deployed "
+        out.append((True, f"{command}: WARNING: {len(edited)} removed file(s) had been EDITED after --play deployed "
                           f"them. Your edited copies are in {res['prune_backup']}; edits belong in lua tools:"))
         for rel in edited:
             out.append((True, "    " + rel))
     for rel, mod, why in res.get("kept") or []:
-        out.append((True, f"--play: kept {rel} ({mod}): {why}."))
+        out.append((True, f"{command}: kept {rel} ({mod}): {why}."))
     foreign = res.get("foreign") or []
     if foreign:
-        out.append((True, f"--play: {len(foreign)} file(s) of lua tools are in Data Files from another mod (not "
+        out.append((True, f"{command}: {len(foreign)} file(s) of lua tools are in Data Files from another mod (not "
                           f"put there by --play) and were left alone:"))
         for rel in foreign:
             out.append((True, "    " + rel))
@@ -1910,19 +1910,20 @@ def describe_luajit_search(game_dir):
 
 
 def _main(argv=None):
-    """python mwdialog_paths.py --undo-lua-prune [RUN] [--data-dir PATH]: put back what --play pruned."""
+    """Deploy suite Lua without launching the game, or undo a Lua prune."""
     import argparse
     import sys
-    ap = argparse.ArgumentParser(prog="mwdialog_paths.py",
-                                 description="Put back the files a --play run removed from Data Files because "
-                                             "lua tools no longer has them (from <backups>\\lua prune\\).")
+    ap = argparse.ArgumentParser(prog="mwdialog_paths.py", description="Deploy suite Lua or undo a Lua prune.")
     ap.add_argument("--version", action="version", version=mwdialog_version.version_label("mwdialog_paths"))
-    ap.add_argument("--undo-lua-prune", nargs="?", const="", default=None, metavar="RUN",
-                    help="the newest prune that still has something to put back, or the one in folder RUN")
+    action = ap.add_mutually_exclusive_group()
+    action.add_argument("--deploy-lua", action="store_true",
+                        help="apply the same Lua deployment as --play with the game closed")
+    action.add_argument("--undo-lua-prune", nargs="?", const="", default=None, metavar="RUN",
+                        help="the newest prune that still has something to put back, or the one in folder RUN")
     ap.add_argument("--data-dir", help='the game\'s "Data Files" (default: found from the working folder, its '
                                        'parent or these scripts\' parent)')
     args = ap.parse_args(argv)
-    if args.undo_lua_prune is None:
+    if not args.deploy_lua and args.undo_lua_prune is None:
         ap.print_help()
         return 2
     print(mwdialog_version.version_label("mwdialog_paths"))
@@ -1933,6 +1934,23 @@ def _main(argv=None):
     if not acquire_game_lock(os.path.dirname(os.path.abspath(data))):
         print(RUN_LOCKED_MESSAGE, file=sys.stderr)
         return 2
+    if args.deploy_lua:
+        if not os.path.isfile(os.path.join(LUA_TOOLS_DIR, "MWSE", "mods", "mwsuite", "main.lua")):
+            print(f"--deploy-lua: suite payload missing from {LUA_TOOLS_DIR}.", file=sys.stderr)
+            return 2
+        try:
+            res = deploy_lua_tools(data)
+        except OSError as e:
+            print(f"--deploy-lua: deployment failed: {e}", file=sys.stderr)
+            return 2
+        print(f"--deploy-lua: copied {len(res['copied'])}, updated {len(res['updated'])}.")
+        if res["backup"]:
+            print(f"--deploy-lua: previous copies saved in {res['backup']}.")
+        for rel in res["newer"]:
+            print(lua_newer_line(rel, res["newer_why"][rel], command="--deploy-lua"), file=sys.stderr)
+        for is_error, line in lua_prune_report(res, command="--deploy-lua"):
+            print(line, file=sys.stderr if is_error else sys.stdout)
+        return 2 if res["newer"] or res["manifest_error"] or res["kept"] or res["foreign"] else 0
     res = undo_lua_prune(data, args.undo_lua_prune or None)
     if res["run"] is None:
         print("Nothing to put back: no --play prune with files still removed.")

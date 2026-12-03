@@ -534,6 +534,10 @@ Key sorter features:
 6. The hash check (below). When it fails the game is not started (exit 4), unless `--play-force` is given.
 7. `--exe` (default `Morrowind.exe`) is started detached in the game folder with `SteamAppId` and `SteamGameId` set to `--steam-appid` (default 22320), so the Steam copy doesn't hand itself back to Steam and open the Launcher. On Windows it warns when `steam.exe` is not running.
 
+With the game closed, run `python mwdialog_paths.py --deploy-lua [--data-dir PATH]` after updating the Lua
+payload. It performs the Lua deployment and records the installed hashes without launching the game.
+Exit 2 signals a deployment conflict or error. Make suite edits in `lua tools` so both copies stay in sync.
+
 ### The hash check before starting
 
 `mwdialog_hashes.py` keeps SHA-256 hashes of the files the game must load as you set them up:
