@@ -407,6 +407,35 @@ def test_M10_read_cache_notices_a_changed_file(tmp_path):
     assert m.read_plugin_bytes(str(p)) == tes3(count=1) + misc("x")
 
 
+def test_plugin_read_cache_tracks_replacement_eviction_and_clear(tmp_path, monkeypatch):
+    import mwdialog_tes3 as T
+
+    monkeypatch.setattr(T, "_READ_CACHE_MAX", 8)
+    a, b, c = (tmp_path / name for name in ("a.esp", "b.esp", "c.esp"))
+    for path, data in ((a, b"aaa"), (b, b"bbbb"), (c, b"ccccc")):
+        path.write_bytes(data)
+
+    T.read_plugin_bytes(a)
+    T.read_plugin_bytes(b)
+    a.write_bytes(b"aaaa")
+    assert T.read_plugin_bytes(a) == b"aaaa"
+    assert T._READ_CACHE_BYTES == 8
+
+    T.forget_cached(b)
+    assert T._READ_CACHE_BYTES == 4
+    T.read_plugin_bytes(c)
+    assert T._READ_CACHE_BYTES == 5
+    assert len(T._READ_CACHE) == 1
+
+    c.write_bytes(b"x" * 9)
+    T.read_plugin_bytes(c)
+    assert T._READ_CACHE_BYTES == 9
+    assert len(T._READ_CACHE) == 1
+    T.clear_read_cache()
+    assert T._READ_CACHE_BYTES == 0
+    assert not T._READ_CACHE
+
+
 # ---------------------------------------------------------------- M14: missing PNAM is added
 def test_M14_set_prev_adds_missing_pnam(tmp_path):
     df = game(tmp_path)

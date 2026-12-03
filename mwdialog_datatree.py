@@ -291,20 +291,22 @@ class ModelAssets:
                 root = tops.get(top)
                 if not root:
                     continue
+                relative = MP.relative_to(root)
                 for dirpath, dirs, fns in os.walk(root):
                     if dirpath == root:                # the game never looks in .Orphaned
                         for o in [x for x in dirs if x.lower() == ".orphaned"]:
                             dirs.remove(o)
                             oroot = os.path.join(root, o)
+                            orphan_relative = MP.relative_to(oroot)
                             for odp, _od, ofns in os.walk(oroot):
                                 for ofn in ofns:
                                     full = os.path.join(odp, ofn)
-                                    rel = os.path.relpath(full, oroot).replace("/", "\\").lower()
+                                    rel = orphan_relative(full).replace("/", "\\").lower()
                                     self.orphaned[(top, rel)] = full
                                     self.orphaned.setdefault((top, os.path.splitext(rel)[0]), full)
                     for fn in fns:
                         full = os.path.join(dirpath, fn)
-                        self._add_loose(top, os.path.relpath(full, root).replace("/", "\\").lower(), full)
+                        self._add_loose(top, relative(full).replace("/", "\\").lower(), full)
         for b in bsa_paths:
             try:
                 for name, where in bsa_index(b).items():
@@ -653,6 +655,7 @@ class VortexRepo:
 
     def __init__(self, root):
         self.root = root
+        self._relative = MP.relative_to(root)
         self._by_name = None
 
     def _index(self):
@@ -663,8 +666,9 @@ class VortexRepo:
             mods = []
         print(f"Searching {len(mods)} Vortex mod folders for missing files...", file=sys.stderr)
         for mod in mods:
+            relative = MP.relative_to(mod)
             for dirpath, dirs, fns in os.walk(mod):
-                if self.quarantined(os.path.relpath(dirpath, mod)):
+                if self.quarantined(relative(dirpath)):
                     dirs[:] = []                   # and everything under it
                     continue
                 for fn in fns:
@@ -696,7 +700,7 @@ class VortexRepo:
         best = None
         for full in self._by_name.get(os.path.basename(stem), ()):
             low = full.replace("/", "\\").lower()
-            if normal_map and "\\off\\" in "\\" + os.path.relpath(full, self.root).replace("/", "\\").lower():
+            if normal_map and "\\off\\" in "\\" + self._relative(full).replace("/", "\\").lower():
                 continue
             fstem, fext = os.path.splitext(low)
             # "any extension" means another of the same kind (an icon .dds for a .tga), never a model
@@ -714,7 +718,7 @@ class VortexRepo:
         if not best:
             return None
         full = best[1]
-        mod = os.path.relpath(full, self.root).split(os.sep)[0]
+        mod = self._relative(full).split(os.sep)[0]
         return full, mod
 
     def find_same_name(self, top, rel, any_ext=True):
@@ -731,7 +735,7 @@ class VortexRepo:
         needle = "\\" + top + "\\"
         for full in self._by_name.get(base, ()):
             low = full.replace("/", "\\").lower()
-            if normal_map and "\\off\\" in "\\" + os.path.relpath(full, self.root).replace("/", "\\").lower():
+            if normal_map and "\\off\\" in "\\" + self._relative(full).replace("/", "\\").lower():
                 continue
             fstem, fext = os.path.splitext(low)
             if not (fext == ext or (any_ext and fext in self.SAME_KIND.get(top, (ext,)))):
@@ -748,7 +752,7 @@ class VortexRepo:
         if not best:
             return None
         full = best[1]
-        mod = os.path.relpath(full, self.root).split(os.sep)[0]
+        mod = self._relative(full).split(os.sep)[0]
         return full, mod
 
 

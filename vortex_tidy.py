@@ -368,9 +368,11 @@ def texture_index(staging):
             continue
         if not tex:
             continue
-        for p in files_under(os.path.join(root, tex)):
+        tex_root = os.path.join(root, tex)
+        relative = MP.relative_to(tex_root)
+        for p in files_under(tex_root):
             if os.path.splitext(p)[1].lower() in (".dds", ".tga", ".bmp"):
-                paths.add(_tex_key(os.path.relpath(p, os.path.join(root, tex))))
+                paths.add(_tex_key(relative(p)))
     bsas = MS.StagedData(staging, HERE, mods=roots).bsas()
     if bsas:
         m, _ah = _tool_modules()
@@ -595,11 +597,12 @@ def plan_mod(mod_dir):
             # --full's unused-asset purge removes it. A "normal maps" path (an add-on normal-map pack) moves
             # regardless.
             staging = os.path.dirname(os.path.abspath(mod_dir))
+            relative = MP.relative_to(mod_dir)
             for p in files_under(src):
                 stem = os.path.splitext(os.path.basename(p))[0].lower()
                 if os.path.splitext(p)[1].lower() not in (".dds", ".tga", ".bmp") or not NORMAL_MAP.search(stem):
                     continue
-                rel = os.path.relpath(p, mod_dir)
+                rel = relative(p)
                 why = "normal map (not used without OpenMW)"
                 pack = bool(NORMAL_PACK_RE.search(os.path.join(os.path.basename(mod_dir), rel)))
                 if not diffuse_exists(p, src, staging):
@@ -635,8 +638,9 @@ def plan_mod(mod_dir):
         named_for = el in plugins or el == name.lower() or el in DOC_DIR_NAMES
         all_docs = bool(inside) and all(is_doc(p) for p in inside)
         if named_for and any(is_doc(p) for p in inside) or all_docs:
+            relative = MP.relative_to(src)
             for p in inside:
-                rel = os.path.relpath(p, src)
+                rel = relative(p)
                 if is_doc(p):
                     move(p, doc_dest(p, rel), f"readme folder '{e}' -> Docs")
                 else:
@@ -1202,13 +1206,14 @@ def _files_digest(root, only=None):
     if only:
         h.update(b"file\0" + _sha256(only).encode())
         return h.hexdigest()
+    relative = MP.relative_to(root)
     for base, dirs, fns in os.walk(root):
         dirs[:] = sorted(x for x in dirs if x not in _FP_SKIP_DIRS)
         for fn in sorted(fns):
             if fn.lower().endswith((".md", ".pyc", ".pyo")):
                 continue
             p = os.path.join(base, fn)
-            rel = os.path.relpath(p, root).replace(os.sep, "/")
+            rel = relative(p).replace(os.sep, "/")
             h.update(rel.encode("utf-8") + b"\0" + _sha256(p).encode() + b"\n")
     return h.hexdigest()
 
@@ -1244,11 +1249,13 @@ def mod_inputs(mod_dir):
     """{relative path ('/'): SHA-256} of every file in a mod folder: what the converter reads (and, for the
     recovery intent, what the folder held before it ran). omw2mwse's recovery folder is left out."""
     out = {}
+    relative = MP.relative_to(mod_dir)
     for base, dirs, fns in os.walk(_xp(mod_dir)):
         dirs[:] = sorted(d for d in dirs if d.lower() != RECOVERY_DIR)
         for fn in fns:
             p = os.path.join(base, fn)
-            out[os.path.relpath(_unxp(p), mod_dir).replace(os.sep, "/")] = _sha256(_unxp(p))
+            p = _unxp(p)
+            out[relative(p).replace(os.sep, "/")] = _sha256(p)
     return out
 
 
@@ -1956,23 +1963,24 @@ def review(staging, moves, assume_keep=False):
 def move_lines(d, res, staging):
     """The plan lines of one mod's moves (d: its folder name)."""
     out = [f"\n{d}   [{mod_name(d)}]"]
-    base = os.path.join(staging, d)
+    relative = MP.relative_to(os.path.join(staging, d))
     for src, dst, why in res:
-        rs = os.path.relpath(src, base)
+        rs = relative(src)
         if dst is None:
             out.append(f"    remove empty  {rs}")
         elif src == dst:                                   # a max_path_too_long.txt list
             out.append(f"    {'write' if why.startswith('write') else 'remove'}  {rs}   ({why})")
         else:
-            out.append(f"    {rs}  ->  {os.path.relpath(dst, base)}   ({why})")
+            out.append(f"    {rs}  ->  {relative(dst)}   ({why})")
     return out
 
 
 def moves_as_lines(moves, staging):
     """Plan lines for a list of moves (grouped by mod folder, in order)."""
     out, groups = [], {}
+    relative = MP.relative_to(staging)
     for mv in moves:
-        rel = os.path.relpath(mv[0], staging)
+        rel = relative(mv[0])
         d = rel.split(os.sep)[0] if not rel.startswith("..") else os.path.dirname(mv[0])
         groups.setdefault(d, []).append(mv)
     for d, res in groups.items():
@@ -2451,10 +2459,11 @@ def _warn(msg):
 
 def _off_files(off_abs):
     out = []
+    relative = MP.relative_to(off_abs)
     for base, _ds, fns in os.walk(off_abs):
         for fn in sorted(fns):
             p = os.path.join(base, fn)
-            out.append((os.path.relpath(p, off_abs), p))
+            out.append((relative(p), p))
     return sorted(out)
 
 
@@ -3478,6 +3487,7 @@ def _core_candidates(ext):
             _core_missing(KF_FALLBACK, f"{KF_FALLBACK} is not in Morrowind.bsa",
                           "a .kf dummy is copied from the other core animations, if any")
         out += [("bsa", name, n, off, size) for n, (off, size) in sorted(idx.items()) if n.endswith(ext) and size > 0]
+    relative = MP.relative_to(data)
     for top in (os.listdir(data) if os.path.isdir(data) else ()):
         if top.lower() not in CORE_LOOSE_DIRS:
             continue
@@ -3491,7 +3501,7 @@ def _core_candidates(ext):
                 except OSError:
                     continue
                 if st.st_nlink == 1 and st.st_size > 0:        # a Vortex-deployed file is a hard link: not core
-                    out.append(("loose", "", os.path.relpath(p, data).lower(), 0, st.st_size))
+                    out.append(("loose", "", relative(p).lower(), 0, st.st_size))
     return out
 
 

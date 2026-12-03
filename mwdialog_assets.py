@@ -795,6 +795,8 @@ def mip_pairs(A, tree, data_dir, m, cache, generated=(), ini_path=None, game_dir
     for existing models is covered here (tidy only judges a mod's textures by its own models).
     Returns (loose [(rel under Data Files, full, [models])], in_bsa [(rel, bsa name, [models])], stats)."""
     rules = mip_rules(game_dir)
+    relative = MP.relative_to(data_dir)
+    root = os.path.join(os.path.normcase(os.path.abspath(data_dir)), "")
     taf = read_try_archive_first(ini_path)
     bsas = list(getattr(A, "bsa_paths", ()))
     st_of = tree.stat if tree is not None else os.stat
@@ -817,10 +819,9 @@ def mip_pairs(A, tree, data_dir, m, cache, generated=(), ini_path=None, game_dir
         tn = []
         if win[0] == "loose":
             full = win[1]
-            root = os.path.normcase(os.path.abspath(data_dir)) + os.sep
             if os.path.normcase(os.path.abspath(full)).startswith(root):
                 try:
-                    f = model_facts_cached(cache, norm_rel(os.path.relpath(full, data_dir)), full, st_of(full), m,
+                    f = model_facts_cached(cache, norm_rel(relative(full)), full, st_of(full), m,
                                            generated, need_tn=True)
                 except OSError:
                     f = None
@@ -858,7 +859,7 @@ def mip_pairs(A, tree, data_dir, m, cache, generated=(), ini_path=None, game_dir
             except OSError:
                 continue
             if needs_mips(tf):
-                loose_out.append((os.path.relpath(full, data_dir), full, users[trel]))
+                loose_out.append((relative(full), full, users[trel]))
         else:
             b, off, size = win[1]
             tf = bsa_texture_facts(cache, b, off, size, trel, m)
@@ -1096,37 +1097,23 @@ def _asset_top_dirs(data_dir, tops):
         yield want[key], fn, full
 
 
-def _walk(data_dir, tops):
-    """Each file under the asset tops of data_dir: (canonical top, relative path, full path).
+def _walk(data_dir, tops, empty_dirs=None):
+    """Yield (canonical top, relative path, full path) for files under the asset tops.
 
-    Tops are matched by exact name or by ascii_name(), so a non-ASCII spelling of an asset
-    folder is walked."""
+    Tops are matched by exact name or by ascii_name(). When requested, collect empty
+    directories whose relative path needs an ASCII rename during the same walk.
+    """
+    relative = MP.relative_to(data_dir)
     for top, _fn, folder in _asset_top_dirs(data_dir, tops):
         for dp, ds, fs in os.walk(folder):
+            if empty_dirs is not None and not ds and not fs:
+                rel = relative(dp)
+                if not rel.isascii():
+                    empty_dirs.append((rel, dp))
             ds[:] = [d for d in ds if d.lower() not in (".orphaned", "off")]
             for f in fs:
                 full = os.path.join(dp, f)
-                yield top, os.path.relpath(full, data_dir), full
-
-
-def _walk_empty_dirs(data_dir, tops):
-    """Empty directories under the asset tops of data_dir, including an empty non-ASCII top.
-
-    Off and .Orphaned trees are skipped. A path is yielded when listdir is empty and the
-    relative path has a non-ASCII character (a plain empty Meshes folder is left alone)."""
-    for top, _fn, folder in _asset_top_dirs(data_dir, tops):
-        for dp, ds, _fs in os.walk(folder):
-            ds[:] = [d for d in ds if d.lower() not in (".orphaned", "off")]
-            try:
-                if os.listdir(dp):
-                    continue
-            except OSError:
-                continue
-            rel = os.path.relpath(dp, data_dir)
-            if rel in (".", os.curdir):
-                continue
-            if any(ord(c) > 127 for c in rel):
-                yield top, rel, dp
+                yield top, relative(full), full
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -2293,7 +2280,8 @@ def check_folder(root, m, data_dir=None, bsa_meshes=None, stats=None):
                 rec["f"] = facts
             rec.update(pending[5])             # a texture's facts ("t"), mipmaps missing but not needed ("m")
             cache.put(key, stamp, rec)
-    for top, rel, full in _walk(root, tops):
+    empty_dirs = []
+    for top, rel, full in _walk(root, tops, empty_dirs):
         settle()
         pending = None
         low = rel.lower()
@@ -2499,7 +2487,12 @@ def check_folder(root, m, data_dir=None, bsa_meshes=None, stats=None):
                 issues.append(("WARN", rel, ", ".join(why) + " -> converted"))
                 fixes.append(("snd", full, rel, job))
     settle()
-    for _top, rel, full in _walk_empty_dirs(root, tops):
+    for rel, full in empty_dirs:
+        try:
+            if os.listdir(full):
+                continue
+        except OSError:
+            continue
         _plan_ascii(rel, full, root, data_dir, issues, fixes, is_dir=True)
     cache.flush()
     return issues, fixes

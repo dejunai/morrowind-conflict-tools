@@ -154,8 +154,7 @@ def _lua_suite_module_path():
 
 @pytest.fixture(autouse=True)
 def _fresh_caches():
-    if hasattr(m, "_READ_CACHE"):
-        m._READ_CACHE.clear()
+    sys.modules["mwdialog_tes3"].clear_read_cache()
     getattr(m, "_BSA_MEMO", {}).clear()
     yield
     if hasattr(ah, "close_caches"):
