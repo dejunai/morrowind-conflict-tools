@@ -1,5 +1,7 @@
 local log = require("suitelog").info
+local config = require("mwteleportguard.config")
 local stateKey = "mwsuiteMissingDoor"
+local statusKey = "mwsuiteMissingDoors"   -- tes3.player.data: row key -> what was done, for the MCM list
 local blockedLevel = 32767
 local rows, logged = {}, {}
 
@@ -15,6 +17,7 @@ local function cellKey(cell)
 end
 
 local function rowFor(ref)
+    if config.missingDoors == false then return end   -- switched off: every door is put back as it was
     local row = rows[refKey(ref)]
     if not row or not ref.object or ref.object.id:lower() ~= row.id:lower()
         or not ref.cell or cellKey(ref.cell) ~= row.cell:lower() then return end
@@ -79,6 +82,11 @@ local function classify(door, refs)
 end
 
 local function note(row, reason, trim)
+    local data = tes3.player and tes3.player.data
+    if data then
+        data[statusKey] = data[statusKey] or {}
+        data[statusKey][row.source:lower() .. "|" .. row.form] = reason and ("blocked: " .. reason) or "removed"
+    end
     local key = row.source:lower() .. "|" .. row.form .. "|" .. row.destination:lower()
     if logged[key] then return end
     logged[key] = true
@@ -226,3 +234,5 @@ end
 event.register(tes3.event.loaded, load)
 event.register(tes3.event.cellChanged, onCellChanged)
 event.register(tes3.event.activate, activated, { priority = 2000 })
+
+return { refresh = refresh, statusKey = statusKey }

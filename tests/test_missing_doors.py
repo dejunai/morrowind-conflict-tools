@@ -52,12 +52,14 @@ end
 package.preload.suitelog = function()
     return { info = function(fmt, ...) suiteLogs[#suiteLogs+1] = string.format(fmt, ...) end }
 end
+local config = {}
+package.preload["mwteleportguard.config"] = function() return config end
 event = { register = function(name, fn) callbacks[name] = fn end }
 timer = { delayOneFrame = function(fn) fn() end }
 tes3 = {
     event = { loaded="loaded", cellChanged="cellChanged", activate="activate" },
     objectType = { door=1, static=2, activator=3 },
-    player = {},
+    player = { data = {} },
     getActiveCells = function() return { room } end,
     getModList = function() return activeMods end,
     isModActive = function(name) return name == "B.esp" end,
@@ -100,6 +102,15 @@ callbacks.loaded()
 assert(freestanding.disabled and jamb.disabled)
 assert(not builtIn.disabled and not wall.disabled and builtIn.lockNode.level == 32767)
 assert(not misdirected.disabled and not misdirected.lockNode)
+local seen = tes3.player.data.mwsuiteMissingDoors          -- what the MCM's Doors list shows
+assert(seen["a.esp|1"] == "removed" and seen["a.esp|3"]:find("^blocked: .*hole"))
+config.missingDoors = false                                -- switched off: every door put back
+callbacks.cellChanged()
+assert(not freestanding.disabled and not jamb.disabled and builtIn.lockNode.level == 12)
+assert(callbacks.activate({ target=builtIn, activator=tes3.player }) == nil)
+config.missingDoors = nil
+callbacks.cellChanged()
+assert(freestanding.disabled and builtIn.lockNode.level == 32767)
 callbacks.cellChanged()
 local activation = { target=builtIn, activator=tes3.player }
 assert(callbacks.activate(activation) == false and activation.block and #notices == 1)
@@ -117,5 +128,38 @@ assert(not freestanding.disabled and not jamb.disabled and builtIn.lockNode.leve
 '''
     result = subprocess.run([str(lua), "-"],
                             input=f"SOURCE = [[{source.as_posix()}]]\n{body}",
+                            text=True, capture_output=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+
+
+def test_doors_list_page_lines():
+    """The Doors tab: the plugin that placed the door as the header, the door under it, then which plugin removed
+    its destination and what was done with the door (from the status the game saved)."""
+    root = Path(SRC)
+    lua = Path(os.environ.get("MWMANAGER_LUAJIT", root / "tools/luajit/luajit.exe"))
+    if not lua.is_file():
+        pytest.skip("LuaJIT not available")
+    mods = root / "lua tools/MWSE/mods/mwsuite"
+    body = r'''
+local any = {}                                   -- every MCM call and field: itself
+setmetatable(any, { __index = function() return any end, __call = function() return any end })
+local captured
+package.preload["mwteleportguard.config"] = function() return { save = function() end } end
+package.preload.suitelistpages = function()
+    return { createListPage = function(_t, opts) captured = opts end,
+             objectName = function(id) return "Door (" .. id .. ")" end }
+end
+mwse = { mcm = { createTemplate = function() return any end, createTableVariable = function() end } }
+tes3 = { player = { data = { mwsuiteMissingDoors = { ["a.esp|1"] = "blocked: the door is scripted" } } } }
+assert(loadfile(MCM))()
+local cells = captured.cells({ doors = {
+    { id = "d1", source = "A.esp", form = 1, destination = "Gone Room", destinationMod = "B.esp" },
+    { id = "d2", source = "A.esp", form = 2, destination = "Lost" } } })
+local e1, e2 = cells["Door (d1)"][1], cells["Door (d2)"][1]
+assert(e1.from == "A.esp" and captured.fresh)
+assert(captured.describe(e1) == 'B.esp removed "Gone Room" (blocked: the door is scripted)', captured.describe(e1))
+assert(captured.describe(e2) == '"Lost" is missing (no plugin removes it) (not seen in this game yet)')
+'''
+    result = subprocess.run([str(lua), "-"], input=f"MCM = [[{(mods / 'mwteleportguard/mcm.lua').as_posix()}]]\n{body}",
                             text=True, capture_output=True, timeout=30)
     assert result.returncode == 0, result.stderr
