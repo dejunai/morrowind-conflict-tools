@@ -3965,18 +3965,33 @@ def apply_plan(path, plugin, plan, world, log, collect=None, backup=True):
     return changes
 
 
+def cell_fixes_ready(args):
+    """A normal --full must finish the Cell Fixes step before using its records."""
+    if not IN_FULL or preserve_saves(args) == "strict":
+        return True
+    return (FULL_FINAL_PASS and not getattr(args, "dry_run", False)
+            and (not getattr(args, "fix", False) or getattr(args, "_cell_fixes_ready", False)))
+
+
+def filter_cell_fixes(args, plugins):
+    cell_fixes = CELL_WINNER_PATCH.lower()
+    ready = cell_fixes_ready(args)
+    return [(n, p) for n, p in plugins if n.lower() != cell_fixes or (ready and os.path.isfile(p))]
+
+
 def fix_scan_plugins(args, plugins):
-    """Exclude patches rebuilt by run_fix, but include Cell Fixes' final reference deletions."""
+    """Exclude patches rebuilt by run_fix and include the final Cell Fixes build when available."""
     rebuild = {n.lower() for n in OUR_PATCHES} - {CELL_WINNER_PATCH.lower()}
-    order = [(n, p) for n, p in plugins if n.lower() not in rebuild]
+    order = filter_cell_fixes(args, [(n, p) for n, p in plugins if n.lower() not in rebuild])
     path = os.path.join(args.data_dir, CELL_WINNER_PATCH)
-    if getattr(args, "fix", False) and os.path.isfile(path) \
-            and not any(n.lower() == CELL_WINNER_PATCH.lower() for n, _p in order):
+    if (not IN_FULL and getattr(args, "fix", False)
+            and os.path.isfile(path) and not any(n.lower() == CELL_WINNER_PATCH.lower() for n, _p in order)):
         order.append((CELL_WINNER_PATCH, path))
     return order
 
 
 def scan(args, plugins, bsas, data_dirs, report):
+    plugins = filter_cell_fixes(args, plugins)
     world = World(report)
     world.sync_master_sizes = getattr(args, "sync_master_sizes", False)
     world.trace = {t.lower() for t in (getattr(args, "trace", None) or [])}
@@ -6033,6 +6048,8 @@ def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, au
         if not n.lower().endswith(".esm"):
             read(n, p)
     esp_cells = set(new_objs) | set(settings)
+    # Keep patch masters for safe disable decisions above, and use only current patch records below.
+    ours_hist = filter_cell_fixes(args, ours_hist)
     for n, p in ours_hist:                 # an auto-merged plugin's cells are only in the auto-merge now
         if n.lower() == AUTO_MERGE_NAME.lower():
             esp_cells |= _cell_keys_of(p)
@@ -11817,7 +11834,14 @@ def _main(argv=None):
             return rc
         plugins, bsas, data_dirs = resolve(args, report)
     if args.fix and not args.only and preserve_saves(args) != "strict":
-        fix_cell_winners(args, plugins, report)
+        rc = fix_cell_winners(args, plugins, report)
+        if rc:
+            return rc
+        args._cell_fixes_ready = not args.dry_run and not defer_generated_fixes(args)
+        if IN_FULL and args._cell_fixes_ready:
+            # The build can add Cell Fixes to the load order or retire it. The final
+            # scan needs the resulting active list, including a retained active patch.
+            plugins, bsas, data_dirs = resolve(args, Report())
     loaded_patches = {n.lower() for n, _p in plugins} & {x.lower() for x in OUR_PATCHES}
     if args.fix or args.patch_esm or args.multipatch:   # rebuilt patches excluded; Cell Fixes' deletions still count
         names = [n.lower() for n, _p in plugins]
@@ -11827,6 +11851,8 @@ def _main(argv=None):
         else:                                      # new: right after the masters
             args.esm_patch_pos = sum(1 for n in names if n.endswith(".esm"))
         plugins = fix_scan_plugins(args, plugins)
+    else:
+        plugins = filter_cell_fixes(args, plugins)
     if not plugins:
         print("No plugins found.", file=sys.stderr)
         return 2
@@ -11955,7 +11981,7 @@ def _main(argv=None):
             final_plugins, _bsas, _dirs = resolve(args, Report())
         except (OSError, FormatError, ValueError):
             final_plugins = plugins
-        sync_master_sizes_now(args, final_plugins, world)
+        sync_master_sizes_now(args, filter_cell_fixes(args, final_plugins), world)
 
     return 1 if counts["ERROR"] else 0
 

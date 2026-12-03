@@ -120,6 +120,9 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- `--full` keeps the old Cell Fixes file available for save protection and excludes its records from
+  scans until the final rebuild. The final scan uses the rebuilt patch or the version save protection
+  retained. A dry run previews the rebuild without treating an old patch as new.
 - Cell Fixes skips malformed pathgrids during routing and interior restoration. Multipatch excludes deleted cells
   from its fog and exterior-name passes. The Steam repair removed three redundant deletion headers for the Domes
   of Kasia, Serlyn and Udok from the backed-up generated Multipatch. Sotha Sil Expanded still supplies the original
