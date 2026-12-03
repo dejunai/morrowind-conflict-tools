@@ -71,9 +71,11 @@ those in the game.
    `SCHD` replaced with the current one). Only scripts in `mwscriptfix_data.json` are padded: a mod update may
    add a local anywhere. Originals zipped into `<backups>\saves\update-saves-<stamp>.zip`, with a `.json` beside it of the repaired hashes and dates;
    `--update-saves-undo` puts back the saves not saved over since. The file date is kept, so the game's list keeps
-   its order. Dropping a gone plugin from the header needs every reference key renumbered: left for phase 3.
-3. **Merges and gone plugins:** keep the reference map in `--auto-merge`, rebuild it for existing merges, and
-   remap; drop the header entries of plugins that are gone, renumbering the keys after them.
+   its order. Plugins no longer loaded are taken out of the header with their references (the game drops those
+   anyway, after its "masters don't match" warning), and the keys after them renumbered (`FRMR`/`MVRF` in `CELL`
+   are the only plugin positions a save holds; 4-byte form up to position 255, 8-byte past it).
+3. **Merges:** keep the reference map in `--auto-merge`, rebuild it for existing merges, and remap the merged
+   inputs' references to the merged plugin instead of dropping them (from the run's zip of the originals).
 4. **IDs and topics:** keep the rename tables, then rewrite IDs and rename topics.
 
 Each phase is tested on synthetic saves, then on a copy of a real Steam save, loaded in the game.

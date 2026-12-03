@@ -6,8 +6,9 @@ list to the loaded plugins by name, so a moved plugin is fine; a plugin that is 
 changes. Scripts' saved locals are per type, in declaration order: mwdialog_scriptfix adds its locals after
 the author's, so a save short of locals for a script it rewrote can be padded with zeros.
 
-Repaired here (phase 2): a renamed patch's name in the header, plugin sizes, the save's changes to references
-Cell Fixes now deletes, and scriptfix's new locals. Every save is backed up first; --update-saves-undo puts
+Repaired here: a renamed patch's name in the header, plugin sizes, plugins no longer loaded (taken out of the
+header with their references, the later keys renumbered), the save's changes to references Cell Fixes now deletes,
+and scriptfix's new locals. Every save is backed up first; --update-saves-undo puts
 the last run back. See docs/dev/UPDATE_SAVES_PLAN.md.
 """
 import hashlib
@@ -36,6 +37,11 @@ def frmr(b):
         return struct.unpack_from("<II", b)
     x = struct.unpack_from("<I", b)[0]
     return x >> 24, x & 0xFFFFFF
+
+
+def frmr_bytes(pos, ref):
+    """The FRMR for (pos, ref): 4 bytes up to position 255, 8 past it (the form real saves use)."""
+    return struct.pack("<I", (pos << 24) | ref) if pos <= 255 else struct.pack("<II", pos, ref)
 
 
 def ref_blocks(subs):
@@ -236,7 +242,7 @@ def assess(save, cur):
 
 
 def fixable(a):
-    return bool(a["renamed"] or a["resized"] or a["deleted"] or a["pad"])
+    return bool(a["renamed"] or a["resized"] or a["deleted"] or a["pad"] or a["missing"])
 
 
 def pad_locals(subs, saved, now):
@@ -269,7 +275,7 @@ def repair(data, cur):
     """(new bytes, what changed) for one save's bytes."""
     did = Counter()
     dropped = []
-    out, masters = [], []
+    out, masters, gone, shift = [], [], set(), [0]
     for off, tag, flags, body in T.iter_records(data):
         unused = struct.unpack_from("<I", data, off + 8)[0]
         new = None
@@ -287,6 +293,11 @@ def repair(data, cur):
                         did["renamed"] += 1
                     cur_name = T.cstr(b).lower()
                     masters[i - 1] = (T.cstr(b), None)
+                    if cur_name not in cur["loaded"]:   # gone: the game would drop its references and ask
+                        gone.add(i)
+                        continue
+                elif n == "DATA" and i in gone:
+                    continue
                 elif n == "DATA" and cur_name and len(b) >= 8:
                     size = cur["sizes"].get(cur_name)
                     if size is not None and size != struct.unpack_from("<Q", b)[0]:
@@ -294,6 +305,10 @@ def repair(data, cur):
                         did["sizes"] += 1
                 new_subs.append((n, b))
             new = pack(new_subs)
+            did["gone"] = len(gone)
+            shift = [0] * (len(masters) + 1)                 # old position -> how many gone plugins precede it
+            for p in range(1, len(masters) + 1):
+                shift[p] = shift[p - 1] + (p - 1 in gone)
         elif tag == "CELL":
             head, blocks = ref_blocks(list(T.iter_subs(body, off)))
             keep, changed = list(head), False
@@ -305,6 +320,14 @@ def repair(data, cur):
                     dropped.append(f"{obj or '?'} ({T.cstr(dict(head).get('NAME', b'')) or 'exterior'})")
                     changed = True
                     continue
+                if pos in gone:
+                    did["gone_refs"] += 1
+                    changed = True
+                    continue
+                if key and 0 < pos <= len(masters) and shift[pos]:
+                    b8 = frmr_bytes(pos - shift[pos], ref)
+                    block = [(n, b8) if n in ("FRMR", "MVRF") else (n, b) for n, b in block]
+                    changed = True
                 saved = counts_of(block)
                 if script and saved and paddable(script, saved, cur):
                     padded = pad_locals(block, saved, cur["counts"][script])
@@ -381,8 +404,8 @@ def report(path, a, log=print):
         log(f"  {len(a['renamed'])} renamed patch(es) to rename in the save: {names(a['renamed'].values())}")
     if a["missing"]:
         lost = sum(n for _p, _w, n in a["missing"])
-        log(f"  {len(a['missing'])} plugin(s) not loaded now; the game drops {lost} changed reference(s) of theirs "
-            f"(not repaired yet):")
+        log(f"  {len(a['missing'])} plugin(s) not loaded now (the game warns on load): taken out of the save with "
+            f"their {lost} changed reference(s), which the game drops anyway:")
         by_why = {}
         for name, why, n in a["missing"]:
             by_why.setdefault(why, []).append(f"{name} ({n})" if n else name)
@@ -451,14 +474,16 @@ def update_saves(order, data_dir, game_dir, count, dry_run=False, log=print):
         repaired += 1
         parts = [f"{did[k]} {w}" for k, w in (("renamed", "patch name(s)"), ("sizes", "plugin size(s)"),
                                                ("dropped", "deleted reference(s) dropped"),
+                                               ("gone", "gone plugin(s) taken out"),
+                                               ("gone_refs", "of their reference(s) dropped"),
                                                ("padded", "script(s) padded")) if did[k]]
         log("  Repaired: " + ", ".join(parts) + (f". Dropped: {names(dropped)}" if dropped else ""))
     if repaired:
         log(f"\n{repaired} save(s) repaired; the originals are in {backup}.zip (--update-saves-undo puts them back).")
     elif not dry_run:
         log("\nNo save needed a repair this phase can make.")
-    log("Not repaired yet: plugins that are gone or merged, scripts whose locals changed other than by --scriptfix, "
-        "renamed object IDs and topics.")
+    log("Not repaired yet: merged plugins' references (dropped, not mapped to the merge), scripts whose locals "
+        "changed other than by --scriptfix, renamed object IDs and topics.")
     return 1 if failed and not (saves and (repaired or dry_run)) else 0
 
 

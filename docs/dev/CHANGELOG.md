@@ -25,8 +25,9 @@ this rule were tested after release and are marked post-release.
 - `--update-saves [N|all]` brings the 15 most recent saves (or N, or all) up to date after a run changed the load
   order: renamed patches (MWSoundFix to MWScriptFix) are renamed in the save, plugin sizes updated, the save's changes
   to references `Cell Fixes` now deletes dropped (they would come back), and the locals of scripts `--scriptfix`
-  rewrote padded with zeros. It reports what it can't repair yet: plugins that are gone or merged (and the changed
-  references the game drops with them), other scripts whose locals changed. Reads saves with more than 255 plugins
+  rewrote padded with zeros, and plugins no longer loaded (gone or merged) taken out of the save's plugin list with
+  their changed references (the game drops those anyway), the later reference keys renumbered: no "masters don't
+  match" warning on load. It reports what it can't repair yet: other scripts whose locals changed. Reads saves with more than 255 plugins
   (8-byte reference keys). The originals are moved into one zip per run (backups\saves\update-saves-<date>.zip,
   checked first); a repaired save keeps its date; refused while Morrowind runs; `--dry-run` only reports;
   `--update-saves-undo` puts the last run back. Also spelled `--unscrew-saves` or `--unfuq-saves`. Plan:

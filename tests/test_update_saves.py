@@ -70,7 +70,8 @@ def full_save(tmp_path, df):
             (struct.pack("<I", (1 << 24) | 8), b""),
             (struct.pack("<II", 2, 3), b""),                                # wide form: GoneA.esp's ref 3
             (struct.pack("<I", (2 << 24) | 4), sub("DELE", b"\0" * 4)),
-            (struct.pack("<I", (3 << 24) | 1), sub("SCRI", z("grows")) + locals_(1, 0, 1)),
+            (struct.pack("<I", (3 << 24) | 6), b""),                       # Other.esp's: dropped with it
+            (struct.pack("<I", (4 << 24) | 1), sub("SCRI", z("grows")) + locals_(1, 0, 1)),
             (struct.pack("<I", (1 << 24) | 2), sub("SCRI", z("modgrew")) + locals_(1, 0, 0))]
     moved_cell = rec("CELL", sub("NAME", z("There")) + sub("DATA", struct.pack("<3I", 1, 0, 0))
                      + sub("MVRF", moved) + sub("CNDT", b"\0" * 8) + sub("FRMR", moved) + sub("NAME", z("crate"))
@@ -102,7 +103,8 @@ def test_repair_backs_up_rewrites_and_undo_puts_it_back(tmp_path, monkeypatch, c
     p, original = full_save(tmp_path, df)
     assert MS.update_saves(order(df), str(df), str(tmp_path), 15) == 0
     out = capsys.readouterr().out
-    assert "1 patch name(s), 2 plugin size(s), 2 deleted reference(s) dropped, 2 script(s) padded" in out
+    assert ("1 patch name(s), 2 plugin size(s), 2 deleted reference(s) dropped, 2 gone plugin(s) taken out, "
+            "3 of their reference(s) dropped, 2 script(s) padded") in out
     assert os.path.getmtime(p) == 1_500_000                                   # the game's list keeps its order
     zips = list((tmp_path / "mwdialog_backup" / MS.SAVES_BACKUP).glob("update-saves-*.zip"))
     assert len(zips) == 1 and zipfile.ZipFile(zips[0]).read("a.ess") == original   # the original, zipped
@@ -110,8 +112,10 @@ def test_repair_backs_up_rewrites_and_undo_puts_it_back(tmp_path, monkeypatch, c
 
     s = MS.read_save(str(p))
     names = [n for n, _s in s["masters"]]
-    assert names[4] == SCRIPTFIX and dict(s["masters"])["Kept.esp"] == (df / "Kept.esp").stat().st_size
+    assert names == ["Base.esm", "Kept.esp", SCRIPTFIX]                     # the gone plugins taken out
+    assert dict(s["masters"])["Kept.esp"] == (df / "Kept.esp").stat().st_size
     assert (1, 7) not in s["refs"] and (1, 9) not in s["refs"] and (1, 10) in s["refs"] and (1, 8) in s["refs"]
+    assert set(s["refs"]) == {(1, 8), (1, 10), (1, 2), (2, 1)}               # Kept.esp's ref renumbered 4 -> 2
     assert s["locals"]["grows"] == (2, 0, 1) and s["locals"]["glob"] == (1, 1, 0)
     assert s["locals"]["modgrew"] == (1, 0, 0)                                # not scriptfix's: left alone
     data = p.read_bytes()
@@ -163,6 +167,18 @@ def test_cli_picks_newest_saves_and_dry_run_writes_nothing(tmp_path, capsys):
     assert "s0.ess" in capsys.readouterr().out
     assert m.main(args + ["--update-saves", "0"]) == 2
     assert {q: q.read_bytes() for q in (tmp_path / "Saves").iterdir()} == before
+
+
+def test_renumbering_takes_the_short_key_form_at_255():
+    """Real saves key positions up to 255 in 4 bytes, past it in 8: a key that moves to 255 changes form."""
+    masters = [("Base.esm", 1), ("Gone.esp", 1)] + [(f"P{i}.esp", 1) for i in range(3, 257)]
+    data = tes3(masters) + cell("Here", [(struct.pack("<II", 256, 5), b""), (struct.pack("<II", 2, 1), b"")])
+    cur = {"loaded": {n.lower(): (n, n) for n, _s in masters if n != "Gone.esp"}, "sizes": {}, "deleted": set(),
+           "counts": {}, "scriptfix": set(), "headers": {}}
+    new, did, _dropped = MS.repair(data, cur)
+    assert did["gone"] == 1 and did["gone_refs"] == 1
+    cells = [b for _o, t, _f, b in MS.T.iter_records(new) if t == "CELL"]
+    assert MS.T.first_sub(cells[0], b"FRMR") == struct.pack("<I", (255 << 24) | 5)
 
 
 @pytest.mark.parametrize("bad", [b"\x01\x00", b""])
