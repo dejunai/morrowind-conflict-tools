@@ -9,6 +9,7 @@ import pytest
 from conftest import m, plugin, rec, sub, tes3, z, _load
 
 MS = _load("mwdialog_saves")
+T = MS.T
 SCRIPTFIX = "mwdialog_check - MWScriptFix.esp"
 
 
@@ -103,8 +104,8 @@ def test_repair_backs_up_rewrites_and_undo_puts_it_back(tmp_path, monkeypatch, c
     p, original = full_save(tmp_path, df)
     assert MS.update_saves(order(df), str(df), str(tmp_path), 15) == 0
     out = capsys.readouterr().out
-    assert ("1 patch name(s), 2 plugin size(s), 2 deleted reference(s) dropped, 2 gone plugin(s) taken out, "
-            "3 of their reference(s) dropped, 2 script(s) padded") in out
+    assert ("1 patch name(s), 1 plugin size(s), 2 deleted reference(s) dropped, 1 plugin list rewritten in load "
+            "order, 2 gone plugin(s) taken out, 3 of their reference(s) dropped, 2 script(s) padded") in out
     assert os.path.getmtime(p) == 1_500_000                                   # the game's list keeps its order
     zips = list((tmp_path / "mwdialog_backup" / MS.SAVES_BACKUP).glob("update-saves-*.zip"))
     assert len(zips) == 1 and zipfile.ZipFile(zips[0]).read("a.ess") == original   # the original, zipped
@@ -112,7 +113,7 @@ def test_repair_backs_up_rewrites_and_undo_puts_it_back(tmp_path, monkeypatch, c
 
     s = MS.read_save(str(p))
     names = [n for n, _s in s["masters"]]
-    assert names == ["Base.esm", "Kept.esp", SCRIPTFIX]                     # the gone plugins taken out
+    assert names == [n for n, _p in order(df)]                  # the load order now: gone ones out, new ones in
     assert dict(s["masters"])["Kept.esp"] == (df / "Kept.esp").stat().st_size
     assert (1, 7) not in s["refs"] and (1, 9) not in s["refs"] and (1, 10) in s["refs"] and (1, 8) in s["refs"]
     assert set(s["refs"]) == {(1, 8), (1, 10), (1, 2), (2, 1)}               # Kept.esp's ref renumbered 4 -> 2
@@ -167,6 +168,23 @@ def test_cli_picks_newest_saves_and_dry_run_writes_nothing(tmp_path, capsys):
     assert "s0.ess" in capsys.readouterr().out
     assert m.main(args + ["--update-saves", "0"]) == 2
     assert {q: q.read_bytes() for q in (tmp_path / "Saves").iterdir()} == before
+
+
+def test_a_reordered_load_order_rewrites_the_list_and_the_keys():
+    """The game reloads every plugin to load a save whose list differs from the load order, even only in order
+    (a reload that crashed): the list is written in the current order and each key follows its plugin."""
+    data = tes3([("B.esp", 1), ("A.esp", 1)]) + cell("Here", [(struct.pack("<I", (1 << 24) | 5), b""),
+                                                             (struct.pack("<I", (2 << 24) | 6), b"")])
+    cur = {"loaded": {"a.esp": ("A.esp", "A.esp"), "b.esp": ("B.esp", "B.esp")}, "sizes": {"a.esp": 1, "b.esp": 1},
+           "deleted": set(), "counts": {}, "scriptfix": set(), "headers": {}}
+    new, did, _dropped = MS.repair(data, cur)
+    assert did["order"] == 1 and not did["sizes"] and not did["gone"]
+    masters = [T.cstr(b) for n, b in T.iter_subs(next(b for _o, t, _f, b in T.iter_records(new) if t == "TES3"))
+               if n == "MAST"]
+    assert masters == ["A.esp", "B.esp"]
+    cells = [b for _o, t, _f, b in T.iter_records(new) if t == "CELL"]
+    assert [MS.frmr(b) for n, b in T.iter_subs(cells[0]) if n == "FRMR"] == [(2, 5), (1, 6)]
+    assert MS.repair(new, cur)[0] == new                               # done once: the same bytes again
 
 
 def test_renumbering_takes_the_short_key_form_at_255():

@@ -35,7 +35,7 @@ produces a warning.
 
 | Change (which step) | What it does to a save | Repair | Data we have |
 | :--- | :--- | :--- | :--- |
-| Load order changed (`--sort`) | Nothing: the game matches the header's plugins by name | — | — |
+| Load order changed (`--sort`) | The game reloads every plugin to load a save whose list differs from the load order, even only in order; with 833 plugins that reload crashed (2026-12-03, `resolveScriptInternalIDs`) | Write the list in the current load order, each reference key remapped to its plugin's new position | the load order |
 | Master sizes changed (ESM fixes, master-size sync) | "plugin has changed" warning | Write the current sizes into the header | the files themselves |
 | A generated patch renamed (MWSoundFix → MWScriptFix) | Missing plugin: its changed references are dropped | Rename in the header (index remap) | a fixed table in code |
 | Plugins merged (`--auto-merge`, Merge 01–NN) | The inputs are missing, so their references' changes are dropped. The merged plugin places fresh copies: **duplicates** (moved items back, taken items back) | Remap `(input, refnum)` to `(merged plugin, new refnum)` | **Not kept.** `remap_frmr` numbers them in order and the map is discarded. Keep it from now on (`mwdialog_merge_refmap.json`); for merges made before, rebuild it by re-running the numbering on the inputs, which `--unmerge` keeps |

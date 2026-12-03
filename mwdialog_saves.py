@@ -28,6 +28,7 @@ RENAMED = {"mwdialog_check - mwsoundfix.esp": "mwdialog_check - MWScriptFix.esp"
 SCRIPTFIX_DATA = os.path.join("MWSE", "config", "mwscriptfix_data.json")           # under Data Files
 SAVES_BACKUP = "saves"                      # under the backup root: update-saves-<stamp>.zip of the originals + .json
 SHOW = 8                                    # names listed per line before "and N more"
+ZERO = bytes(1)                             # a MAST name ends in NUL
 LOCALS = (("SLSD", 2), ("SLLD", 4), ("SLFD", 4))   # shorts, longs, floats: subrecord and bytes per value
 
 
@@ -236,13 +237,15 @@ def assess(save, cur):
                 more.append(sid)
             else:
                 other.append(sid)
-    return {"missing": missing, "resized": resized, "deleted": deleted, "renamed": renamed,
+    names = [(renamed.get(i) or n).lower() for i, (n, _s) in enumerate(masters, 1)]
+    reordered = [n for n in names if n in cur["loaded"]] != list(cur["loaded"])
+    return {"missing": missing, "resized": resized, "deleted": deleted, "renamed": renamed, "reordered": reordered,
             "pad": sorted(pad), "more": sorted(more), "other": sorted(other), "gone_scripts": sorted(gone_scripts),
             "plugins": len(masters), "refs": len(refs)}
 
 
 def fixable(a):
-    return bool(a["renamed"] or a["resized"] or a["deleted"] or a["pad"] or a["missing"])
+    return bool(a["renamed"] or a["resized"] or a["deleted"] or a["pad"] or a["missing"] or a["reordered"])
 
 
 def pad_locals(subs, saved, now):
@@ -267,6 +270,17 @@ def pad_locals(subs, saved, now):
     return out
 
 
+def header_sizes(subs):
+    """{plugin lower: size} from a save's TES3 subrecords."""
+    out, name = {}, None
+    for n, b in subs:
+        if n == "MAST":
+            name = T.cstr(b).lower()
+        elif n == "DATA" and name and len(b) >= 8:
+            out[name] = struct.unpack_from("<Q", b)[0]
+    return out
+
+
 def pack(subs):
     return b"".join(n.encode("ascii") + struct.pack("<I", len(b)) + b for n, b in subs)
 
@@ -275,40 +289,34 @@ def repair(data, cur):
     """(new bytes, what changed) for one save's bytes."""
     did = Counter()
     dropped = []
-    out, masters, gone, shift = [], [], set(), [0]
+    out, masters, new_pos = [], [], [0]
     for off, tag, flags, body in T.iter_records(data):
         unused = struct.unpack_from("<I", data, off + 8)[0]
         new = None
         if tag == "TES3":
+            # the plugin list is written as the load order is now, as a save made now would have it: the game
+            # reloads every plugin to load a save whose list differs (even only in order), and that reload crashed
             subs = list(T.iter_subs(body, off))
-            masters = [(T.cstr(b), None) for n, b in subs if n == "MAST"]
-            renamed, i, cur_name = renames(masters, cur), 0, None
-            new_subs = []
-            for n, b in subs:
-                if n == "MAST":
-                    i += 1
-                    cur_name = renamed.get(i)
-                    if cur_name:
-                        b = cur_name.encode("cp1252") + b"\0"
-                        did["renamed"] += 1
-                    cur_name = T.cstr(b).lower()
-                    masters[i - 1] = (T.cstr(b), None)
-                    if cur_name not in cur["loaded"]:   # gone: the game would drop its references and ask
-                        gone.add(i)
-                        continue
-                elif n == "DATA" and i in gone:
-                    continue
-                elif n == "DATA" and cur_name and len(b) >= 8:
-                    size = cur["sizes"].get(cur_name)
-                    if size is not None and size != struct.unpack_from("<Q", b)[0]:
-                        b = struct.pack("<Q", size) + b[8:]
-                        did["sizes"] += 1
-                new_subs.append((n, b))
-            new = pack(new_subs)
+            listed = [(T.cstr(b), None) for n, b in subs if n == "MAST"]
+            renamed = renames(listed, cur)
+            did["renamed"] = len(renamed)
+            masters = [(renamed.get(i) or name, None) for i, (name, _s) in enumerate(listed, 1)]
+            saved_sizes = header_sizes(subs)
+            now = list(cur["loaded"])                         # lower-case names, in load order
+            index = {k: i for i, k in enumerate(now, 1)}
+            new_pos = [0] + [index.get(n.lower()) for n, _s in masters]
+            gone = {i for i in range(1, len(masters) + 1) if new_pos[i] is None}
             did["gone"] = len(gone)
-            shift = [0] * (len(masters) + 1)                 # old position -> how many gone plugins precede it
-            for p in range(1, len(masters) + 1):
-                shift[p] = shift[p - 1] + (p - 1 in gone)
+            did["order"] = int([n.lower() for n, _s in masters if n.lower() in index] != now)
+            entries = []
+            for k in now:
+                size = cur["sizes"].get(k, saved_sizes.get(k, 0))
+                if k in saved_sizes and saved_sizes[k] != size:
+                    did["sizes"] += 1
+                entries += [("MAST", cur["loaded"][k][0].encode("cp1252") + ZERO), ("DATA", struct.pack("<Q", size))]
+            at = next((j for j, (n, _b) in enumerate(subs) if n == "MAST"), 1)
+            rest = [(n, b) for n, b in subs if n not in ("MAST", "DATA")]
+            new = pack(rest[:at] + entries + rest[at:])
         elif tag == "CELL":
             head, blocks = ref_blocks(list(T.iter_subs(body, off)))
             keep, changed = list(head), False
@@ -320,14 +328,15 @@ def repair(data, cur):
                     dropped.append(f"{obj or '?'} ({T.cstr(dict(head).get('NAME', b'')) or 'exterior'})")
                     changed = True
                     continue
-                if pos in gone:
-                    did["gone_refs"] += 1
-                    changed = True
-                    continue
-                if key and 0 < pos <= len(masters) and shift[pos]:
-                    b8 = frmr_bytes(pos - shift[pos], ref)
-                    block = [(n, b8) if n in ("FRMR", "MVRF") else (n, b) for n, b in block]
-                    changed = True
+                if key and 0 < pos <= len(masters):
+                    if new_pos[pos] is None:                  # a gone plugin's: the game drops it anyway
+                        did["gone_refs"] += 1
+                        changed = True
+                        continue
+                    fb = frmr_bytes(new_pos[pos], ref)
+                    if any(n in ("FRMR", "MVRF") and b != fb for n, b in block):
+                        block = [(n, fb) if n in ("FRMR", "MVRF") else (n, b) for n, b in block]
+                        changed = True
                 saved = counts_of(block)
                 if script and saved and paddable(script, saved, cur):
                     padded = pad_locals(block, saved, cur["counts"][script])
@@ -397,7 +406,7 @@ def report(path, a, log=print):
     stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(path)))
     log(f"\n{os.path.basename(path)} ({stamp}; {a['plugins']} plugins, {a['refs']} changed references)")
     if not (a["missing"] or a["resized"] or a["deleted"] or a["renamed"] or a["pad"] or a["more"] or a["other"]
-            or a["gone_scripts"]):
+            or a["gone_scripts"] or a["reordered"]):
         log("  Nothing to repair.")
         return
     if a["renamed"]:
@@ -411,6 +420,9 @@ def report(path, a, log=print):
             by_why.setdefault(why, []).append(f"{name} ({n})" if n else name)
         for why, ps in sorted(by_why.items(), key=lambda kv: -len(kv[1])):
             log(f"    {why}: {names(ps)}")
+    if a["reordered"]:
+        log("  Its plugin list differs from the load order now (order or plugins added): rewritten in the current "
+            "order, so the game doesn't reload every plugin to load it")
     if a["resized"]:
         log(f"  {len(a['resized'])} plugin(s) changed size since: {names(a['resized'])}")
     if a["deleted"]:
@@ -474,6 +486,7 @@ def update_saves(order, data_dir, game_dir, count, dry_run=False, log=print):
         repaired += 1
         parts = [f"{did[k]} {w}" for k, w in (("renamed", "patch name(s)"), ("sizes", "plugin size(s)"),
                                                ("dropped", "deleted reference(s) dropped"),
+                                               ("order", "plugin list rewritten in load order"),
                                                ("gone", "gone plugin(s) taken out"),
                                                ("gone_refs", "of their reference(s) dropped"),
                                                ("padded", "script(s) padded")) if did[k]]
