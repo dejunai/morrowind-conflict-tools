@@ -11347,9 +11347,12 @@ def check_parser():
                          "pathgrids), grouped by kind; read-only: writes mwdialog_merge_plan.txt and .json. "
                          "Merges that place objects in cells need a new game")
     mg.add_argument("--update-saves", nargs="?", const="15", metavar="N|all",
-                    help="report what the most recent saved games need after a run changed the load order "
-                         "(plugins gone or merged, references Cell Fixes now deletes, scripts with new locals); "
-                         "N saves (default 15) or =all. Report only for now: nothing is written")
+                    help="bring the most recent saved games up to date after a run changed the load order: "
+                         "renamed patches, plugin sizes, references Cell Fixes now deletes, locals --scriptfix "
+                         "added; reports plugins gone or merged. N saves (default 15) or =all. Each save is backed "
+                         "up first; --dry-run only reports")
+    mg.add_argument("--update-saves-undo", action="store_true",
+                    help="put back the saves the last --update-saves changed (not those saved over since)")
     mg.add_argument("--plan-size", type=int, default=8, metavar="N",
                     help="with --merge-plan: at most N plugins per merge (small patches aren't capped)")
     mg.add_argument("--no-follow-up", "--no-follow-fix", dest="no_follow_fix", action="store_true",
@@ -11675,7 +11678,7 @@ def _main(argv=None):
     if args.play:
         actions = (args.sort, args.add_all_esp, args.clean, args.fix, args.multipatch, args.patch_esm,
                    args.header, args.trace, args.restore, args.restore_all, args.undo_all, args.restore_dates, args.csv,
-                   args.clean_up, args.clean_up_undo, args.merge, args.auto_merge, args.merge_plan, args.update_saves, args.unmerge is not None, args.cell_conflicts, args.reenable is not None, args.remove_generated,
+                   args.clean_up, args.clean_up_undo, args.merge, args.auto_merge, args.merge_plan, args.update_saves, args.update_saves_undo, args.unmerge is not None, args.cell_conflicts, args.reenable is not None, args.remove_generated,
                    args.redundant, args.redundant_auto, args.redundant_undo is not None, args.restore_textures,
                    args.update_rules)
         if not any(actions):                 # --play on its own: just start the game
@@ -11724,6 +11727,10 @@ def _main(argv=None):
     if args.restore:
         return restore_backups(args.restore, args.data_dir)
 
+    if args.update_saves_undo:
+        import mwdialog_saves as MS
+        return MS.undo(os.path.dirname(os.path.abspath(args.data_dir)))
+
     report = Report()
     plugins, bsas, data_dirs = resolve(args, report)
     if args.update_saves:
@@ -11734,7 +11741,7 @@ def _main(argv=None):
             print(f"--update-saves: expected a number of saves or 'all', not {args.update_saves!r}")
             return 2
         data_dir = os.path.abspath(args.data_dir)
-        return MS.update_saves(plugins, data_dir, os.path.dirname(data_dir), count)
+        return MS.update_saves(plugins, data_dir, os.path.dirname(data_dir), count, dry_run=args.dry_run)
     if args.merge_plan:
         import mwdialog_mergeplan as MPL
         data_dir = os.path.abspath(args.data_dir)

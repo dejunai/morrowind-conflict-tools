@@ -7,7 +7,8 @@ saved games up to date with the new load order. Planned aliases, added later: `-
 mwdialog_check.bat --update-saves            the 15 most recent saves (by date)
 mwdialog_check.bat --update-saves 40         the 40 most recent
 mwdialog_check.bat --update-saves=all        every save in Saves\
-(phase 1: a report only; nothing is written)
+                   ... --dry-run             report only; nothing is written
+mwdialog_check.bat --update-saves-undo       put back the saves the last run changed
 ```
 
 ## What a save is
@@ -53,7 +54,7 @@ those in the game.
 
 ## Safety
 
-- **Backups:** every save is copied to `<backups>\saves\<stamp>\` before it is rewritten, with a hash check.
+- **Backups:** every save's original goes into the run's zip, `<backups>\saves\update-saves-<stamp>.zip`, checked by hash before the save is rewritten.
   `--update-saves-undo` puts the last run back.
 - **Checks before and after:** the rewritten save is read back with the same parser.
 - **Refused while Morrowind runs**, like every write to the install.
@@ -61,12 +62,18 @@ those in the game.
 
 ## Phases
 
-1. **Report only** (`--update-saves`; built 2026-12-03): for each save, what it needs, by the table above: plugins
+1. **Report only** (`--update-saves --dry-run`; built 2026-12-03): for each save, what it needs, by the table above: plugins
    missing, renamed, merged, turned off; references the patch now deletes; IDs renamed; scripts short of locals.
    This shows how much a real save needs before anything is written.
-2. **Header and plugin index:** load order, sizes, renamed patches, dropped entries of plugins that are gone,
-   Cell Fixes deletions. Backups and undo.
-3. **Merges:** keep the reference map in `--auto-merge`, rebuild it for existing merges, and remap.
-4. **IDs, scripts and topics:** keep the rename tables, then rewrite IDs, pad script locals, rename topics.
+2. **Repairs that need no renumbering** (built 2026-12-03): renamed patches' names in the header, plugin sizes,
+   the save's changes to references Cell Fixes now deletes (with the moved-reference pair before them), and the
+   locals of scripts `--scriptfix` rewrote (counts raised, values padded with zeros; a global script's saved
+   `SCHD` replaced with the current one). Only scripts in `mwscriptfix_data.json` are padded: a mod update may
+   add a local anywhere. Originals zipped into `<backups>\saves\update-saves-<stamp>.zip`, with a `.json` beside it of the repaired hashes and dates;
+   `--update-saves-undo` puts back the saves not saved over since. The file date is kept, so the game's list keeps
+   its order. Dropping a gone plugin from the header needs every reference key renumbered: left for phase 3.
+3. **Merges and gone plugins:** keep the reference map in `--auto-merge`, rebuild it for existing merges, and
+   remap; drop the header entries of plugins that are gone, renumbering the keys after them.
+4. **IDs and topics:** keep the rename tables, then rewrite IDs and rename topics.
 
 Each phase is tested on synthetic saves, then on a copy of a real Steam save, loaded in the game.
