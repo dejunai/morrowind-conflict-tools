@@ -7,9 +7,10 @@ at the time of that scan.
 
 - Pathgrid validation now rejects inconsistent sizes, connection counts and out-of-range links before
   exterior routing or interior restoration can write a grid. The scan found zero malformed grids.
-- Multipatch skips cells deleted by a winning override. Sotha Sil Expanded already deletes the Dome of Udok.
-  The old Multipatch carried that deletion forward while adding a fog correction. The new build logic
-  leaves that cell entirely to Sotha Sil Expanded.
+- Multipatch skips cells deleted by a winning override. The Steam deployment removed three redundant headers
+  from the generated Multipatch: the Domes of Kasia, Serlyn and Udok. Sotha Sil Expanded is already the
+  winning source that deletes each room. The rest of the patch's records were verified byte-for-byte, and
+  the previous patch was backed up.
 
 ## Open findings
 
