@@ -26,6 +26,29 @@ end
 """
 
 
+def test_weather_loop_starts_once_and_rearms_after_each_explicit_stop():
+    script = """begin WeatherProp
+if ( GetCurrentWeather >= 5 )
+    PlayLoopSound3DVP "Wind" 1.0, 1.0
+    LoopGroup, Idle3, 5
+else
+    StopSound "Wind"
+endif
+end
+"""
+    new, groups = rw(script)
+    assert groups == [{"var": "mwsfOn1", "kind": "loop", "ref": "", "sounds": ["wind"]}]
+    lines = [SF.split_comment(line)[0].strip() for line in new.splitlines()]
+    play = lines.index('PlayLoopSound3DVP "Wind" 1.0, 1.0')
+    assert lines[play-1:play+4] == ['if ( mwsfOn1 == 0 )', lines[play], 'set mwsfOn1 to 1',
+                                     'endif', 'LoopGroup, Idle3, 5']
+    assert lines[lines.index('StopSound "Wind"')+1] == 'set mwsfOn1 to 0'
+    with pytest.raises(SF.Skip):
+        rw(script.replace('StopSound "Wind"', 'StopSound "Rain"'))
+    with pytest.raises(SF.Skip):
+        rw(script.replace('GetCurrentWeather', 'Random 100'))
+
+
 def test_a_guarded_loop_becomes_a_flag_declared_after_the_authors_locals():
     new, groups = rw(BOAT)
     lines = new.split("\r\n")

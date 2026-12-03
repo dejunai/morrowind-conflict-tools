@@ -284,6 +284,13 @@ mertaCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "killMertaFixEnabled", table = config }),
 })
 
+page:createOnOffButton({
+    label = "Skip missing SSQN quest icons",
+    description = "Uses SSQN's normal fallback icon when a configured quest icon is missing. "
+        .. "Icons supplied as loose files or in archives still work. Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "ssqnIconsEnabled", table = config }),
+})
+
 -- SECTION 12: TRAINER LOG
 local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
     getStatusText(config.isTrainerLogActive())))

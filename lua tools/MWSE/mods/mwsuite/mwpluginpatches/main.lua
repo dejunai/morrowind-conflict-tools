@@ -45,6 +45,7 @@ local ltbdRebuiltCells = require("mwpluginpatches.patches.ltbdRebuiltCells")
 local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
 local emptyBarterHide = require("mwpluginpatches.patches.emptyBarterHide")
 local textFixes = require("mwpluginpatches.patches.textFixes")
+local ssqnIcons = require("mwpluginpatches.patches.ssqnIcons")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -208,6 +209,7 @@ local function onInitialized()
     local okLtbd, errLtbd = pcall(ltbdRebuiltCells.init)
     if not okLtbd then mwse.log("[mwpluginpatches] Let There Be Darkness patch failed to start: %s", tostring(errLtbd)) end
 
+    ssqnIcons.init()
     logInfo("[mwpluginpatches] Unified plugin compatibility patches initialized.")
 end
 

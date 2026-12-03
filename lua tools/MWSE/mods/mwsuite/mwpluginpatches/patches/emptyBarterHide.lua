@@ -134,22 +134,20 @@ function this.isItemType(item)
     return this.ITEM_TYPES[item.objectType] == true
 end
 
--- an unrestocked leveled list stands for its items: the engine's trade check takes real items only (a list threw
--- "Invalid item parameter" once per stack), so ask about the first item it can give
-local function realItem(item)
-    local leveled = tes3 and tes3.objectType and tes3.objectType.leveledItem
-    for _ = 1, 8 do                                   -- lists of lists; bounded
-        if not item or leveled == nil or item.objectType ~= leveled then return item end
-        local node = item.list and item.list[1]
-        item = node and node.object
-    end
-    return nil
-end
-
-function this.tradesItem(actor, reference, item)
+-- Test real items only. A leveled list with mixed stock can produce a sellable item
+-- even when its first entry cannot be sold. Unresolved or recursive stock keeps Barter visible.
+function this.tradesItem(actor, reference, item, depth)
     if not item then return false end
-    item = realItem(item)
-    if not item then return true end                  -- an empty list: leave Barter alone
+    local leveled = tes3 and tes3.objectType and tes3.objectType.leveledItem
+    if leveled and item.objectType == leveled then
+        depth = depth or 0
+        local list = item.list
+        if depth >= 8 or not list or #list == 0 then return true end
+        for _, node in ipairs(list) do
+            if not node.object or this.tradesItem(actor, reference, node.object, depth + 1) then return true end
+        end
+        return false
+    end
     if tes3 and type(tes3.checkMerchantTradesItem) == "function" then
         local ok, trades = pcall(tes3.checkMerchantTradesItem, {
             item = item,

@@ -19,8 +19,8 @@
         fetches (a save load fetches thousands) are ignored without reading their id.
       - RESULT>: a reply's result script reached infoResponse at the highest priority; RESULT<: the same event
         at the lowest priority, with block; RESULT RAN: postInfoResponse (the game ran it). A result seen
-        first but not last was stopped by a handler in between; seen last with block set was blocked; seen
-        last without block but never followed by RESULT RAN was not run by the game. The result's script is
+        first but not last was stopped by a handler in between; seen last with block set was blocked. Without
+        postInfoResponse, an unblocked result is unconfirmed: a nested response can arrive first. The result's script is
         followed into scriptExecute (highest and lowest priority, only while a result is pending): a script a
         handler stops or blocks there is logged as RESULT SCRIPT STOPPED / BLOCKED instead of RESULT RAN, as
         its commands did not run though postInfoResponse came ("RESULT RAN ..., its script ran" when it did).
@@ -58,6 +58,7 @@ local DEFAULT_WATCH = {
 local config = mwse.loadConfig(CONFIG_NAME, {
     enabled = false,
     logEveryLookup = true,   -- off: only engine lookups for clicks and greetings, watched infos and Lua lookups
+    logTopicPopulation = false, -- routine population outside a click produces thousands of lines
     logLuaWalks = true,      -- summarise filter walks started from Lua (dialogue:getInfo and the like)
     watch = DEFAULT_WATCH,
 })
@@ -257,7 +258,7 @@ local function settleResponse()
     elseif r.block then
         log("!! RESULT BLOCKED %s: e.block was true at the lowest priority", r.id)
     else
-        log("!! RESULT NOT RUN %s: it passed every Lua handler unblocked, but postInfoResponse never came", r.id)
+        log("!! RESULT UNCONFIRMED %s: Lua did not block it; no postInfoResponse was seen before the next result or menu change", r.id)
     end
 end
 
@@ -338,9 +339,13 @@ end
 local function onDialogueFiltered(e)
     endWalk()
     local ctx = e.context
+    local w = watchOf(e.info)
+    local topicPopulation = contextIs(ctx, "topicPopulation")
+    if topicPopulation and config.logTopicPopulation ~= true and not inClick() and not w then
+        return
+    end
     local caller = luaCaller()
     local isAnswer = contextIs(ctx, "clickAnswer")
-    local w = watchOf(e.info)
     if click and not click.done then
         click.lookups = click.lookups + 1
         if caller then click.luaLookups = click.luaLookups + 1 end
@@ -350,7 +355,8 @@ local function onDialogueFiltered(e)
     if click and not click.done and (contextIs(ctx, "clickTopic") or contextIs(ctx, "greeting")) then
         settleClick()
     end
-    local wanted = config.logEveryLookup or isAnswer or w or caller or contextIs(ctx, "clickTopic")
+    local wanted = config.logEveryLookup or topicPopulation
+        or isAnswer or w or caller or contextIs(ctx, "clickTopic")
         or contextIs(ctx, "greeting")
     if not wanted then return end
     logQuiet(w ~= nil or isAnswer, "LOOKUP %s topic '%s' -> %s (%s) speaker %s%s%s%s", contextName(ctx), objId(e.dialogue), infoId(e.info),
@@ -640,8 +646,15 @@ local function onModConfigReady()
     page:createOnOffButton({
         label = "Log every lookup",
         configKey = "logEveryLookup",
-        description = "On: every dialogue lookup is written, including voice, service and script ones. Off: only "
-            .. "choice and topic clicks, greetings, lookups made from Lua and the watched replies.",
+        description = "Includes voice, service and script lookups. Routine topic population has its own switch below. "
+            .. "Choice and topic clicks, greetings, Lua lookups and watched replies are always traced.",
+        callback = function() saveConfig() end,
+    })
+    page:createOnOffButton({
+        label = "Log routine topic population",
+        configKey = "logTopicPopulation",
+        description = "Writes topic-population lookups outside choice clicks, which can produce thousands of lines. "
+            .. "Watched replies and population during traced clicks still use the regular trace.",
         callback = function() saveConfig() end,
     })
     page:createOnOffButton({

@@ -150,6 +150,24 @@ def play_args(kind, rest):
     return float(parts[1])
 
 
+def weather_loop(codes, ends):
+    """One implicit weather loop with explicit stops, suitable for one flag per reference."""
+    plays = [(i, m) for i, line in enumerate(codes) if (m := PLAY_RE.match(line))]
+    if len(plays) != 1 or any("getsoundplaying" in line.lower() for line in codes):
+        return None
+    start, play = plays[0]
+    if play.group(1) or not play.group(2).lower().startswith("playloop"):
+        return None
+    sound = _unquote(play.group(3))
+    stops = [m for line in codes if (m := STOP_RE.match(line))]
+    if not stops or any(stop.group(1) or _unquote(stop.group(2)) != sound for stop in stops):
+        return None
+    if not any(i < start < end and re.search(r"\bGetCurrentWeather\b", codes[i], re.I)
+               for i, end in ends.items()):
+        return None
+    return start, sound
+
+
 def rewrite(text, length_of, loop_mode="flag"):
     """(new text, groups) for one script's source, or raises Skip. groups: [{var, kind, ref, sounds}], kind
     'loop' or 'timer'. length_of(sound id lower) -> seconds or None."""
@@ -194,8 +212,13 @@ def rewrite(text, length_of, loop_mode="flag"):
         grp["guards"].append(i)
         grp["sounds"].update(s for _j, _k, s, _p in plays)
         guards.append((i, ref, snd, plays))
+    weather_start = None
     if not groups:
-        raise Skip("no play under a GetSoundPlaying-is-0 test")
+        weather = weather_loop(codes, ends)
+        if weather is None:
+            raise Skip("no play under a GetSoundPlaying-is-0 test or matched weather loop")
+        weather_start, sound = weather
+        groups.append({"ref": "", "sounds": {sound}, "kind": "loop", "guards": []})
     played = [(g["ref"], s) for g in groups for s in g["sounds"]]
     if len(played) != len(set(played)):
         # nested guards ("if A == 0 / if B == 0 / play A or B") share sounds: give every played sound its own
@@ -248,9 +271,15 @@ def rewrite(text, length_of, loop_mode="flag"):
                 continue
             refpfx = code[:code.lower().index(p.group(2).lower())].strip()
             if grp["kind"] == "loop":
+                if i == weather_start:
+                    before.setdefault(i, []).append(f"{indent}if ( {grp['var']} == 0 )    ; MWScriptFix: start once")
+                    indent += "\t"
+                    replace[i] = "\t" + lines[i]
                 if loop_mode == "restart":
                     before.setdefault(i, []).append(f"{indent}{refpfx}StopSound {p.group(3)}    ; MWScriptFix: never two copies")
                 after.setdefault(i, []).append(f"{indent}set {grp['var']} to 1    ; MWScriptFix")
+                if i == weather_start:
+                    after[i].append(indent[:-1] + "endif")
             else:
                 pitch = p and play_args(p.group(2).lower(), p.group(4))
                 length = length_of(_unquote(p.group(3)))
@@ -529,11 +558,13 @@ def build(args, plugins, bsas, exe):
     for sid, (owner, raw, text) in scripts.items():
         low = text.lower()
         new, groups = text, []
-        if "getsoundplaying" in low and any(p in low for p in PLAYS):
+        guarded_play = "getsoundplaying" in low and any(p in low for p in PLAYS)
+        possible_weather_loop = "getcurrentweather" in low and "stopsound" in low and "playloop" in low
+        if guarded_play or possible_weather_loop:
             try:
                 new, groups = rewrite(text, lengths, mode)
             except Skip as e:
-                if "no play under" not in str(e):
+                if "no play under a GetSoundPlaying-is-0 test or matched weather loop" not in str(e):
                     skipped[sid] = (owner, str(e))
         own = owners.get(sid, ())
         if len(own) == 1 and "item" in low:     # attached to several objects, "X"-> means X, not itself

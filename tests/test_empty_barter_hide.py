@@ -347,12 +347,18 @@ menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
 check(not hid(menu), "a leveled item counts as current stock")
 
--- The engine's trade check takes real items only: a list is asked about through its first item
+-- The engine takes real items only. Keep Barter if any entry can be sold.
 destroyed = 0
 mobile = trader({ gold = 0, inventory = { { object = leveled, count = 1 } }, trades = { [OT.clothing] = true } })
 menu = makeMenu(mobile)
 fire("uiActivated", { element = menu })
 check(hid(menu), "a leveled list of potions is no stock for a merchant who trades no potions")
+local stock = { objectType = OT.leveledItem, list = { { object = potion }, { object = leveled } } }
+stock.list[2].object = { objectType = OT.leveledItem, list = { { object = { id = "robe", objectType = OT.clothing } } } }
+mobile = trader({ gold = 0, inventory = { { object = stock, count = 1 } }, trades = { [OT.clothing] = true } })
+menu = makeMenu(mobile)
+fire("uiActivated", { element = menu })
+check(not hid(menu), "a later nested tradeable entry keeps Barter visible")
 check(LIST_ASKED == nil, "the engine is never asked about a leveled list (it logs an error each time)")
 
 -- Nil gold is not treated as zero: keep Barter.

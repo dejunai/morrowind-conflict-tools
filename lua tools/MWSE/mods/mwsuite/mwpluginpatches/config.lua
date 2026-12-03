@@ -191,6 +191,10 @@ function config.isAFFreshActive()
         or tes3.findDialogue("fetch a book") ~= nil
 end
 
+function config.isSsqnActive()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/ssqn/main.lua")) or false
+end
+
 -- Guild of Vampire Hunters (patches/killMertaFix): Kill Merta rumor is not finished; Ordinators do not tell it
 function config.isGuildOfVampireHuntersActive()
     return tes3.isModActive("Guild of Vampire Hunters.ESP")
@@ -384,6 +388,7 @@ local function getDynamicDefaults()
 
         -- Guild of Vampire Hunters: the Kill Merta rumor does not finish the quest; Ordinators do not tell it
         killMertaFixEnabled = config.isGuildOfVampireHuntersActive(),
+        ssqnIconsEnabled = config.isSsqnActive(),
 
         -- Immersive Travel: hide "You cannot save the game while travelling" for autosaves only
         immersiveTravelAutosaveEnabled = config.isImmersiveTravelInstalled(),

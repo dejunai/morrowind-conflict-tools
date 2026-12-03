@@ -248,6 +248,19 @@ print("OK")
 
 
 @need_lua
+@pytest.mark.parametrize("capture_population", [False, True])
+def test_routine_topic_population_requires_its_own_switch(tmp_path, capture_population):
+    run(tmp_path, r"""
+lookup("topicPopulation", dialOther, topicInfo)
+lookup("topicPopulation", dialSkooma, skoomaPrice)
+print("OK")
+""", cfg="enabled = true, logTopicPopulation = " + str(capture_population).lower())
+    log = trace_log(tmp_path)
+    assert ("LOOKUP topicPopulation topic 'latest rumors' -> 2222" in log) is capture_population
+    assert "LOOKUP topicPopulation topic 'skooma' -> 823125861218767791" in log
+
+
+@need_lua
 def test_lookup_from_lua_names_the_file_and_line(tmp_path):
     run(tmp_path, r"""
 local recolour = dofile(LIBDIR .. "/UI Expansion/MenuDialog.lua")
