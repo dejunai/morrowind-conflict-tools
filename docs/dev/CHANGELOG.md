@@ -32,9 +32,9 @@ this rule were tested after release and are marked post-release.
   only spares followers while they are on a follow package. Now, just before its handlers run, an NPC wearing
   a helmet that isn't one of its hoods or weather hats (read from its own staticConfig and leveled lists) is
   marked as owning it, so Robe-n-Hood leaves it on. MCM: Robe-n-Hood: Keep Given Helmets.
-- mwcriminal: a steal-standing key (Left Ctrl by default; Theft settings, "Steal standing: hold this key").
-  With "Must sneak to steal" on, holding it while you take something owned counts as sneaking, for things a
-  sneaking crouch can't see (a high shelf, the back of a counter).
+- mwcriminal: hold `K` while standing to take owned items with "Must sneak to steal" on. This helps with
+  high shelves or the back of a counter. When both actions share `K`, tap it while sneaking to open the
+  detection inspector. The two keys can also be bound separately in the MCM.
 - mwpluginpatches immersiveTravelBubble: during an Immersive Travel trip (silt strider, boat), any actor within
   about half a cell of the player, or hostile to the player, gets Fight 0 and its combat stopped. A cliff racer
   could take aggro mid-trip while the player could not fight back. Its own Fight comes back when the trip ends
@@ -78,6 +78,12 @@ this rule were tested after release and are marked post-release.
   listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
 
 ### Changed
+- Asset scans reuse relative paths and find empty folders that need ASCII renames during the same walk.
+  The plugin read cache tracks its byte total as files are loaded, replaced, or evicted.
+- Routine MWSE suite messages go to the suite and module logs. Errors remain visible in `MWSE.log`.
+- Dialogue Trace leaves routine topic population off by default and distinguishes confirmed results from
+  results whose post-response event never arrived. Hang Watch repeats detailed reference rankings only when
+  the census changes or a slow frame triggers a report.
 - `--undo-all` also undoes the asset changes. After `--restore-all`, `--redundant-undo` and `--reenable` it runs
   `--remove-generated` (stand-ins out) and `--restore-textures` (reduced textures back to full size). It then
   runs `vortex_tidy --undo` once for every `--apply` in tidy's journal (its moves, Lua patches and asset
@@ -113,8 +119,6 @@ this rule were tested after release and are marked post-release.
 ### Fixed
 - Bard dialogue uses an installed third-person animation set with an override layer when available. The borrowed
   sets only replace Idle9, so the dialogue uses the actor's normal Idle without MWSE's missing-layer warning.
-- MW Criminal defaults to K for standing theft. Hold it while standing to steal, or press it while sneaking
-  to open the detection inspector when both actions share the key. Separate key bindings still work.
 - Float Fix warns when the hide confirmation targets a static object that could be architecture. Closing the
   console clears its previous selection from consideration for the hide hotkey.
 - Quests for Clans and Vampire Legends: the placed Fake Gold Coin uses a non-currency ID to avoid the engine's
@@ -122,6 +126,9 @@ this rule were tested after release and are marked post-release.
   their original ID.
 - Store Entrance Chimes waits half a real-time second after leaving a shop to give the cell transition time
   to finish. Another cell change or save load during that delay cancels the pending chime.
+- SSQN uses its existing fallback for quest icons whose image files are missing.
+- `--scriptfix` also guards explicit weather-driven sound loops with a per-reference flag so the same loop
+  starts once until its script stops it.
 - Copilot review of 0.96-beta:
   - `mwdialog_check` stops with "needs Python 3.9 or newer" on an older Python, instead of failing later with
     an unclear error. `mwdialog_check.bat` and `vortex_tidy.bat` skip the Windows Store `python.exe`
@@ -172,8 +179,8 @@ this rule were tested after release and are marked post-release.
 - AFFresh's "his fried, Sky-Crest" journal entry and Fine-Mouth's "He is true friend of" line are now fixed by
   mwpluginpatches' typo fixes in the game; `--fix` no longer writes them into the ESM fixes patch.
 - mwpluginpatches: Empty Barter Hide no longer logs "Invalid item parameter provided" for each leveled list in a
-  merchant's unrestocked stock: the engine's trade check takes real items only, so a list is asked about through its
-  first item.
+  merchant's unrestocked stock. It checks the possible items in the list and keeps Barter visible if any can
+  be sold or if the list cannot be resolved safely.
 - mwcriminal: Intruder no longer forbids resting (or turns anyone hostile) in a home whose household is all
   dead, such as a killed owner's shack: it judges by cell name and hour alone, and there is no one left to trespass
   against.
