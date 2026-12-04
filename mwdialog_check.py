@@ -11359,7 +11359,9 @@ def check_parser():
                     help="recommend merges --auto-merge doesn't make (plugins with cells, land or "
                          "pathgrids), grouped by kind; read-only: writes mwdialog_merge_plan.txt and .json. "
                          "Merges that place objects in cells need a new game")
-    mg.add_argument("--update-saves", "--unscrew-saves", "--unfuq-saves", dest="update_saves", nargs="?", const="15",
+    mg.add_argument("--unscrew-saves", "--unfuq-saves", dest="update_saves", nargs="?", const="15",
+                    help=argparse.SUPPRESS)          # quiet aliases: they work, nothing lists them
+    mg.add_argument("--update-saves", dest="update_saves", nargs="?", const="15",
                     metavar="N|all",
                     help="bring the most recent saved games up to date after a run changed the load order: "
                          "renamed patches, plugin sizes, references Cell Fixes now deletes, locals --scriptfix "
