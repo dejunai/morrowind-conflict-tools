@@ -429,6 +429,8 @@ local function getDynamicDefaults()
         -- lift MCA eaters onto their seat when a seat-rooted AM\\xAM_Eater.kf wins
         mcaSitterFacingEnabled = config.isMcaActive(),
         mcaSitterSeatEnabled = config.isMcaActive(),
+        -- any NPC with its own animation sitting on nothing is moved onto the nearest free seat (patches/mcaSitters)
+        posedSittersEnabled = true,
 
         -- Let There Be Darkness: interiors Cell Fixes rebuilt keep their own lighting, not LTBD's table
         ltbdRebuiltCellsEnabled = config.isLetThereBeDarknessInstalled(),

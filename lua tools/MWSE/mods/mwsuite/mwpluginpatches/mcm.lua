@@ -331,6 +331,17 @@ animatedDialogueCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "animatedDialogueCameraEnabled", table = config }),
 })
 
+local posedSittersCategory = newPatches:createCategory("Seated NPCs: Onto a Free Seat")
+posedSittersCategory:createOnOffButton({
+    label = "Move seated NPCs off thin air",
+    description = "An NPC with its own animation (Animated Morrowind's hand-placed sitters, for example) whose pose "
+        .. "is sitting on a chair, with no seat under it because a layout mod or a rebuilt interior moved the "
+        .. "stools, is moved onto the nearest free stool, chair or bench on its floor, facing the seat's way. "
+        .. "Morrowind Comes Alive's own sitters are handled by its Bar Sitters patch. No mod's files are edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "posedSittersEnabled", table = config }),
+})
+
 -- SECTION 12: TRAINER LOG
 local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
     getStatusText(config.isTrainerLogActive())))

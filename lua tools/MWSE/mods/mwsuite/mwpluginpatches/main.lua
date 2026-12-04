@@ -202,7 +202,8 @@ local function onInitialized()
 
     -- Morrowind Comes Alive sitters: facing kept around Small QoL's activate turn
     -- (priority 10000 / -10000) and MCA eaters lifted onto their seat once per actor.
-    if (config.mcaSitterFacingEnabled or config.mcaSitterSeatEnabled) and config.isMcaActive() then
+    if ((config.mcaSitterFacingEnabled or config.mcaSitterSeatEnabled) and config.isMcaActive())
+        or config.posedSittersEnabled then
         local ok, err = pcall(mcaSitters.init)
         if not ok then mwse.log("[mwpluginpatches] MCA sitters intercept failed to start: %s", tostring(err)) end
     end

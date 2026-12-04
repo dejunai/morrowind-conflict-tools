@@ -24,6 +24,12 @@ this rule were tested after release and are marked post-release.
 Tests: 3.15 2584 passed, 43 skipped; 3.9 2621 passed, 6 skipped (also in mwdialog_version.TESTED).
 
 ### Added
+- mwpluginpatches seated NPCs (New Patches, on by default, MCA not needed): an NPC with its own animation whose
+  live pose is sitting on a chair (pelvis 20-65 units up, a knee level with it, so not standing, kneeling or on
+  the floor) and with no seat under its pelvis is moved onto the nearest free stool, chair or bench on its floor,
+  pelvis over the seat, facing its way. Animated Morrowind's hand-placed sitters in interiors Cell Fixes rebuilt
+  sat in mid-air. The pose is read from the NPC's bones a second after it loads; MCA's own sitters keep their
+  own handling, and a seat taken by any sitter is not shared.
 - mwpluginpatches `qcvlSemperioHello` (Quests for Clans and Vampire Legends): Semperio Elayne in Seyda
   Neen's census office must say his Hello for the fallen tree blocking an entrance to be removed, and the engine's
   greeting timer let players walk past him. While `QCVL_PlayerSexVar` is 0 he says it as soon as the player is in
