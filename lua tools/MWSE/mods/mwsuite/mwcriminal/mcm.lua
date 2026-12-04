@@ -35,8 +35,9 @@ local theft = page:createCategory("Theft")
 yesNo(theft, "sneakToSteal", "Must sneak to steal",
     "Things that belong to someone (items, containers) can only be taken or opened while sneaking, so a stray click is never a theft. Replaces Accidental Theft Protection.")
 theft:createKeyBinder({
-    label = "Steal standing: hold this key",
-    description = "With 'Must sneak to steal' on, hold this key while standing and taking something owned. "
+    label = "Steal standing: press this key",
+    description = "With 'Must sneak to steal' on, press this key while standing and looking at something owned to "
+        .. "take or open it (a theft, as when sneaking). "
         .. "Default: K. When this key is shared with the detection inspector, the inspector opens while you sneak.",
     variable = mwse.mcm.createTableVariable({ id = "standingStealKey", table = config }),
 })

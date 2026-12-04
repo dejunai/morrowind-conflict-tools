@@ -55,11 +55,10 @@ function core.isSneaking()
 end
 
 --- sneaking, or holding the steal-standing key: some things can't be seen from a sneaking crouch
+core.stealing = false          -- set while the steal-standing key activates what the player looks at
+
 function core.meansToSteal()
-    if core.isSneaking() then return true end
-    local key = config.standingStealKey
-    local ic = key and key.keyCode and tes3.worldController and tes3.worldController.inputController
-    return ic ~= nil and ic:isKeyDown(key.keyCode) == true
+    return core.isSneaking() or core.stealing
 end
 
 -- A faction owner whose plugin left the rank at -1 ("any rank": 5244 placed things in Dej's load order, 2516 of

@@ -732,11 +732,14 @@ config.sneakToSteal = true
 reset()
 local protected = item(tes3.objectType.book, { bookType = 1, text = "", owner = who.object })
 check(activate(protected) == false and #added == 0, "the theft protection still takes precedence")
-heldKey = tes3.scanCode.k                               -- hold the shared key while standing
 reset()
 local onShelf = item(tes3.objectType.miscItem, { id = "cup_high", owner = who.object })
-check(activate(onShelf) == nil, "holding the steal-standing key takes an owned item standing")
-heldKey = nil
+local stolen = "not activated"
+tes3.getPlayerTarget = function() return onShelf end
+tes3.player.activate = function(_, ref) stolen = activate(ref) end
+handlers.keyDown({ keyCode = tes3.scanCode.k })            -- press the key while standing, looking at it
+check(stolen == nil, "pressing the steal-standing key takes the owned item looked at")
+tes3.getPlayerTarget = function() return nil end
 reset()
 check(activate(item(tes3.objectType.miscItem, { id = "cup_high2", owner = who.object })) == false,
   "without it, sneaking is still needed")

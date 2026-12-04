@@ -31,6 +31,9 @@ local ruinesRelicsJournal = require("mwpluginpatches.patches.ruinesRelicsJournal
 local qcvlSemperioHello = require("mwpluginpatches.patches.qcvlSemperioHello")
 local intruderKeyholder = require("mwpluginpatches.patches.intruderKeyholder")
 local plantLights = require("mwpluginpatches.patches.plantLights")
+local shrineMenus = require("mwpluginpatches.patches.shrineMenus")
+local alchemySearch = require("mwpluginpatches.patches.alchemySearch")
+local scriptedItemStacks = require("mwpluginpatches.patches.scriptedItemStacks")
 local jiubJoinedNote = require("mwpluginpatches.patches.jiubJoinedNote")
 local uiExpansionStatDamage = require("mwpluginpatches.patches.uiExpansionStatDamage")
 local hudCompanionMirror = require("mwpluginpatches.patches.hudCompanionMirror")
@@ -225,6 +228,11 @@ local function onInitialized()
     end
     if plantLights.init() then
         logInfo("[mwpluginpatches] Plant lights: a glowing plant group's light dims with each plant picked.")
+    end
+    alchemySearch.init()
+    scriptedItemStacks.init()
+    if shrineMenus.init() then
+        logInfo("[mwpluginpatches] Shrines: blessing boxes get a Cancel and spell tooltips.")
     end
     if jiubJoinedNote.init() then
         logInfo("[mwpluginpatches] Friends & Frens: a journal note on Jiub's cliff racer hunt once he joins.")

@@ -439,6 +439,18 @@ local function onBlacklistKeyDown(e)
     if ref and ref.object and core.lockable(ref.object) then addToBlacklist(ref) end
 end
 
+-- the steal-standing key, pressed while standing: take or open the owned thing under the crosshair
+local function onStealKeyDown(e)
+    if not (config.enabled and config.sneakToSteal) or not pressed(config.standingStealKey, e) then return end
+    if tes3ui.menuMode() or core.isSneaking() then return end
+    local ref = tes3.getPlayerTarget()
+    if not (ref and core.isOwned(ref)) then return end
+    core.stealing = true
+    local ok, err = pcall(tes3.player.activate, tes3.player, ref)
+    core.stealing = false
+    if not ok then logInfo("[mwcriminal] steal standing failed: %s", tostring(err)) end
+end
+
 local function onInspectorKeyDown(e)
     if not config.enabled then return end
     if not pressed(config.inspectorKey, e) then return end
@@ -550,6 +562,7 @@ event.register(tes3.event.initialized, function()
     if config.enabled then warnOverlaps() end
 end)
 event.register("keyDown", function(e)
+    onStealKeyDown(e)
     onInspectorKeyDown(e)
     onBlacklistKeyDown(e)
 end)

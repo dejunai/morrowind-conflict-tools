@@ -22,6 +22,11 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.97-beta)
 
 ### Added
+- mwpluginpatches (New Patches): carried items whose script has no variables (Bitter and Blighted's empty vials, `MW_BAB_RuinedScript`) drop their empty item data and stack.
+- mwpluginpatches (New Patches): UI Expansion's ingredient search matches an ingredient's name or an effect you know (of Alchemical Knowledge's filtered kind, when set), not an undiscovered one, and keeps its text for the next ingredient slot until the alchemy menu closes.
+- mwpluginpatches Trainer Log: mwsuite.log names the refusal that hides a trainer's training topics.
+- mwpluginpatches storeEntranceChimesExit: the exit chime waits 0.75 s (was 0.5 s); it was still cut short.
+- mwpluginpatches (New Patches): shrines from any mod get a Cancel on their blessing box when it has none (resets the shrine's QuestionState), and blessing buttons named after a spell show its tooltip.
 - mwexitguard: "Exit saves to keep" slider (1 to 100, default 35). After each exit save is written, the oldest
   `exitsave_*.ess` files past that count are deleted; other saves are never touched.
 - mwpluginpatches `plantLights` (New Patches, on with Graphic Herbalism): each hidden plant-group light dims by the
@@ -99,6 +104,14 @@ this rule were tested after release and are marked post-release.
   zip repackaged by hand (the 0.97-beta upload held a second `conflict-tools-v0.97-beta/conflict-tools/` tree).
 - README: how to update (extract over the folder; never delete its `backups\`, `plans\`, `generated\`); the GUI is
   marked source checkout only.
+- mwconsole selection details: an NPC's class (name, id, plugin), or "none" when no loaded plugin defines
+  it. (2026-12-04)
+- mwcriminal: the steal-standing key (default K) is pressed, not held: pressed while standing and looking at
+  something owned, it takes or opens it as a theft. (2026-12-04)
+- mwpluginpatches plant lights now dim as plants are picked. The plant kinds were judged once over every cell
+  at start, when no cell's herbs are loaded, so none qualified; and GH picks on a blocked activate, so the
+  containerClosed it listened for never came. Lights now pair with the herbs near them in the loaded cells,
+  and a pick is seen one frame after the activate. (2026-12-04)
 - --sort: a plugin whose NPCs use a class, race, faction or spell that only one other plugin (not
   its master) defines loads after that plugin (RepopulatedMorrowind.ESM after NOD - Core.esm). Listed
   in [Context]. Terrain seams of one height step or wholly under water are no longer reported. (2026-12-04)

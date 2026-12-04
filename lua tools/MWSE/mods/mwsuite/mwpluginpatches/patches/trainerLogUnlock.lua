@@ -158,13 +158,28 @@ end
 -- A trainer who would refuse training (Elone until you are a Blade, low disposition...) does not tell what they teach.
 local function refusesTraining(reference)
     local refusal = tes3.findDialogue({ type = tes3.dialogueType.service, page = tes3.dialoguePage.service.serviceRefusal })
-    return refusal ~= nil and refusal:getInfo({ actor = reference, context = tes3.dialogueFilterContext.serviceTraining }) ~= nil
+    return refusal and refusal:getInfo({ actor = reference, context = tes3.dialogueFilterContext.serviceTraining })
 end
+
+-- One log line per trainer and refusal, so a trainer whose topics stay hidden can be traced in mwsuite.log.
+local reported = {}
 
 local function onInfoFilter(e)
     if not skillOfTopic(e.dialogue) then return end
     if not e.passes and unlistedTrainer(e.reference, e.dialogue) and carriers[e.dialogue] == e.info then e.passes = true end
-    if e.passes and refusesTraining(e.reference) then e.passes = false end
+    if e.passes then
+        local refusal = refusesTraining(e.reference)
+        if refusal then
+            e.passes = false
+            local base = e.reference and e.reference.baseObject
+            local key = tostring(base and base.id) .. tostring(refusal.id)
+            if not reported[key] then
+                reported[key] = true
+                logInfo("[mwpluginpatches] Trainer Log: %s's training topics are hidden: a refusal from %s passes (\"%s\").",
+                    tostring(base and base.id), tostring(refusal.sourceMod), tostring(refusal.text):sub(1, 60))
+            end
+        end
+    end
 end
 
 local function place(cell)

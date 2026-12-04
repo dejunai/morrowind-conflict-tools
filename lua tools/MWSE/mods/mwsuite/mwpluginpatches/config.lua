@@ -407,6 +407,12 @@ local function getDynamicDefaults()
         intruderKeyholderEnabled = true,
         -- Graphic Herbalism: a glowing plant group's light dims with each plant picked (replaces Harvest Lights)
         plantLightsEnabled = config.isGraphicHerbalismActive(),
+        -- Shrines from any mod: a Cancel on blessing boxes that lack one, spell tooltips on blessing buttons
+        shrineMenusEnabled = true,
+        -- UI Expansion: ingredient search matches only known effects and keeps its text between slots
+        alchemySearchEnabled = config.isUIExpansionActive(),
+        -- Carried items whose script has no variables drop their empty item data, so they stack
+        scriptedItemStacksEnabled = true,
         -- Friends & Frens: a journal note on how Jiub's quest moves on, once he has joined
         jiubJoinedNoteEnabled = fnf,
         -- UI Expansion: stat tooltips list damage no active spell accounts for

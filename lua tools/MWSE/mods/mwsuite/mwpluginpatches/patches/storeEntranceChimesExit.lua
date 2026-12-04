@@ -173,7 +173,7 @@ function this.onCellChanged(e)
         playAt(marker)
     end
     scheduledRing = ring
-    timer.start({ type = timer.real, duration = 0.5, callback = ring })
+    timer.start({ type = timer.real, duration = 0.75, callback = ring })
 end
 
 function this.init()

@@ -78,7 +78,7 @@ tes3 = {
 }
 local timers = {}
 timer = { real = "real", start = function(opts)
-  assert(opts.type == timer.real and opts.duration == 0.5, "wait half a real-time second")
+  assert(opts.type == timer.real and opts.duration == 0.75, "wait 0.75 real-time seconds")
   timers[#timers + 1] = opts.callback
 end }
 tes3.makeSafeObjectHandle = function(ref)

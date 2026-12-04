@@ -355,6 +355,38 @@ plantLightsCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "plantLightsEnabled", table = config }),
 })
 
+local scriptedItemStacksCategory = newPatches:createCategory("Scripted Items: Stack in Inventory")
+scriptedItemStacksCategory:createOnOffButton({
+    label = "Stack carried items whose script keeps nothing",
+    description = "An item with a script carries its own data, and items with data never stack (Bitter and "
+        .. "Blighted's empty vials, for one). When the script has no variables, that data holds nothing, so it is "
+        .. "dropped from items you carry and they stack. Items with a soul, wear, charge or other data are left "
+        .. "alone. No mod's files are edited.",
+    variable = mwse.mcm.createTableVariable({ id = "scriptedItemStacksEnabled", table = config }),
+})
+
+local alchemySearchCategory = newPatches:createCategory(string.format("UI Expansion: Ingredient Search%s",
+    getStatusText(config.isUIExpansionActive())))
+alchemySearchCategory:createOnOffButton({
+    label = "Search only known effects, keep the search",
+    description = "When picking an ingredient in the alchemy menu, the search matches an ingredient's name or an "
+        .. "effect you have discovered, not one still shown as \"?\". With Alchemical Knowledge's effect filter "
+        .. "set, only effects of that kind count (Fortify Attribute + \"intelligence\" finds Fortify "
+        .. "Intelligence). The search text stays for the next slot until you leave the alchemy menu. "
+        .. "No mod's files are edited. Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "alchemySearchEnabled", table = config }),
+})
+
+local shrineMenusCategory = newPatches:createCategory("Shrines: Cancel and Blessing Tooltips")
+shrineMenusCategory:createOnOffButton({
+    label = "Cancel and tooltips on every shrine's blessing box",
+    description = "Any shrine's \"What blessing do you ask for?\" box (shrines added by mods too) gets a Cancel "
+        .. "button when it has none, and hovering a blessing named after a spell shows what that spell does. "
+        .. "Cancel is only added to shrines built from the vanilla shrine script, so the shrine can be asked "
+        .. "again. No mod's files are edited. Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "shrineMenusEnabled", table = config }),
+})
+
 local jiubNoteCategory = newPatches:createCategory(string.format("Friends & Frens: Jiub's Journal Note%s",
     getStatusText(config.isFriendsAndFrensActive())))
 jiubNoteCategory:createOnOffButton({

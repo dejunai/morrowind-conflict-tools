@@ -1,6 +1,6 @@
-"""mwpluginpatches plant lights: which plants glow is derived from the game data (at least 3 placed, at least half
-with a meshless light of radius <= 256 within 160); each such light in the loaded cells is dimmed by the share of its
-glowing plants still unpicked, back up as they regrow; it does not start while Harvest Lights is on."""
+"""mwpluginpatches plant lights: each meshless light of radius <= 256 in the loaded cells is dimmed by the share of
+the herbs within 160 still unpicked, back up as they regrow; a GH pick (activate, blocked) is seen one frame later;
+it does not start while Harvest Lights is on."""
 import os
 import subprocess
 
@@ -41,6 +41,9 @@ torch = lamp("torch", 30, 0, 128, "l\\torch.nif")
 big = lamp("blue coast ref 512", 0, 0, 512)
 cave = cellOf({ m1, m2, m3, berry, glow, torch, big })
 world = { cave }
+frames = {}
+timer = { delayOneFrame = function(f) frames[#frames + 1] = f end }
+function nextFrame() local f = frames frames = {} for _, g in ipairs(f) do g() end end
 tes3 = {
   event = setmetatable({}, { __index = function(_, k) return k end }),
   objectType = { container = CONT, light = LIGHT },
@@ -61,14 +64,18 @@ def run(script):
 def test_each_pick_dims_the_groups_light_and_regrowth_restores_it():
     run(r"""
 assert(patch.init())
-assert(patch.glowing["bc_shroom"] and not patch.glowing["comberry"], "glowing derived from the data")
-assert(saved and saved.glowing.bc_shroom, "kept for the next start")
+world = { cellOf({}) }                                   -- at start no cell's herbs are loaded
 handlers.loaded()
+world[1] = cave
+handlers.cellChanged()
 assert(glow.light.dimmer == 1, "nothing picked: full")
-m1.data.GH = 1 handlers.containerClosed({ reference = m1 })
+handlers.activate({ target = m1 }) m1.data.GH = 1      -- GH sets its state after our activate handler
+assert(glow.light.dimmer == 1, "not before GH has picked")
+nextFrame()
 assert(math.abs(glow.light.dimmer - 2 / 3) < 1e-6, "1 of 3 picked: 2/3")
-m2.data.GH = 1 handlers.containerClosed({ reference = m2 })
+handlers.activate({ target = m2 }) m2.data.GH = 1
 m3.data.GH = 1 handlers.containerClosed({ reference = m3 })
+nextFrame()
 assert(glow.light.dimmer == 0, "all picked: out")
 m1.data.GH = nil m2.data.GH = nil m3.data.GH = nil      -- GH regrows them
 handlers.cellChanged()
