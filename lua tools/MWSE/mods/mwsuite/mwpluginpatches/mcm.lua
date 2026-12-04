@@ -355,6 +355,18 @@ plantLightsCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "plantLightsEnabled", table = config }),
 })
 
+local hiddenRobeArmorCategory = newPatches:createCategory("Hidden Robe Armor: All Pauldron Parts")
+hiddenRobeArmorCategory:createOnOffButton({
+    label = "Hide every part of a pauldron or bracer under a robe",
+    description = "Hidden Robe Armor hides only the parts on the pauldron and wrist slots. Many pauldrons (Tamriel "
+        .. "Data, MCA, OAAB rebalances...) draw the shoulder on the upper-arm slots, so they still showed through "
+        .. "a robe. With this on, all of a pauldron's or bracer's parts are hidden, following Hidden Robe Armor's "
+        .. "own switches and blacklist, on you and on NPCs (Hidden Robe Armor itself only covers you). No mod's "
+        .. "files are edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "hiddenRobeArmorPartsEnabled", table = config }),
+})
+
 local scriptedItemStacksCategory = newPatches:createCategory("Scripted Items: Stack in Inventory")
 scriptedItemStacksCategory:createOnOffButton({
     label = "Stack carried items whose script keeps nothing",

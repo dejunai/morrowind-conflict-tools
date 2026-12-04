@@ -34,6 +34,7 @@ local plantLights = require("mwpluginpatches.patches.plantLights")
 local shrineMenus = require("mwpluginpatches.patches.shrineMenus")
 local alchemySearch = require("mwpluginpatches.patches.alchemySearch")
 local scriptedItemStacks = require("mwpluginpatches.patches.scriptedItemStacks")
+local hiddenRobeArmorParts = require("mwpluginpatches.patches.hiddenRobeArmorParts")
 local jiubJoinedNote = require("mwpluginpatches.patches.jiubJoinedNote")
 local uiExpansionStatDamage = require("mwpluginpatches.patches.uiExpansionStatDamage")
 local hudCompanionMirror = require("mwpluginpatches.patches.hudCompanionMirror")
@@ -231,6 +232,7 @@ local function onInitialized()
     end
     alchemySearch.init()
     scriptedItemStacks.init()
+    hiddenRobeArmorParts.init()
     if shrineMenus.init() then
         logInfo("[mwpluginpatches] Shrines: blessing boxes get a Cancel and spell tooltips.")
     end

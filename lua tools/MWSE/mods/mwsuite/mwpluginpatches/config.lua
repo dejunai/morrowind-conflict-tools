@@ -413,6 +413,8 @@ local function getDynamicDefaults()
         alchemySearchEnabled = config.isUIExpansionActive(),
         -- Carried items whose script has no variables drop their empty item data, so they stack
         scriptedItemStacksEnabled = true,
+        -- Hidden Robe Armor: every part of a pauldron or bracer is hidden under a robe, not only the pauldron/wrist slots
+        hiddenRobeArmorPartsEnabled = true,
         -- Friends & Frens: a journal note on how Jiub's quest moves on, once he has joined
         jiubJoinedNoteEnabled = fnf,
         -- UI Expansion: stat tooltips list damage no active spell accounts for

@@ -15,6 +15,7 @@ confirmed in game.
 - Selection details: NPC class row.
 - Exit chime delay 0.75 s. If still cut off, play it at the player instead of the destination door marker.
 - mwcompanions "Companions wear no hoods" / "no robes" (off by default; turn on in the MCM): Jiub's Robe-n-Hood hood.
+- Hidden Robe Armor parts (`hiddenRobeArmorParts`): pauldrons drawn on the upper-arm slots hide under a robe, on NPCs too.
 
 ## Diagnosing
 - Trainer Log: Jimbob (`jimbob 11`, The undergod cult v1.1.esp, autocalc Agent) trains through the vanilla menu but
@@ -27,7 +28,6 @@ confirmed in game.
 ## Not started
 - Kidnap quest: the wife vanished when the quest giver spoke to her.
 - Jiub stuck at stage 1.
-- Pauldrons showing under robes (the hiding mod likely acts on known IDs, not the slot).
 - Inventory paperdoll at about two-thirds height.
 - OAAB tomb: "small explosive" vs the blocked scripted door; flaming arrows did nothing.
 - "Human Flesh" not stacking: likely QCVL's separate IDs (`ingred_humM01/02Fornicius_Elayne_U`), which never stack
