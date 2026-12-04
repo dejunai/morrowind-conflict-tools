@@ -11614,7 +11614,12 @@ def _main(argv=None):
         if not args.play:
             return 0
     if args.full:
-        return run_full(args)
+        rc = run_full(args)
+        saves = os.path.join(os.path.dirname(os.path.abspath(args.data_dir)), "Saves")
+        if rc in (None, 0, 1) and not args.dry_run and os.path.isdir(saves)                 and any(n.lower().endswith(".ess") for n in os.listdir(saves)):
+            print("
+Saved games found: running --update-saves is recommended, so they match the new load order.")
+        return rc
     if getattr(args, "longpaths_undo", False):
         dd = os.path.abspath(args.data_dir)
         return longpaths_module().undo(os.path.dirname(dd), dd, sys.modules[__name__])
@@ -12188,7 +12193,8 @@ if __name__ == "__main__":
     # started from Explorer or a shortcut (the batch file says so): keep the window open - but only when the
     # output is on screen; redirected to a file, nobody would see the prompt and it would just hang
     # (and not after starting the game: there's nothing to read, the game is what you're waiting for)
-    if os.environ.get("MWDIALOG_PAUSE") and not PLAY_REQUEST and not GAME_STARTED and sys.stdout.isatty() and sys.stdin.isatty():
+    # a clean run just exits; the window stays open only when there is something to read
+    if os.environ.get("MWDIALOG_PAUSE") and (rc or 0) != 0 and not PLAY_REQUEST and not GAME_STARTED and sys.stdout.isatty() and sys.stdin.isatty():
         what = {0: "done", 1: "done, issues reported"}.get(rc or 0, "failed")
         try:
             input(f"\n==== finished: exit code {rc or 0} ({what}) ====\nPress Enter to close this window.")
