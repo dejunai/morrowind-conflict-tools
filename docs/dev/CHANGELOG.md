@@ -22,13 +22,14 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
-- mwpluginpatches `qcvlSemperioHello` (Quests for Clans and Vampire Legends, New Patches): Semperio Elayne in Seyda
+- mwpluginpatches `qcvlSemperioHello` (Quests for Clans and Vampire Legends): Semperio Elayne in Seyda
   Neen's census office must say his Hello for the fallen tree blocking an entrance to be removed, and the engine's
   greeting timer let players walk past him. While `QCVL_PlayerSexVar` is 0 he says it as soon as the player is in
-  his greeting range; if the global is still 0 two seconds later, it is set and his dialogue opens.
+  his greeting range; if the global is still 0 two seconds later, it is set and his dialogue opens. Tested in
+  game; on the Quests page.
 - mwconsole: a user snippet can have a key. Set it in the Add form or under Developer > Snippet keys; it runs
   the snippet on an exact match in a loaded game, never while typing or in a menu (like the quick toggle keys).
-  The key is kept with the snippet in user_commands.json.
+  The key is kept with the snippet in user_commands.json. Tested in game.
 - Exit Guard: **Save Before Exiting** (off by default) saves as "Exit Save" (`exitsave.ess`) before every Exit Guard
   exit (Exit button, Alt+F4). A save a handler holds or blocks (Save Guard while the world settles, WBSR during
   a song) asks "Exit without saving / Cancel" instead of quitting unsaved.
@@ -60,7 +61,7 @@ this rule were tested after release and are marked post-release.
   why the door stays (taking it out would leave a hole in the building). Script Repairs: one tab per kind of fix
   ("Sound Fix", "Recursion Loop: Add/Remove Item"). (456bc66, 38262df)
 - mwcustomclasspersistence: the chargen name box starts with the previous character's name, and the birthsign
-  menu starts on the previous birthsign. (d2138a1)
+  menu starts on the previous birthsign. Tested in game. (d2138a1)
 - mwpluginpatches: a "New Patches" heading on the first Patches page; a new patch stays there until it is tested in
   game, then moves to its own page. (d2138a1)
 - mwpluginpatches Trainer Log: trainers Trainer Log does not name (added by other mods; 1,491 of 1,793 in a large
@@ -135,7 +136,7 @@ this rule were tested after release and are marked post-release.
 - mwpluginpatches Ruins'n'Relics: on a new game the Old Journal goes into the inventory of Oris Palius
   (`rnr_dead_npc`), the dead man the mod places north of Seyda Neen, whose journal it is, once his reference loads.
   The book has no script, so QuickLoot takes it like the loot menu does. Without him it still goes on the census
-  office table. Moved to New Patches until tested in game.
+  office table. Tested in game; on the Quests page.
 - luafix: the `report-high` confidence is now `report-serious`. Those findings (G5 file I/O every frame, H1 handler
   registered inside a handler, H2 timer restarted without its handle, G7 per-frame rayTest without maxDistance) have
   no safe automatic repair, so no `--level` patches them; "high" read as if they would be fixed.
