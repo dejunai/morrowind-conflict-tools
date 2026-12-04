@@ -295,6 +295,31 @@ ssqnCategory:createOnOffButton({
         .. "Icons supplied as loose files or in archives still work. Restart after changing this setting.",
     variable = mwse.mcm.createTableVariable({ id = "ssqnIconsEnabled", table = config }),
 })
+local ssqnGuessButton
+ssqnCategory:createOnOffButton({
+    label = "Guess icons for quests SSQN does not know",
+    description = "Quest mods that never added SSQN icons show SSQN's default icon. When this is on, the button below "
+        .. "goes through those quests and gives one of SSQN's own generic icons to a quest whose name plainly says "
+        .. "what it is about (Vampire, Bounty, Ring, Map, Letter...). Anything else keeps the default icon.",
+    variable = mwse.mcm.createTableVariable({ id = "ssqnGuessEnabled", table = config }),
+    callback = function()
+        if ssqnGuessButton then
+            pcall(function() if config.ssqnGuessEnabled then ssqnGuessButton:enable() else ssqnGuessButton:disable() end end)
+        end
+    end,
+})
+ssqnGuessButton = ssqnCategory:createButton({
+    buttonText = "Guess icons now",
+    label = "Quests without an SSQN icon",
+    description = "Goes through every quest SSQN has no icon for and saves the guesses; they are used from now on. "
+        .. "Run it again after adding quest mods.",
+    checkDisabled = function() return not config.ssqnGuessEnabled end,
+    callback = function()
+        local guessed, unlisted = require("mwpluginpatches.patches.ssqnIcons").generate()
+        tes3.messageBox("SSQN: %d of %d quests without an icon got a guessed icon. The rest keep the default.",
+            guessed, unlisted)
+    end,
+})
 
 local animatedDialogueCategory = newPatches:createCategory(string.format("Animated Dialogue: Blocked Close-Up%s",
     getStatusText(config.isAnimatedDialogueActive())))

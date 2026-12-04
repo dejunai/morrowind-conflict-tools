@@ -394,6 +394,7 @@ local function getDynamicDefaults()
         -- Guild of Vampire Hunters: the Kill Merta rumor does not finish the quest; Ordinators do not tell it
         killMertaFixEnabled = config.isGuildOfVampireHuntersActive(),
         ssqnIconsEnabled = config.isSsqnActive(),
+        ssqnGuessEnabled = false,
         -- Animated Dialogue: a blocked close-up keeps the player's view instead of ending inside the speaker
         animatedDialogueCameraEnabled = config.isAnimatedDialogueActive(),
 
