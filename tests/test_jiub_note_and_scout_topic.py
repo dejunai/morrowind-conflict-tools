@@ -1,4 +1,5 @@
-"""Friends & Frens: one journal note once Jiub follows while his quest is at 1. Privileges & Services: the
+"""Friends & Frens: once Jiub follows while his quest is at 1, stage 1 is entered again with rewritten text
+(a dated note if the journal refuses). Privileges & Services: the
 "scout's services" companion topic is hidden while companions warp to the player."""
 import os
 import subprocess
@@ -22,8 +23,16 @@ tes3 = {
   player = { data = {} },
   getJournalIndex = function() return index end,
   getReference = function(id) if id == "aa_comp_jiub" then return jiub end end,
-  addJournalEntry = function(p) entries[#entries + 1] = p.text end,
+  addJournalEntry = function(p) entries[#entries + 1] = "note:" .. p.text end,
+  findDialogue = function(p) if p.topic == "aa_FF_jiub" then return quest end end,
+  updateJournal = function(p)                        -- the engine fetches the stage's text through infoGetText
+    if refuse then return false end
+    local e = { info = quest.stages[p.index], text = "rumor" } handlers.infoGetText(e)
+    entries[#entries + 1] = "stage:" .. e.text return true
+  end,
 }
+quest = { stages = { [1] = {} } }
+function quest:getJournalInfo(i) return self.stages[i] end
 """
 
 
@@ -41,10 +50,15 @@ handlers.menuExit()
 assert(#entries == 0, "not following yet")
 jiub.context.companion = 1
 handlers.menuExit() handlers.menuExit()
-assert(#entries == 1 and entries[1]:find("cliff racers"), "one note")
+assert(#entries == 1 and entries[1]:find("^stage:Jiub has thrown in"), "stage 1 entered again, rewritten")
+local e = { info = quest.stages[1], text = "rumor" } handlers.infoGetText(e)
+assert(e.text == "rumor", "the rumor entry itself is left alone")
 tes3.player.data = {} index = 10 entries = {}
 handlers.menuExit()
 assert(#entries == 0, "quest already moved on")
+tes3.player.data = {} index = 1 refuse = true
+handlers.menuExit()
+assert(#entries == 1 and entries[1]:find("^note:"), "a dated note when the journal refuses")
 print("ok")
 """)
 

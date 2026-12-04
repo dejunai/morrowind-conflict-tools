@@ -22,7 +22,7 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.97-beta)
 
 ### Added
-- mwpluginpatches Friends & Frens: Jiub's joined-the-party journal entry is rewritten, and says only common cliff racers count toward his score.
+- mwpluginpatches Friends & Frens: once Jiub joins, his quest's stage 1 is entered again with new text (he hunts cliff racers; ask him after twenty common ones), so the quest no longer ends on "I should talk to him". Replaces the separate dated note.
 - mwpluginpatches (New Patches): Hidden Robe Armor hides every part of a pauldron or bracer under a robe. 138 pauldrons (Tamriel_Data, MCA, OAAB rebalances...) draw the shoulder on the upper-arm slots, which it left showing; NPCs are covered too (it only covers the player).
 - mwcompanions: "Companions wear no hoods" and "Companions wear no robes" (both off by default). A hood Robe-n-Hood put on a companion (over Jiub's helmet, even while following) is taken away so the helmet goes back on.
 - mwpluginpatches (New Patches): carried items whose script has no variables (Bitter and Blighted's empty vials, `MW_BAB_RuinedScript`) drop their empty item data and stack.
