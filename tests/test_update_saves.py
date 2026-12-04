@@ -261,6 +261,58 @@ def test_pad_leaves_locals_alone_when_the_data_does_not_match_its_counts(bad):
     assert MS.pad_locals(subs, (2, 0, 0), (3, 0, 0)) is None
 
 
+def test_renumbering_takes_the_long_key_form_past_255():
+    """The other way across the boundary: a plugin added ahead moves a key from 255 to 256, so it widens to 8
+    bytes; one that stays at or below 255 keeps the short form."""
+    masters = [(f"P{i}.esp", 1) for i in range(1, 256)]                 # positions 1..255
+    data = tes3(masters) + cell("Here", [(struct.pack("<I", (255 << 24) | 5), b""),
+                                         (struct.pack("<I", (1 << 24) | 7), b"")])
+    now = [("New.esp", 1)] + masters                                        # everything moves up one
+    cur = {"loaded": {n.lower(): (n, n) for n, _s in now}, "sizes": {}, "deleted": set(), "counts": {},
+           "scriptfix": set(), "headers": {}}
+    new, did, _dropped = MS.repair(data, cur)
+    assert did["order"] == 1
+    cells = [b for _o, t, _f, b in MS.T.iter_records(new) if t == "CELL"]
+    keys = [b for n, b in MS.T.iter_subs(cells[0]) if n == "FRMR"]
+    assert keys == [struct.pack("<II", 256, 5), struct.pack("<I", (2 << 24) | 7)]
+    assert MS.repair(new, cur)[0] == new                               # done once: the same bytes again
+
+
+def test_locals_that_shrank_or_stayed_are_left_alone(tmp_path, monkeypatch):
+    """Padding trusts growth only: a script with fewer locals now (a mod update removed one) is reported and its
+    saved values untouched, even when --scriptfix rewrote it; equal counts are not a repair at all."""
+    monkeypatch.setattr(MS, "game_running", lambda: False)
+    df = game(tmp_path)
+    base_size = (df / "Base.esm").stat().st_size
+    p = tmp_path / "Saves" / "a.ess"
+    save(p, [("Base.esm", base_size)],
+         [cell("Here", [(struct.pack("<I", (1 << 24) | 1), sub("SCRI", z("grows")) + locals_(3, 0, 1)),
+                        (struct.pack("<I", (1 << 24) | 2), sub("SCRI", z("same")) + locals_(1, 0, 0))])])
+    before = MS.read_save(str(p))
+    cur = MS.current_state(order(df), str(df), str(tmp_path), set(before["locals"]))
+    a = MS.assess(before, cur)
+    assert a["other"] == ["grows"] and a["pad"] == [] and a["more"] == []     # 'same' is equal: not listed
+    MS.update_saves(order(df), str(df), str(tmp_path), 15)
+    after = MS.read_save(str(p))
+    assert after["locals"] == before["locals"]
+    cells = [b for _o, t, _f, b in MS.T.iter_records(p.read_bytes()) if t == "CELL"]
+    assert MS.T.first_sub(cells[0], b"SLSD") == b"\x01\x00" * 3
+
+
+def test_undo_refuses_a_zipped_original_that_was_changed(tmp_path, monkeypatch, capsys):
+    """The manifest keeps the original's hash: a zip whose copy no longer matches it is not restored."""
+    monkeypatch.setattr(MS, "game_running", lambda: False)
+    df = game(tmp_path)
+    p, _original = full_save(tmp_path, df)
+    MS.update_saves(order(df), str(df), str(tmp_path), 15)
+    repaired = p.read_bytes()
+    zp = next((tmp_path / "mwdialog_backup" / MS.SAVES_BACKUP).glob("update-saves-*.zip"))
+    with zipfile.ZipFile(zp, "w") as zf:
+        zf.writestr("a.ess", b"not the original")
+    assert MS.undo(str(tmp_path)) == 1
+    assert p.read_bytes() == repaired and "no longer matches" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("flag", ["--unscrew-saves", "--unfuq-saves"])
 def test_aliases(flag):
     assert m.parse_check_argv(["x", flag, "3"]).update_saves == "3"

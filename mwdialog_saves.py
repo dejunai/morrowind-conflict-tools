@@ -512,7 +512,7 @@ def write_save(path, data, backup, manifest):
         raise
     # the manifest names the save before it is replaced: a crash in between leaves undo a save that still matches
     # its original (skipped as unchanged), never a replaced save undo can't see
-    manifest[name] = {"repaired": sha(data), "mtime": st.st_mtime}
+    manifest[name] = {"repaired": sha(data), "original": sha(original), "mtime": st.st_mtime}
     with open(backup + ".json.tmp", "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=1)
     os.replace(backup + ".json.tmp", backup + ".json")
@@ -655,7 +655,7 @@ def undo(game_dir, log=print):
     run = os.path.join(root, runs[-1])
     with open(run + ".json", encoding="utf-8") as f:
         manifest = json.load(f)
-    put, kept = 0, []
+    put, kept, bad = 0, [], []
     with zipfile.ZipFile(run + ".zip") as z:
         for name, what in manifest.items():
             path = os.path.join(game_dir, "Saves", name)
@@ -667,9 +667,13 @@ def undo(game_dir, log=print):
             if not same:
                 kept.append(name)
                 continue
+            original = z.read(name)
+            if what.get("original") and sha(original) != what["original"]:      # older manifests have no hash
+                bad.append(name)
+                continue
             tmp = path + ".mwdtmp"
             with open(tmp, "wb") as f:
-                f.write(z.read(name))
+                f.write(original)
             os.replace(tmp, path)
             os.utime(path, (what["mtime"], what["mtime"]))
             put += 1
@@ -677,4 +681,6 @@ def undo(game_dir, log=print):
     log(f"--update-saves-undo: {put} save(s) put back from {run}.zip.")
     if kept:
         log(f"  Left as they are (saved over since; their originals stay in that zip): {names(kept)}")
-    return 0
+    if bad:
+        log(f"  Left as they are: the zipped original no longer matches the one taken: {names(bad)}")
+    return 1 if bad else 0
