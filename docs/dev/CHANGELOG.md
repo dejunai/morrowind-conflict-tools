@@ -43,6 +43,24 @@ this rule were tested after release and are marked post-release.
   installed load order. The December 3 Steam deployment generated data for 49 doors across 834 active plugins.
   The detailed log names the authored mod responsible when it can be identified, even if Cell Fixes carries
   the deletion forward. (c58e199)
+- Teleport Guard MCM: a "Doors that lead nowhere" switch, and a Doors list (100 a page) of the doors left in place:
+  grouped under the plugin that placed each door, then the door, then the plugin that removed its destination and
+  why the door stays (taking it out would leave a hole in the building). Script Repairs: one tab per kind of fix
+  ("Sound Fix", "Recursion Loop: Add/Remove Item"). (456bc66, 38262df)
+- mwcustomclasspersistence: the chargen name box starts with the previous character's name, and the birthsign
+  menu starts on the previous birthsign. (d2138a1)
+- mwpluginpatches: a "New Patches" heading on the first Patches page; a new patch stays there until it is tested in
+  game, then moves to its own page. (d2138a1)
+- mwpluginpatches Trainer Log: trainers Trainer Log does not name (added by other mods; 1,491 of 1,793 in a large
+  load order) answer the "Training - <skill>" topics of the three skills they teach, in Trainer Log's wording, from
+  their own skill and location. A trainer who would refuse you training (Elone until you join the Blades, low
+  disposition) answers none of them, Trainer Log's own lines included. (e9227c6, 7f8b9f7)
+- mwpluginpatches Animated Dialogue: when furniture or other people block the dialogue close-up and the camera
+  would end inside the speaker's head (cramped rooms such as The Dirty Anchor in Seyda Neen), it stays at the
+  player's view and turns to the speaker. (e9227c6)
+- mwpluginpatches SSQN (off by default): a button gives quests that have no SSQN icon one of SSQN's generic icons
+  when a plain word in the quest name says what it is about (Vampire, Bounty, Ring, Map, Letter...); the rest keep
+  the default icon. The guesses are kept and used at every start. (e38e2e3)
 - The checker reports malformed pathgrids, broken placed-door destinations, missing NPC class/race/faction/spell
   links, and height differences along adjacent winning LAND records. See the [December 3 repair follow-up](RECORD_REPAIR_FOLLOWUP.md)
   for the findings still open in the Steam load order. (2053332)
@@ -102,6 +120,15 @@ this rule were tested after release and are marked post-release.
   listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
 
 ### Changed
+- mwconsole: the snippet fields and the Add button on the Developer tab are greyed out until user script commands
+  are turned on. (38262df)
+- mwcriminal: only doors and containers can go on the locking blacklist; anything else already on it is taken off
+  at start. (027a075)
+- `--full` started from the batch file closes on its own after a clean run (the "Press Enter" pause stays when there
+  is something to read), and ends with a line recommending `--update-saves` when saved games exist. (1f19918, 877480d)
+- deploy.py refuses while a conflict tool is running from the target (it would load new modules mid-run). The
+  "is Morrowind running?" check before writing saves or MWSE core files, and deploy's check, are one helper now, and
+  when Windows can't list running programs they count the game as running instead of writing. (36256a6)
 - Asset scans reuse relative paths and find empty folders that need ASCII renames during the same walk.
   The plugin read cache tracks its byte total as files are loaded, replaced, or evicted. (afae413)
 - Routine MWSE suite messages go to the suite and module logs. Errors remain visible in `MWSE.log`. (d812087)
@@ -143,7 +170,7 @@ this rule were tested after release and are marked post-release.
 ### Fixed
 - Doors leading to an interior whose name ends in a space ("Impenni ", "Hawia Egg Mine, Chambers ") were listed as
   leading nowhere, and Teleport Guard removed or blocked them: the check stripped the door's destination but not
-  the cell's name. 46 working doors in a large load order.
+  the cell's name. 46 working doors in a large load order. (505aee6)
 - `--full` works on the plugins in Data Files now: its reset step takes out of the load order the plugins that are
   gone (a mod uninstalled in Vortex), instead of stopping the run on a file it can't read. When `--full` does stop
   mid-run, it names the unfixable error(s) and says the report's other errors are ones its last `--fix` repairs (our
