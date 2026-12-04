@@ -122,6 +122,9 @@ this rule were tested after release and are marked post-release.
   listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
 
 ### Changed
+- luafix: the `report-high` confidence is now `report-serious`. Those findings (G5 file I/O every frame, H1 handler
+  registered inside a handler, H2 timer restarted without its handle, G7 per-frame rayTest without maxDistance) have
+  no safe automatic repair, so no `--level` patches them; "high" read as if they would be fixed.
 - mwconsole: the snippet fields and the Add button on the Developer tab are greyed out until user script commands
   are turned on. (38262df)
 - mwcriminal: only doors and containers can go on the locking blacklist; anything else already on it is taken off
@@ -170,6 +173,9 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- An MWSE update run by hand (MWSE-Update.exe, not through MWManager) wiped the MWSE core patches (KB3/KB4) and
+  tidy said nothing to do. Tidy now remembers `mwse-version.txt`; when it changes, the plan says so and `--apply`
+  re-applies the core patches.
 - Doors leading to an interior whose name ends in a space ("Impenni ", "Hawia Egg Mine, Chambers ") were listed as
   leading nowhere, and Teleport Guard removed or blocked them: the check stripped the door's destination but not
   the cell's name. 46 working doors in a large load order. (505aee6)
