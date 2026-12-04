@@ -158,7 +158,7 @@ local function onMenuMessage(e)
     local text = msgElem.text:lower()
 
     -- MCA questionnaire
-    if config.mcaEnabled and config.isMcaActive() and (text:find("morrowind comes alive") or text:find("mca")) then
+    if config.mcaEnabled and config.isMcaActive() and text:find("morrowind comes alive", 1, true) then   -- MCA's own boxes all name it; a bare "mca" caught other mods' boxes
         if text:find("welcome to morrowind comes alive") then
             local btn1 = e.element:findChild(tes3ui.registerID("MenuMessage_button_1"))
             if btn1 then

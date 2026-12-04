@@ -648,8 +648,9 @@ local function stepNowPlaying()
     local budget = NOW_PER_STEP
     local q = sc.query                       -- one params table for every check (no garbage per call)
     while budget > 0 and sc.i <= #sc.refs do
-        local r = sc.refs[sc.i]
+        local h = sc.refs[sc.i]
         sc.i = sc.i + 1
+        local r = h and h:valid() and h:getObject()   -- a cell change mid-scan unloads some of them
         budget = budget - #sc.sounds
         if r and r.object then
             for _, snd in ipairs(sc.sounds) do
@@ -699,6 +700,7 @@ local function startNowPlaying(reason)
     end
     table.sort(refs, function(a, b) return a.position:distance(p) < b.position:distance(p) end)
     table.insert(refs, 1, tes3.player)
+    for i, r in ipairs(refs) do refs[i] = tes3.makeSafeObjectHandle(r) end
     nowScan = { sounds = sounds, refs = refs, i = 1, found = 0, from = p:copy(), query = {} }
     log("NOW PLAYING (%s): checking %d sounds on you and %d objects within %d units",
         reason, #sounds, #refs - 1, NOW_RANGE)

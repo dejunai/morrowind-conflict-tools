@@ -92,7 +92,7 @@ local psCategory = interface:createCategory(string.format("Privileges & Services
 
 psCategory:createYesNoButton({
     label = "Enable Privileges & Services Fixes",
-    description = "Fixes the screen getting stuck black when Privileges & Services' guards act inside interiors added by other mods, and hides the stray '(target)' topic on ordinary NPCs. Needs a restart.",
+    description = "Fixes the screen getting stuck black when Privileges & Services' guards act inside interiors added by other mods, and hides the stray '(target)' topic on ordinary NPCs. While companions warp to you (Companions tab, or Attend Me), the 'scout's services' topic, P&S's way of taking a companion along on a scout's trip, is hidden too. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "pAndSFixesEnabled", table = config }),
 })
 
@@ -340,6 +340,51 @@ posedSittersCategory:createOnOffButton({
         .. "Morrowind Comes Alive's own sitters are handled by its Bar Sitters patch. No mod's files are edited. "
         .. "Restart after changing this setting.",
     variable = mwse.mcm.createTableVariable({ id = "posedSittersEnabled", table = config }),
+})
+
+local plantLightsCategory = newPatches:createCategory(string.format("Graphic Herbalism: Plant Lights Dim as You Pick%s",
+    getStatusText(config.isGraphicHerbalismActive())))
+plantLightsCategory:createOnOffButton({
+    label = "Dim a glowing group's light with each pick",
+    description = "Glowing mushrooms, kwama eggs and other glowing plants are lit by one hidden light per group. "
+        .. "Each plant you pick dims that light by its share: pick 1 of 3 and it keeps 2/3, pick them all and it "
+        .. "goes out; it comes back as they grow again. A plant you can't reach (inside a tree) keeps only its own "
+        .. "small share. Which plants glow is worked out from the game data the first time (a few seconds) and again "
+        .. "after the load order changes. Replaces Harvest Lights: turn Harvest Lights off, or this stays off. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "plantLightsEnabled", table = config }),
+})
+
+local jiubNoteCategory = newPatches:createCategory(string.format("Friends & Frens: Jiub's Journal Note%s",
+    getStatusText(config.isFriendsAndFrensActive())))
+jiubNoteCategory:createOnOffButton({
+    label = "Journal note when Jiub joins",
+    description = "Jiub's quest says to talk to him and then stays there until twenty cliff racers are dead and you "
+        .. "ask him about cliff racers, which nothing tells you. When he joins you, one journal entry says so. It is "
+        .. "an entry of its own, not a new stage of his quest. Friends & Frens' files are not edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "jiubJoinedNoteEnabled", table = config }),
+})
+
+local statDamageCategory = newPatches:createCategory(string.format("UI Expansion: Damaged Stats in Tooltips%s",
+    getStatusText(config.isUIExpansionActive())))
+statDamageCategory:createOnOffButton({
+    label = "List damage in attribute and skill tooltips",
+    description = "UI Expansion's tooltip for an attribute or skill lists the spells raising or lowering it, and "
+        .. "shows nothing when none are active. Damage (from a disease, trap or creature) stays after its spell "
+        .. "ends, so a red stat showed no reason. Any difference the listed spells don't explain is added as a "
+        .. "Damaged line. UI Expansion's files are not edited. Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "uiExpansionStatDamageEnabled", table = config }),
+})
+
+local intruderKeyholderCategory = newPatches:createCategory("Intruder: Keyholders Are Welcome")
+intruderKeyholderCategory:createOnOffButton({
+    label = "No trespassing where you hold a key",
+    description = "Intruder makes anyone in a house, shop or quarters at night a trespasser, even with a key the "
+        .. "owner gave you. While you carry a key that opens a door in the room you are in, Intruder leaves you alone "
+        .. "there. The room is not added to Intruder's saved blacklist. Intruder's files are not edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "intruderKeyholderEnabled", table = config }),
 })
 
 -- SECTION 12: TRAINER LOG

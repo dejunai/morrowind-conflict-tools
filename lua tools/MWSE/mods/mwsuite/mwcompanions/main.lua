@@ -230,8 +230,11 @@ local function plannerState(mob)
         get(function() return mob.activeAI end))
 end
 
+-- no planner at all is a mobile being taken down as its cell unloads (2026-12-04: Jiub, collapsed, left behind),
+-- not a lost package: it counts as having one, so it is neither reported nor given a follow
 local function hasPackage(mob)
-    local ok, p = pcall(function() return mob.aiPlanner and mob.aiPlanner:getActivePackage() end)
+    if not mob.aiPlanner then return true end
+    local ok, p = pcall(function() return mob.aiPlanner:getActivePackage() end)
     return not ok or p ~= nil
 end
 
@@ -320,18 +323,40 @@ local function note(mob, what)
     if #history > HISTORY then table.remove(history, 1) end
 end
 
+-- companions following the player, kept in the save so Warp Now finds them in cells that aren't loaded
+local function known()
+    local data = tes3.player.data
+    data.mwcompanionsKnown = data.mwcompanionsKnown or {}
+    return data.mwcompanionsKnown
+end
+
 local function watchFollowers(list)
     for _, f in ipairs(list) do
         if f.kind == 2 and hasPackage(f.mobile) then
             local ref = f.mobile.reference
             if not watched[ref.id] then watched[ref.id] = tes3.makeSafeObjectHandle(ref) end
             if ref.data and not ref.data.mwcompanionsFollowed then ref.data.mwcompanionsFollowed = true end
+            known()[ref.id] = true
+        end
+    end
+    -- one seen loaded and not following (told to wait, dismissed, dead) is no longer one to bring back
+    for id in pairs(known()) do
+        local ref = tes3.getReference(id)
+        local mob = ref and ref.mobile
+        if not ref or ref.disabled or (mob and (mob.isDead or (core.followerKind(mob) == 0
+                and not (ref.data and ref.data.mwcompanionsCollapsed)))) then
+            known()[id] = nil
         end
     end
     for id, handle in pairs(watched) do
         local ref = handle:valid() and handle:getObject()
         local mob = ref and ref.mobile
-        if not mob or mob.isDead then
+        if mob and mob.isDead then
+            -- a companion that should have been knocked out died (Jiub, 2026-12-04, cause unknown)
+            watched[id] = nil
+            logInfo("[%s] %s, a following companion, died. What happened to companions before it (oldest first):"
+                .. "%s  %s", NAME, idOf(mob), "\n", #history > 0 and table.concat(history, "\n  ") or "(nothing noted)")
+        elseif not mob then
             watched[id] = nil
         elseif not hasPackage(mob) then
             watched[id] = nil
@@ -383,6 +408,34 @@ local function sweep()
     end
 end
 
+-- Warp Now (Mod Config button): every companion known to follow the player, loaded or not, knocked out or not, that
+-- is in another cell or beyond the warp distance is brought behind the player. A stop-gap for one left where the
+-- player can't go back; a knocked-out one gets up a few seconds after it arrives (its mobileActivated re-arms it).
+-- Asked for in the menu, done when the menu closes.
+local warpPending = false
+
+local function warpNow()
+    if not tes3.player then return 0 end
+    local p = tes3.player
+    local far = {}
+    for id in pairs(known()) do
+        local ref = tes3.getReference(id)
+        local mob = ref and ref.mobile
+        if ref and not ref.disabled and not (mob and mob.isDead)
+            and (core.cellsApart(ref, p) or ref.position:distance(p.position) > config.warpDistance) then
+            far[#far + 1] = ref
+        end
+    end
+    for i, ref in ipairs(far) do
+        local pos = core.warpSpot(i, #far, p.position, p.facing)
+        local ok = pcall(tes3.positionCell, { reference = ref, cell = p.cell, position = pos,
+            orientation = p.orientation:copy() })
+        if not ok then ref.position = pos end
+    end
+    tes3.messageBox("%d companion(s) brought to you.", #far)
+    return #far
+end
+
 local function restartTick()
     if tick then tick:cancel() end
     tick = nil
@@ -392,18 +445,58 @@ local function restartTick()
     end
 end
 
--- collapse instead of death: health back, knocked out, waiting where it fell, then following again
+local DOWN_HEALTH = 10000
+
+-- collapse instead of death: health back, knocked out, waiting where it fell, then following again (one told to
+-- wait goes on waiting)
+-- the follow or escort order it had, so getting up gives that back (an escort keeps its destination)
+local function orderToKeep(mob)
+    local ok, keep = pcall(function()
+        local p = mob.aiPlanner:getActivePackage()
+        if not p or (p.type ~= tes3.aiPackage.follow and p.type ~= tes3.aiPackage.escort) then return nil end
+        local d, c = p.destination, p.destinationCell
+        local k = { escort = p.type == tes3.aiPackage.escort or nil, duration = p.duration, cell = c and c.id }
+        if d and (d.x ~= 0 or d.y ~= 0 or d.z ~= 0) then k.x, k.y, k.z = d.x, d.y, d.z end
+        return k
+    end)
+    return ok and keep or nil
+end
+
+local function giveOrderBack(ref, keep)
+    keep = keep or {}
+    local p = { reference = ref, target = tes3.player, duration = keep.duration, cell = keep.cell }
+    if keep.x then p.destination = { keep.x, keep.y, keep.z } end
+    if keep.escort and p.destination then tes3.setAIEscort(p) else tes3.setAIFollow(p) end
+end
+
 local function collapse(mob, attacker)
     local ref = mob.reference
+    -- told to wait: not following, or an Attend Me companion it told to stay
+    local waiting = not core.isFollower(mob)
+        or (core.isAttendMeCompanion(ref) and not core.isAttendMeActivelyFollowing(mob))
+    local keep = not waiting and orderToKeep(mob) or nil
     note(mob, "collapsed instead of dying (combat stopped, wander, fatigue -16000)")
+    -- health far out of reach while down (user, 2026-12-04): anything that slips past the blocked hits can't kill
+    -- it; fatigue keeps it down, and getting up sets the collapse health
+    mob.health.current = DOWN_HEALTH
+    -- every enemy on it turns to the player, not only the one that struck (Jiub, 2026-12-04: a second ghost kept
+    -- hitting him while he was down, and he died)
+    local foes = {}
+    if attacker then foes[1] = attacker end
+    for _, a in ipairs(mob.hostileActors or {}) do foes[#foes + 1] = a end
     mob:stopCombat(true)
-    mob.health.current = math.max(1, mob.health.base * config.collapseHealth / 100)
-    if attacker and attacker ~= tes3.mobilePlayer and attacker.actionData and attacker.actionData.target == mob then
-        attacker.actionData.target = tes3.mobilePlayer
+    for _, a in ipairs(foes) do
+        if a ~= tes3.mobilePlayer and a.actionData and a.actionData.target == mob then
+            a.actionData.target = tes3.mobilePlayer
+        end
     end
     -- off the follow package, or the engine moves the unconscious follower through the next door
     tes3.setAIWander({ reference = ref, idles = { 40, 0, 0, 0, 0, 0, 0, 0 }, reset = true })
-    if ref.data then ref.data.mwcompanionsCollapsed = true end
+    if ref.data then
+        ref.data.mwcompanionsCollapsed = true
+        ref.data.mwcompanionsCollapsedWaiting = waiting or nil
+        ref.data.mwcompanionsCollapsedOrder = keep
+    end
     mob.fatigue.currentRaw = -16000
     timer.start({ type = timer.simulate, duration = config.collapseSeconds, callback = "mwcompanions:recover",
         data = { id = ref.id } })
@@ -423,14 +516,20 @@ end
 local function recover(e)
     local ref = collapsedRef(e.timer.data.id)
     if not ref or not (ref.data and ref.data.mwcompanionsCollapsed) then return end
-    if not ref.mobile then   -- in a cell that isn't loaded: try again later
+    -- in a cell that isn't loaded: try again later; the player goes back for it, it is not warped (user, 2026-12-04)
+    if not ref.mobile then
         timer.start({ type = timer.simulate, duration = 10, callback = "mwcompanions:recover", data = e.timer.data })
         return
     end
-    if ref.data then ref.data.mwcompanionsCollapsed = nil end
-    note(ref.mobile, "got up after collapsing (fatigue restored, follow given)")
+    local waiting, keep = ref.data.mwcompanionsCollapsedWaiting, ref.data.mwcompanionsCollapsedOrder
+    ref.data.mwcompanionsCollapsed, ref.data.mwcompanionsCollapsedWaiting = nil, nil
+    ref.data.mwcompanionsCollapsedOrder = nil
+    local h = ref.mobile.health
+    h.current = math.max(1, math.min(h.current, h.base * config.collapseHealth / 100))
+    note(ref.mobile, waiting and "got up after collapsing (fatigue restored, still waiting)"
+        or "got up after collapsing (fatigue restored, its follow or escort order given back)")
     ref.mobile.fatigue.currentRaw = ref.mobile.fatigue.base
-    tes3.setAIFollow({ reference = ref, target = tes3.player })
+    if not waiting then giveOrderBack(ref, keep) end
 end
 
 -- the recovery timer is not always in the save (2026-12-01: Jiub's saves kept the collapsed mark but no timer, and
@@ -495,43 +594,57 @@ local function soulTrapping(attacker, target)
         and tes3.isAffectedBy({ reference = target.reference, effect = tes3.effect.soultrap })
 end
 
+-- a hit on a protected actor is blocked outright: zeroing only a positive damage let spell damage through (Jiub,
+-- 2026-12-04: ancestral ghosts' splash spells killed him while he was down)
+local function stopHit(e)
+    e.damage = 0
+    e.block = true
+end
+
 local function onDamage(e)
     if not config.enabled then return end
     local mob, attacker = e.mobile, e.attacker
-    if e.damage and e.damage ~= 0 then note(mob, string.format("damaged %.0f by %s", e.damage, idOf(attacker))) end
+    if e.damage and e.damage ~= 0 then
+        note(mob, string.format("damaged %.0f by %s (%s, health %.0f, follower kind %d)", e.damage, idOf(attacker),
+            tostring(e.source), mob.health.current, core.followerKind(mob)))
+    end
+    -- friendly fire first: a lethal hit from the player or another follower is cancelled, not turned into a collapse
+    if config.noFriendlyFire and attacker and not e.magicSourceInstance and e.damage > 0
+        and core.areFriends(mob, attacker) and not soulTrapping(attacker, mob) then
+        e.damage = 0
+        mob.friendlyFireHitCount = 0
+        if mob.actionData and mob.actionData.target == attacker then mob:stopCombat(true) end
+        return
+    end
     local data = mob.reference.data
     if config.escortProtection and mob ~= tes3.mobilePlayer then
         if downed[mob.reference.id] then
-            if e.damage > 0 then e.damage = 0 end
+            stopHit(e)
             return
         end
         local h = mob.health
         if (h.current - math.abs(e.damage) <= 0 or (e.magicSourceInstance and h.normalized < 0.5))
             and core.isEscort(mob) then
-            if e.damage > 0 then e.damage = 0 end
+            stopHit(e)
             knockDownEscort(mob, attacker)
             return
         end
     end
     if config.resilient and mob ~= tes3.mobilePlayer then
         if data.mwcompanionsCollapsed then
-            if e.damage > 0 then e.damage = 0 end
+            stopHit(e)
             return
         end
         local h = mob.health
         -- magic damage can't be blocked here, so a magic hit collapses at half health (as Smart Companions did)
+        -- a companion told to wait is still the player's (user, 2026-12-04: Jiub died waiting in a tomb)
         if (h.current - math.abs(e.damage) <= 0 or (e.magicSourceInstance and h.normalized < 0.5))
-            and core.isFollower(mob) then
-            if e.damage > 0 then e.damage = 0 end
+            and (core.isFollower(mob) or core.companionVar(mob.reference) == 1
+                or core.isAttendMeCompanion(mob.reference)) then
+            stopHit(e)
             collapse(mob, attacker)
             return
         end
-    end
-    if config.noFriendlyFire and attacker and not e.magicSourceInstance and e.damage > 0
-        and core.areFriends(mob, attacker) and not soulTrapping(attacker, mob) then
-        e.damage = 0
-        mob.friendlyFireHitCount = 0
-        if mob.actionData and mob.actionData.target == attacker then mob:stopCombat(true) end
     end
 end
 
@@ -677,7 +790,13 @@ event.register(tes3.event.initialized, function()
                 tostring(e.dialogue and e.dialogue.id), (e.command:gsub("%s+", " ")):sub(1, 120)))
         end
     end)
-    event.register(tes3.event.menuExit, function() timer.delayOneFrame(refollowAll) end)   -- after a dialogue
+    event.register(tes3.event.menuExit, function()
+        timer.delayOneFrame(refollowAll)   -- after a dialogue
+        if warpPending then
+            warpPending = false
+            warpNow()
+        end
+    end)
     core.rebuildPluginLists()
     readAttendMeHotkey()
     if config.enabled then warnOverlaps() end
@@ -702,4 +821,5 @@ event.register("mwcompanions:changed", function()
     readAttendMeHotkey()
     restartTick()
 end)
+event.register("mwcompanions:warpNow", function() warpPending = true end)
 event.register(tes3.event.modConfigReady, function() require("mwcompanions.mcm") end)

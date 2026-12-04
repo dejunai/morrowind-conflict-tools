@@ -395,6 +395,9 @@ function this.onIconMouseClick(e)
 end
 
 function this.hookWorld(world)
+    local ok, done = pcall(world.getLuaData, world, "mwppMapTravel")   -- once per map, not on every update
+    if ok and done then return end
+    pcall(world.setLuaData, world, "mwppMapTravel", true)
     world:registerBefore(uiEvent("mouseDown"), this.onWorldMouseDown, this.PRIO_FIRST)
     world:registerBefore(uiEvent("mouseClick"), this.onWorldMouseClick, this.PRIO_FIRST)
     world:registerBefore(uiEvent("mouseDown"), this.onWorldMouseDownLast, this.PRIO_LAST)

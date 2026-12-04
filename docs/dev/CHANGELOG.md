@@ -24,6 +24,39 @@ this rule were tested after release and are marked post-release.
 Tests: 3.15 2584 passed, 43 skipped; 3.9 2621 passed, 6 skipped (also in mwdialog_version.TESTED).
 
 ### Added
+- mwexitguard: "Exit saves to keep" slider (1 to 100, default 35). After each exit save is written, the oldest
+  `exitsave_*.ess` files past that count are deleted; other saves are never touched.
+- mwpluginpatches `plantLights` (New Patches, on with Graphic Herbalism): each hidden plant-group light dims by the
+  share of its glowing plants still unpicked, so every pick counts and an unreachable plant keeps only its share.
+  Which plants glow comes from the game data (108 kinds over this load order, against about 35 in Harvest Lights'
+  list), scanned once per load order. Adds no lights. Replaces Harvest Lights, and stays off while it is on.
+  Plan and scan results: docs/dev/PLANT_LIGHTS_PLAN.md.
+- mwconsole: while the console is open (and completion is on), a game action bound to Tab is not run, so Tab
+  completes without the HUD or menus toggling behind the console.
+- mwcompanions: a companion told to wait (wander package, its script's `companion` = 1, or an Attend Me
+  companion) is knocked out by a killing blow like a follower, and goes on waiting when it gets up (Jiub died
+  waiting in Thelas Ancestral Tomb). Every enemy targeting a companion that goes down now turns to the
+  player, not only the one that struck (a second ancestral ghost kept hitting Jiub while he was down). A hit on a protected companion or escort is
+  now blocked outright (`e.block`), not only zeroed when positive, so spell and splash damage no longer gets
+  through, before or after they go down. A companion down has 10000 health until it gets up (then the collapse
+  health), so nothing that slips past can kill it. A watched companion's death is logged with its last hits, each with source,
+  health and whether it was following.
+- mwpluginpatches `uiExpansionStatDamage` (New Patches, on with UI Expansion): a red attribute or skill lowered by
+  damage that outlived its spell (no active effect) showed no reason, as UI Expansion hides its tooltip part when no
+  spell is listed. The unexplained difference is added as a Damaged line and the part is shown.
+- mwpluginpatches `jiubJoinedNote` (New Patches, on with Friends & Frens): Jiub's quest says "talk to him" and
+  then waits, unannounced, for twenty cliff racer kills and a question about cliff racers. Once he follows while
+  the quest is at 1, one journal entry says so (an entry of its own; Lua can't add a stage to a plugin's quest).
+- mwpluginpatches `pandsfixes`: Privileges & Services' "scout's services" topic (companions asking to come along on
+  a scout's trip) is hidden while mwcompanions' warp, or Attend Me's, brings companions to the player anyway.
+- mwpluginpatches `intruderKeyholder` (New Patches, on by default, needs Intruder): while you carry a key that
+  opens a door in the interior you are in, Intruder does not treat you as a trespasser there (Seyda Neen Coast
+  Guard Quarters, with the captain's attic key, was attacked at 19:00). The cell goes on Intruder's blacklist in
+  memory only: taken out while a menu is open and when you leave, so Intruder's settings never keep it.
+- mwcompanions **Warp Now** (Following, a button): when the menu closes, every companion seen following you who is
+  in another cell or beyond the warp distance, knocked out or not, is brought behind you; they are kept in the save
+  (`tes3.player.data.mwcompanionsKnown`), dropped once seen not following. A companion whose cell is unloading is
+  no longer reported as having lost its AI package.
 - mwpluginpatches seated NPCs (New Patches, on by default, MCA not needed): an NPC with its own animation whose
   live pose is sitting on a chair (pelvis 20-65 units up, a knee level with it, so not standing, kneeling or on
   the floor) and with no seat under its pelvis is moved onto the nearest free stool, chair or bench on its floor,
@@ -38,8 +71,8 @@ Tests: 3.15 2584 passed, 43 skipped; 3.9 2621 passed, 6 skipped (also in mwdialo
 - mwconsole: a user snippet can have a key. Set it in the Add form or under Developer > Snippet keys; it runs
   the snippet on an exact match in a loaded game, never while typing or in a menu (like the quick toggle keys).
   The key is kept with the snippet in user_commands.json. Tested in game.
-- Exit Guard: **Save Before Exiting** (off by default) saves as "Exit Save" (`exitsave.ess`) before every Exit Guard
-  exit (Exit button, Alt+F4). A save a handler holds or blocks (Save Guard while the world settles, WBSR during
+- Exit Guard: **Save Before Exiting** (off by default) saves as "Exit Save (date time)" (`exitsave_<date-time>.ess`,
+  a new file each time, so earlier exit saves are kept) before every Exit Guard exit (Exit button, Alt+F4). A save a handler holds or blocks (Save Guard while the world settles, WBSR during
   a song) asks "Exit without saving / Cancel" instead of quitting unsaved.
 - `--update-saves [N|all]` brings the 15 most recent saves (or N, or all) up to date after a run changed the load
   order: renamed patches (MWSoundFix to MWScriptFix) are renamed in the save, plugin sizes updated, the save's changes
@@ -139,8 +172,21 @@ Tests: 3.15 2584 passed, 43 skipped; 3.9 2621 passed, 6 skipped (also in mwdialo
   surface within 12 units of its old height, with room above and clear of everything near it; with no such
   spot it stays. Items already moved from where their mod put them are left alone; switched off or no longer
   listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
+- mwcollide Mod Config: a "Clipping Items List" tab, paged like the Doubled Objects List, lists the items
+  "Move clipping items aside" works on (the data file's `spread` part, by plugin and cell, each with the
+  unrelated object it may clip). The Doubled Objects List leaves out any object that is also there
+  (`mwcollide.spread.splitLists`), so the two lists never repeat each other.
 
 ### Changed
+- `--full` speed, same results: the plugin read cache (256 MB) no longer drops the oldest file to make room.
+  Every step reads the load order in the same order, so with more plugins than fit (706 MB active on the test
+  install) the oldest-out cache dropped each file just before the next step wanted it, and got no hits. Now it
+  fills once and keeps what it has (the big masters first), so about a third of the bytes come from memory after
+  the first step (simulated on that load order, not timed). The error check before the auto-merge also scans
+  once: the errors it counts are classified as fixable or not from that same scan, not a second one. The reset
+  step turns plugins back on without starting a nested run. With `--yes`, an auto-merge byte for byte the one
+  the last run built (sha256 in `mwdialog_merged_built.txt`) is used again without its before/after error check,
+  two scans of the whole load order; with `--yes` that check never changed what is applied.
 - mwpluginpatches Ruins'n'Relics: on a new game the Old Journal goes into the inventory of Oris Palius
   (`rnr_dead_npc`), the dead man the mod places north of Seyda Neen, whose journal it is, once his reference loads.
   The book has no script, so QuickLoot takes it like the loot menu does. Without him it still goes on the census
@@ -196,6 +242,73 @@ Tests: 3.15 2584 passed, 43 skipped; 3.9 2621 passed, 6 skipped (also in mwdialo
   to pick between); the summary says so.
 
 ### Fixed
+- Release review (2026-12-04): `--dry-run` with `--restore`, `--restore-dates`, `--restore-unused`,
+  `--clean-up-undo`, `--longpaths-undo`, `--merge-plan` or `--update-saves-undo` ran the real action; these have
+  no preview and are now refused (exit 2, nothing changed). `--play --dry-run` on its own no longer deploys the
+  Lua suite and starts the game.
+- `--update-saves` re-sorted a split `[Exact]` group (`--sort --yes`, plugin dates changed) before it could refuse;
+  it now refuses with "Run --sort first" and writes nothing. `--update-saves-undo` skips that check.
+- `--update-saves`: a plugin cut short (a partial record header, or a record past the end of the file) passed for a
+  complete scan, so objects it defines were taken out of saves as gone; it now counts as unreadable and nothing is
+  taken out as a lost object or script. An unreadable BSA no longer proves a mesh gone (no meshless objects are
+  taken out). A FRMR of other than 4 or 8 bytes fails only its own save (named; the rest go on; exit 1) instead of
+  stopping the batch with `struct.error`.
+- `--play` with no `mwdialog_load_order.txt` and no Morrowind.ini crashed (`TypeError`); it now refuses (exit 2).
+- Double-clicking `mwdialog_check.bat` now runs `--dry-run`, so it really changes nothing (its start-up checks could
+  repair a cut-off INI or re-sort a split group).
+- `release.py` checks the zip it built holds one `conflict-tools/` tree; `python release.py --check ZIP` checks a
+  zip repackaged by hand (the 0.97-beta upload held a second `conflict-tools-v0.97-beta/conflict-tools/` tree).
+- README: how to update (extract over the folder; never delete its `backups\`, `plans\`, `generated\`); the GUI is
+  marked source checkout only.
+- --fix no longer tells you to activate its patches yourself or to load the placeholder patch LAST:
+  --fix puts them in the load order and --sort places them (the placeholder patch loads before the
+  script fixes and the Multipatch). The merge and Multipatch messages say the same. (2026-12-04)
+- luafix KB54: Keep This 2.13 no longer crashes on its mark key (F4). It read the item data of every
+  inventory tile it had drawn, and data the game had freed since (a stack used up or merged) crashed it
+  after a long hang. It now rebuilds the open menus' tiles instead. Run luafix to apply. (2026-12-04)
+- MWSE Lua suite (from Copilot's review; not tested in game):
+  - mwpluginpatches: plugin- and object-based defaults (MCA, Coast Guard, Ysmir, Friends & Frens, Lost Heir,
+    Trainer Log, Kill Merta, Semperio...) are filled again on `initialized`; at file load the game data isn't
+    there yet, so they could read as off, and the first settings save kept that.
+  - mwdialogtrace: the "log topic population" switch is saved (it reset at every start).
+  - mwcompanions: a follower a few steps away across an outdoor cell border no longer warps; different cells
+    count only when one is an interior (warp, Warp Now and the engage range). Friendly fire is checked before a
+    collapse, so a lethal hit from the player or another follower is cancelled instead of knocking the follower
+    out. Getting up gives back the follow or escort order the companion had (an escort keeps its destination),
+    and an Attend Me companion told to wait goes on waiting.
+  - mwpluginpatches `jiubDelay`: the post-census count starts again after a second load in the same session.
+  - mwpluginpatches `potionDrinkSound`: the game's Drink sound (a `tes3sound`, not a table) is recognised, so the
+    gulp is no longer doubled.
+  - mwconsole: in the plain console (no UI Expansion) a vanilla function name (`set`, `position`, `unlock`,
+    `coc`...) goes to the game, not to the suite's command of the same name. `coc("Balmora, Guild of Mages")`
+    keeps the comma inside quotes. `emptyinventory` on an object with no inventory says so instead of erroring.
+  - mwcriminal: a door opened by knocking stays open for the player only while they are in its cell or behind
+    it; going anywhere else (or loading) ends that, so evening locking applies to it again. The old saved flag is
+    cleared. Optional mods (Attend Me, Stealth Overhaul) are looked up once, and Intruder's "household dead"
+    check is kept a second per cell. The Blacklist is now added to with a key, Shift+K by default ("Blacklist
+    key" in its settings), on the door or container under the crosshair: Shift+activate blacklisted chests the
+    player only ran up to, Shift being the run key. Key binds match their modifiers exactly, so the inspector's
+    K no longer also fires on Shift+K. "Never locked inside" leaves an exit locked when its lock needs a key or
+    the door has its own script (a jail cell, a quest door); plain locks and mwcriminal's own evening lock still open.
+  - mwteleportguard: a dialogue result with two PositionCell lines takes the player to the last one.
+  - mwpluginpatches `ysmirShield`: when a fight ends only the patch's own Shield spell is ended, not a Shield the
+    Nord cast himself.
+  - mwpluginpatches `autoStartup`: only message boxes naming Morrowind Comes Alive are answered (a bare "mca"
+    matched other mods' boxes).
+  - mwpluginpatches `mapFastTravel`: the world map's click handlers are added once per map, not on every update.
+  - mwhangwatch: the now-playing scan holds safe handles, so a cell change mid-scan can't reach an unloaded object.
+  - Metadata: mwpluginpatches and mwwarnsuppression used `author =`; they and three others credited
+    "Antigravity" or "MWSE Team". All now `authors = ["dej (dejunai)"]`.
+- `--update-saves` (from Copilot's review): plugin names are written in `--encoding` with the safe fallback, not
+  strict cp1252 (a name outside it stopped the run); refused (exit 2) when no plugin from Morrowind.ini's list is
+  found, instead of fitting saves to the tools' own order; exits 1 when any save couldn't be read or repaired, not
+  only when all failed; reports `.mwdtmp` files left in `Saves`, and undo says a save the run never replaced was
+  never replaced (not "saved over since"); the save header's record count drops with the records taken out; two
+  runs in the same second get separate backups (`-2`), so the second no longer overwrites the first's undo record.
+  Saves are fitted to the order the game loads (Morrowind.ini's active plugins by date, masters first), not to the
+  ini's listed order, which can differ on an install these tools never sorted; a listed plugin missing from Data
+  Files is refused instead of skipped (its scripts and objects looked gone and were taken out). The docs say to
+  start with `--dry-run` on such an install.
 - luafix --core-only reported a file that already has every part of a Known Bugs fix, with no header (KB29 on
   Dynamic Object Replacer, repaired by hand before luafix), as "MWSE fixed or changed this file". It now says
   "already fixed"; the status stays no-match ("already-patched" still means our header).
@@ -265,6 +378,9 @@ Tests: 3.15 2584 passed, 43 skipped; 3.9 2621 passed, 6 skipped (also in mwdialo
   first coloured the list, and greys the row only once that response has been heard. A conversation that moves a
   quest on (Caius Cosades's orders) changes a topic's response, so asked topics stayed amber while others greyed.
   The kept response is now cleared before each refresh, so UI Expansion looks up the current one.
+- mwpluginpatches UI Expansion topics: Background stayed amber for good with Djangos Dialogue. Its responses run
+  ClearInfoActor (to stay out of the journal), which also wipes the heard mark UI Expansion checks. Such a response is
+  now remembered once heard (its id, in the save), and its row is greyed a frame after UI Expansion colours it.
   (0264313, changelog 6502e6e)
 - Cell Fixes: a rebuilt interior's lighting/fog (AMBI) and water height are the winner's, written out in the
   patch's CELL head. Before, the head was copied from the last plugin other than the loser; when that head had

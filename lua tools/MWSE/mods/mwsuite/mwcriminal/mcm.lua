@@ -11,8 +11,8 @@ local template = mwse.mcm.createTemplate({ name = "mwcriminal", onClose = save }
 local page = template:createSideBarPage({
     label = "Settings",
     description = "Sneaking, theft and door locks in one mod. Before turning a switch on, turn off the original mod "
-        .. "it replaces (named in each description). Shift+activate on a door or container adds it to the "
-        .. "Blacklist, and mwcriminal leaves it alone after that (anything else activates as usual).",
+        .. "it replaces (named in each description). The Blacklist key (Shift+K) on a door or container under the "
+        .. "crosshair adds it to the Blacklist, and mwcriminal leaves it alone after that.",
 })
 
 local function yesNo(parent, id, label, description)
@@ -22,6 +22,14 @@ end
 
 page:createYesNoButton({ label = "Enable crime and lock changes", description = "Master switch. While it is off, none of the options below (or the inspector key) do anything.",
     variable = mwse.mcm.createTableVariable({ id = "enabled", table = config }) })
+
+page:createKeyBinder({
+    label = "Blacklist key",
+    description = "Look at a door or container and press this to add it to the Blacklist (remove it on the Blacklist "
+        .. "tab). Default: Shift+K.",
+    allowCombinations = true,
+    variable = mwse.mcm.createTableVariable({ id = "blacklistKey", table = config }),
+})
 
 local theft = page:createCategory("Theft")
 yesNo(theft, "sneakToSteal", "Must sneak to steal",
@@ -94,7 +102,8 @@ sneak:createSlider({
 
 local locks = page:createCategory("Locks and doors")
 yesNo(locks, "interiorExit", "Never locked inside",
-    "A door leading from inside a building to the outside is unlocked when you use it, so you can never be locked in.")
+    "A door leading from inside a building to the outside is unlocked when you use it, so you can never be locked in. "
+        .. "A door that needs a key or has its own script (a jail, a quest) stays locked.")
 yesNo(locks, "sneakToPick", "Must sneak to pick locks",
     "A locked door or container you have no key for only rattles unless you sneak; sneaking starts lockpicking (Modern Lockpicking). "
         .. "If you have the key (also on a supported keyring), it opens normally without sneaking, even if it is owned.")
@@ -148,7 +157,7 @@ locks:createSlider({
 local blacklist = template:createPage({ label = "Blacklist" })
 blacklist:createInfo({ text = "Click Remove to take an entry off the list, so mwcriminal handles it again." })
 blacklist:createCategory({
-    label = "Doors and containers mwcriminal ignores (Shift+activate adds one)",
+    label = "Doors and containers mwcriminal ignores (the Blacklist key, Shift+K, adds one)",
     postCreate = function(self)
         local box = self.elements.subcomponentsContainer
         local keys = {}

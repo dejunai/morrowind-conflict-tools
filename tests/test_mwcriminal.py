@@ -468,6 +468,18 @@ local exitDoor = door(hall, { from = shop })
 hour(21)
 check(activate(exitDoor) == nil and not exitDoor.locked, "the door back to the waistworks is not locked")
 
+-- Never locked inside: a plain lock opens, a key or scripted (jail, quest) lock stays
+local inside = cell("Balmora, Some Cellar", true)
+local plainExit = door(town, { from = inside, locked = true })
+activate(plainExit)
+check(not plainExit.locked, "a plain locked exit opens from inside")
+local jail = door(town, { from = inside, locked = true, key = "jail_key" })
+activate(jail)
+check(jail.locked, "an exit that needs a key stays locked")
+local scripted = door(town, { from = inside, locked = true, script = { id = "questDoor" } })
+activate(scripted)
+check(scripted.locked, "an exit with its own script stays locked")
+
 local unseen = cell("Vivec, Unvisited Shop", true)
 local unseenDoor = door(unseen, { from = hall })
 tes3.getActiveCells = function() return { hall } end
@@ -556,6 +568,15 @@ handlers.cellChanged({ cell = house.destination.cell, previousCell = town })
 check(core.invitedCell == "Balmora, Host House", "still a guest once inside")
 handlers.cellChanged({ cell = town, previousCell = house.destination.cell })
 check(core.invitedCell == nil, "a guest no more after leaving")
+check(core.isKnockOpened(house), "back outside: the knocked door is still open for one more use")
+handlers.cellChanged({ cell = cell("Balmora, Elsewhere", true, {}), previousCell = town })
+check(not core.isKnockOpened(house), "gone somewhere else: the knock no longer keeps the door open")
+local street = town.actors
+town.actors = { house }
+tes3.player.cell = town
+handlers.cellChanged({ cell = town, previousCell = {} })
+check(house.locked, "back in town later: evening locking applies to it again")
+town.actors = street
 tes3.player.cell = town
 tes3.player.position = vec(10, 10, 0)
 check(host.position.x == 100 and host.position.y == 0, "the opener goes back when the player leaves")
@@ -743,10 +764,17 @@ def test_blacklist_and_master_switch():
     run(r'''
 local who = npc("owner")
 local cup = item(tes3.objectType.miscItem, { id = "cup", owner = who.object })
-setShift(true)
-activate(cup)
+local function blacklistKey(ref, shift)
+  tes3.getPlayerTarget = function() return ref end
+  handlers.keyDown({ keyCode = tes3.scanCode.k, isShiftDown = shift ~= false })
+end
+blacklistKey(cup)
 check(next(config.blacklist) == nil and #boxes == 0, "only what locks goes on the blacklist: a cup doesn't")
-setShift(false)
+local chest = door(cell("Balmora, Shop", true), { locked = true })
+setShift(true); activate(chest); setShift(false)
+check(next(config.blacklist) == nil, "Shift (the run key) with activate no longer blacklists")
+blacklistKey(chest, false)
+check(next(config.blacklist) == nil, "K alone is not the blacklist key")
 -- an entry made before that rule (a lantern) is taken off once the objects are loaded; doors and containers stay
 local core = require("mwcriminal.core")
 tes3.objects.lantern = { id = "lantern", objectType = tes3.objectType.miscItem }
@@ -756,7 +784,7 @@ check(core.scrubUnlockableBlacklist() == 1 and not config.blacklist["obj:lantern
     and config.blacklist["obj:gone"], "scrub takes off only loaded objects that don't lock")
 config.blacklist = {}
 local d = door(cell("Balmora, Tomb", true), { locked = true })
-setShift(true); activate(d); setShift(false)
+blacklistKey(d)
 local key = next(config.blacklist, nil)
 local refKey
 for k in pairs(config.blacklist) do if k:find("^ref:") then refKey = k end end

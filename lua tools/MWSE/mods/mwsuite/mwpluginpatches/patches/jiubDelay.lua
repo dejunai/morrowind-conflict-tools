@@ -149,7 +149,7 @@ unload = function(reason)
 end
 
 local function arm()
-    if armed then return end
+    if armed then startCounting() return end
     armed = true
     syncJiubAppearance()
     if not infoRegistered then
@@ -220,6 +220,7 @@ end
 
 onLoaded = function()
     charGenGlobal = nil   -- a new load may have a different global object
+    stopCounting()   -- a load clears simulate timers, so the count has to start again
     if not config.jiubDelayEnabled then
         unload()
         return

@@ -88,8 +88,11 @@ local function soundId(e)
     if type(sound) == "string" then
         return sound:lower()
     end
-    if type(sound) == "table" and type(sound.id) == "string" then
-        return sound.id:lower()
+    if sound ~= nil then   -- a tes3sound is userdata, not a table
+        local ok, id = pcall(function() return sound.id end)
+        if ok and type(id) == "string" then
+            return id:lower()
+        end
     end
     if type(e.soundId) == "string" then
         return e.soundId:lower()

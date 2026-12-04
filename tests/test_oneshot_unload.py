@@ -479,3 +479,34 @@ fire("cellChanged")
 assert(patch.backgroundRunning(), "and they work: the office timer runs again")
 print("ok")
 """)
+
+
+def test_autostartup_clicks_only_mca_own_boxes():
+    run(r"""
+cfg.mcaEnabled, cfg.euEnabled = true, true
+tes3.addTopic = function() end
+tes3ui = { registerID = function(id) return id end }
+mwscript = { stopScript = function() end }
+tes3.runLegacyScript = function() end
+local startup = require("mwpluginpatches.patches.autoStartup")
+startup.init()
+globals.MCA_Loaded = { value = 1 }
+globals.MCA_MoreEnemies = { value = 3 }         -- party size still to repair: armed
+cfg.mcaPartySize = 2
+startup.applyStartupConfig = function() end
+tes3.player = {}
+fire("loaded")
+assert(startup.isArmed())
+local function box(text)
+  local clicked = false
+  local el = { findChild = function(_, id)
+    if id == "MenuMessage_message" then return { text = text } end
+    return { triggerEvent = function() clicked = true end }
+  end }
+  fire("uiActivated", { element = el }, { filter = "MenuMessage" })
+  return clicked
+end
+assert(not box("Install the MCA - Illy's OMG Addon outfits now?"), "another mod's box naming MCA is left alone")
+assert(box("Welcome to Morrowind Comes Alive version 8.2!"), "MCA's own box is answered")
+print("ok")
+""")

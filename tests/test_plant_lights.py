@@ -1,0 +1,87 @@
+"""mwpluginpatches plant lights: which plants glow is derived from the game data (at least 3 placed, at least half
+with a meshless light of radius <= 256 within 160); each such light in the loaded cells is dimmed by the share of its
+glowing plants still unpicked, back up as they regrow; it does not start while Harvest Lights is on."""
+import os
+import subprocess
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LUAJIT = os.environ.get("MWMANAGER_LUAJIT", os.path.join(ROOT, "tools", "luajit", "luajit.exe"))
+MOD = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite", "mwpluginpatches").replace("\\", "/")
+pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
+
+BOOT = r"""
+handlers, saved, hlOn = {}, nil, false
+package.loaded["suitelog"] = { info = function() end }
+package.loaded["mwpluginpatches.config"] = { enabled = true, plantLightsEnabled = true,
+  isGraphicHerbalismActive = function() return true end }
+event = { register = function(n, f) handlers[n] = f end }
+lfs = { fileexists = function(p) return hlOn and p:find("HarvestLights", 1, true) ~= nil end }
+mwse = { loadConfig = function(name) if name == "HarvestLights" then return { enabled = true } end return saved end,
+  saveConfig = function(_, t) saved = t end }
+local function vec(x, y) return { x = x, y = y, z = 0,
+  distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end } end
+local CONT, LIGHT = 1, 2
+function herb(id, x, y)
+  local o = { id = id, objectType = CONT, organic = true }
+  return { object = o, baseObject = o, position = vec(x, y), data = {} }
+end
+function lamp(id, x, y, radius, mesh)
+  local o = { id = id, objectType = LIGHT, radius = radius or 128, mesh = mesh or "" }
+  return { object = o, baseObject = o, position = vec(x, y), light = { dimmer = 1 } }
+end
+function cellOf(refs) return { iterateReferences = function()
+  local i = 0 return function() i = i + 1 return refs[i] end end } end
+-- a cave: three mushrooms under one light, a comberry far from any light, a torch-like light with a mesh
+m1, m2, m3 = herb("bc_shroom", 0, 0), herb("bc_shroom", 50, 0), herb("bc_shroom", 0, 50)
+berry = herb("comberry", 2000, 0)
+glow = lamp("bc mushroom 128", 20, 20)
+torch = lamp("torch", 30, 0, 128, "l\\torch.nif")
+big = lamp("blue coast ref 512", 0, 0, 512)
+cave = cellOf({ m1, m2, m3, berry, glow, torch, big })
+world = { cave }
+tes3 = {
+  event = setmetatable({}, { __index = function(_, k) return k end }),
+  objectType = { container = CONT, light = LIGHT },
+  getModList = function() return { "Morrowind.esm" } end,
+  dataHandler = { nonDynamicData = { cells = world } },
+  getActiveCells = function() return world end,
+}
+patch = assert(loadfile([[@@MOD@@/patches/plantLights.lua]]))()
+"""
+
+
+def run(script):
+    out = subprocess.run([LUAJIT, "-"], input=BOOT.replace("@@MOD@@", MOD) + script, capture_output=True, text=True,
+                         cwd=ROOT)
+    assert out.returncode == 0 and out.stdout.strip().endswith("ok"), out.stdout + out.stderr
+
+
+def test_each_pick_dims_the_groups_light_and_regrowth_restores_it():
+    run(r"""
+assert(patch.init())
+assert(patch.glowing["bc_shroom"] and not patch.glowing["comberry"], "glowing derived from the data")
+assert(saved and saved.glowing.bc_shroom, "kept for the next start")
+handlers.loaded()
+assert(glow.light.dimmer == 1, "nothing picked: full")
+m1.data.GH = 1 handlers.containerClosed({ reference = m1 })
+assert(math.abs(glow.light.dimmer - 2 / 3) < 1e-6, "1 of 3 picked: 2/3")
+m2.data.GH = 1 handlers.containerClosed({ reference = m2 })
+m3.data.GH = 1 handlers.containerClosed({ reference = m3 })
+assert(glow.light.dimmer == 0, "all picked: out")
+m1.data.GH = nil m2.data.GH = nil m3.data.GH = nil      -- GH regrows them
+handlers.cellChanged()
+assert(glow.light.dimmer == 1, "regrown: back")
+assert(torch.light.dimmer == 1 and big.light.dimmer == 1, "lights with a mesh, or region-sized, are left alone")
+print("ok")
+""")
+
+
+def test_not_started_while_harvest_lights_is_on():
+    run(r"""
+hlOn = true
+assert(not patch.init())
+assert(handlers.containerClosed == nil)
+print("ok")
+""")

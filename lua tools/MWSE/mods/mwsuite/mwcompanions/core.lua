@@ -242,6 +242,11 @@ function core.areFriends(a, b)
     return a ~= nil and b ~= nil and a ~= b and onPlayerSide(a) and onPlayerSide(b)
 end
 
+--- in different cells with one of them inside; outdoors a cell border is just a line, so distance decides
+function core.cellsApart(a, b)
+    return a.cell ~= b.cell and (a.cell.isInterior or b.cell.isInterior) == true
+end
+
 --- far enough (or in another cell) to warp; companions and summons stay in a fight they are in
 function core.shouldWarp(mobile, kind, distance)
     if not mobile.canMove or mobile.fatigue.current <= 0 then return false end
@@ -250,7 +255,7 @@ function core.shouldWarp(mobile, kind, distance)
     if ref.data and ref.data.rfuzzo_invincible then return false end   -- Immersive Travel crew and mounts
     if (mobile.inCombat or not mobile.canAct)
         and (kind == 2 or lower(ref.baseObject.id):find("summon", 1, true)) then return false end
-    if ref.cell ~= tes3.player.cell then return true end
+    if core.cellsApart(ref, tes3.player) then return true end
     return ref.position:distance(tes3.player.position) > distance
 end
 
@@ -298,7 +303,7 @@ end
 function core.distanceBetween(a, b)
     local d = safe(function()
         local ra, rb = a.reference, b.reference
-        if ra.cell ~= rb.cell then return math.huge end
+        if core.cellsApart(ra, rb) then return math.huge end
         return ra.position:distance(rb.position)
     end)
     return d or math.huge

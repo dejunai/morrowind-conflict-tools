@@ -74,9 +74,10 @@ tes3 = {
   makeSafeObjectHandle = function(r) return { valid = function() return not r.unloaded end, getObject = function() return r end } end,
   installDirectory = [[GAMEDIR]],
   isModActive = function(name) return name == "abotWaterLife.esm" end,
+  messageBox = function() end,
 }
 tes3.mobilePlayer = { levitate = 0, waterWalking = 0, isSneaking = false, friendlyActors = {} }
-tes3.player = { position = vec(0, 0, 0), facing = 0, orientation = vec(0, 0, 0), cell = town, mobile = tes3.mobilePlayer }
+tes3.player = { position = vec(0, 0, 0), facing = 0, orientation = vec(0, 0, 0), cell = town, mobile = tes3.mobilePlayer, data = {} }
 tes3.mobilePlayer.reference = tes3.player
 event = { register = function(name, fn) handlers[name] = fn end, trigger = function() end }
 package.path = [[MODS\?.lua;ATTENDME_PATH\?.lua;]] .. package.path
@@ -203,7 +204,8 @@ local fighter = actor("fighter", { package = "follow", companion = 1, position =
 local ally = actor("ally", { package = "follow", position = vec(9000, 0, 0) }); ally.inCombat = true
 local waiter = actor("waiter", { package = "wander", companion = 1, position = vec(9000, 0, 0) })
 local crew = actor("crew", { package = "follow", position = vec(9000, 0, 0), data = { rfuzzo_invincible = true } })
-party(near, far, away, fighter, ally, waiter, crew)
+local border = actor("border", { package = "follow", position = vec(300, 0, 0), cell = { id = "Balmora 2", isInterior = false } })
+party(near, far, away, fighter, ally, waiter, crew, border)
 on("warp")
 check(#timers == 1 and timers[1].p.duration == 1, "one 1 s timer")
 tick()
@@ -211,6 +213,7 @@ local moved = {}
 for _, p in ipairs(positioned) do moved[p.reference.id] = true end
 check(moved.far and moved.away and moved.ally, "far, other-cell and fighting plain followers warp")
 check(not moved.near, "within the distance: stays")
+check(not moved.border, "a few steps away across an outdoor cell border: stays")
 check(not moved.fighter, "a companion in a fight stays in it")
 check(not moved.waiter, "a waiting companion stays")
 check(not moved.crew, "Immersive Travel actors stay")
@@ -293,6 +296,34 @@ check(s.resistedPercent == 100, "harmful spells between friends are resisted")
 s = { caster = tes3.player, target = f.reference, effect = { object = { isHarmful = false, id = 75 } }, resistedPercent = 0 }
 handlers.spellResist(s)
 check(s.resistedPercent == 0, "healing still lands")
+''')
+
+
+def test_warp_now_brings_known_companions_from_other_cells():
+    run(r'''
+on("warp")
+local j = actor("jiub", { companion = 1, package = "follow" })
+local near = actor("near", { companion = 1, package = "follow" })
+local w = actor("waits", { companion = 1, package = "follow" })
+party(j, near, w)
+tick()
+check(tes3.player.data.mwcompanionsKnown.jiub and tes3.player.data.mwcompanionsKnown.waits, "followers kept in the save")
+w.package = { type = tes3.aiPackage.wander }          -- told to wait
+party(j, near)
+tick()
+check(not tes3.player.data.mwcompanionsKnown.waits, "one told to wait is dropped")
+j.reference.data.mwcompanionsCollapsed = true         -- knocked out in a cave the player left
+j.reference.cell = { id = "cave", isInterior = true }
+j.reference.mobile = nil
+party(near)
+tick()
+check(tes3.player.data.mwcompanionsKnown.jiub, "an unloaded one is kept")
+positioned = {}
+handlers["mwcompanions:warpNow"]()
+check(#positioned == 0, "nothing moves until the menu closes")
+handlers.menuExit()
+check(#positioned == 1 and positioned[1].reference == j.reference and j.reference.cell == tes3.player.cell,
+  "only the one in another cell is brought to the player")
 ''')
 
 
@@ -433,29 +464,62 @@ tes3.worldController = nil
 ''')
 
 
+def test_a_companion_whose_cell_unloads_is_not_reported():
+    run(r'''
+on("warp")
+local j = actor("jiub", { companion = 1, package = "follow" })
+party(j)
+tick()                                                  -- seen following: watched
+j.package = nil
+j.aiPlanner = nil                                       -- its cell is unloading: the planner is gone
+logs = {}
+tick()
+for _, l in ipairs(logs) do check(not l:find("no AI package", 1, true), "not reported: " .. l) end
+check(j.package == nil, "not given a follow while it is taken down")
+''')
+
+
 def test_collapse_instead_of_death():
     run(r'''
 on("resilient")
 local f = actor("f", { package = "follow" })
 local enemy = actor("enemy"); enemy.actionData.target = f
+local ghost = actor("ghost"); ghost.actionData.target = f
+f.hostileActors = { enemy, ghost }
 local e = { mobile = f, attacker = enemy, damage = 150 }
 handlers.damage(e)
 check(e.damage == 0, "the killing blow is blocked")
-check(f.fatigue.currentRaw < 0 and f.health.current == 150 and f.package.type == tes3.aiPackage.wander, "knocked out, waiting")
+check(ghost.actionData.target == tes3.mobilePlayer, "a second enemy on it turns to the player too")
+check(f.fatigue.currentRaw < 0 and f.health.current == 10000 and f.package.type == tes3.aiPackage.wander, "knocked out, waiting, out of reach")
 check(enemy.actionData.target == tes3.mobilePlayer, "the attacker turns to the player")
 check(f.reference.data.mwcompanionsCollapsed, "flagged")
 e = { mobile = f, attacker = enemy, damage = 50 }
 handlers.damage(e)
-check(e.damage == 0, "no damage while collapsed")
+check(e.damage == 0 and e.block, "no damage while collapsed")
+e = { mobile = f, attacker = enemy, damage = -40, magicSourceInstance = {} }
+handlers.damage(e)
+check(e.damage == 0 and e.block, "a spell's splash, whatever its sign, is blocked while collapsed")
 local t = timers[#timers]
 check(t.p.callback == "mwcompanions:recover" and t.p.duration == 90, "a persistent recovery timer")
 handlers["timer:mwcompanions:recover"]({ timer = { data = t.p.data } })
-check(f.package.type == tes3.aiPackage.follow and f.fatigue.currentRaw == 300 and not f.reference.data.mwcompanionsCollapsed,
+check(f.package.type == tes3.aiPackage.follow and f.fatigue.currentRaw == 300 and f.health.current == 150 and not f.reference.data.mwcompanionsCollapsed,
   "wakes up and follows again")
 local foe = actor("foe")
 e = { mobile = foe, attacker = tes3.mobilePlayer, damage = 150 }
 handlers.damage(e)
 check(e.damage == 150, "enemies die")
+-- a companion told to wait is knocked out too, and goes on waiting when it gets up
+local w = actor("w", { package = "wander", companion = 1 })
+e = { mobile = w, attacker = enemy, damage = 150 }
+handlers.damage(e)
+check(e.damage == 0 and w.reference.data.mwcompanionsCollapsed, "a waiting companion collapses")
+t = timers[#timers]
+handlers["timer:mwcompanions:recover"]({ timer = { data = t.p.data } })
+check(w.package.type == tes3.aiPackage.wander and not w.reference.data.mwcompanionsCollapsed, "gets up, still waiting")
+local hireling = actor("hireling", { package = "wander" })
+e = { mobile = hireling, attacker = enemy, damage = 150 }
+handlers.damage(e)
+check(e.damage == 150, "a non-companion told to wander is not protected")
 ''')
 
 
@@ -604,7 +668,7 @@ local registeredPage, pages = nil, {}
 mwse.mcm = {
   createTemplate = function(p)
     return {
-      createSideBarPage = function() return { createYesNoButton = function() end, createCategory = function() return { createYesNoButton = function() end, createSlider = function() end } end } end,
+      createSideBarPage = function() return { createYesNoButton = function() end, createCategory = function() return { createYesNoButton = function() end, createSlider = function() end, createButton = function() end } end } end,
       createPage = function() local c = { createInfo = function() end, createHyperlink = function() end }; c.createCategory = function() return c end; return c end,
       createExclusionsPage = function(_, p) pages[#pages + 1] = p; if p.label == "Blacklist" then registeredPage = p end; return p end,
       register = function() end,
@@ -777,7 +841,7 @@ racer.actionData.target = nil
 tes3.worldController = { mobManager = { processManager = { aiDistance = 12000 } } }
 check(not blocked(jiub, racer), "the range follows the game's AI Distance option")
 tes3.worldController = nil
-rat.reference.cell = { id = "elsewhere" }
+rat.reference.cell = { id = "elsewhere", isInterior = true }
 check(blocked(jiub, rat), "an actor in another cell is out of range")
 rat.reference.cell = jiub.reference.cell
 
@@ -807,4 +871,37 @@ tick()
 check(jiub.fighting == bandit, "joins once the enemy is within range")
 check(not hired.fighting, "companions only, as assist")
 check(logs[#logs]:find("jiub joins the player's fight against bandit", 1, true), "logged")
+''')
+
+
+def test_friendly_fire_is_cancelled_before_a_collapse():
+    run(r'''
+on("noFriendlyFire", "resilient")
+local f = actor("f", { package = "follow" })
+local e = { mobile = f, attacker = tes3.mobilePlayer, damage = 500 }
+handlers.damage(e)
+check(e.damage == 0 and not f.reference.data.mwcompanionsCollapsed, "a lethal hit from the player is cancelled, no collapse")
+''')
+
+
+def test_getting_up_gives_back_the_escort_order():
+    run(r'''
+on("resilient")
+config.escortProtection = false   -- else an escort is only knocked down for the fight
+local escorts = {}
+tes3.setAIEscort = function(p) escorts[#escorts + 1] = p; p.reference.mobile.package = { type = tes3.aiPackage.escort } end
+local guide = actor("guide", { package = "escort", companion = 1 })
+guide.package.destination = vec(1000, 2000, 30)
+guide.package.duration = 24
+guide.package.destinationCell = { id = "Ald'ruhn" }
+local enemy = actor("enemy"); enemy.actionData.target = guide
+local e = { mobile = guide, attacker = enemy, damage = 500 }
+handlers.damage(e)
+check(guide.reference.data.mwcompanionsCollapsed, "collapsed")
+local t = timers[#timers]
+handlers["timer:mwcompanions:recover"]({ timer = { data = t.p.data } })
+local p = escorts[1]
+check(p and p.destination[1] == 1000 and p.destination[2] == 2000 and p.duration == 24 and p.cell == "Ald'ruhn",
+  "the escort goes on to its destination, not a plain follow")
+check(guide.reference.data.mwcompanionsCollapsedOrder == nil, "the kept order is cleared")
 ''')

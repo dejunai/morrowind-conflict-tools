@@ -662,7 +662,7 @@ def run_multipatch(args, plugins, world):
     with MT.open_log(args.fix_log, "a", encoding="utf-8") as f:
         f.write(f"\n==== {datetime.datetime.now():%Y-%m-%d %H:%M:%S} multipatch ====\n")
         f.write("".join(f"{MULTI_PATCH_NAME}: {n}\n" for n in notes))
-    print(f"  {MULTI_PATCH_NAME}: written with {len(recs)} record(s)" + (" (new: load it LAST)" if is_new else ""))
+    print(f"  {MULTI_PATCH_NAME}: written with {len(recs)} record(s)" + (" (new)" if is_new else ""))
     # back in the load order (last) if it isn't there: new, or set aside by --full until now
     if not args.dry_run:
         cur = read_load_order(args) or []

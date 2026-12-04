@@ -3999,6 +3999,37 @@ KNOWN_BUG_UPGRADES = [
      _KB53_MENU_FUNC_OLD, _KB53_MENU_FUNC_NEW, KB53_UPGRADE),
 ]
 
+KB54 = ("Keep This (2.13) caches every inventory tile it has drawn with that tile's itemData, and the mark key "
+        "(F4) walks the cache and reads .soul/.charge/.condition/.owner from each cached itemData. One the engine "
+        "has freed since (the stack was used, eaten or merged) access-violates (MWSE.log 2026-12-04: crash after a "
+        "long hang at keepthis/main.lua:88 getItemDataKeyPart <- :310 refreshVisibleTilesForItem, marking a "
+        "nirnroot in combat). The cache is now emptied and the open menus' tiles rebuilt, so itemTileUpdated "
+        "redraws the star with live itemData (no rule can express this: the cache is a file-local upvalue that "
+        "only code inside main.lua can reach, and the freed read is plain field access, not a call a rule can guard)")
+KNOWN_BUGS += [
+    ("KB54", "Keep This", "keepthis/main.lua",
+     "\tfor tileElement, tileInfo in pairs(visibleItemTiles) do\n"
+     "\t\tif tileInfo and tileInfo.object then\n"
+     "\t\t\tlocal tileKey = getObjectKey(tileInfo.object, tileInfo.itemData)\n"
+     "\n"
+     "\t\t\tif tileKey == targetKey then\n"
+     "\t\t\t\tremoveKeepThisTileIcon(tileElement)\n"
+     "\n"
+     "\t\t\t\tif isMarked(tileInfo.object, tileInfo.itemData) then\n"
+     "\t\t\t\t\taddKeepThisTileIcon(tileElement)\n"
+     "\t\t\t\tend\n"
+     "\t\t\tend\n"
+     "\t\tend\n"
+     "\tend\n",
+     "\t-- local fix (KB54): cached tile itemData may be freed; rebuild the tiles, itemTileUpdated redraws the icons\n"
+     "\tfor tileElement in pairs(visibleItemTiles) do\n"
+     "\t\tvisibleItemTiles[tileElement] = nil\n"
+     "\tend\n"
+     "\ttes3ui.updateInventoryTiles()\n"
+     "\tif tes3ui.findMenu(\"MenuContents\") then tes3ui.updateContentsMenuTiles() end\n"
+     "\tif tes3ui.findMenu(\"MenuBarter\") then tes3ui.updateBarterMenuTiles() end\n", KB54),
+]
+
 # ---- Timer safe handles (KR), asked for site by site (2026-11-25). skipKnown (mwguard.json "luafix") turns one off.
 # (KP1-KP4, the frame-drain patches, were removed on 2026-11-26: not bugs; mwpluginpatches has intercepts for KP1, KP2 and KP4.)
 KR1 = ("the fade timers keep the sound's reference and call tes3.getSoundPlaying / tes3.removeSound on it for the "

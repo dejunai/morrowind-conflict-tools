@@ -30,6 +30,12 @@ yesNo(move, "warp", "Warp followers to the player",
     "Followers who fall farther behind than the distance below, or get left in another nearby area, appear right behind you. Followers in a fight stay in it. Replaces Smart Companions' warp; if Attend Me's auto-teleport is on, Attend Me does the warping instead.")
 slider(move, "warpDistance", "Warp distance: %s",
     "How far a follower can fall behind before being warped to you (1000 is about 14 metres). Lower it to keep followers closer; raise it if they warp too often.", 500, 8000, 100)
+move:createButton({ buttonText = "Warp Now", label = "Bring companions to you", inGameOnly = true,
+    description = "When you close this menu, every companion following you who is in another area or farther than the warp distance appears right behind you, knocked out or not. For a companion left somewhere you can't get back to.",
+    callback = function()
+        event.trigger("mwcompanions:warpNow")
+        tes3.messageBox("Your companions will be brought to you when you close this menu.")
+    end })
 yesNo(move, "levitateWater", "Followers levitate and water walk with the player",
     "While you levitate or walk on water, your followers do too, so they don't get left behind or sink. It ends when yours does.")
 yesNo(move, "followerTraits", "Follower traits",
@@ -43,7 +49,7 @@ local fight = page:createCategory("Combat")
 yesNo(fight, "noFriendlyFire", "No friendly fire",
     "You and your followers can't hurt each other with weapons or harmful spells, and a stray hit won't turn them against you. You can still soul-trap a follower who isn't a companion.")
 yesNo(fight, "resilient", "Followers collapse instead of dying",
-    "A killing blow knocks a follower out instead of killing them; they get up after the time set below and follow you again.")
+    "A killing blow knocks a follower out instead of killing them; they get up after the time set below and follow you again. A companion you told to wait is knocked out too, and goes on waiting when they get up.")
 slider(fight, "collapseSeconds", "Collapse time: %s s",
     "How long a knocked-out follower stays down before getting up. Used by 'Followers collapse instead of dying'.", 10, 300, 5)
 slider(fight, "collapseHealth", "Health after a collapse: %s%%",

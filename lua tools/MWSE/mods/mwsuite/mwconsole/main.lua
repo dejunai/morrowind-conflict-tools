@@ -84,7 +84,8 @@ local function vanillaEnter(input)
     input:registerBefore("keyEnter", function()
         if not config.enabled or not config.commands.on then return end
         local text = (input.text or ""):gsub("|", "")
-        if registry.dispatch(text, "lua", { print = out, ref = tes3ui.getConsoleReference(), onRun = onRun }) then
+        if registry.dispatch(text, "lua", { print = out, ref = tes3ui.getConsoleReference(), onRun = onRun,
+            vanillaConsole = true }) then
             input.text = ""
             return false
         end

@@ -29,6 +29,10 @@ local attendMeRecruitLabel = require("mwpluginpatches.patches.attendMeRecruitLab
 local g7ContainersLinkCache = require("mwpluginpatches.patches.g7ContainersLinkCache")
 local ruinesRelicsJournal = require("mwpluginpatches.patches.ruinesRelicsJournal")
 local qcvlSemperioHello = require("mwpluginpatches.patches.qcvlSemperioHello")
+local intruderKeyholder = require("mwpluginpatches.patches.intruderKeyholder")
+local plantLights = require("mwpluginpatches.patches.plantLights")
+local jiubJoinedNote = require("mwpluginpatches.patches.jiubJoinedNote")
+local uiExpansionStatDamage = require("mwpluginpatches.patches.uiExpansionStatDamage")
 local hudCompanionMirror = require("mwpluginpatches.patches.hudCompanionMirror")
 local keepThisSale = require("mwpluginpatches.patches.keepThisSale")
 local gitdWindowLights = require("mwpluginpatches.patches.gitdWindowLights")
@@ -216,6 +220,19 @@ local function onInitialized()
     ssqnIcons.init()
     animatedDialogueCamera.init()
     qcvlSemperioHello.init()
+    if intruderKeyholder.init() then
+        logInfo("[mwpluginpatches] Intruder: a key you carry to a door in a cell makes you no trespasser there.")
+    end
+    if plantLights.init() then
+        logInfo("[mwpluginpatches] Plant lights: a glowing plant group's light dims with each plant picked.")
+    end
+    if jiubJoinedNote.init() then
+        logInfo("[mwpluginpatches] Friends & Frens: a journal note on Jiub's cliff racer hunt once he joins.")
+    end
+    if config.uiExpansionStatDamageEnabled and config.isUIExpansionActive() then
+        uiExpansionStatDamage.init()
+        logInfo("[mwpluginpatches] UI Expansion: stat tooltips list damage left after its spell ended.")
+    end
     fakeGoldCoin.init()
     logInfo("[mwpluginpatches] Unified plugin compatibility patches initialized.")
 end

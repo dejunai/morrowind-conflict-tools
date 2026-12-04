@@ -403,6 +403,14 @@ local function getDynamicDefaults()
         animatedDialogueCameraEnabled = config.isAnimatedDialogueActive(),
         -- Quests for Clans and Vampire Legends: Semperio Elayne says his Hello (which removes the fallen tree) on approach
         qcvlSemperioHelloEnabled = config.isQcvlActive(),
+        -- Intruder: carrying a key to a door in a cell means you are not a trespasser there
+        intruderKeyholderEnabled = true,
+        -- Graphic Herbalism: a glowing plant group's light dims with each plant picked (replaces Harvest Lights)
+        plantLightsEnabled = config.isGraphicHerbalismActive(),
+        -- Friends & Frens: a journal note on how Jiub's quest moves on, once he has joined
+        jiubJoinedNoteEnabled = fnf,
+        -- UI Expansion: stat tooltips list damage no active spell accounts for
+        uiExpansionStatDamageEnabled = config.isUIExpansionActive(),
 
         -- Immersive Travel: hide "You cannot save the game while travelling" for autosaves only
         immersiveTravelAutosaveEnabled = config.isImmersiveTravelInstalled(),
@@ -466,9 +474,11 @@ loadedConfig.doorLockCompatibilityEnabled = nil
 loadedConfig.doorLockedNotification = nil
 
 -- Merge with dynamic defaults so newly active plugins default on
+local defaulted = {}
 for k, v in pairs(dynamicDefaults) do
     if loadedConfig[k] == nil then
         loadedConfig[k] = v
+        defaulted[k] = true
     end
 end
 
@@ -480,7 +490,7 @@ end
 function config.save()
     local toSave = {}
     for k, v in pairs(config) do
-        if type(v) ~= "function" then
+        if type(v) ~= "function" and not defaulted[k] then
             toSave[k] = v
         end
     end
@@ -494,6 +504,18 @@ if config.mcaPartySize == 3 then
 end
 if needsSave then
     config.save()
+end
+
+-- This file runs before the game data is loaded, when plugin and object checks (MCA, Ysmir, Friends & Frens...)
+-- can still say no, so a save until now leaves those defaults out. Refill them once the checks can answer,
+-- before any patch starts; from then on they are saved like any setting.
+if event and event.register then
+    event.register(tes3.event.initialized, function()
+        for k, v in pairs(getDynamicDefaults()) do
+            if defaulted[k] then config[k] = v end
+        end
+        defaulted = {}
+    end, { priority = 100000 })
 end
 
 return config

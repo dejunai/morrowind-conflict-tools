@@ -9,6 +9,16 @@ local config = require("mwcriminal.config")
 
 local core = {}
 
+-- an optional mod's module, or nil; a miss is kept too (a failed require searches the disk again each time)
+local optional = {}
+function core.optional(name)
+    if optional[name] == nil then
+        local ok, mod = pcall(require, name)
+        optional[name] = ok and mod or false
+    end
+    return optional[name] or nil
+end
+
 -- keyring items whose container holds the keys (as abot Door Locks reads them)
 local KEYRINGS = { g7_inventory_keys = "g7_container_KEYS", invhlp_keyring = "invhlp_keyring_rc" }
 -- unowned interiors that are never someone's home, even with people inside
@@ -264,10 +274,17 @@ end
 
 -- Intruder judges by cell name and hour alone: an invited guest, or a home whose household is all dead, has no one
 -- to trespass against
+-- Intruder asks on every detectSneak (each actor, each frame): the household count is kept for a second per cell
+local deadHere = { at = -math.huge }
 function core.intruderExempt()
     if core.isInvitedHere() then return true end
     local here = tes3.getPlayerCell()
-    return here ~= nil and here.isInterior == true and core.householdDead(here)
+    if here == nil or here.isInterior ~= true then return false end
+    local now = os.clock()
+    if deadHere.cell ~= here or now - deadHere.at > 1 then
+        deadHere.cell, deadHere.at, deadHere.dead = here, now, core.householdDead(here)
+    end
+    return deadHere.dead
 end
 
 -- Intruder's handlers that turn the household hostile (seeing, talking) or forbid resting are passed over while
@@ -399,12 +416,21 @@ function core.applyEveningDoor(door, hour)
     return tes3.getLocked({ reference = door })
 end
 
+-- the door a knock just opened stays unlocked while the player is in its cell or behind it; in memory only, so it
+-- ends when they go anywhere else (or load). { key = core.blacklistKey(door), cells = { [cell id] = true } }
+core.knockPass = nil
+
+function core.isKnockOpened(door)
+    return core.knockPass ~= nil and core.knockPass.key == core.blacklistKey(door)
+end
+
 -- lock or unlock every load door in a cell for the evening rule (a street or a public hall)
 function core.applyCellLocks(cell, hour)
     if not cell or not cell.iterateReferences then return end
     for ref in cell:iterateReferences(tes3.objectType.door) do
+        if ref.data and ref.data.mwcriminalKnockOpened then ref.data.mwcriminalKnockOpened = nil end   -- old saved flag
         if ref.destination and ref.object and ref.object.objectType == tes3.objectType.door
-            and not (ref.data and ref.data.mwcriminalKnockOpened) then
+            and not core.isKnockOpened(ref) then
             core.applyEveningDoor(ref, hour)
         end
     end
@@ -671,8 +697,8 @@ local function isPlayerFollower(mobile)
     if type(ref.isValid) == "function" and not ref:isValid() then return false end
     if followsPlayer(mobile) then return true end
     if ref.data and (ref.data.attendMeCompanion == true or ref.data.attendMe == true) then return true end
-    local hasAttendMe, attendMe = pcall(require, "AttendMeMWSE.followers")
-    if hasAttendMe and attendMe and type(attendMe.isFollower) == "function" then
+    local attendMe = core.optional("AttendMeMWSE.followers")
+    if attendMe and type(attendMe.isFollower) == "function" then
         local ok, isFollower = pcall(attendMe.isFollower, ref)
         if ok and isFollower then return true end
     end
@@ -871,8 +897,8 @@ function core.isCompanion(mobile)
         end
     end
     if ref.data and ref.data.attendMeCompanion == true then return true end
-    local hasAttendMe, attendMe = pcall(require, "AttendMeMWSE.followers")
-    if hasAttendMe and attendMe and type(attendMe.isFollower) == "function" then
+    local attendMe = core.optional("AttendMeMWSE.followers")
+    if attendMe and type(attendMe.isFollower) == "function" then
         local ok, isFollower = pcall(attendMe.isFollower, ref)
         if ok and isFollower then return true end
     end

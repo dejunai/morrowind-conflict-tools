@@ -38,6 +38,12 @@ local defaults = {
         isAltDown = false,
         isControlDown = false,
     },
+    blacklistKey = {           -- adds the door or container under the crosshair to the Blacklist
+        keyCode = tes3.scanCode.k,
+        isShiftDown = true,
+        isAltDown = false,
+        isControlDown = false,
+    },
     debugMode = false,
     interiorExit = false,       -- doors out to an exterior are never locked
     sneakToPick = false,        -- locked doors/containers need sneaking to pick
@@ -78,6 +84,7 @@ if type(config.detectionPlugins) ~= "table" then
 end
 config.blacklist = config.blacklist or {}
 config.inspectorKey = config.inspectorKey or defaults.inspectorKey
+config.blacklistKey = config.blacklistKey or defaults.blacklistKey
 
 local shouldSave = false
 if not config.plainPaperSettingsImported then

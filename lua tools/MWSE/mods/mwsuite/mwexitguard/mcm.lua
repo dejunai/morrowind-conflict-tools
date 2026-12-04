@@ -43,9 +43,19 @@ page:createYesNoButton({
 
 page:createYesNoButton({
     label = "Save Before Exiting",
-    description = "Saves the game as \"Exit Save\" (exitsave.ess, replaced each time) before every Exit Guard exit: the Exit button and Alt+F4. Nothing is saved from the main menu or when the player is dead. If the save can't be made right then (Save Guard holds saves while the world settles, and some mods block saving), you are asked whether to exit without saving.",
+    description = "Saves the game as \"Exit Save (date time)\" (exitsave_<date-time>.ess, a new file each time; the slider below sets how many are kept) before every Exit Guard exit: the Exit button and Alt+F4. Nothing is saved from the main menu or when the player is dead. If the save can't be made right then (Save Guard holds saves while the world settles, and some mods block saving), you are asked whether to exit without saving.",
     variable = mwse.mcm.createTableVariable({
         id = "exitSave",
+        table = config,
+    }),
+})
+
+page:createSlider({
+    label = "Exit saves to keep: %s",
+    description = "After each exit save is written, the oldest exit saves (exitsave_*.ess) past this many are deleted. Your other saves are never touched.",
+    min = 1, max = 100, step = 1, jump = 10,
+    variable = mwse.mcm.createTableVariable({
+        id = "exitSaveKeep",
         table = config,
     }),
 })

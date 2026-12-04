@@ -14,6 +14,12 @@ UI Expansion also keeps, on each topic row, the response the topic gave when it 
 quest on (Caius Cosades's orders) changes which response a topic gives, so the row kept asking about one never
 heard: asked topics stayed amber, while those whose response hadn't changed greyed as usual. The kept response is
 cleared on every preUpdate here, between clicks, so each refresh looks up the one the topic gives now.
+
+A response whose result runs ClearInfoActor (Djangos Dialogue does it on Background, so the line stays out of the
+journal's topic list) wipes its own heard mark, firstHeardFrom, so UI Expansion kept its row amber for good. Such a
+response is remembered here once heard (its id, in the save: tes3.player.data.mwpluginpatches_clearedHeard; only
+these responses, so the list stays small), and its row is greyed a frame after UI Expansion colours it. ClearInfoActor still
+does its job: the journal is not changed.
 ]]
 
 local logInfo = require("suitelog").info
@@ -35,15 +41,63 @@ local function forgetKeptResponses(menu)
     end
 end
 
+local function clearedHeard()
+    local data = tes3.player and tes3.player.data
+    if not data then return {} end
+    data.mwpluginpatches_clearedHeard = data.mwpluginpatches_clearedHeard or {}
+    return data.mwpluginpatches_clearedHeard
+end
+
+-- a response heard that wipes its own heard mark
+function this.onInfoResponse(e)
+    local command = e.command and e.command:lower()
+    if e.info and command and command:find("clearinfoactor", 1, true) then clearedHeard()[e.info.id] = true end
+end
+
+-- grey the rows UI Expansion left new or unique whose response is one of those
+function this.greyClearedRows(e)
+    local pane = e.source:findChild("MenuDialog_topics_pane")
+    pane = pane and pane:findChild("PartScrollPane_pane")
+    local mobile = e.source:getPropertyObject("PartHyperText_actor")
+    if not (pane and mobile) then return end
+    local heard = clearedHeard()
+    for _, row in ipairs(pane.children) do
+        local state = row.name == TOPIC and row.widget and row.widget.state
+        if state == 1 or state == 4 then
+            local dialogue = row:getPropertyObject("PartHyperText_dialog")
+            local info = row:getPropertyObject(KEPT_INFO) or (dialogue and dialogue:getInfo({ actor = mobile }))
+            if info and info.firstHeardFrom == nil and heard[info.id] then
+                row.widget.state = 2
+                row:triggerEvent("mouseLeave")
+            end
+        end
+    end
+end
+
+-- greyed a frame later, once UI Expansion has coloured the rows: a preUpdate handler after its self-removing painter
+-- would be a crash (see the top). Real time, as the game is paused in a menu.
+local pending = false
+local function greyNextFrame()
+    if pending or next(clearedHeard()) == nil then return end
+    pending = true
+    timer.delayOneFrame(function()
+        pending = false
+        local menu = tes3ui.findMenu("MenuDialog")
+        if menu then this.greyClearedRows({ source = menu }) end
+    end, timer.real)
+end
+
 local function waitForTopics(e)
     if not e.source:findChild(TOPIC) then return false end
     forgetKeptResponses(e.source)
+    greyNextFrame()
 end
 
 function this.init()
     event.register(tes3.event.uiActivated, function(e)
         if e.newlyCreated then e.element:registerAfter("preUpdate", waitForTopics, FIRST) end
     end, { filter = "MenuDialog", priority = FIRST_EVENT })
+    event.register(tes3.event.infoResponse, this.onInfoResponse)
     logInfo("[mwpluginpatches] UI Expansion: topic colours wait until the topic list exists.")
 end
 

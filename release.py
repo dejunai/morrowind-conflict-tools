@@ -3,11 +3,13 @@ folder with what deploy.py ships, taken from the last commit (HEAD), except file
 the Morrowind folder.
 
 Usage: python release.py [VERSION]      VERSION defaults to `git describe --tags --always` (e.g. v0.9-beta or a1b2c3d)
+       python release.py --check ZIP    check a zip (one repackaged by hand too) holds one conflict-tools\\ folder only
 Python 3.9+, standard library only. Credit: dej (dejunai).
 """
 import os
 import subprocess
 import sys
+import zipfile
 
 import mwdialog_version
 
@@ -28,8 +30,22 @@ def release_files(ship):
     return [src for src, _dst in ship if not any(deploy.matches(p, src) for p in RELEASE_EXCLUDE)]
 
 
+def zip_problems(path):
+    """Why a zip isn't one conflict-tools/ tree (a second copy, or files outside it); [] when it is."""
+    names = zipfile.ZipFile(path).namelist()
+    out = [f"outside conflict-tools/: {n}" for n in names if not n.startswith("conflict-tools/")][:5]
+    checkers = [n for n in names if n.rsplit("/", 1)[-1] == "mwdialog_check.py"]
+    if checkers != ["conflict-tools/mwdialog_check.py"]:
+        out.append(f"mwdialog_check.py should be once, at conflict-tools/: {checkers}")
+    return out
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--check"] and len(argv) == 2:
+        bad = zip_problems(argv[1])
+        print("\n".join(bad) or f"{argv[1]}: one conflict-tools/ tree")
+        return 1 if bad else 0
     version = argv[0] if argv else git("describe", "--tags", "--always")
     want = mwdialog_version.__version__
     got = version[1:] if version[:1] in "vV" and len(version) > 1 and version[1:2].isdigit() else version
@@ -49,6 +65,9 @@ def main(argv=None):
     # git archive writes each file as a checkout would (.gitattributes: LF, .bat files CRLF)
     subprocess.run(["git", "-C", HERE, "archive", "--format=zip", "--prefix=conflict-tools/", "-o", out, "HEAD",
                     "--", *files], check=True)
+    bad = zip_problems(out)
+    if bad:
+        sys.exit(f"{out}:\n  " + "\n  ".join(bad))
     print(f"{out}: {len(files)} files")
     return 0
 

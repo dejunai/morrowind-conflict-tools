@@ -9,7 +9,8 @@
     As each cell loads (exterior cells are listed as "#x,y"), the listed copies are hidden (disabled, never deleted). Change your mods, run
     --cell-conflicts (or --full) again, and the next visit follows the new list: anything no longer
     listed is shown again. The Mod Config menu turns it off (everything shows again) or re-applies it to
-    where you are; its Doubled Objects List page shows the list by plugin and cell. What it does goes to
+    where you are; its Doubled Objects List page shows the list by plugin and cell, and its Clipping Items List
+    page the items "Move clipping items aside" works on (below), apart from it. What it does goes to
     Data Files\MWSE\logs\mwcollide.log.
 
     --fix now deletes most of these in "mwdialog_check Cell Fixes.esp" (listed in mwdialog_doubled_deleted.txt);
@@ -394,6 +395,28 @@ event.register(tes3.event.modConfigReady, function()
             missing = "There is no MWSE\\config\\mwcollide_data.json yet. mwdialog_check --cell-conflicts (or --full) "
                 .. "writes it, and this page lists what it found.",
             empty = "mwcollide_data.json lists no doubled objects: nothing is hidden.",
+            cells = function(data) return (spreadMath.splitLists(data)) end,
+        })
+        listPages.createListPage(template, {
+            label = "Clipping Items List",
+            configName = "mwcollide_data",
+            noun = "clipping items",
+            describe = function(e)
+                return listPages.objectName(e.id) .. "  -  near " .. tostring(e.nearFrom or "?") .. "'s "
+                    .. listPages.objectName(e.near) .. listPages.position(e)
+            end,
+            summary = function(data, total, nMods, nCells)
+                return string.format("%d item(s) in %d cell(s), from %d plugin(s), listed %s. Each plugin below put a "
+                    .. "loose item beside another, unrelated mod's object (named after each item). These are never "
+                    .. "hidden: with \"Move clipping items aside\" %s, an item that really clips into the other is "
+                    .. "moved a little as you visit; one that only touches it, or has no clear spot, stays.",
+                    total, nCells, nMods, tostring(data.generated or "?"),
+                    (config.enabled and config.spread) and "on" or "off (Settings page)")
+            end,
+            missing = "There is no MWSE\\config\\mwcollide_data.json yet. mwdialog_check --cell-conflicts (or --full) "
+                .. "writes it, and this page lists what it found.",
+            empty = "mwcollide_data.json lists no loose items beside an unrelated mod's object.",
+            cells = function(data) return select(2, spreadMath.splitLists(data)) end,
         })
     else
         mwse.log("[mwcollide] the list page is unavailable: %s", tostring(listPages))
