@@ -1011,7 +1011,8 @@ local before = collectgarbage("count")
 for _ = 1, 10000 do sweep() end
 local grown = collectgarbage("count") - before
 collectgarbage("restart")
-check(grown < 1, string.format("10000 standing sweeps allocated %.1f KB", grown))
+-- LuaJIT compiling the loop allocates a little at random times; one table per sweep would be hundreds of KB
+check(grown < 64, string.format("10000 standing sweeps allocated %.1f KB", grown))
 check(proximityCalls == 0, "no proximity scan at all")
 
 -- an explicitly listed NPC stranger (not a friendly actor) is still suppressed through detectSneak

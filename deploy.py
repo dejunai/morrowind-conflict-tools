@@ -12,6 +12,8 @@ import subprocess
 import sys
 import time
 
+import mwdialog_paths as MP
+
 HELP = r"""deploy.py - copy the conflict-tools' runtime files and docs from this project to a runtime install
 (usually <Morrowind>\conflict-tools\; any folder works).
 
@@ -253,18 +255,8 @@ def game_install(path):
 
 def busy():
     """Names of running processes that mean Morrowind or MWManager is open ([] when none, or not Windows)."""
-    if os.name != "nt":
-        return []
-    try:
-        r = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, check=False, timeout=60)
-    except (OSError, subprocess.SubprocessError):
-        return []
-    names = set()
-    for ln in r.stdout.decode("utf-8", "replace").splitlines():
-        name = ln.split('","', 1)[0].strip('"')
-        if name.lower().startswith(BUSY):
-            names.add(name)
-    return sorted(names)
+    names = MP.running_programs(BUSY)
+    return ["a program (Windows could not list what is running)"] if names is None else names
 
 
 # ---------------------------------------------------------------- no-downgrade (lua tools)
@@ -507,6 +499,10 @@ def main(argv=None, project=None, ini=None, probe=None):
     if running:
         print(f"deploy.py: {', '.join(running)} is running; close it first (deploy.py never stops it). Nothing was "
               f"done.", file=sys.stderr)
+        return 1
+    if game and MP.lock_in_use(os.path.join(target, "mwdialog.lock")):    # a tool there would load new modules mid-run
+        print("deploy.py: a conflict tool is running from the target; let it finish first. Nothing was done.",
+              file=sys.stderr)
         return 1
     if target_arg or backups_arg:
         write_ini({"target": target, "backups": backups_arg and backups or saved.get("backups")}, ini)
