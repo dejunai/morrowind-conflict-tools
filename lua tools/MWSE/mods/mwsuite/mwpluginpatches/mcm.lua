@@ -284,7 +284,12 @@ mertaCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "killMertaFixEnabled", table = config }),
 })
 
-page:createOnOffButton({
+-- New Patches: a new patch starts here, on the first page, until it is tested in game; then it moves to its page
+local newPatches = page:createCategory("New Patches")
+
+local ssqnCategory = newPatches:createCategory(string.format("Skyrim Style Quest Notifications: Missing Icons%s",
+    getStatusText(config.isSsqnActive())))
+ssqnCategory:createOnOffButton({
     label = "Skip missing SSQN quest icons",
     description = "Uses SSQN's normal fallback icon when a configured quest icon is missing. "
         .. "Icons supplied as loose files or in archives still work. Restart after changing this setting.",
