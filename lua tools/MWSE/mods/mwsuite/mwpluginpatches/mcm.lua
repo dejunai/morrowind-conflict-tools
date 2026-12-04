@@ -296,13 +296,23 @@ ssqnCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "ssqnIconsEnabled", table = config }),
 })
 
+local animatedDialogueCategory = newPatches:createCategory(string.format("Animated Dialogue: Blocked Close-Up%s",
+    getStatusText(config.isAnimatedDialogueActive())))
+animatedDialogueCategory:createOnOffButton({
+    label = "Keep the camera out of the speaker",
+    description = "In a cramped room the dialogue close-up can be blocked by furniture or other people and end up "
+        .. "inside the speaker's head. When that happens the camera stays at your own view and turns to the speaker. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "animatedDialogueCameraEnabled", table = config }),
+})
+
 -- SECTION 12: TRAINER LOG
 local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
     getStatusText(config.isTrainerLogActive())))
 
 trainerCategory:createYesNoButton({
     label = "Enable Training Topic Auto-Unlock",
-    description = "Gives you all 27 'Training - <skill>' topics the first time you talk to any trainer, without needing to talk to Caius Cosades or Socucius Ergalla first. Needs a restart.",
+    description = "Gives you all 27 'Training - <skill>' topics the first time you talk to any trainer, without needing to talk to Caius Cosades or Socucius Ergalla first. Trainers added by other mods, which Trainer Log has no lines for, answer the topics of the skills they train in Trainer Log's wording. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "trainerLogUnlockEnabled", table = config }),
 })
 
