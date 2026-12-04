@@ -194,7 +194,7 @@ def plugin_limit_notes(count):
     """Lines to print about the plugin count: over the original engine's limit, or over MWSE/MGE XE's."""
     if count > PLUGIN_LIMIT:
         return [f"WARNING: {count} plugins is over MWSE/MGE XE's {PLUGIN_LIMIT}-plugin limit; the last "
-                f"{count - PLUGIN_LIMIT} won't load. Turn some off or merge them (--auto-merge)."]
+                f"{count - PLUGIN_LIMIT} won't load. Turn some off or merge them (--auto-merge; still over: --merge-plan, then --merge)."]
     if count > VANILLA_PLUGIN_LIMIT:
         return [f"Note: {count} plugins is over the original engine's {VANILLA_PLUGIN_LIMIT} limit; MWSE is needed "
                 f"to load them all."]
@@ -3243,7 +3243,7 @@ def resolve(args, report):
                            f"listed in the load order, but the name is cut off (the file is "
                            f"'{os.path.basename(lookup[longer[0]])}'): the [Game Files] list reached Windows' "
                            f"{INI_SECTION_LIMIT:,}-character ini section limit, so Vortex cut it here and dropped "
-                           f"every plugin after it. Use fewer plugins (--auto-merge), then --add-all-esp")
+                           f"every plugin after it. Use fewer plugins (--auto-merge; still over: --merge-plan, then --merge), then --add-all-esp")
             else:
                 report.add("ERROR", n, "", "", "listed in the load order but not found in Data Files")
         for n in bsa_names or []:
@@ -3259,7 +3259,7 @@ def resolve(args, report):
         report.add("WARN", os.path.basename(plugin_paths[PLUGIN_LIMIT]), "", "",
                    f"plugin #{PLUGIN_LIMIT + 1} of {len(plugin_paths)} in the load order: MWSE/MGE XE load at most "
                    f"{PLUGIN_LIMIT}, so it and every plugin after it won't load. Turn some off or merge them "
-                   f"(--auto-merge)")
+                   f"(--auto-merge; still over: --merge-plan, then --merge)")
     if not preserve_order:
         plugin_paths = sort_vanilla(plugin_paths)
     return [(os.path.basename(p), p) for p in plugin_paths], bsa_paths, data_dirs
