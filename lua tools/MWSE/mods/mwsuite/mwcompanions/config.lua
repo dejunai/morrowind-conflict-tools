@@ -24,6 +24,8 @@ local defaults = {
     sheatheAfterCombat = false, -- companions put their weapon away once neither they nor the player fight
     muteOnCellChange = false,  -- followers' Attack/Hello lines are muted right after a cell change (Smart Companions muteCC)
     noSneakActivate = false,   -- activating a follower while sneaking does nothing (Smart Companions)
+    noHoods = false,           -- companions wear no hood (Robe-n-Hood hoods robed NPCs, over a companion's helmet too)
+    noRobes = false,           -- companions wear no robe
     -- companion combat controls (dej (dejunai), MWS-33): followers that pick fights on their own; self-defense always
     detectionPercent = 100,    -- followers start fights only within this share of the game's AI distance; 100 = unchanged
     ignorePassive = false,     -- followers don't attack actors that aren't fighting the player or a follower

@@ -14,6 +14,7 @@ confirmed in game.
 - mwcriminal: K alone steals while standing.
 - Selection details: NPC class row.
 - Exit chime delay 0.75 s. If still cut off, play it at the player instead of the destination door marker.
+- mwcompanions "Companions wear no hoods" / "no robes" (off by default; turn on in the MCM): Jiub's Robe-n-Hood hood.
 
 ## Diagnosing
 - Trainer Log: Jimbob (`jimbob 11`, The undergod cult v1.1.esp, autocalc Agent) trains through the vanilla menu but
@@ -25,7 +26,7 @@ confirmed in game.
 
 ## Not started
 - Kidnap quest: the wife vanished when the quest giver spoke to her.
-- Jiub stuck at stage 1; Jiub puts hoods on over his helm (option: no robes/hoods on companions).
+- Jiub stuck at stage 1.
 - Pauldrons showing under robes (the hiding mod likely acts on known IDs, not the slot).
 - Inventory paperdoll at about two-thirds height.
 - OAAB tomb: "small explosive" vs the blocked scripted door; flaming arrows did nothing.

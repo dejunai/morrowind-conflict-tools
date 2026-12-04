@@ -45,6 +45,12 @@ yesNo(move, "muteOnCellChange", "Quiet followers after a cell change",
 yesNo(move, "noSneakActivate", "Don't activate followers while sneaking",
     "Pressing activate on a follower while sneaking does nothing, so you don't pickpocket a companion by accident. More QuickLoot's pickpocket menu doesn't open on them either.")
 
+yesNo(move, "noHoods", "Companions wear no hoods",
+    "Your companions never put on a hood, and take one off if they wear it. Robe-n-Hood gives robed NPCs a hood now "
+        .. "and then, over a companion's helmet too. A Robe-n-Hood hood is taken away, so their helmet goes back on.")
+yesNo(move, "noRobes", "Companions wear no robes",
+    "Your companions never put on a robe, and take one off if they wear it.")
+
 local fight = page:createCategory("Combat")
 yesNo(fight, "noFriendlyFire", "No friendly fire",
     "You and your followers can't hurt each other with weapons or harmful spells, and a stray hit won't turn them against you. You can still soul-trap a follower who isn't a companion.")

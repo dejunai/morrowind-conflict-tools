@@ -22,6 +22,7 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.97-beta)
 
 ### Added
+- mwcompanions: "Companions wear no hoods" and "Companions wear no robes" (both off by default). A hood Robe-n-Hood put on a companion (over Jiub's helmet, even while following) is taken away so the helmet goes back on.
 - mwpluginpatches (New Patches): carried items whose script has no variables (Bitter and Blighted's empty vials, `MW_BAB_RuinedScript`) drop their empty item data and stack.
 - mwpluginpatches (New Patches): UI Expansion's ingredient search matches an ingredient's name or an effect you know (of Alchemical Knowledge's filtered kind, when set), not an undiscovered one, and keeps its text for the next ingredient slot until the alchemy menu closes.
 - mwpluginpatches Trainer Log: mwsuite.log names the refusal that hides a trainer's training topics.

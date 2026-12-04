@@ -79,7 +79,7 @@ tes3 = {
 tes3.mobilePlayer = { levitate = 0, waterWalking = 0, isSneaking = false, friendlyActors = {} }
 tes3.player = { position = vec(0, 0, 0), facing = 0, orientation = vec(0, 0, 0), cell = town, mobile = tes3.mobilePlayer, data = {} }
 tes3.mobilePlayer.reference = tes3.player
-event = { register = function(name, fn) handlers[name] = fn end, trigger = function() end }
+event = { register = function(name, fn) local prev = handlers[name] handlers[name] = prev and function(...) prev(...) return fn(...) end or fn end, trigger = function() end }   -- every handler runs, as in MWSE
 package.path = [[MODS\?.lua;ATTENDME_PATH\?.lua;]] .. package.path
 require("mwcompanions.main")
 handlers.initialized()
