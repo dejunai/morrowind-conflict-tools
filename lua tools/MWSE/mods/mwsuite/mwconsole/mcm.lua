@@ -242,6 +242,12 @@ function mcm.build(main)
     end
     local nameField = field("name", "Command name", "Use 2 to 32 letters, digits or underscores.")
     local codeField = field("code", "Lua snippet", "Enter one line of Lua to run when you invoke the command.")
+    draft.key = {}
+    local KEY_HELP = "Unbound by default. When pressed (exact modifiers) in a loaded game, runs the snippet; never "
+        .. "while you're typing or in a menu. What it prints shows as a message box."
+    local formKey = editor:createKeyBinder({ label = "Key (optional)", description = KEY_HELP,
+        variable = var(draft, "key"), allowCombinations = true, checkDisabled = off })
+    snippetParts[#snippetParts + 1] = formKey
     snippetParts[#snippetParts + 1] = editor:createButton({ label = "Add snippet", buttonText = "Save snippet",
         description = "Saves and registers the snippet. Turn on user script commands above first: until then these "
             .. "fields are greyed out. Existing commands are kept.",
@@ -251,13 +257,35 @@ function mcm.build(main)
                 local name, code = nameField.elements.inputField, codeField.elements.inputField
                 draft.name, draft.code = name.text, code.text
                 local saved = user.addInline(function(message) tes3.messageBox({ message = message }) end,
-                    draft.name, draft.code)
+                    draft.name, draft.code, nil, draft.key)
                 if saved then
-                    draft.name, draft.code = "", ""
+                    draft.name, draft.code, draft.key = "", "", {}
                     name.text, code.text = "", ""
+                    pcall(function() formKey:setText(formKey:getText()) end)
                 end
             end)
         end })
+
+    -- keys for snippets already saved (listed as the menu was built: one added now got its key above)
+    pcall(store.load)
+    local names = {}
+    for name in pairs(store.data.commands) do names[#names + 1] = name end
+    table.sort(names)
+    if #names > 0 then
+        local keys = dev:createCategory("Snippet keys")
+        for _, name in ipairs(names) do
+            snippetParts[#snippetParts + 1] = keys:createKeyBinder({ label = "Key: " .. name, description = KEY_HELP,
+                allowCombinations = true, checkDisabled = off,
+                variable = mwse.mcm.createCustom({
+                    getter = function() local e = store.get(name) return e and e.key or {} end,
+                    setter = function(_, key)
+                        if not user.setKey(name, key) then
+                            tes3.messageBox("mwconsole: the key for " .. name .. " could not be saved.")
+                        end
+                    end,
+                }) })
+        end
+    end
     devCat:createOnOffButton({ label = "Safe mode for scripts",
         description = "Blocks the riskiest functions (quit, run programs, delete or rename files, writing files outside MWSE\\config\\mwconsole) when a script calls them by their usual names. It guards against mistakes, not against a script written to get round it: a script can still reach the unblocked functions through _G. Run only scripts you trust. Turning this off shows a second warning.",
         variable = var(config.userScripts, "safeMode"),

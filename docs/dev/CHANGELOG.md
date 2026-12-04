@@ -22,6 +22,9 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- mwconsole: a user snippet can have a key. Set it in the Add form or under Developer > Snippet keys; it runs
+  the snippet on an exact match in a loaded game, never while typing or in a menu (like the quick toggle keys).
+  The key is kept with the snippet in user_commands.json.
 - Exit Guard: **Save Before Exiting** (off by default) saves as "Exit Save" (`exitsave.ess`) before every Exit Guard
   exit (Exit button, Alt+F4). A save a handler holds or blocks (Save Guard while the world settles, WBSR during
   a song) asks "Exit without saving / Cancel" instead of quitting unsaved.
