@@ -19,7 +19,9 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.96-beta)
+## [0.97-beta] - 2026-12-04
+
+Tests: 3.15 2584 passed, 43 skipped; 3.9 2621 passed, 6 skipped (also in mwdialog_version.TESTED).
 
 ### Added
 - mwpluginpatches `qcvlSemperioHello` (Quests for Clans and Vampire Legends): Semperio Elayne in Seyda
