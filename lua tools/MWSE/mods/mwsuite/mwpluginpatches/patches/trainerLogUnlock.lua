@@ -155,9 +155,16 @@ local function unlistedTrainer(reference, dialogue)
     return trainedValue(reference, skillOfTopic(dialogue))
 end
 
+-- A trainer who would refuse training (Elone until you are a Blade, low disposition...) does not tell what they teach.
+local function refusesTraining(reference)
+    local refusal = tes3.findDialogue({ type = tes3.dialogueType.service, page = tes3.dialoguePage.service.serviceRefusal })
+    return refusal ~= nil and refusal:getInfo({ actor = reference, context = tes3.dialogueFilterContext.serviceTraining }) ~= nil
+end
+
 local function onInfoFilter(e)
-    if e.passes or not skillOfTopic(e.dialogue) then return end
-    if unlistedTrainer(e.reference, e.dialogue) and carriers[e.dialogue] == e.info then e.passes = true end
+    if not skillOfTopic(e.dialogue) then return end
+    if not e.passes and unlistedTrainer(e.reference, e.dialogue) and carriers[e.dialogue] == e.info then e.passes = true end
+    if e.passes and refusesTraining(e.reference) then e.passes = false end
 end
 
 local function place(cell)

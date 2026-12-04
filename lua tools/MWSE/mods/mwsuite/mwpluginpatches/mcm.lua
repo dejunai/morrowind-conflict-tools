@@ -337,7 +337,7 @@ local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-U
 
 trainerCategory:createYesNoButton({
     label = "Enable Training Topic Auto-Unlock",
-    description = "Gives you all 27 'Training - <skill>' topics the first time you talk to any trainer, without needing to talk to Caius Cosades or Socucius Ergalla first. Trainers added by other mods, which Trainer Log has no lines for, answer the topics of the skills they train in Trainer Log's wording. Needs a restart.",
+    description = "Gives you all 27 'Training - <skill>' topics the first time you talk to any trainer, without needing to talk to Caius Cosades or Socucius Ergalla first. Trainers added by other mods, which Trainer Log has no lines for, answer the topics of the skills they train in Trainer Log's wording. A trainer who would refuse you training does not answer them. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "trainerLogUnlockEnabled", table = config }),
 })
 
