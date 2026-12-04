@@ -1,6 +1,6 @@
 # MW Conflict Tools Lua suite
 
-Morrowind Conflict Tools started as a scripted dialogue repair utility. It now suffers from nuclear-powered feature creep. The Lua suite is the part that runs inside Morrowind through MWSE. It includes save and exit guards, troubleshooting tools, fixes for specific mod combinations, and a few gameplay conveniences.
+The Lua suite is the part of Morrowind Conflict Tools that runs inside Morrowind through MWSE. It includes save and exit guards, troubleshooting tools, fixes for specific mod combinations, and a few gameplay conveniences.
 
 **Requirements:** [MWSE](https://github.com/MWSE/MWSE) must be installed (MGE XE installs it). Without MWSE, nothing in this guide runs. To check, start the game once: if **Options** has a **Mod Config** button and `MWSE.log` appears in the Morrowind folder, MWSE is working.
 
@@ -10,6 +10,8 @@ Morrowind Conflict Tools started as a scripted dialogue repair utility. It now s
 - Open **Options → Mod Config → MW Conflict Tools**. Use the main tabs to select a module. If the module has more than one page, its own tabs appear below.
 - Hover over a setting or button for its explanation. Settings are saved as you leave a module or close the menu. If a setting asks for a restart, exit Morrowind and start it again.
 - Use the module's main switch to turn on its features, then choose the individual changes you want. If an existing mod already does the same job, check the in-game description before letting both handle it.
+
+Morrowind Conflict Tools started as a scripted dialogue repair utility. It now suffers from nuclear-powered feature creep, so the menu has a lot of tabs. The sections below group them by what they are for.
 
 ## Saves, transitions and troubleshooting
 
