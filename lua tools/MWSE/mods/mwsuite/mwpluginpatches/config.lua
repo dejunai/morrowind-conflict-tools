@@ -191,6 +191,10 @@ function config.isAFFreshActive()
         or tes3.findDialogue("fetch a book") ~= nil
 end
 
+function config.isQcvlActive()
+    return tes3.isModActive("Quests for Clans and Vampire Legends.ESP")
+end
+
 function config.isAnimatedDialogueActive()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/tauer/animated-dialogue/main.lua")) or false
 end
@@ -397,6 +401,8 @@ local function getDynamicDefaults()
         ssqnGuessEnabled = false,
         -- Animated Dialogue: a blocked close-up keeps the player's view instead of ending inside the speaker
         animatedDialogueCameraEnabled = config.isAnimatedDialogueActive(),
+        -- Quests for Clans and Vampire Legends: Semperio Elayne says his Hello (which removes the fallen tree) on approach
+        qcvlSemperioHelloEnabled = config.isQcvlActive(),
 
         -- Immersive Travel: hide "You cannot save the game while travelling" for autosaves only
         immersiveTravelAutosaveEnabled = config.isImmersiveTravelInstalled(),

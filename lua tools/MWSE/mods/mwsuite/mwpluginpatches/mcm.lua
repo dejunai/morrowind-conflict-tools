@@ -331,6 +331,33 @@ animatedDialogueCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "animatedDialogueCameraEnabled", table = config }),
 })
 
+local ruinesCategory = newPatches:createCategory(string.format("Ruins'n'Relics: Old Journal%s",
+    getStatusText(config.isRuinesRelicsInstalled())))
+
+ruinesCategory:createYesNoButton({
+    label = "Old Journal on Oris Palius, No Pop-up",
+    description = "Ruins'n'Relics gives you an Old Journal as soon as a game loads and shows a message about it, "
+        .. "which on a new game lands in the middle of character creation. With this on, there is no message and the "
+        .. "journal isn't added to your inventory: a new character finds it on Oris Palius, the dead man just north of "
+        .. "Seyda Neen, whose journal it is (on the Census and Excise Office table if he is not in your load order). "
+        .. "A character already past character creation gets it "
+        .. "in the inventory with no message. It is placed once per character. Its files are not edited. Off unless "
+        .. "Ruins'n'Relics is installed. Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "ruinesRelicsJournalEnabled", table = config }),
+})
+
+local qcvlCategory = newPatches:createCategory(string.format("Quests for Clans and Vampire Legends: Semperio's Hello%s",
+    getStatusText(config.isQcvlActive())))
+qcvlCategory:createOnOffButton({
+    label = "Semperio speaks when you come near",
+    description = "Semperio Elayne in Seyda Neen's Census and Excise Office has to say his Hello line for the fallen "
+        .. "tree blocking an entrance to be removed, and the game only says a Hello when its greeting timer comes round, "
+        .. "so it is easy to walk past him. With this on, he says it as soon as you are in his greeting range; if that "
+        .. "does not start his talk, his dialogue opens. Does nothing once you have heard him. Its files are not edited. "
+        .. "Off unless the mod is active. Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "qcvlSemperioHelloEnabled", table = config }),
+})
+
 -- SECTION 12: TRAINER LOG
 local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
     getStatusText(config.isTrainerLogActive())))
@@ -755,20 +782,6 @@ g7Category:createYesNoButton({
         .. "if it is gone or was deleted (and after loading a save). Stands down by itself if its main.lua still has "
         .. "the old luafix KP4 edit. Its files are not edited. Off unless the mod is installed. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "g7ContainersLinkCacheEnabled", table = config }),
-})
-
-local ruinesCategory = quests:createCategory(string.format("Ruins'n'Relics: Old Journal%s",
-    getStatusText(config.isRuinesRelicsInstalled())))
-
-ruinesCategory:createYesNoButton({
-    label = "Old Journal on a Table, No Pop-up",
-    description = "Ruins'n'Relics gives you an Old Journal as soon as a game loads and shows a message about it, "
-        .. "which on a new game lands in the middle of character creation. With this on, there is no message and the "
-        .. "journal isn't added to your inventory: a new character finds it lying on the table in Seyda Neen's Census "
-        .. "and Excise Office, in front of the release papers. A character already past character creation gets it "
-        .. "in the inventory with no message. It is placed once per character. Its files are not edited. Off unless "
-        .. "Ruins'n'Relics is installed. Needs a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "ruinesRelicsJournalEnabled", table = config }),
 })
 
 local hudCategory = behavior:createCategory(string.format("HUD Companion Health Bar: Same Blacklist as mwcompanions%s",

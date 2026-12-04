@@ -22,6 +22,10 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- mwpluginpatches `qcvlSemperioHello` (Quests for Clans and Vampire Legends, New Patches): Semperio Elayne in Seyda
+  Neen's census office must say his Hello for the fallen tree blocking an entrance to be removed, and the engine's
+  greeting timer let players walk past him. While `QCVL_PlayerSexVar` is 0 he says it as soon as the player is in
+  his greeting range; if the global is still 0 two seconds later, it is set and his dialogue opens.
 - mwconsole: a user snippet can have a key. Set it in the Add form or under Developer > Snippet keys; it runs
   the snippet on an exact match in a loaded game, never while typing or in a menu (like the quick toggle keys).
   The key is kept with the snippet in user_commands.json.
@@ -128,6 +132,10 @@ this rule were tested after release and are marked post-release.
   listed, a moved item goes back unless moved again since. Live dry run: 512 candidates in 89 cells.
 
 ### Changed
+- mwpluginpatches Ruins'n'Relics: on a new game the Old Journal goes into the inventory of Oris Palius
+  (`rnr_dead_npc`), the dead man the mod places north of Seyda Neen, whose journal it is, once his reference loads.
+  The book has no script, so QuickLoot takes it like the loot menu does. Without him it still goes on the census
+  office table. Moved to New Patches until tested in game.
 - luafix: the `report-high` confidence is now `report-serious`. Those findings (G5 file I/O every frame, H1 handler
   registered inside a handler, H2 timer restarted without its handle, G7 per-frame rayTest without maxDistance) have
   no safe automatic repair, so no `--level` patches them; "high" read as if they would be fixed.
