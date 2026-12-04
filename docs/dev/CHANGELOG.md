@@ -173,6 +173,9 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- luafix --core-only reported a file that already has every part of a Known Bugs fix, with no header (KB29 on
+  Dynamic Object Replacer, repaired by hand before luafix), as "MWSE fixed or changed this file". It now says
+  "already fixed"; the status stays no-match ("already-patched" still means our header).
 - An MWSE update run by hand (MWSE-Update.exe, not through MWManager) wiped the MWSE core patches (KB3/KB4) and
   tidy said nothing to do. Tidy now remembers `mwse-version.txt`; when it changes, the plan says so and `--apply`
   re-applies the core patches.
@@ -379,6 +382,9 @@ Tests: 3.15 2472 passed, 44 skipped; 3.9 2509 passed, 7 skipped (also in mwdialo
   loose `.fnt` is read (`font_texture_problem` in `mwdialog_datatree.py`). (2026-11-30)
 
 ### Fixed
+- luafix --core-only reported a file that already has every part of a Known Bugs fix, with no header (KB29 on
+  Dynamic Object Replacer, repaired by hand before luafix), as "MWSE fixed or changed this file". It now says
+  "already fixed"; the status stays no-match ("already-patched" still means our header).
 - The tools' TGA reader skipped colour-map bytes a TGA without a colour map doesn't have, misreading such
   files (splash screens and the new texture conversion).
 - A dry run (`--dry-run`) of mwdialog_check writes nothing into the game folder or Data Files, and
@@ -681,6 +687,9 @@ Tests: 3.15 2472 passed, 44 skipped; 3.9 2509 passed, 7 skipped (also in mwdialo
 Tests (post-release): 3.15 1739 passed, 85 skipped; 3.9 1767 passed, 57 skipped.
 
 ### Fixed
+- luafix --core-only reported a file that already has every part of a Known Bugs fix, with no header (KB29 on
+  Dynamic Object Replacer, repaired by hand before luafix), as "MWSE fixed or changed this file". It now says
+  "already fixed"; the status stays no-match ("already-patched" still means our header).
 - Asset check: when a model names a texture the game cannot find, `--fix` first looks for a real texture
   with the same file name (in `.Orphaned`, an undeployed Vortex folder, another Data Files folder, Vortex
   staging or a BSA) and copies it to the path the model names. A grey placeholder (or flat normal map)
@@ -706,6 +715,9 @@ Tests (post-release): 3.15 1731 passed, 85 skipped; 3.9 1759 passed, 57 skipped.
   nil guard on `.target.mobile`. (4abdbf2)
 
 ### Fixed
+- luafix --core-only reported a file that already has every part of a Known Bugs fix, with no header (KB29 on
+  Dynamic Object Replacer, repaired by hand before luafix), as "MWSE fixed or changed this file". It now says
+  "already fixed"; the status stays no-match ("already-patched" still means our header).
 - `test_version.py` still collects in a checkout that does not vendor `release.py`. (3ad8705)
 
 ### Changed
@@ -744,6 +756,9 @@ Tests (post-release): 3.15 1710 passed, 82 skipped; 3.9 1736 passed, 56 skipped.
 - `docs\dev` ships in a deploy too (it was already in the 0.91 zip). (b45e6cc)
 
 ### Fixed
+- luafix --core-only reported a file that already has every part of a Known Bugs fix, with no header (KB29 on
+  Dynamic Object Replacer, repaired by hand before luafix), as "MWSE fixed or changed this file". It now says
+  "already fixed"; the status stays no-match ("already-patched" still means our header).
 - README: the tes3conv line now says tes3conv is bundled under `tools\tes3conv\`; `tes3diff.py` is a
   developer script and is not deployed. (b45e6cc)
 

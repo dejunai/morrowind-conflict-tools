@@ -5604,6 +5604,20 @@ def _core_parts(src, rel, skip=()):
     return out
 
 
+def _fixed_rules(src, rel):
+    """The KNOWN_BUGS rules on rel whose every fixed text is in src: fixed already (by hand, before luafix
+    existed, or upstream with the same text), header or not."""
+    crlf = "\r\n" in src
+    seen, missing = set(), set()
+    for rule, _plugin, path, _old, new, _what in KNOWN_BUGS:
+        if path != rel:
+            continue
+        seen.add(rule)
+        if (new.replace("\n", "\r\n") if crlf else new) not in src:
+            missing.add(rule)
+    return seen - missing
+
+
 def _banner_rules(src):
     """The rule names in this tool's header at the top of the file (empty: no header)."""
     m = MARK_RE.match(src, insert_point(src))
@@ -5705,8 +5719,11 @@ def apply_core_known_bugs(data_dir, dry_run=False, *, game_dir=None, cfg=None, c
             res.status = "already-patched"
             res.reason = "this tool's header is there and no fingerprint is left"
         else:
-            res.status = "no-match"
-            res.reason = "no fingerprint matches and there is no header: MWSE fixed or changed this file"
+            res.status = "no-match"                # "already-patched" stays ours (header); this says who it may be
+            fixed = set(res.kb_ids) <= _fixed_rules(src, rel)
+            res.reason = ("already fixed: every part of the fix is there, with no header (fixed by hand or upstream)"
+                          if fixed else "no fingerprint matches and there is no header: the file's owner (MWSE, "
+                          "or the mod that ships it) changed it")
     if pending and not dry_run:
         bdir = run_backup_dir(backup_root)
         entry = os.path.basename(bdir)
