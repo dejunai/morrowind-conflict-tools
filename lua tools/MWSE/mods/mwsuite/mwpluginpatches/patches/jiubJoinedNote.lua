@@ -14,9 +14,11 @@ local this = {}
 this.QUEST = "aa_FF_jiub"
 this.JIUB = "aa_comp_jiub"
 this.FLAG = "mwpluginpatches_jiubJoinedNote"
-this.TEXT = "Jiub has joined me. His eye never leaves the sky, and his hands go to his blades whenever a cliff racer "
-    .. "screeches overhead. He says he keeps count of every one we put down. Once we have killed a score of them "
-    .. "together, I should ask him about cliff racers."
+this.TEXT = "Jiub has thrown in with me. Old habits from the prison ship die hard: his eyes follow every shadow that "
+    .. "crosses the sun, and at the first shriek of a cliff racer his blades are out before I can blink. He swears "
+    .. "the beasts remember him, and that he means to give them reason to. He keeps a tally of every one we bring "
+    .. "down together, and only the common kind counts; the sickly ones, he says, are beneath his notice. Once we "
+    .. "have put a score of them in the dirt, I should ask him about cliff racers."
 
 function this.check()
     local data = tes3.player and tes3.player.data
