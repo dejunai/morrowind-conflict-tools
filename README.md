@@ -253,7 +253,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 | `--auto-merge` | *(flag)* | Generates `mwdialog_check AutoMerge.esp` (or `--merge-name`) from eligible plugins with no cell, land, or pathgrid edits, and deactivates them. Plugins listed in `mwdialog_auto-merge.blacklist.txt` are never merged. If that file is missing it is created with `XE Sky Variations.esp`; an existing file is never overwritten or added to. Use `--dry-run` first. Kept as it is with `--preserve-saves=strict`. |
 | `--merge` | `<OUT.esp> <INPUT ...>` | Merge the inputs (files or folders) into the named output plugin, written beside the inputs' originals (their Vortex mod folder for deployed files) unless the name includes a path. Inputs whose masters aren't active, or whose dialogue names things no installed mod defines, are left out. Later inputs win. |
 | `--merge-name` | `<NAME.esp>` | With `--auto-merge`: the merged plugin's name. |
-| `--merge-plan` | *(flag)* | Recommend merges `--auto-merge` doesn't make (plugins with cells, land, or pathgrids). Read-only: writes `mwdialog_merge_plan.txt` and `.json`. |
+| `--merge-plan` | *(flag)* | Recommend merges `--auto-merge` doesn't make (plugins with cells, land, or pathgrids). Read-only: writes `mwdialog_merge_plan.txt` and `.json`; apply a group with `--merge`. |
 | `--plan-size` | `<N>` | With `--merge-plan`: at most N plugins per merge (small patches aren't capped; default 8). |
 | `--unmerge` | `[NAME.esp ...]` | Undo an `--auto-merge`: reactivate the plugins it replaced and remove the merged plugin (all recorded merges if no name is given). Refused (exit 2) with `--preserve-saves=strict`. |
 | `--merge-all` | *(flag)* | With `--merge`: include every input anyway. |
