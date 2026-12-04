@@ -163,11 +163,15 @@ package.preload.suitelistpages = function()
              objectName = function(id) return "Door (" .. id .. ")" end }
 end
 mwse = { mcm = { createTemplate = function() return any end, createTableVariable = function() end } }
-tes3 = { player = { data = { mwsuiteMissingDoors = { ["a.esp|1"] = "blocked: the door is scripted" } } } }
+tes3 = { player = { data = { mwsuiteMissingDoors = { ["a.esp|1"] = "blocked: the door is scripted",
+                                                     ["a.esp|3"] = "removed" } } } }
 assert(loadfile(MCM))()
 local cells = captured.cells({ doors = {
     { id = "d1", source = "A.esp", form = 1, destination = "Gone Room", destinationMod = "B.esp" },
-    { id = "d2", source = "A.esp", form = 2, destination = "Lost" } } })
+    { id = "d2", source = "A.esp", form = 2, destination = "Lost" },
+    { id = "d3", source = "A.esp", form = 3, destination = "Gone Room", destinationMod = "B.esp" } } })
+assert(cells["Door (d3)"] == nil, "a removed door isn't a remaining one")
+assert(captured.note:find("remaining", 1, true) and captured.note:find("architecture", 1, true))
 local e1, e2 = cells["Door (d1)"][1], cells["Door (d2)"][1]
 assert(e1.from == "A.esp" and captured.fresh)
 assert(captured.describe(e1) == 'B.esp removed "Gone Room" (blocked: the door is scripted)', captured.describe(e1))

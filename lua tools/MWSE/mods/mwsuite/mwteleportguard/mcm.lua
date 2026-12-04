@@ -98,7 +98,8 @@ if okList then
         cells = function(data)
             local out = {}
             for _, row in ipairs(type(data.doors) == "table" and data.doors or {}) do
-                if type(row) == "table" and type(row.id) == "string" and type(row.source) == "string" then
+                if type(row) == "table" and type(row.id) == "string" and type(row.source) == "string"
+                    and status(row) ~= "removed" then          -- the remaining doors only
                     local key = listPages.objectName(row.id)
                     out[key] = out[key] or {}
                     table.insert(out[key], setmetatable({ from = row.source }, { __index = row }))
@@ -113,9 +114,13 @@ if okList then
             return s and string.format("%s (%s)", what, s) or what
         end,
         summary = function(_data, total, nMods)
-            return string.format("%d door(s), placed by %d plugin(s), lead to an interior that is gone. Under each "
-                .. "door: the plugin that removed its destination, and what was done with the door.", total, nMods)
+            return string.format("%d door(s), placed by %d plugin(s). Under each door: the plugin that removed its "
+                .. "destination, and why the door was left in.", total, nMods)
         end,
+        note = "These are the remaining doors that lead nowhere: left in place (locked, and they say they are "
+            .. "blocked) because removing them would have fouled the architecture around them, leaving a hole in a "
+            .. "wall or a doorway with no door. Freestanding ones were removed with their frame and aren't listed. "
+            .. "A door not visited yet in this game shows as not seen.",
         missing = "No list yet: mwdialog_check --fix writes it.",
         empty = "No door leads to a missing interior.",
     })
