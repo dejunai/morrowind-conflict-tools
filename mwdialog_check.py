@@ -11629,7 +11629,8 @@ def _main(argv=None):
     if getattr(args, "repair_sounds", False):
         return run_repair_sounds(args)
     if not REPAIRING_INI and os.path.isdir(args.data_dir) and not (args.add_all_esp and args.sort) \
-            and not (args.header or args.restore or args.restore_all or args.undo_all or args.restore_dates):
+            and not (args.header or args.restore or args.restore_all or args.undo_all or args.restore_dates
+                     or args.update_saves_undo):
         cut = truncated_game_files(args)
         if cut:
             last, full, count = cut
@@ -11638,6 +11639,12 @@ def _main(argv=None):
                   + (f" (the file is '{full}')" if full else "") + ".")
             print(f"The list reached Windows' {INI_SECTION_LIMIT:,}-character ini section limit and Vortex dropped "
                   f"every plugin after that point.")
+            if args.update_saves:           # saves are fitted to the load order: never re-sort one to do it
+                print("--update-saves: not fitting saves to a cut-off list, and not re-sorting your load order for "
+                      "it. Repair the list first (--add-all-esp --sort, or your mod manager), then run this again. "
+                      "Nothing was written.")
+                print("=" * 70)
+                return 2
             if args.dry_run:
                 print("--dry-run: not repairing it. Without --dry-run this runs --add-all-esp --sort --yes first.")
                 print("=" * 70)
