@@ -11596,6 +11596,8 @@ def _main(argv=None):
         if args.data_dir is None:
             ap.error('no "Data Files" given and no Morrowind.ini found in the working folder, its parent, or the '
                      "parent of this script's folder")
+    if not os.path.isabs(args.fix_log):   # one fix log for every writer: where the tools keep state (generated\)
+        args.fix_log = MP.state_path(os.path.dirname(os.path.abspath(args.data_dir)), args.fix_log)
     if not args.dry_run and os.path.isdir(args.data_dir) and not MP.acquire_game_lock(os.path.dirname(os.path.abspath(args.data_dir))):
         print(MP.RUN_LOCKED_MESSAGE, file=sys.stderr)
         return 1
