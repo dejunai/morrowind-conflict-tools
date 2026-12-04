@@ -74,6 +74,10 @@ those in the game.
    its order. Plugins no longer loaded are taken out of the header with their references (the game drops those
    anyway, after its "masters don't match" warning), and the keys after them renumbered (`FRMR`/`MVRF` in `CELL`
    are the only plugin positions a save holds; 4-byte form up to position 255, 8-byte past it).
+   Scripts no loaded plugin defines lose their `SCRI` and saved variables (references, objects) or their record
+   (running globals). References and `NPCC`/`CREC`/`CNTC` states of objects no plugin defines and the save doesn't
+   make are taken out (the game's per-instance copies, id + 8 hex digits, and `PlayerSaveGame` count as present),
+   and objects the save made whose mesh is neither loose nor in a loaded BSA go with their references.
 3. **Merges:** keep the reference map in `--auto-merge`, rebuild it for existing merges, and remap the merged
    inputs' references to the merged plugin instead of dropping them (from the run's zip of the originals).
 4. **IDs and topics:** keep the rename tables, then rewrite IDs and rename topics.

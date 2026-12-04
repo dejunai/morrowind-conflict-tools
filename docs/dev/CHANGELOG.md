@@ -28,7 +28,9 @@ this rule were tested after release and are marked post-release.
   rewrote padded with zeros, and plugins no longer loaded (gone or merged) taken out of the save's plugin list with
   their changed references (the game drops those anyway), and the list written in the current load order with every
   reference key remapped: no "masters don't match" warning, and no reload of every plugin on load (a list that
-  differs only in order triggers it, and that reload crashed). It reports what it can't repair yet: other scripts whose locals changed. Reads saves with more than 255 plugins
+  differs only in order triggers it, and that reload crashed; the order is Morrowind.ini's). Scripts and objects
+  no loaded plugin defines any more are taken out with their references, saved states and variables, and so are
+  objects the game made whose mesh is gone (a removed mod's); a made object an inventory holds stays. It reports what it can't repair yet: other scripts whose locals changed. Reads saves with more than 255 plugins
   (8-byte reference keys). The originals are moved into one zip per run (backups\saves\update-saves-<date>.zip,
   checked first); a repaired save keeps its date; refused while Morrowind runs; `--dry-run` only reports;
   `--update-saves-undo` puts the last run back. Also spelled `--unscrew-saves` or `--unfuq-saves`. Plan:

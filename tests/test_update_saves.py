@@ -38,7 +38,8 @@ def game(tmp_path):
     df = tmp_path / "Data Files"
     (tmp_path / "Saves").mkdir(parents=True)
     df.mkdir()
-    plugin(df / "Base.esm", [], [scpt("grows", 2, 0, 1), scpt("same", 1, 0, 0), scpt("modgrew", 2, 0, 0)])
+    plugin(df / "Base.esm", [], [scpt("grows", 2, 0, 1), scpt("same", 1, 0, 0), scpt("modgrew", 2, 0, 0)]
+           + [rec("MISC", sub("NAME", z(o))) for o in ("thing", "crate", "barrel")])
     plugin(df / "Kept.esp", [("Base.esm", 1)], [])
     plugin(df / SCRIPTFIX, [("Base.esm", 1)], [scpt("glob", 1, 1, 0)])
     # Cell Fixes deletes Base.esm's references 7 and 9
@@ -168,6 +169,37 @@ def test_cli_picks_newest_saves_and_dry_run_writes_nothing(tmp_path, capsys):
     assert "s0.ess" in capsys.readouterr().out
     assert m.main(args + ["--update-saves", "0"]) == 2
     assert {q: q.read_bytes() for q in (tmp_path / "Saves").iterdir()} == before
+
+
+def test_gone_scripts_and_objects_are_taken_out(tmp_path, monkeypatch, capsys):
+    """Scripts and objects no loaded plugin defines (a removed mod's), and objects the game made whose mesh is gone,
+    are taken out with their references, saved states and variables. A made object an inventory holds stays."""
+    monkeypatch.setattr(MS, "game_running", lambda: False)
+    df = game(tmp_path)
+    (df / "Meshes").mkdir()
+    (df / "Meshes" / "here.nif").write_bytes(b"")
+    base = (df / "Base.esm").stat().st_size
+    made = [rec("LIGH", sub("NAME", z(i)) + sub("MODL", z(m))) for i, m in
+            (("gen1", "gone.nif"), ("gen2", "here.nif"), ("gen3", "gone.nif"))]
+    zero = lambda r: struct.pack("<I", r)
+    refs = [(struct.pack("<I", (1 << 24) | 8), sub("SCRI", z("gone")) + locals_(1, 0, 0)),   # script gone: vars go
+            (zero(1), b""), (zero(2), b""), (zero(3), b""), (zero(4), b"")]
+    names_ = ["thing", "gen1", "gen2", "gen3", "vanished"]
+    cells = rec("CELL", sub("NAME", z("Here")) + sub("DATA", struct.pack("<3I", 1, 0, 0)) + b"".join(
+        sub("FRMR", f) + sub("NAME", z(n)) + extra for (f, extra), n in zip(refs, names_)))
+    state = [rec("NPCC", sub("NAME", z("vanished_npc")) + sub("NPCO", struct.pack("<i", 1) + z("gen3").ljust(32, bytes(1)))),
+             rec("SCPT", sub("SCHD", schd("gone", 0, 0, 0)) + locals_(0, 0, 0))]
+    p = tmp_path / "Saves" / "b.ess"
+    save(p, [("Base.esm", base), ("Kept.esp", (df / "Kept.esp").stat().st_size)], made + [cells], state)
+    names_now = [n for n, _p in order(df)]
+    assert MS.update_saves(order(df), str(df), str(tmp_path), 15) == 0
+    out = capsys.readouterr().out
+    assert "lost their mesh (taken out, with their 1 reference(s)): gen1" in out and "vanished_npc" in out
+    s = MS.read_save(str(p))
+    assert sorted(s["placed"]) == ["gen2", "gen3", "thing"]            # gen1 (no mesh) and vanished gone
+    assert set(s["created"]) == {"gen2", "gen3"} and s["state"] == set()   # gen3 is carried: kept
+    assert s["scripts"] == set() and s["locals"] == {}                 # the gone script and its variables
+    assert [n for n, _s in s["masters"]] == names_now
 
 
 def test_a_reordered_load_order_rewrites_the_list_and_the_keys():

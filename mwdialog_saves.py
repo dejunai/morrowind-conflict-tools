@@ -22,6 +22,7 @@ from collections import Counter
 import mwdialog_tes3 as T
 import mwdialog_state as S
 import mwdialog_backup as MB
+import mwdialog_bsa as MBSA
 
 DEFAULT_COUNT = 15
 RENAMED = {"mwdialog_check - mwsoundfix.esp": "mwdialog_check - MWScriptFix.esp"}   # old name -> new name
@@ -29,6 +30,10 @@ SCRIPTFIX_DATA = os.path.join("MWSE", "config", "mwscriptfix_data.json")        
 SAVES_BACKUP = "saves"                      # under the backup root: update-saves-<stamp>.zip of the originals + .json
 SHOW = 8                                    # names listed per line before "and N more"
 ZERO = bytes(1)                             # a MAST name ends in NUL
+# record types that define an object a reference can place, or an inventory can hold
+OBJECT_TAGS = {t.encode() for t in ("ACTI", "ALCH", "APPA", "ARMO", "BOOK", "CLOT", "CONT", "CREA", "DOOR", "INGR",
+                                     "LEVC", "LEVI", "LIGH", "LOCK", "MISC", "NPC_", "PROB", "REPA", "STAT", "WEAP")}
+STATE_TAGS = ("NPCC", "CREC", "CNTC")       # a save's state of one object (inventory, AI): keyed by the object's id
 LOCALS = (("SLSD", 2), ("SLLD", 4), ("SLFD", 4))   # shorts, longs, floats: subrecord and bytes per value
 
 
@@ -78,11 +83,24 @@ def counts_of(subs):
 
 
 def read_save(path):
-    """{"masters": [(name, size)], "refs": {(pos, refnum): deleted}, "locals": {script: (shorts, longs, floats)}}."""
+    """{"masters": [(name, size)], "refs": {(pos, refnum): deleted}, "locals": {script: (shorts, longs, floats)},
+    "scripts": {every script the save names: references', running globals', objects'}}."""
     with open(path, "rb") as f:
         data = f.read()
-    masters, refs, scripts = [], {}, {}
+    masters, refs, scripts, named = [], {}, {}, set()
+    placed, state, created, carried = Counter(), set(), {}, set()
     for off, tag, _flags, body in T.iter_records(data):
+        if tag.encode() in OBJECT_TAGS:                  # an object the save holds: made in the game, or changed
+            subs = dict(T.iter_subs(body, off))
+            oid = T.cstr(subs.get("NAME", b"")).lower()
+            if oid:
+                created[oid] = T.cstr(subs.get("MODL", b""))
+        elif tag in STATE_TAGS:
+            state.add(T.cstr(T.first_sub(body, b"NAME") or b"").lower())
+        if b"NPCO" in body:                               # inventories: count, then the item's id
+            carried.update(T.cstr(b[4:36]).lower() for n, b in T.iter_subs(body, off) if n == "NPCO")
+        if b"SCRI" in body:
+            named.update(T.cstr(b).lower() for n, b in T.iter_subs(body, off) if n == "SCRI")
         if tag == "TES3":
             for n, b in T.iter_subs(body, off):
                 if n == "MAST":
@@ -95,15 +113,21 @@ def read_save(path):
                 if key is None:
                     continue
                 refs[key] = dele
+                if _obj:
+                    placed[_obj.lower()] += 1
                 c = counts_of(block)
                 if script and c:
                     scripts[script] = c
         elif tag == "SCPT":                              # running global scripts
             subs = list(T.iter_subs(body, off))
             hd, c = dict(subs).get("SCHD"), counts_of(subs)
+            if hd:
+                named.add(T.cstr(hd[:32]).lower())
             if hd and c:
                 scripts[T.cstr(hd[:32]).lower()] = c
-    return {"masters": [tuple(m) for m in masters], "refs": refs, "locals": scripts}
+    named.discard("")
+    return {"masters": [tuple(m) for m in masters], "refs": refs, "locals": scripts, "scripts": named,
+            "placed": placed, "state": state, "created": created, "carried": carried}
 
 
 def pick_saves(paths, count):
@@ -134,7 +158,13 @@ def walk(path, wanted):
         pos += 16 + size
 
 
-def current_state(order, data_dir, game_dir, script_ids):
+def mesh_exists(model, cur):
+    """A model path (relative to Meshes) is a loose file or in a BSA the game loads."""
+    rel = "meshes/" + model.replace("\\", "/").lower().lstrip("/")
+    return rel in cur["bsa"] or os.path.isfile(os.path.join(cur["data_dir"], *rel.split("/")))
+
+
+def current_state(order, data_dir, game_dir, script_ids, object_ids=(), archives=(), log=None):
     """What the save is compared with: plugins, sizes, Cell Fixes deletions, script headers, scriptfix's scripts."""
     loaded = {n.lower(): (n, p) for n, p in order}
     sizes = {}
@@ -173,23 +203,46 @@ def current_state(order, data_dir, game_dir, script_ids):
                 elif n == "DELE" and key:
                     deleted.add(key)
 
-    headers = {}                                             # script -> its SCHD, last plugin wins
-    if script_ids:
-        for _n, p in order:
-            try:
-                for _tag, body in walk(p, {b"SCPT"}):
-                    hd = T.first_sub(body, b"SCHD")
-                    sid = T.cstr(hd[:32]).lower() if hd and len(hd) >= 44 else None
-                    if sid in script_ids:
-                        headers[sid] = hd
-            except (OSError, T.FormatError):
-                continue
+    headers, defined, objects = {}, set(), set()            # script -> its SCHD, last plugin wins
+    object_ids = set(object_ids)
+    wanted = ({b"SCPT"} if script_ids else set()) | (OBJECT_TAGS if object_ids else set())
+    last, unreadable = time.monotonic(), []
+    for i, (_n, p) in enumerate(order if wanted else ()):
+        if log and time.monotonic() - last >= 20:
+            last = time.monotonic()
+            log(f"  checking plugins for the saves' scripts and objects: {i} of {len(order)}...")
+        try:
+            for tag, body in walk(p, wanted):
+                if tag != b"SCPT":
+                    oid = T.cstr(T.first_sub(body, b"NAME") or b"").lower()
+                    if oid in object_ids:
+                        objects.add(oid)
+                    continue
+                hd = T.first_sub(body, b"SCHD")
+                if hd and T.cstr(hd[:32]).lower() in script_ids:
+                    defined.add(T.cstr(hd[:32]).lower())
+                sid = T.cstr(hd[:32]).lower() if hd and len(hd) >= 44 else None
+                if sid in script_ids:
+                    headers[sid] = hd
+        except (OSError, T.FormatError):
+            unreadable.append(_n)
+    if unreadable:                       # its scripts and objects would look gone: take nothing out
+        defined = objects = None
+        if log:
+            log(f"  couldn't read {names(unreadable)}: scripts and objects that look gone are left in the saves")
     try:
         with open(os.path.join(data_dir, SCRIPTFIX_DATA), encoding="utf-8") as f:
             fixed = {k.lower() for k in json.load(f).get("scripts", {})}
     except (OSError, ValueError, AttributeError):
         fixed = set()
-    return {"loaded": loaded, "sizes": sizes, "gone": gone, "deleted": deleted, "headers": headers,
+    bsa = set()
+    for path in archives:
+        try:
+            bsa |= MBSA.bsa_file_names(path)
+        except (OSError, T.FormatError):
+            continue
+    return {"loaded": loaded, "sizes": sizes, "gone": gone, "deleted": deleted, "headers": headers, "defined": defined,
+            "objects": objects, "bsa": bsa, "data_dir": data_dir,
             "counts": {k: struct.unpack_from("<3I", h, 32) for k, h in headers.items()}, "scriptfix": fixed}
 
 
@@ -225,27 +278,62 @@ def assess(save, cur):
             resized.append(name)
     deleted = sum(1 for (pos, r), dele in refs.items()
                   if not dele and 0 < pos <= len(masters) and (masters[pos - 1][0].lower(), r) in cur["deleted"])
-    pad, more, other, gone_scripts = [], [], [], []
+    pad, more, other = [], [], []
+    gone_scripts = sorted(sid for sid in save.get("scripts", ()) if gone_script(sid, cur))
     for sid, saved in save["locals"].items():
         now = cur["counts"].get(sid)
         if now is None:
-            gone_scripts.append(sid)
-        elif now != saved:
+            continue
+        if now != saved:
             if paddable(sid, saved, cur):
                 pad.append(sid)
             elif all(a >= b for a, b in zip(now, saved)):
                 more.append(sid)
             else:
                 other.append(sid)
+    lost_objects, no_mesh = gone_objects(save, cur)
     names = [(renamed.get(i) or n).lower() for i, (n, _s) in enumerate(masters, 1)]
     reordered = [n for n in names if n in cur["loaded"]] != list(cur["loaded"])
     return {"missing": missing, "resized": resized, "deleted": deleted, "renamed": renamed, "reordered": reordered,
+            "lost_objects": lost_objects, "no_mesh": no_mesh,
             "pad": sorted(pad), "more": sorted(more), "other": sorted(other), "gone_scripts": sorted(gone_scripts),
             "plugins": len(masters), "refs": len(refs)}
 
 
+def instance_base(oid):
+    """The base object of the game's own copy of an actor or container: its id plus 8 hex digits (mudcrab0000000a)."""
+    tail = oid[-8:]
+    return oid[:-8] if len(oid) > 8 and all(c in "0123456789abcdef" for c in tail) else None
+
+
+ENGINE_OBJECTS = {"player", "playersavegame"}   # made by the engine itself: no plugin defines them
+
+
+def object_exists(oid, cur):
+    return oid in ENGINE_OBJECTS or oid in cur["objects"] or instance_base(oid) in cur["objects"]
+
+
+def gone_objects(save, cur):
+    """([(object, uses)] no plugin defines and the save doesn't make, [(object, uses)] the save made whose mesh is
+    gone). Only known when current_state looked for objects. An object made in the save that an inventory holds
+    stays (taking it out of every inventory isn't done)."""
+    if cur.get("objects") is None or "placed" not in save:
+        return [], []
+    no_mesh = sorted((o, save["placed"][o]) for o, model in save["created"].items()
+                     if not object_exists(o, cur) and model and o not in save["carried"]
+                     and not mesh_exists(model, cur))
+    made = set(save["created"])                     # the save's own objects (those without a mesh: no_mesh)
+    present = lambda o: object_exists(o, cur) or o in made or instance_base(o) in made
+    lost = Counter({o: n for o, n in save["placed"].items() if not present(o)})
+    for o in save["state"]:
+        if o and not present(o):
+            lost[o] += 1
+    return sorted(lost.items()), no_mesh
+
+
 def fixable(a):
-    return bool(a["renamed"] or a["resized"] or a["deleted"] or a["pad"] or a["missing"] or a["reordered"])
+    return bool(a["renamed"] or a["resized"] or a["deleted"] or a["pad"] or a["missing"] or a["reordered"]
+                or a["gone_scripts"] or a["lost_objects"] or a["no_mesh"])
 
 
 def pad_locals(subs, saved, now):
@@ -281,12 +369,22 @@ def header_sizes(subs):
     return out
 
 
+SCRIPT_SUBS = ("SCRI", "SLCS", "SLSD", "SLLD", "SLFD")
+
+
+def gone_script(sid, cur):
+    """True when no loaded plugin defines the script (only known when current_state looked for it)."""
+    return cur.get("defined") is not None and bool(sid) and sid not in cur["defined"]
+
+
 def pack(subs):
     return b"".join(n.encode("ascii") + struct.pack("<I", len(b)) + b for n, b in subs)
 
 
-def repair(data, cur):
-    """(new bytes, what changed) for one save's bytes."""
+def repair(data, cur, a=None):
+    """(new bytes, what changed) for one save's bytes; a: its assess(), for the objects to take out."""
+    lost = {o for o, _n in a["lost_objects"]} if a else set()
+    no_mesh = {o for o, _n in a["no_mesh"]} if a else set()
     did = Counter()
     dropped = []
     out, masters, new_pos = [], [], [0]
@@ -328,6 +426,10 @@ def repair(data, cur):
                     dropped.append(f"{obj or '?'} ({T.cstr(dict(head).get('NAME', b'')) or 'exterior'})")
                     changed = True
                     continue
+                if obj and obj.lower() in lost | no_mesh:     # its object is gone: the reference goes
+                    did["lost_refs"] += 1
+                    changed = True
+                    continue
                 if key and 0 < pos <= len(masters):
                     if new_pos[pos] is None:                  # a gone plugin's: the game drops it anyway
                         did["gone_refs"] += 1
@@ -337,6 +439,10 @@ def repair(data, cur):
                     if any(n in ("FRMR", "MVRF") and b != fb for n, b in block):
                         block = [(n, fb) if n in ("FRMR", "MVRF") else (n, b) for n, b in block]
                         changed = True
+                if script and gone_script(script, cur):     # no plugin defines it now: its variables go with it
+                    block = [(n, b) for n, b in block if n not in SCRIPT_SUBS]
+                    did["gone_scripts"] += 1
+                    changed, script = True, None
                 saved = counts_of(block)
                 if script and saved and paddable(script, saved, cur):
                     padded = pad_locals(block, saved, cur["counts"][script])
@@ -350,11 +456,26 @@ def repair(data, cur):
             subs = list(T.iter_subs(body, off))
             hd, saved = dict(subs).get("SCHD"), counts_of(subs)
             sid = T.cstr(hd[:32]).lower() if hd else None
+            if sid and gone_script(sid, cur):
+                did["gone_scripts"] += 1
+                continue                                     # the running global goes
             if sid and saved and paddable(sid, saved, cur):
                 padded = pad_locals(subs, saved, cur["counts"][sid])
                 if padded:
                     new = pack([("SCHD", cur["headers"][sid]) if n == "SCHD" else (n, b) for n, b in padded])
                     did["padded"] += 1
+        elif tag in STATE_TAGS and T.cstr(T.first_sub(body, b"NAME") or b"").lower() in lost:
+            did["lost_states"] += 1
+            continue
+        elif tag.encode() in OBJECT_TAGS and T.cstr(T.first_sub(body, b"NAME") or b"").lower() in no_mesh:
+            did["no_mesh"] += 1
+            continue
+        elif b"SCRI" in body:                                # a changed or created object naming a gone script
+            subs = list(T.iter_subs(body, off))
+            kept = [(n, b) for n, b in subs if not (n == "SCRI" and gone_script(T.cstr(b).lower(), cur))]
+            if len(kept) != len(subs):
+                new = pack(kept)
+                did["gone_scripts"] += 1
         if new is None:
             out.append(data[off:off + 16 + len(body)])
         else:
@@ -406,7 +527,7 @@ def report(path, a, log=print):
     stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(path)))
     log(f"\n{os.path.basename(path)} ({stamp}; {a['plugins']} plugins, {a['refs']} changed references)")
     if not (a["missing"] or a["resized"] or a["deleted"] or a["renamed"] or a["pad"] or a["more"] or a["other"]
-            or a["gone_scripts"] or a["reordered"]):
+            or a["gone_scripts"] or a["reordered"] or a["lost_objects"] or a["no_mesh"]):
         log("  Nothing to repair.")
         return
     if a["renamed"]:
@@ -436,8 +557,17 @@ def report(path, a, log=print):
             f"added isn't known): {names(a['more'])}")
     if a["other"]:
         log(f"  {len(a['other'])} script(s) have fewer or reordered locals now (left alone): {names(a['other'])}")
+    if a["lost_objects"]:
+        n = sum(save_uses for _o, save_uses in a["lost_objects"])
+        log(f"  {len(a['lost_objects'])} object(s) the save uses no longer exist ({n} reference(s) or saved states, "
+            f"taken out): {names(o for o, _n in a['lost_objects'])}")
+    if a["no_mesh"]:
+        n = sum(save_uses for _o, save_uses in a["no_mesh"])
+        log(f"  {len(a['no_mesh'])} object(s) made in the game have lost their mesh (taken out, with their {n} "
+            f"reference(s)): {names(o for o, _n in a['no_mesh'])}")
     if a["gone_scripts"]:
-        log(f"  {len(a['gone_scripts'])} running script(s) no longer exist: {names(a['gone_scripts'])}")
+        log(f"  {len(a['gone_scripts'])} script(s) the save names no longer exist (taken out, with their saved "
+            f"variables): {names(a['gone_scripts'])}")
 
 
 def game_running():
@@ -445,7 +575,7 @@ def game_running():
     return morrowind_process_running()
 
 
-def update_saves(order, data_dir, game_dir, count, dry_run=False, log=print):
+def update_saves(order, data_dir, game_dir, count, dry_run=False, log=print, archives=()):
     """--update-saves. 0 done, 1 when no save could be read or repaired, 2 refused."""
     if not dry_run and game_running():
         log("--update-saves: Morrowind.exe is running; close it first (a save it writes would be overwritten). "
@@ -466,8 +596,12 @@ def update_saves(order, data_dir, game_dir, count, dry_run=False, log=print):
         except (OSError, T.FormatError) as e:
             log(f"  {os.path.basename(p)}: couldn't read it ({e})")
             failed += 1
-    script_ids = set().union(*(s["locals"] for s in saves.values())) if saves else set()
-    cur = current_state(order, data_dir, game_dir, script_ids)
+    script_ids = set().union(*(s["scripts"] for s in saves.values())) if saves else set()
+    object_ids = set()
+    for s in saves.values():
+        object_ids |= set(s["placed"]) | s["state"] | set(s["created"])
+    object_ids |= {b for b in map(instance_base, object_ids) if b}
+    cur = current_state(order, data_dir, game_dir, script_ids, object_ids, archives, log)
     backup = os.path.join(MB.backup_root(game_dir), SAVES_BACKUP, "update-saves-" + time.strftime("%Y%m%d-%H%M%S"))
     manifest, repaired = {}, 0
     for p, s in saves.items():
@@ -477,7 +611,7 @@ def update_saves(order, data_dir, game_dir, count, dry_run=False, log=print):
             continue
         try:
             with open(p, "rb") as f:
-                new, did, dropped = repair(f.read(), cur)
+                new, did, dropped = repair(f.read(), cur, a)
             write_save(p, new, backup, manifest)
         except (OSError, T.FormatError) as e:
             log(f"  Not repaired: {e}")
@@ -489,7 +623,11 @@ def update_saves(order, data_dir, game_dir, count, dry_run=False, log=print):
                                                ("order", "plugin list rewritten in load order"),
                                                ("gone", "gone plugin(s) taken out"),
                                                ("gone_refs", "of their reference(s) dropped"),
-                                               ("padded", "script(s) padded")) if did[k]]
+                                               ("padded", "script(s) padded"),
+                                               ("gone_scripts", "use(s) of gone scripts taken out"),
+                                               ("lost_refs", "reference(s) to gone objects taken out"),
+                                               ("lost_states", "saved state(s) of gone objects taken out"),
+                                               ("no_mesh", "object(s) without a mesh taken out")) if did[k]]
         log("  Repaired: " + ", ".join(parts) + (f". Dropped: {names(dropped)}" if dropped else ""))
     if repaired:
         log(f"\n{repaired} save(s) repaired; the originals are in {backup}.zip (--update-saves-undo puts them back).")

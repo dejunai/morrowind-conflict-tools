@@ -11754,7 +11754,13 @@ def _main(argv=None):
             print(f"--update-saves: expected a number of saves or 'all', not {args.update_saves!r}")
             return 2
         data_dir = os.path.abspath(args.data_dir)
-        return MS.update_saves(plugins, data_dir, os.path.dirname(data_dir), count, dry_run=args.dry_run)
+        # the order the game loads (Morrowind.ini), which a save's plugin list must match; resolve() puts our
+        # generated patches in an order of its own
+        lookup = index_dir(data_dir)
+        game = [(os.path.basename(lookup[n.lower()]), lookup[n.lower()])
+                for n in ini_game_files(default_ini(args)) if n.lower() in lookup]
+        return MS.update_saves(game or plugins, data_dir, os.path.dirname(data_dir), count, dry_run=args.dry_run,
+                               archives=active_archives(args))
     if args.merge_plan:
         import mwdialog_mergeplan as MPL
         data_dir = os.path.abspath(args.data_dir)

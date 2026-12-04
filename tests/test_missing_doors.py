@@ -85,6 +85,7 @@ local jamb = ref("in_door_jamb_01", 2, 2, 40, 20)
 local builtIn = ref("built_in", 3, 1, 800, 45)
 local wall = ref("wall", 4, 2, 850, 120)
 local misdirected = ref("wrong_object", 5, 1, 1200, 45)
+ref("no_data", 6, 2, 5000, 10).data = nil              -- MWSE gives some references no data table
 builtIn.lockNode = { level=12, locked=true }
 local function row(id, form)
     return { id=id, form=form, source="A.esp", doorMod="A.esp", destinationMod="B.esp",
