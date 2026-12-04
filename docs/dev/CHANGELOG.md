@@ -141,6 +141,9 @@ this rule were tested after release and are marked post-release.
   to pick between); the summary says so.
 
 ### Fixed
+- Doors leading to an interior whose name ends in a space ("Impenni ", "Hawia Egg Mine, Chambers ") were listed as
+  leading nowhere, and Teleport Guard removed or blocked them: the check stripped the door's destination but not
+  the cell's name. 46 working doors in a large load order.
 - `--full` works on the plugins in Data Files now: its reset step takes out of the load order the plugins that are
   gone (a mod uninstalled in Vortex), instead of stopping the run on a file it can't read. When `--full` does stop
   mid-run, it names the unfixable error(s) and says the report's other errors are ones its last `--fix` repairs (our

@@ -828,7 +828,7 @@ class World:
                     blocks.append(cur)
                     continue
             elif sname == "DNAM" and nrefs:
-                self.door_dest[cstr(sdata).strip().lower()].add(name)
+                self.door_dest[cstr(sdata).lower()].add(name)
             if sname == "NAM0":
                 cur, temporary = None, True
             elif sname == "MVRF":
@@ -849,7 +849,8 @@ class World:
                 elif sname in ("KNAM", "TNAM", "XSOL"):
                     cur[8].append((sname, cstr(sdata)))
                 elif sname == "DNAM":
-                    cur[7] = cstr(sdata).strip()      # a door's destination (an interior)
+                    cur[7] = cstr(sdata)              # a door's destination (an interior), exact: cell keys keep
+                    # the name as written, trailing spaces too, and so does the engine ("Impenni " leads to "Impenni ")
                 elif sname == "DODT":
                     cur[9] = len(sdata) == 24
         self.cell_records[key] = (name, cell_deleted)
@@ -8167,14 +8168,14 @@ def fix_cell_winners(args, plugins, report=None):
         if has(blk, "DELE") or (ck[0] == "i" and ck[1] in cells):
             continue
         owner = next((cstr(d).lower() for s_, d in blk if s_ == "ANAM"), "")
-        dest = next((cstr(d).strip() for s_, d in blk if s_ == "DNAM"), "")
+        dest = next((cstr(d) for s_, d in blk if s_ == "DNAM"), "")
         if not owner or not dest:
             continue
         orig = next((h[2] for h in hist if h[0] == bk[0] and bk[0] in OFFICIAL_MASTERS), None)
         vanilla = next((cstr(d).lower() for s_, d in orig if s_ == "ANAM"), "") if orig is not None else None
         doors.append((ck, bk, owner, dest, vanilla))
         finals[bk] = (pl, grp, blk, ck)
-    reachable = {cstr(d).strip().lower() for hist in door_hist.values() for _p, _g, b, _c in hist
+    reachable = {cstr(d).lower() for hist in door_hist.values() for _p, _g, b, _c in hist
                  for s_, d in b if s_ == "DNAM"}
     owners_fixed, owners_left = [], []
     for bk, msg, action in door_owner_verdicts(doors, list(npc_refs.values()), npc_class, npc_name, reachable):

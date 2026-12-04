@@ -33,6 +33,18 @@ def test_door_data_preserves_actual_mod_attribution(tmp_path):
     assert m.CELL_WINNER_PATCH not in finding.values()
 
 
+def test_a_destination_with_a_trailing_space_is_found(tmp_path):
+    """Mods name cells "Impenni " and their doors lead to "Impenni ": the engine matches the exact name, so does
+    the check (it stripped the door's side only, and listed 46 working doors as leading nowhere)."""
+    world = m.World(m.Report())
+    world.file_sizes = {}
+    path = tmp_path / "Mod.esp"
+    plugin(path, [], [rec("DOOR", sub("NAME", z("portal"))), cell("Entrance", door(1, "Impenni ")),
+                      cell("Impenni "), cell("Hall", door(2, "Nowhere "))])
+    world.load_plugin(str(path), "Mod.esp")
+    assert [d["destination"] for d in world.missing_door_destinations()] == ["Nowhere "]
+
+
 def test_missing_doors_lua():
     root = Path(SRC)
     lua = Path(os.environ.get("MWMANAGER_LUAJIT", root / "tools/luajit/luajit.exe"))
