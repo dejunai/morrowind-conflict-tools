@@ -15,7 +15,33 @@ local logInfo = require("suitelog").info
 local config = require("mwexitguard.config")
 local exit = require("mwexitguard.exit")
 
+local EXIT_SAVE_FILE, EXIT_SAVE_NAME = "exitsave", "Exit Save"
+
+-- A game the player could save: loaded, not the main menu, player alive.
+local function canExitSave()
+    local mp = tes3.mobilePlayer
+    return tes3.player ~= nil and mp ~= nil and not tes3.onMainMenu() and not mp.isDead
+end
+
 local function fastExit()
+    if config.exitSave and canExitSave() then
+        -- tes3.saveGame writes the file before it returns; false: a save handler (Save Guard while the world
+        -- settles, WBSR during a song, ...) held or blocked it, so nothing was written
+        local ok, saved = pcall(tes3.saveGame, { file = EXIT_SAVE_FILE, name = EXIT_SAVE_NAME })
+        if not (ok and saved) then
+            logInfo("[mwexitguard] Exit save did not go through (%s); asking before exiting.",
+                ok and "held or blocked by a save handler" or tostring(saved))
+            tes3.messageBox({
+                message = "The exit save did not go through (another mod or Save Guard is holding saves right now).",
+                buttons = { "Exit without saving", "Cancel" },
+                callback = function(e)
+                    if e.button == 0 then exit.now("Exit Guard, exit save skipped") end
+                end,
+            })
+            return
+        end
+        logInfo("[mwexitguard] Exit save written: %s.ess", EXIT_SAVE_FILE)
+    end
     exit.now("Exit Guard")
 end
 

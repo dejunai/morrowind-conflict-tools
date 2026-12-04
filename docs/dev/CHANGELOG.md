@@ -22,6 +22,9 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.96-beta)
 
 ### Added
+- Exit Guard: **Save Before Exiting** (off by default) saves as "Exit Save" (`exitsave.ess`) before every Exit Guard
+  exit (Exit button, Alt+F4). A save a handler holds or blocks (Save Guard while the world settles, WBSR during
+  a song) asks "Exit without saving / Cancel" instead of quitting unsaved.
 - `--update-saves [N|all]` brings the 15 most recent saves (or N, or all) up to date after a run changed the load
   order: renamed patches (MWSoundFix to MWScriptFix) are renamed in the save, plugin sizes updated, the save's changes
   to references `Cell Fixes` now deletes dropped (they would come back), and the locals of scripts `--scriptfix`

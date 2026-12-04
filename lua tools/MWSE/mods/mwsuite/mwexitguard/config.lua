@@ -3,6 +3,7 @@ local CONFIG_NAME = "mwexitguard"
 local defaultConfig = {
     enabled = false,
     skipConfirmation = false,
+    exitSave = false,               -- save to "exitsave" before every Exit Guard exit (main.lua fastExit)
     enableAltF4 = true,
     blockNewGameInSession = true,   -- no second New Game in one session (newgame.lua); separate from `enabled`
     logToMWSE = true,
