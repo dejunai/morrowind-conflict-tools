@@ -2775,6 +2775,9 @@ class World:
                 other_at, other_plugin, other_edges = other
                 delta = max(abs(a - b) for a, b in zip(edges[start:start + 65],
                                                        other_edges[other_start:other_start + 65]))
+                if delta <= SEAM_INVISIBLE or max(max(edges[start:start + 65]),
+                                                  max(other_edges[other_start:other_start + 65])) < 0:
+                    continue                     # one height step (rounding), or all of it under water
                 if delta:
                     primary, partner = (plugin, other_plugin) if at >= other_at else (other_plugin, plugin)
                     self.r.add("WARN", primary, f"LAND ({x}, {y}) / {neighbor}", "",
@@ -10069,6 +10072,10 @@ def compute_order(plugins, rule_sets, current_order):
 
 
 CONTENT_SKIP_TAGS = {"TES3", "DIAL", "CELL", "LAND", "PGRD", "GMST", "SKIL", "MGEF"}
+SEAM_INVISIBLE = 8                       # game units: one VHGT height step
+LINK_WHY = "links:"                      # an order rule from an NPC's class/race/faction/spell (not a patch)
+LINK_TAGS = {"CLAS": "class", "RACE": "race", "FACT": "faction", "SPEL": "spell"}
+NPC_LINK_SUBS = {"CNAM": "CLAS", "RNAM": "RACE", "ANAM": "FACT", "NPCS": "SPEL"}
 
 
 def drop_vanished_added_masters(args):
@@ -10140,8 +10147,24 @@ def rule_puts_before(rules, first, second):
 def content_rules(plugins):
     """Patches load after the mod they patch, judged by content: when most of the records an .esp
     changes (leaving out anything a master .esm defines) are records another, much bigger .esp adds,
-    the smaller one is a patch for the bigger one and must load after it. Returns rules in the [Order] form: [("order", [mod, patch], why)]."""
+    the smaller one is a patch for the bigger one and must load after it. Also (LINK_WHY): a plugin whose NPCs
+    use a class, race, faction or spell that only one other, non-master plugin defines loads after that plugin.
+    Returns rules in the [Order] form: [("order", [mod, patch], why)]."""
     owners = defaultdict(list)                 # record id -> [plugin index]
+    defined, deleted, used = defaultdict(set), set(), defaultdict(set)
+
+    def note_links(n, tag, flags, body):
+        if tag in LINK_TAGS:
+            rid = (tag, cstr(first_sub(body, b"NAME") or b"").lower())
+            if has_sub(body, b"DELE") or flags & 0x20:
+                deleted.add(rid)
+            else:
+                defined[rid].add(n)
+        elif tag == "NPC_":
+            for sub, sdata in iter_subs(body):
+                target = NPC_LINK_SUBS.get(sub) and cstr(sdata).lower()
+                if target:
+                    used[n].add((NPC_LINK_SUBS[sub], target))
     counts = []
     ours = {x.lower() for x in OUR_PATCHES} | {AUTO_MERGE_NAME.lower()} | {
         k.lower() for k in read_merge_record(os.path.dirname(os.path.dirname(os.path.abspath(plugins[0][1]))))
@@ -10156,6 +10179,7 @@ def content_rules(plugins):
                 with open(p, "rb") as f:
                     data = f.read()
                 for off, tag, flags, body in iter_records(data):
+                    note_links(n, tag, flags, body)
                     if tag not in CONTENT_SKIP_TAGS:
                         rid = record_id(tag, body)
                         if rid is not None:
@@ -10168,6 +10192,7 @@ def content_rules(plugins):
             with open(p, "rb") as f:
                 data = f.read()
             for off, tag, flags, body in iter_records(data):
+                note_links(n, tag, flags, body)
                 if tag in CONTENT_SKIP_TAGS:
                     continue
                 rid = record_id(tag, body)
@@ -10199,6 +10224,21 @@ def content_rules(plugins):
             if yn.lower() in masters[xn]:
                 continue                       # already a master: the hard rule covers it
             rules.append(("order", [yn, xn], f"content: {k} of {xn}'s {counts[x]} records are {yn}'s"))
+    paths = dict(plugins)
+    links = {}
+    for n in used:
+        try:
+            ms = {m.lower() for m in read_header_masters(paths[n])}
+        except (OSError, FormatError, KeyError):
+            ms = set()
+        for rid in sorted(used[n]):
+            who = defined.get(rid, set())
+            if rid in deleted or n in who or len(who) != 1:
+                continue                       # deleted, its own, or several sources: nothing to order by
+            d = next(iter(who))
+            if d.lower() not in ms:
+                links.setdefault((d, n), f"{LINK_WHY} its NPCs use {LINK_TAGS[rid[0]]} '{rid[1]}', which only {d} defines")
+    rules += [("order", [d, n], why) for (d, n), why in links.items()]
     return rules
 
 
@@ -10233,7 +10273,8 @@ def write_context_rules(rules_path, crules, skipped):
              "; the records a small .esp changes are records a much bigger .esp adds (not counting anything an",
              "; .esm defines), the small one is a patch for the big one and loads after it. A plugin whose",
              "; dialogue filters on a cell only another .esp names loads after that .esp (and before a plugin",
-             "; that then blanks or renames the cell), or the game says \"Cell '...' not found\".",
+             "; that then blanks or renames the cell), or the game says \"Cell '...' not found\". A plugin whose",
+             "; NPCs use a class, race, faction or spell only one other plugin defines loads after that plugin.",
              "; They rank below the rules in this file and above mlox's. To override one, add an [Order] rule",
              "; below; to turn them all off, use --no-content-order.",
              ";",
@@ -10244,8 +10285,8 @@ def write_context_rules(rules_path, crules, skipped):
         for mod, why in sorted(by_patch[patch], key=lambda t: t[0].lower()):
             mark = "   (SKIPPED)" if (mod.lower(), patch.lower()) in skipped else ""
             block.append(f";   {mod}")
-            if why.startswith(CELL_WHY):
-                block.append(f";     -> {patch}   [{why[len(CELL_WHY):].strip()}]{mark}")
+            if why.startswith((CELL_WHY, LINK_WHY)):
+                block.append(f";     -> {patch}   [{why.split(':', 1)[1].strip()}]{mark}")
                 continue
             n = why.split(":", 1)[1].strip().split(" ", 1)[0] if ":" in why else "?"
             total = re.search(r"'s (\d+) records", why)
@@ -10309,6 +10350,8 @@ def describe_edge(x, y, why):
         return f"{y} has {x} as a master"
     if str(why).startswith("content:"):
         return f"context: {y} patches {x} ({why[8:].strip()})"
+    if str(why).startswith(LINK_WHY):
+        return f"context: {y} uses {x} ({why[len(LINK_WHY):].strip()})"
     f = str(why)
     if f.lower().startswith(RULES_FILE.lower()):
         return f"your rule at {f} ({x} before {y})"
@@ -10477,12 +10520,14 @@ def run_sort(args, plugins):
         frules = cell_filter_rules(plugins, ours)
         crules += frules
         rule_sets.insert(1, crules)            # after your rules file, before mlox's
-        print(f"  content: {len(crules) - len(frules)} patch-after-mod rule(s) found from what the plugins change, "
-              f"{len(frules)} from the cells their dialogue filters on")
+        nlinks = sum(1 for r in crules if r[2].startswith(LINK_WHY))
+        print(f"  content: {len(crules) - len(frules) - nlinks} patch-after-mod rule(s) found from what the plugins "
+              f"change, {len(frules)} from the cells their dialogue filters on, {nlinks} from what their NPCs use")
     current = [n for n, _p in plugins]
     order, notes = compute_order(plugins, rule_sets, current)
     if not args.no_content_order and not args.dry_run and os.path.exists(rules_path):
-        skipped = {(a.lower(), b.lower()) for a, b, s in notes["cycles"] if str(s).startswith(("content:", CELL_WHY))}
+        skipped = {(a.lower(), b.lower()) for a, b, s in notes["cycles"]
+                   if str(s).startswith(("content:", CELL_WHY, LINK_WHY))}
         if write_context_rules(rules_path, crules, skipped):
             print(f"  Listed the {len(crules)} content rule(s) in a [Context] section at the top of {RULES_FILE}.")
     if not args.no_content_order and not getattr(args, "no_add_masters", False):
@@ -10494,7 +10539,7 @@ def run_sort(args, plugins):
         merged = {k.lower() for k in read_merge_record(os.path.dirname(os.path.abspath(args.data_dir)))}
         added = []
         for _k, (mod, patch), why in crules:
-            if why.startswith(CELL_WHY):
+            if why.startswith((CELL_WHY, LINK_WHY)):
                 continue                         # an order need, not records of that mod: no master
             if (mod.lower(), patch.lower()) in skipped or not patch.lower().endswith(FIXABLE_EXT) \
                     or is_our_patch(patch) or patch.lower() in merged or patch.lower() in NOT_A_MOD \

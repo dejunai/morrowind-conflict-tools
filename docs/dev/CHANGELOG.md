@@ -260,6 +260,9 @@ Tests: 3.15 2584 passed, 43 skipped; 3.9 2621 passed, 6 skipped (also in mwdialo
   zip repackaged by hand (the 0.97-beta upload held a second `conflict-tools-v0.97-beta/conflict-tools/` tree).
 - README: how to update (extract over the folder; never delete its `backups\`, `plans\`, `generated\`); the GUI is
   marked source checkout only.
+- --sort: a plugin whose NPCs use a class, race, faction or spell that only one other plugin (not
+  its master) defines loads after that plugin (RepopulatedMorrowind.ESM after NOD - Core.esm). Listed
+  in [Context]. Terrain seams of one height step or wholly under water are no longer reported. (2026-12-04)
 - One fix log: most writers used --fix-log as given (the game folder) while others used
   conflict-tools\generated\, so two logs grew and the end-of-run trim reported twice. --fix-log is
   now resolved once to generated\. The old game-folder copy is no longer written. (2026-12-04)

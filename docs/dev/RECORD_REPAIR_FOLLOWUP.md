@@ -27,5 +27,21 @@ at the time of that scan.
   installed Tamriel Rebuilt terrain before choosing a height source. `Dwemer Airship_Exterior.ESP` and
   `Solstheim Tomb of The Snow Prince.esm` also have large shared-edge differences around (-24, 24).
 
+## Status 2026-12-04
+
+- Door destinations: handled.
+- NPC links: the class that loaded too late is fixed by a new sort rule (`content_rules`, `LINK_WHY`): a plugin
+  whose NPCs use a class, race, faction or spell that only one other, non-master plugin defines loads after it.
+  Still to build: stand-in classes in the placeholder patch for missing classes (`bottle merchant`, whose
+  Argonian bottle seller starts the illegible handwriting quest, `Skooma Eater`, `T_Mw_Fisherman` as a copy of
+  `T_Glb_Fisherman`); a generic class for Troxulgia's classless Xaraxos NPCs; dropping YARR's deleted
+  `T_Arg_Mys_BloodMagic` from `T_Aid_CustomSpellsGuy`. The user approved generic classes.
+- Terrain seams: the report no longer lists seams of 8 units or less, or ones entirely under water (196 of 291
+  left). `mwdialog_seams.py` (not wired in yet) restores an earlier land version where one meets all neighbours
+  (10 cells) and slopes the later plugin's side to meet the neighbour; on the Steam load order three passes
+  close 85 and leave 111 (corners keep reopening). To finish: wire it into Cell Fixes (write the LAND records
+  after the cell's CELL head; pass the land in use to `shift()`, `Placements._land_of` and `find_float_drops`'
+  land list so objects move with it), then improve the corner handling. The user approved moving objects.
+
 Run `mwdialog_check.bat --dry-run` to list the current findings. Door destinations, NPC links and terrain
 seams are report-only and need an in-game check when an author supplies a repair.
