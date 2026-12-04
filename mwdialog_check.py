@@ -11616,9 +11616,9 @@ def _main(argv=None):
     if args.full:
         rc = run_full(args)
         saves = os.path.join(os.path.dirname(os.path.abspath(args.data_dir)), "Saves")
-        if rc in (None, 0, 1) and not args.dry_run and os.path.isdir(saves)                 and any(n.lower().endswith(".ess") for n in os.listdir(saves)):
-            print("
-Saved games found: running --update-saves is recommended, so they match the new load order.")
+        if rc in (None, 0, 1) and not args.dry_run and os.path.isdir(saves) \
+                and any(n.lower().endswith(".ess") for n in os.listdir(saves)):
+            print("\nSaved games found: running --update-saves is recommended, so they match the new load order.")
         return rc
     if getattr(args, "longpaths_undo", False):
         dd = os.path.abspath(args.data_dir)
