@@ -13,6 +13,7 @@ pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not a
 SCRIPT = r"""
 cfg = { enabled = true, shareEquipped = true }
 package.loaded["mwcompanions.config"] = cfg
+package.loaded["suitelog"] = { info = function() end }
 local helpAfter
 local contents
 tes3 = { objectType = { armor = "armo" }, gmst = { sArmorRating = 1 },
@@ -23,7 +24,10 @@ tes3ui = { findMenu = function() return contents end, findHelpLayerMenu = functi
 local share = assert(loadfile([[@@MOD@@/share.lua]]))()
 local jiub = { mobile = { skill = 15 }, object = { hasItemEquipped = function(_, item) return item.worn end } }
 local pick = 0
-contents = { getPropertyInt = function() return pick end, getPropertyObject = function() return jiub end }
+local viaActor = false
+contents = { getPropertyInt = function() return pick end, getPropertyObject = function(_, prop)
+  if viaActor then return prop == "MenuContents_Actor" and { reference = jiub } or nil end
+  return jiub end }
 local function tile(item)
   local el = { contentPath = "Textures\\menu_icon_none.dds", registerAfter = function(s, _, f) helpAfter = f end }
   share.onTileUpdated({ menu = contents, item = item, element = el })
@@ -42,7 +46,9 @@ pick = 1
 assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.dds", "pickpocketing: nothing")
 pick = 0 jiub.mobile.isDead = true
 assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.dds", "a corpse: nothing")
-jiub.mobile.isDead = nil cfg.shareEquipped = false
+jiub.mobile.isDead = nil viaActor = true
+assert(tile(cuirass).contentPath == "Textures\\menu_icon_equip.dds", "owner found through MenuContents_Actor")
+viaActor = false cfg.shareEquipped = false
 assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.dds", "off")
 print("ok")
 """

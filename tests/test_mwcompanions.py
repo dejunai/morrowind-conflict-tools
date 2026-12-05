@@ -520,6 +520,16 @@ local hireling = actor("hireling", { package = "wander" })
 e = { mobile = hireling, attacker = enemy, damage = 150 }
 handlers.damage(e)
 check(e.damage == 150, "a non-companion told to wander is not protected")
+-- a magic tick that wouldn't kill leaves a companion under half health standing (Jiub, saved at 23.7/48)
+local hurt = actor("hurt", { package = "follow" })
+hurt.health.current = 20 hurt.health.normalized = 20 / 150
+e = { mobile = hurt, attacker = enemy, damage = -1, magicSourceInstance = {} }
+handlers.damage(e)
+check(not hurt.reference.data.mwcompanionsCollapsed and hurt.package.type == tes3.aiPackage.follow,
+  "a small magic hit under half health is no collapse")
+e = { mobile = hurt, attacker = enemy, damage = -25, magicSourceInstance = {} }
+handlers.damage(e)
+check(hurt.reference.data.mwcompanionsCollapsed, "a lethal magic hit collapses")
 ''')
 
 

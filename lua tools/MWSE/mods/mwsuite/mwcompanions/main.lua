@@ -531,6 +531,7 @@ local function recover(e)
     note(ref.mobile, waiting and "got up after collapsing (fatigue restored, still waiting)"
         or "got up after collapsing (fatigue restored, its follow or escort order given back)")
     ref.mobile.fatigue.currentRaw = ref.mobile.fatigue.base
+    logInfo("[%s] %s got up after collapsing (health %.1f)", NAME, ref.id, h.current)
     if not waiting then giveOrderBack(ref, keep) end
 end
 
@@ -603,6 +604,14 @@ local function stopHit(e)
     e.block = true
 end
 
+-- only a hit that would kill. A magic hit used to collapse anyone under half health, whatever it did (Jiub,
+-- 2026-12-04: saved at 23.7/48, the first tick of a lingering effect after a load knocked him out, and getting up at
+-- 40% health put him under half again, so he never stayed up); stopHit blocks magic as well, so it isn't needed.
+-- Magic damage can come signed either way, hence the abs.
+local function lethal(mob, e)
+    return e.damage ~= nil and e.damage ~= 0 and mob.health.current - math.abs(e.damage) <= 0
+end
+
 local function onDamage(e)
     if not config.enabled then return end
     local mob, attacker = e.mobile, e.attacker
@@ -624,9 +633,7 @@ local function onDamage(e)
             stopHit(e)
             return
         end
-        local h = mob.health
-        if (h.current - math.abs(e.damage) <= 0 or (e.magicSourceInstance and h.normalized < 0.5))
-            and core.isEscort(mob) then
+        if lethal(mob, e) and core.isEscort(mob) then
             stopHit(e)
             knockDownEscort(mob, attacker)
             return
@@ -637,12 +644,12 @@ local function onDamage(e)
             stopHit(e)
             return
         end
-        local h = mob.health
-        -- magic damage can't be blocked here, so a magic hit collapses at half health (as Smart Companions did)
         -- a companion told to wait is still the player's (user, 2026-12-04: Jiub died waiting in a tomb)
-        if (h.current - math.abs(e.damage) <= 0 or (e.magicSourceInstance and h.normalized < 0.5))
-            and (core.isFollower(mob) or core.companionVar(mob.reference) == 1
+        if lethal(mob, e) and (core.isFollower(mob) or core.companionVar(mob.reference) == 1
                 or core.isAttendMeCompanion(mob.reference)) then
+            logInfo("[%s] %s collapsed instead of dying: hit %s by %s (%s), health %.1f", NAME, idOf(mob),
+                tostring(e.damage), idOf(attacker), e.magicSourceInstance and "magic" or tostring(e.source),
+                mob.health.current)
             stopHit(e)
             collapse(mob, attacker)
             return

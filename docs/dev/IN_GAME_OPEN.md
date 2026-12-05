@@ -20,9 +20,10 @@ confirmed in game.
   padded to 480 s) ended and the engine sent Lalaine back to where the scroll caught her, when Mavon's AiWander dropped
   her AiFollowCell. A jump back to the command's start spot is undone for an actor a script took over. mwsuite.log:
   "Command ended: ... kept in ..."; mwhangwatch.log: `FOLLOWER ... moved`.
-- Camera at the floor / tiny player after a load, paperdoll at two-thirds height, Jiub knocked out on load: `scriptedItemStacks` claimed `loaded` and `menuExit`, so the sneak add-on's scale reset (and other mods' load setup) never ran. Fixed; load several saves and check the camera height.
+- Camera at the floor / tiny player after a load, paperdoll at two-thirds height, Jiub knocked out on load: `scriptedItemStacks` claimed `loaded` and `menuExit`, so the sneak add-on's scale reset (and other mods' load setup) never ran. Fixed; camera confirmed by two loads (no sneak add-on errors since).
+- Jiub knocked out from the first frame after a load and never up: mwcompanions collapsed him on any magic hit under half health (fixed: lethal hits only). mwsuite.log: "collapsed instead of dying" / "got up".
 - mwcompanions "Show what companions wear in their inventory" (off by default; turn on in the MCM): equipped frame on
-  Jiub's worn items in Companion Share, armor rating from his skill in the tooltip.
+  Jiub's worn items in Companion Share, armor rating from his skill in the tooltip. Not seen yet (switch on): mwsuite.log "share: owner ..." says whether he was found and what the tile frame was.
 
 ## Diagnosing
 - Trainer Log: Jimbob (`jimbob 11`, The undergod cult v1.1.esp, autocalc Agent) trains through the vanilla menu but

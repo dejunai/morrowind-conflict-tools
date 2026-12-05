@@ -92,6 +92,8 @@ this rule were tested after release and are marked post-release.
   two scans of the whole load order; with `--yes` that check never changed what is applied.
 
 ### Fixed
+- mwcompanions: a companion collapses only on a hit that would kill it. A magic hit used to collapse any companion under half health, however small: Jiub, saved at 23.7/48, was knocked out by the first tick of an effect after a load, and getting up at 40% health put him under half again, so he never stayed up. mwsuite.log now has a line for each collapse (hit, attacker, health) and each recovery.
+- mwcompanions share: the companion is also found through the menu's actor (`MenuContents_Actor`); with debug logging on, each opening logs the owner found and the first tile's frame.
 - Scripted item stacks (`scriptedItemStacks`) returned its stack count from its `loaded` and `menuExit` handlers. In MWSE any returned value claims the event, so every later handler was skipped: Modernized 1st Person Experience's sneak add-on never reset the player's scale after a load (camera at the floor, paperdoll at two-thirds height), and other mods missed their load setup. The handlers now return nothing; a test checks that no suite handler on load, menu, cell or frame events returns a value.
 - Release review (2026-12-04): `--dry-run` with `--restore`, `--restore-dates`, `--restore-unused`,
   `--clean-up-undo`, `--longpaths-undo`, `--merge-plan` or `--update-saves-undo` ran the real action; these have

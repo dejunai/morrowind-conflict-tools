@@ -5,6 +5,7 @@ which cuirass of several it chose. An armor tooltip there gives the rating from 
 Pickpocketing is left alone.
 ]]
 local config = require("mwcompanions.config")
+local logInfo = require("suitelog").info
 
 local this = {}
 
@@ -16,6 +17,10 @@ function this.owner(menu)
     if not (config.enabled and config.shareEquipped and menu) then return nil end
     if menu:getPropertyInt("MenuContents_PickPocket") == 1 then return nil end
     local ref = menu:getPropertyObject("MenuContents_ObjectRefr")
+    if not (ref and ref.mobile) then          -- an actor's share also names its mobile (Party Alchemy reads this one)
+        local actor = menu:getPropertyObject("MenuContents_Actor")
+        ref = actor and actor.reference
+    end
     local mob = ref and ref.mobile
     if not mob or mob.isDead then return nil end
     return ref
@@ -40,10 +45,18 @@ function this.rateFor(tooltip, item, owner)
     return rating
 end
 
+local logged                                  -- the menu the debug line was written for (one line per opening)
+
 function this.onTileUpdated(e)
     local owner = this.owner(e.menu)
+    local worn = owner and owner.object:hasItemEquipped(e.item, e.itemData)
+    if config.debugLog and logged ~= e.menu then
+        logged = e.menu
+        logInfo("[mwcompanions] share: owner %s; first tile %s, worn %s, frame %s", owner and owner.id or "none",
+            tostring(e.item.id), tostring(worn), tostring(e.element.contentPath))
+    end
     if not owner then return end
-    if owner.object:hasItemEquipped(e.item, e.itemData) then
+    if worn then
         e.element.contentPath = e.item.enchantment and MAGIC_EQUIP or EQUIP
     end
     if e.item.objectType == tes3.objectType.armor then
