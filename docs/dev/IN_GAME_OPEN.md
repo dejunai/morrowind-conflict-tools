@@ -21,6 +21,9 @@ confirmed in game.
   her AiFollowCell. A jump back to the command's start spot is undone for an actor a script took over. mwsuite.log:
   "Command ended: ... kept in ..."; mwhangwatch.log: `FOLLOWER ... moved`.
 
+- mwcompanions "Show what companions wear in their inventory" (off by default; turn on in the MCM): equipped frame on
+  Jiub's worn items in Companion Share, armor rating from his skill in the tooltip.
+
 ## Diagnosing
 - Trainer Log: Jimbob (`jimbob 11`, The undergod cult v1.1.esp, autocalc Agent) trains through the vanilla menu but
   shows no "Training - <skill>" topics. Suspect: Sorry We're Closed.ESP's Agent-class night refusals (Random100) make
@@ -31,7 +34,7 @@ confirmed in game.
 
 ## Not started
 - Jiub stuck at stage 1.
-- Inventory paperdoll at about two-thirds height.
+- Inventory paperdoll at about two-thirds height (seen once, came and went; watching for it again).
 - OAAB tomb: "small explosive" vs the blocked scripted door; flaming arrows did nothing.
 - "Human Flesh" not stacking: likely QCVL's separate IDs (`ingred_humM01/02Fornicius_Elayne_U`), which never stack
   with the vanilla one.
