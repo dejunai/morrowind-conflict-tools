@@ -50,8 +50,10 @@ end
 
 function this.init()
     if not (config.enabled and config.scriptedItemStacksEnabled) then return false end
-    event.register(tes3.event.loaded, this.scan)
-    event.register(tes3.event.menuExit, this.scan)
+    -- a handler's return value claims the event (MWSE skips every later handler): scan's count must not leak
+    local function scan() this.scan() end
+    event.register(tes3.event.loaded, scan)
+    event.register(tes3.event.menuExit, scan)
     event.register(tes3.event.activate, this.onActivate, { priority = -1000 })
     logInfo("[mwpluginpatches] Carried items whose script has no variables stack.")
     return true

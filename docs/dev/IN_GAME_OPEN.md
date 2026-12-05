@@ -20,7 +20,7 @@ confirmed in game.
   padded to 480 s) ended and the engine sent Lalaine back to where the scroll caught her, when Mavon's AiWander dropped
   her AiFollowCell. A jump back to the command's start spot is undone for an actor a script took over. mwsuite.log:
   "Command ended: ... kept in ..."; mwhangwatch.log: `FOLLOWER ... moved`.
-
+- Camera at the floor / tiny player after a load, paperdoll at two-thirds height, Jiub knocked out on load: `scriptedItemStacks` claimed `loaded` and `menuExit`, so the sneak add-on's scale reset (and other mods' load setup) never ran. Fixed; load several saves and check the camera height.
 - mwcompanions "Show what companions wear in their inventory" (off by default; turn on in the MCM): equipped frame on
   Jiub's worn items in Companion Share, armor rating from his skill in the tooltip.
 
@@ -34,7 +34,6 @@ confirmed in game.
 
 ## Not started
 - Jiub stuck at stage 1.
-- Inventory paperdoll at about two-thirds height (seen once, came and went; watching for it again).
 - OAAB tomb: "small explosive" vs the blocked scripted door; flaming arrows did nothing.
 - "Human Flesh" not stacking: likely QCVL's separate IDs (`ingred_humM01/02Fornicius_Elayne_U`), which never stack
   with the vanilla one.
