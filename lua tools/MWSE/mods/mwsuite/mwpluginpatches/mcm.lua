@@ -367,6 +367,18 @@ hiddenRobeArmorCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "hiddenRobeArmorPartsEnabled", table = config }),
 })
 
+local commandHandOffCategory = newPatches:createCategory("Command Spells: Quest Hand-Off")
+commandHandOffCategory:createOnOffButton({
+    label = "Keep a commanded actor a script took over where it is",
+    description = "When Command Humanoid or Command Creature ends, the game sends the actor back to where the "
+        .. "command found it. A quest that commands someone and then gives them to a script (Shipyards of "
+        .. "Vvardenfell's Scroll of Lost Souls: Lalaine is left with her kidnapper in a tomb) then loses them: she "
+        .. "turned up back home. With this on, an actor whose AI a script changed while commanded stays where it "
+        .. "stood, doing what the script told it. A command no script touched ends as usual. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "commandHandOffEnabled", table = config }),
+})
+
 local scriptedItemStacksCategory = newPatches:createCategory("Scripted Items: Stack in Inventory")
 scriptedItemStacksCategory:createOnOffButton({
     label = "Stack carried items whose script keeps nothing",

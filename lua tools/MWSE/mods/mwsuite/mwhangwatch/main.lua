@@ -426,6 +426,61 @@ blockSummary = function()
     blockTally = {}
 end
 
+-- follower moves -----------------------------------------------------------------
+-- a follower that turned up in another cell (a quest's hostage found back home): every Lua tes3.positionCell of an
+-- actor is logged with the file that called it, and once a second each actor seen following is checked for a cell
+-- change; a move with no Lua call before it was made by the engine or an mwscript.
+local seen = {}                  -- reference id -> the cell it was last seen in
+local lastMover = {}             -- reference id -> "file:line" of the last Lua positionCell
+local realPositionCell
+
+local function wrapPositionCell()
+    if realPositionCell or not tes3.positionCell then return end
+    realPositionCell = tes3.positionCell
+    tes3.positionCell = function(p, ...)
+        if watchOn() and type(p) == "table" and p.reference then
+            local r = p.reference
+            if type(r) == "string" then r = tes3.getReference(r) end
+            if r and r ~= tes3.player and r.mobile then
+                local info = debug.getinfo(2, "Sl")
+                local by = info and (info.short_src .. ":" .. tostring(info.currentline)) or "?"
+                lastMover[r.id] = by
+                local c = p.cell
+                log("  positionCell %s -> %s by %s", r.id, type(c) == "string" and c or cellName(c or r.cell), by)
+            end
+        end
+        return realPositionCell(p, ...)
+    end
+end
+
+local function checkFollowers()
+    local mp = tes3.mobilePlayer
+    if not mp then return end
+    local following = {}
+    for _, mob in ipairs(mp.friendlyActors) do
+        local r = mob.reference
+        if r and r ~= tes3.player then
+            following[r.id] = true
+            if not seen[r.id] then seen[r.id] = r.cell end
+        end
+    end
+    for id, cell in pairs(seen) do
+        local r = tes3.getReference(id)            -- also finds one in a cell no longer loaded
+        if not r then
+            seen[id], lastMover[id] = nil, nil
+        elseif r.cell ~= cell then
+            if r.cell ~= tes3.player.cell then
+                local p = r.position
+                log("FOLLOWER %s moved %s -> %s at %.0f, %.0f, %.0f facing %.3f (following now: %s; last Lua positionCell: %s)",
+                    id, cellName(cell), cellName(r.cell), p.x, p.y, p.z, r.orientation.z, tostring(following[id] or false),
+                    lastMover[id] or "none, so the engine or an mwscript")
+            end
+            seen[id], lastMover[id] = r.cell, nil
+            if not following[id] and r.cell ~= tes3.player.cell then seen[id] = nil end
+        end
+    end
+end
+
 -- frame hook -------------------------------------------------------------------
 local function onFrame(e)
     if not watchOn() then return end
@@ -449,6 +504,7 @@ local function onFrame(e)
             table.concat(extra, " "))
         frames, worst, lastSecond = 0, 0, now
         counters, lines = {}, {}
+        pcall(checkFollowers)
     end
 
     if now - lastCensus >= CENSUS_EVERY then census("periodic") end
@@ -715,6 +771,7 @@ local function startWatch()
     watchStarted = true
     openLog()
     log("mwhangwatch started; MWSE build %s", tostring(mwse.buildNumber or mwse.version or "?"))
+    wrapPositionCell()
 
     reg("loaded", guarded(function(e)
         log("LOADED newGame=%s file=%s", tostring(e.newGame), tostring(e.filename))

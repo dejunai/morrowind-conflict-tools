@@ -35,6 +35,7 @@ local shrineMenus = require("mwpluginpatches.patches.shrineMenus")
 local alchemySearch = require("mwpluginpatches.patches.alchemySearch")
 local scriptedItemStacks = require("mwpluginpatches.patches.scriptedItemStacks")
 local hiddenRobeArmorParts = require("mwpluginpatches.patches.hiddenRobeArmorParts")
+local commandHandOff = require("mwpluginpatches.patches.commandHandOff")
 local jiubJoinedNote = require("mwpluginpatches.patches.jiubJoinedNote")
 local uiExpansionStatDamage = require("mwpluginpatches.patches.uiExpansionStatDamage")
 local hudCompanionMirror = require("mwpluginpatches.patches.hudCompanionMirror")
@@ -233,6 +234,9 @@ local function onInitialized()
     alchemySearch.init()
     scriptedItemStacks.init()
     hiddenRobeArmorParts.init()
+    if commandHandOff.init() then
+        logInfo("[mwpluginpatches] Command spells: an actor a script took over stays put when the command ends.")
+    end
     if shrineMenus.init() then
         logInfo("[mwpluginpatches] Shrines: blessing boxes get a Cancel and spell tooltips.")
     end

@@ -22,6 +22,8 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.97-beta)
 
 ### Added
+- mwpluginpatches (New Patches): Command spells hand-off. When a Command Humanoid/Creature hold ends, the engine sends the actor back to where the command found it, even later, when a script's follow package goes. An actor a script took over meanwhile is kept where it stood. Shipyards of Vvardenfell: Lalaine vanished from the tomb and stood back home (6 in 10). The Scroll of Lost Souls' command is also padded to 480 s (in memory; the plugin is not edited).
+- mwhangwatch: logs a follower that turns up in another cell than the player's, with the Lua caller of the move, or "engine or an mwscript".
 - mwpluginpatches Friends & Frens: once Jiub joins, his quest's stage 1 is entered again with new text (he hunts cliff racers; ask him after twenty common ones), so the quest no longer ends on "I should talk to him". Replaces the separate dated note.
 - mwpluginpatches (New Patches): Hidden Robe Armor hides every part of a pauldron or bracer under a robe. 138 pauldrons (Tamriel_Data, MCA, OAAB rebalances...) draw the shoulder on the upper-arm slots, which it left showing; NPCs are covered too (it only covers the player).
 - mwcompanions: "Companions wear no hoods" and "Companions wear no robes" (both off by default). A hood Robe-n-Hood put on a companion (over Jiub's helmet, even while following) is taken away so the helmet goes back on.

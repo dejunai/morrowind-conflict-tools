@@ -16,6 +16,10 @@ confirmed in game.
 - Exit chime delay 0.75 s. If still cut off, play it at the player instead of the destination door marker.
 - mwcompanions "Companions wear no hoods" / "no robes" (off by default; turn on in the MCM): Jiub's Robe-n-Hood hood.
 - Hidden Robe Armor parts (`hiddenRobeArmorParts`): pauldrons drawn on the upper-arm slots hide under a robe, on NPCs too.
+- Command hand-off (`commandHandOff`), Shipyards kidnap quest: the Scroll of Lost Souls' Command Humanoid (240 s, now
+  padded to 480 s) ended and the engine sent Lalaine back to where the scroll caught her, when Mavon's AiWander dropped
+  her AiFollowCell. A jump back to the command's start spot is undone for an actor a script took over. mwsuite.log:
+  "Command ended: ... kept in ..."; mwhangwatch.log: `FOLLOWER ... moved`.
 
 ## Diagnosing
 - Trainer Log: Jimbob (`jimbob 11`, The undergod cult v1.1.esp, autocalc Agent) trains through the vanilla menu but
@@ -26,7 +30,6 @@ confirmed in game.
   test a load with that plugin off.
 
 ## Not started
-- Kidnap quest: the wife vanished when the quest giver spoke to her.
 - Jiub stuck at stage 1.
 - Inventory paperdoll at about two-thirds height.
 - OAAB tomb: "small explosive" vs the blocked scripted door; flaming arrows did nothing.

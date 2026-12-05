@@ -415,6 +415,8 @@ local function getDynamicDefaults()
         scriptedItemStacksEnabled = true,
         -- Hidden Robe Armor: every part of a pauldron or bracer is hidden under a robe, not only the pauldron/wrist slots
         hiddenRobeArmorPartsEnabled = true,
+        -- Command spells: an actor a script took over while commanded is not sent back when the command ends
+        commandHandOffEnabled = true,
         -- Friends & Frens: a journal note on how Jiub's quest moves on, once he has joined
         jiubJoinedNoteEnabled = fnf,
         -- UI Expansion: stat tooltips list damage no active spell accounts for
