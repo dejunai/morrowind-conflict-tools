@@ -44,16 +44,25 @@ local function picked(ref)
     return ref.disabled or ref.deleted or (ref.data and ref.data.GH ~= nil) or false
 end
 
-function this.dim(light)
+function this.dim(light, why)
     local plants = plantsOf[light]
     local node = light.light
-    if not (plants and node) then return end
+    if not (plants and node) then
+        -- diagnostic (2026-12-05: the glow didn't fade in game): a light we can't change says so
+        if why then log("Plant lights: %s %s: no light node to dim", why, tostring(light.id)) end
+        return
+    end
     local left = 0
     for _, p in ipairs(plants) do
         if not picked(p) then left = left + 1 end
     end
     if baseDimmer[light] == nil then baseDimmer[light] = node.dimmer end
+    local before = node.dimmer
     node.dimmer = baseDimmer[light] * left / #plants
+    if why then
+        log("Plant lights: %s %s: %d of %d plants left, dimmer %.2f -> %.2f (radius %s)", why, tostring(light.id), left, #plants,
+            before, node.dimmer, tostring(light.object.radius))
+    end
 end
 
 -- pair every cluster light in the loaded cells with the glowing plants near it, then dim each
@@ -82,11 +91,17 @@ function this.rebuild()
             end
         end
     end
-    for l in pairs(plantsOf) do this.dim(l) end
+    local paired, plants = 0, 0
+    for l in pairs(plantsOf) do
+        this.dim(l)
+        paired, plants = paired + 1, plants + #plantsOf[l]
+    end
+    log("Plant lights: %d cluster light(s) and %d herb(s) in the loaded cells; %d light(s) paired with %d plant(s)",
+        #lights, #herbs, paired, plants)
 end
 
 function this.onPicked(e)
-    for _, l in ipairs(lightsOf[e.reference] or {}) do this.dim(l) end
+    for _, l in ipairs(lightsOf[e.reference] or {}) do this.dim(l, "picked " .. tostring(e.reference.id) .. ":") end
 end
 
 -- GH picks on activate (and blocks it): look again once its state is set
@@ -94,6 +109,8 @@ function this.onActivate(e)
     if lightsOf[e.target] then
         local ref = e.target
         timer.delayOneFrame(function() this.onPicked({ reference = ref }) end)
+    elseif e.target and isHerb(e.target) then
+        log("Plant lights: picked %s: no cluster light within %d units", tostring(e.target.id), this.RADIUS)
     end
 end
 

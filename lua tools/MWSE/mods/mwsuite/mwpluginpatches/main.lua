@@ -35,6 +35,8 @@ local shrineMenus = require("mwpluginpatches.patches.shrineMenus")
 local alchemySearch = require("mwpluginpatches.patches.alchemySearch")
 local scriptedItemStacks = require("mwpluginpatches.patches.scriptedItemStacks")
 local hiddenRobeArmorParts = require("mwpluginpatches.patches.hiddenRobeArmorParts")
+local diseasesRestoredStats = require("mwpluginpatches.patches.diseasesRestoredStats")
+local shipyardsTombDoor = require("mwpluginpatches.patches.shipyardsTombDoor")
 local commandHandOff = require("mwpluginpatches.patches.commandHandOff")
 local jiubJoinedNote = require("mwpluginpatches.patches.jiubJoinedNote")
 local uiExpansionStatDamage = require("mwpluginpatches.patches.uiExpansionStatDamage")
@@ -234,6 +236,12 @@ local function onInitialized()
     alchemySearch.init()
     scriptedItemStacks.init()
     hiddenRobeArmorParts.init()
+    if config.diseasesRestoredStatsEnabled and diseasesRestoredStats.init() then
+        logInfo("[mwpluginpatches] Diseases Restored: a diseased creature's attribute bonus does not pile up.")
+    end
+    if config.shipyardsTombDoorEnabled and shipyardsTombDoor.init() then
+        logInfo("[mwpluginpatches] Shipyards: the quest's Thelas tomb door goes once the kidnap quest is done.")
+    end
     if commandHandOff.init() then
         logInfo("[mwpluginpatches] Command spells: an actor a script took over stays put when the command ends.")
     end

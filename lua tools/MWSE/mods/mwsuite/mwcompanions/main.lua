@@ -523,6 +523,11 @@ local function recover(e)
         timer.start({ type = timer.simulate, duration = 10, callback = "mwcompanions:recover", data = e.timer.data })
         return
     end
+    -- not in the middle of the fight that downed it (user, 2026-12-05: Jiub got up while the skeleton still fought)
+    if tes3.mobilePlayer and tes3.mobilePlayer.inCombat then
+        timer.start({ type = timer.simulate, duration = 3, callback = "mwcompanions:recover", data = e.timer.data })
+        return
+    end
     local waiting, keep = ref.data.mwcompanionsCollapsedWaiting, ref.data.mwcompanionsCollapsedOrder
     ref.data.mwcompanionsCollapsed, ref.data.mwcompanionsCollapsedWaiting = nil, nil
     ref.data.mwcompanionsCollapsedOrder = nil

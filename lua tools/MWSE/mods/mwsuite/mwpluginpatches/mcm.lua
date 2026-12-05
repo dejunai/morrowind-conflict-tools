@@ -367,6 +367,27 @@ hiddenRobeArmorCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "hiddenRobeArmorPartsEnabled", table = config }),
 })
 
+local diseasesRestoredCategory = newPatches:createCategory("Diseases Restored: Creature Bonus Once")
+diseasesRestoredCategory:createOnOffButton({
+    label = "Give a diseased creature its attribute bonus once",
+    description = "Diseases Restored gives a diseased creature +15 or +20 to some attributes every time you change "
+        .. "cells, so the bonus piles up: a Decayed Skeleton reached 895 Agility and could not be hit. With this "
+        .. "on, such a creature keeps at most one bonus over its own record, and creatures already piled up are "
+        .. "brought back. No mod's files are edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "diseasesRestoredStatsEnabled", table = config }),
+})
+
+local shipyardsDoorCategory = newPatches:createCategory("Shipyards of Vvardenfell: Thelas Tomb Door")
+shipyardsDoorCategory:createOnOffButton({
+    label = "Take the quest's tomb door away once the kidnap quest is done",
+    description = "Shipyards of Vvardenfell puts its own door over Thelas Ancestral Tomb's, leading to the quest's "
+        .. "copy of the tomb, and leaves it there for good. With this on, the quest door is disabled once Lalaine "
+        .. "is gone (journal 90), so the door leads into the real tomb again. No mod's files are edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "shipyardsTombDoorEnabled", table = config }),
+})
+
 local commandHandOffCategory = newPatches:createCategory("Command Spells: Quest Hand-Off")
 commandHandOffCategory:createOnOffButton({
     label = "Keep a commanded actor a script took over where it is",

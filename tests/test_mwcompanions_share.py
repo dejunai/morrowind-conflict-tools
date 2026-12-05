@@ -29,7 +29,7 @@ contents = { getPropertyInt = function() return pick end, getPropertyObject = fu
   if viaActor then return prop == "MenuContents_Actor" and { reference = jiub } or nil end
   return jiub end }
 local function tile(item)
-  local el = { contentPath = "Textures\\menu_icon_none.dds", registerAfter = function(s, _, f) helpAfter = f end }
+  local el = { contentPath = "Textures\\menu_icon_none.tga", registerAfter = function(s, _, f) helpAfter = f end }
   share.onTileUpdated({ menu = contents, item = item, element = el })
   return el
 end
@@ -37,19 +37,19 @@ local cuirass = { objectType = "armo", worn = true,
   calculateArmorRating = function(_, mob) return 41 * mob.skill / 30 end }
 local spare = { objectType = "armo", worn = false, calculateArmorRating = cuirass.calculateArmorRating }
 local ring = { objectType = "clot", worn = true, enchantment = {} }
-assert(tile(cuirass).contentPath == "Textures\\menu_icon_equip.dds", "worn cuirass framed")
+assert(tile(cuirass).contentPath == "Textures\\menu_icon_equip.tga", "worn cuirass framed")
 helpAfter()
 assert(label.text == "Armor Rating: 20", label.text)
-assert(tile(spare).contentPath == "Textures\\menu_icon_none.dds", "spare cuirass not framed")
-assert(tile(ring).contentPath == "Textures\\menu_icon_magic_equip.dds", "enchanted and worn")
+assert(tile(spare).contentPath == "Textures\\menu_icon_none.tga", "spare cuirass not framed")
+assert(tile(ring).contentPath == "Textures\\menu_icon_magic_equip.tga", "enchanted and worn")
 pick = 1
-assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.dds", "pickpocketing: nothing")
+assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.tga", "pickpocketing: nothing")
 pick = 0 jiub.mobile.isDead = true
-assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.dds", "a corpse: nothing")
+assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.tga", "a corpse: nothing")
 jiub.mobile.isDead = nil viaActor = true
-assert(tile(cuirass).contentPath == "Textures\\menu_icon_equip.dds", "owner found through MenuContents_Actor")
+assert(tile(cuirass).contentPath == "Textures\\menu_icon_equip.tga", "owner found through MenuContents_Actor")
 viaActor = false cfg.shareEquipped = false
-assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.dds", "off")
+assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.tga", "off")
 print("ok")
 """
 

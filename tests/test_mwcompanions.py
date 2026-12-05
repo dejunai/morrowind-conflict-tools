@@ -501,6 +501,10 @@ handlers.damage(e)
 check(e.damage == 0 and e.block, "a spell's splash, whatever its sign, is blocked while collapsed")
 local t = timers[#timers]
 check(t.p.callback == "mwcompanions:recover" and t.p.duration == 90, "a persistent recovery timer")
+tes3.mobilePlayer.inCombat = true
+handlers["timer:mwcompanions:recover"]({ timer = { data = t.p.data } })
+check(f.reference.data.mwcompanionsCollapsed and timers[#timers].p.duration == 3, "stays down while the fight goes on")
+tes3.mobilePlayer.inCombat = false
 handlers["timer:mwcompanions:recover"]({ timer = { data = t.p.data } })
 check(f.package.type == tes3.aiPackage.follow and f.fatigue.currentRaw == 300 and f.health.current == 150 and not f.reference.data.mwcompanionsCollapsed,
   "wakes up and follows again")

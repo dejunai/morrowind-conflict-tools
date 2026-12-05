@@ -9,8 +9,9 @@ local logInfo = require("suitelog").info
 
 local this = {}
 
-local EQUIP = "Textures\\menu_icon_equip.dds"
-local MAGIC_EQUIP = "Textures\\menu_icon_magic_equip.dds"
+-- the engine's own .tga paths: a direct .dds load got Kezyma's UI Remastered grey frame, and the player's tiles then showed it too
+local EQUIP = "Textures\\menu_icon_equip.tga"
+local MAGIC_EQUIP = "Textures\\menu_icon_magic_equip.tga"
 
 --- the NPC whose inventory the menu shows, if it's a living actor's share
 function this.owner(menu)

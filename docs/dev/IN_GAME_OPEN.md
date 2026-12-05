@@ -19,13 +19,27 @@ confirmed in game.
 - Command hand-off (`commandHandOff`), Shipyards kidnap quest: the Scroll of Lost Souls' Command Humanoid (240 s, now
   padded to 480 s) ended and the engine sent Lalaine back to where the scroll caught her, when Mavon's AiWander dropped
   her AiFollowCell. A jump back to the command's start spot is undone for an actor a script took over. mwsuite.log:
-  "Command ended: ... kept in ..."; mwhangwatch.log: `FOLLOWER ... moved`.
+  "Command ended: ... kept in ..."; mwhangwatch.log: `FOLLOWER ... moved`. 2026-12-05: she reached Thelas Ancestral Tomb
+  with 322 s left and stopped there (Mavon's stage-60 greeting); the command ran out and she stayed, but mwsuite.log has no "Command ended" line, so the patch may not
+  have been needed this time (or its line wasn't flushed yet).
 - Camera at the floor / tiny player after a load, paperdoll at two-thirds height, Jiub knocked out on load: `scriptedItemStacks` claimed `loaded` and `menuExit`, so the sneak add-on's scale reset (and other mods' load setup) never ran. Fixed; camera confirmed by two loads (no sneak add-on errors since).
-- Jiub knocked out from the first frame after a load and never up: mwcompanions collapsed him on any magic hit under half health (fixed: lethal hits only). mwsuite.log: "collapsed instead of dying" / "got up".
-- mwcompanions "Show what companions wear in their inventory" (off by default; turn on in the MCM): equipped frame on
-  Jiub's worn items in Companion Share, armor rating from his skill in the tooltip. Not seen yet (switch on): mwsuite.log "share: owner ..." says whether he was found and what the tile frame was.
+- Diseases Restored stats (`diseasesRestoredStats`): a diseased creature's attribute bonus no longer piles up per cell
+  change; the Decayed Skeleton outside the tomb should be hittable. mwsuite.log: "piled-up attribute bonus taken back".
+- mwcompanions: a collapsed companion stays down until the fight is over.
+- Shipyards tomb door (`shipyardsTombDoor`): the quest's door over Thelas Ancestral Tomb is disabled at ShipyardMOD3 90,
+  so the real tomb is entered again. mwsuite.log: "the quest's Thelas tomb door is gone".
+- Share frames use the engine's `.tga` paths: your own equipped frames and Jiub's should be the old (bronze) ones again.
+
+## Confirmed in game (2026-12-05)
+- Jiub stays up: mwcompanions collapses a companion only on a lethal hit.
+- Companion Share: worn items framed, armor rating from the companion's skill.
 
 ## Diagnosing
+- Plant lights (2026-12-05): the glow doesn't fade per pick nor go out when all are picked, and picked clusters
+  showed full glow again. Save: herbs correctly picked (GH_harvestDay 0-1, day 1); 46 `bc mushroom` lights are
+  disabled with Harvest Lights' leftover `harvestDisabled` data (Harvest Lights is not installed). Not found yet why
+  the dimmer has no visible effect. mwsuite.log now logs "Plant lights: N cluster light(s) ... paired" per cell
+  change and "Plant lights: picked <herb>: ... dimmer a -> b" (or "no cluster light within 160 units") per pick.
 - Trainer Log: Jimbob (`jimbob 11`, The undergod cult v1.1.esp, autocalc Agent) trains through the vanilla menu but
   shows no "Training - <skill>" topics. Suspect: Sorry We're Closed.ESP's Agent-class night refusals (Random100) make
   the refusal check hide his topics. `mwsuite.log` now names the refusal; talk to him once and read it.

@@ -417,6 +417,10 @@ local function getDynamicDefaults()
         hiddenRobeArmorPartsEnabled = true,
         -- Command spells: an actor a script took over while commanded is not sent back when the command ends
         commandHandOffEnabled = true,
+        -- Diseases Restored: a diseased creature's attribute bonus is given once, not again on every cell change
+        diseasesRestoredStatsEnabled = true,
+        -- Shipyards of Vvardenfell: the kidnap quest's Thelas tomb door is taken away once the quest is done (90)
+        shipyardsTombDoorEnabled = true,
         -- Friends & Frens: a journal note on how Jiub's quest moves on, once he has joined
         jiubJoinedNoteEnabled = fnf,
         -- UI Expansion: stat tooltips list damage no active spell accounts for
