@@ -21,14 +21,9 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.98-beta)
 
-### Changed
-- `--scriptfix` `elseif_open` is present but disabled pending in-game testing. The rule (a conditional chain that
-  opens with `elseif` rewritten to `if`) remains in `mwdialog_scriptfix.py` and can be re-enabled by uncommenting
-  it. Nothing is patched by this rule until then.
-
 ## [0.98-beta] - 2026-12-06
 
-Tests: 3.15 2858 passed, 43 skipped; 3.9 2895 passed, 6 skipped; 3.14 2895 passed, 6 skipped (also in mwdialog_version.TESTED).
+Tests: 3.15 2852 passed, 50 skipped; 3.9 2889 passed, 13 skipped (also in mwdialog_version.TESTED).
 
 ### Added
 - `--scriptfix` (and `--fix`) rewrites a conditional chain that opens with `elseif` (no `if` still open at that
@@ -47,7 +42,8 @@ Tests: 3.15 2858 passed, 43 skipped; 3.9 2895 passed, 6 skipped; 3.14 2895 passe
   (`Privileges&Services 1.1.esp`), `LLCS_bard_lute` (`Tel_Aruhn_Chronicles.ESP`), `Thaum_II_VonoraDeathCheck`
   (`The Imperial Indoril.esp`, 6 chains). Two were left as they are: `aa_partnerStealth` (`Friends & Frens - base.esm`;
   its source does not recompile to the shipped bytecode) and `BKU_CompleteVolsTR` (`UL_3.5_TR_26.08_Add-on.esp`;
-  compile error). Not yet checked in game.
+  compile error). Present but disabled pending in-game testing (uncomment the rule in `mwdialog_scriptfix.py`
+  to re-enable it). Not yet checked in game.
 - mwpluginpatches `alchemyChanceRefresh` (New Patches, off unless Visible Alchemy Success Chance is installed): the success chance shown in the Alchemy menu is refreshed when Alchemy, Intelligence or Luck changes while the menu is open. Visible Alchemy Success Chance writes the label only when the menu is first created (`"Chance   " .. math.round(alchemy.current + intelligence.current/10 + luck.current/10, 2)`), so a skill-up, a brewed potion, or a fortify, drain or absorb effect on those stats left the old figure. `refreshAlchemyChance()` finds the existing label whose text starts with `Chance`, writes the same formula and spacing, and updates the layout; it never creates a second label. Events: `uiActivated` MenuAlchemy at priority -10, `skillRaised` (alchemy), `potionBrewed`, `magicEffectAdded`/`magicEffectRemoved` (fortify, drain or absorb of alchemy, intelligence or luck on the player), and `equipped`/`unequipped` for the player. Nothing per frame, and nothing when the menu is closed or the label is missing. Visible Alchemy Success Chance's files are not edited.
 - `--fix` and the Multipatch give Abot's Water Life fishing rod (`ab01wlFishingRod`) in place of the plain fishing
   poles, only when the rod's WEAP record is in the load order (Water Life fishing only works with that id). The poles
@@ -115,6 +111,9 @@ Tests: 3.15 2858 passed, 43 skipped; 3.9 2895 passed, 6 skipped; 3.14 2895 passe
   findings: docs/dev/READ_BOOKS_PLAN.md.
 
 ### Changed
+- `--scriptfix` `elseif_open` is present but disabled pending in-game testing. The rule (a conditional chain that
+  opens with `elseif` rewritten to `if`) remains in `mwdialog_scriptfix.py` and can be re-enabled by uncommenting
+  it. Nothing is patched by this rule until then.
 - mwpluginpatches quest tidy: a started quest that only named people can finish is now left off the journal's
   Active and All quest lists as soon as all of them are gone, instead of being closed for good after they had
   been disabled for 72 game hours. Gone means dead, deleted, or disabled by another plugin; the quest is listed
