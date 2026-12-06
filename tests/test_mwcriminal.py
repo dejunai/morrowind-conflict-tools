@@ -163,9 +163,12 @@ function door(dest, opts)
     owner = opts.owner, access = opts.access, locked = opts.locked, data = {}, position = vec(0, 0, 0),
     lockNode = opts.key and { key = { id = opts.key } } or nil }
 end
+local itemSeq = 0
 function item(type, opts)
   opts = opts or {}
-  return { object = { id = opts.id or "thing", name = "Thing", objectType = type, type = opts.bookType, text = opts.text,
+  itemSeq = itemSeq + 1
+  -- unique default ids: plainpaper caches the blank-sheet result per book id
+  return { object = { id = opts.id or ("thing_" .. itemSeq), name = "Thing", objectType = type, type = opts.bookType, text = opts.text,
     value = 5 }, owner = opts.owner, cell = town, position = vec(0, 0, 0), data = {}, itemData = "data",
     delete = function(self) self.deleted = true end }
 end
