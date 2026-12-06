@@ -17,6 +17,7 @@ local logInfo = require("suitelog").info
 
 local PATCH = "mwdialog_check - MWScriptFix.esp"
 local flagsByScript = {}
+local flagsByRawId = {}                          -- script id as spelled -> its loop flags, or false
 local errors = 0
 local PAGE_SIZE = 100
 -- the bullet only, ASCII: the indent is the label's left border (styleSoundList). The game's fonts draw a UTF-8
@@ -44,7 +45,12 @@ local function onReferenceActivated(e)
     local ref = e.reference
     local script = ref and ref.object and ref.object.script
     if not script then return end
-    local flags = flagsByScript[script.id:lower()]
+    local sid = script.id
+    local flags = flagsByRawId[sid]              -- by the id as the game spells it: lowered once per script, not per activation
+    if flags == nil then
+        flags = flagsByScript[sid:lower()] or false
+        flagsByRawId[sid] = flags
+    end
     if not flags then return end
     local context = ref.context                  -- nil until the reference's script has run with variables
     if not context then return end
@@ -57,6 +63,7 @@ local function start()
         logInfo("[mwscriptfix] idle: %s is not active", PATCH)
         return
     end
+    flagsByRawId = {}
     local ok, data = pcall(mwse.loadConfig, "mwscriptfix_data")
     local count = 0
     if ok and type(data) == "table" and data.version == 1 and type(data.scripts) == "table" then

@@ -13,10 +13,21 @@ local this = {}
 local EQUIP = "Textures\\menu_icon_equip.tga"
 local MAGIC_EQUIP = "Textures\\menu_icon_magic_equip.tga"
 
+-- the share's owner objects are looked up once per opening, not once per tile (a bag has hundreds): the menu and the
+-- NPC found for it. Only a found owner is kept, so a menu whose properties are not set yet is asked again, and
+-- the menu being opened or closed drops it.
+local cachedMenu, cachedRef
+
 --- the NPC whose inventory the menu shows, if it's a living actor's share
 function this.owner(menu)
     if not (config.enabled and config.shareEquipped and menu) then return nil end
     if menu:getPropertyInt("MenuContents_PickPocket") == 1 then return nil end
+    if cachedRef and cachedMenu == menu then
+        local mob = cachedRef.mobile
+        if mob and not mob.isDead then return cachedRef end
+        cachedMenu, cachedRef = nil, nil
+        return nil
+    end
     local ref = menu:getPropertyObject("MenuContents_ObjectRefr")
     if not (ref and ref.mobile) then          -- an actor's share also names its mobile (Party Alchemy reads this one)
         local actor = menu:getPropertyObject("MenuContents_Actor")
@@ -24,7 +35,12 @@ function this.owner(menu)
     end
     local mob = ref and ref.mobile
     if not mob or mob.isDead then return nil end
+    cachedMenu, cachedRef = menu, ref
     return ref
+end
+
+function this.forget()
+    cachedMenu, cachedRef = nil, nil
 end
 
 local function find(el, prefix)
@@ -72,6 +88,8 @@ end
 
 function this.register()
     event.register(tes3.event.itemTileUpdated, this.onTileUpdated, { filter = "MenuContents" })
+    event.register(tes3.event.uiActivated, this.forget, { filter = "MenuContents", priority = 100 })
+    event.register(tes3.event.menuExit, this.forget)
 end
 
 return this

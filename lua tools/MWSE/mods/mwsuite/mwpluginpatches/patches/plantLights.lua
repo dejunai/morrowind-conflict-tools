@@ -81,13 +81,35 @@ function this.rebuild()
             end
         end
     end
+    -- herbs in grid squares as wide as the radius, so a light looks only at the nine squares around it
+    -- (the same pairs as testing every light against every herb, without the product of the two counts)
+    local R = this.RADIUS
+    local grid = {}
+    for _, h in ipairs(herbs) do
+        local p = h.position
+        local gx, gy = math.floor(p.x / R), math.floor(p.y / R)
+        local row = grid[gx]
+        if not row then row = {} grid[gx] = row end
+        local sq = row[gy]
+        if not sq then sq = {} row[gy] = sq end
+        sq[#sq + 1] = h
+    end
     for _, l in ipairs(lights) do
-        for _, h in ipairs(herbs) do
-            if l.position:distance(h.position) <= this.RADIUS then
-                plantsOf[l] = plantsOf[l] or {}
-                table.insert(plantsOf[l], h)
-                lightsOf[h] = lightsOf[h] or {}
-                table.insert(lightsOf[h], l)
+        local lp = l.position
+        local gx, gy = math.floor(lp.x / R), math.floor(lp.y / R)
+        for ax = gx - 1, gx + 1 do
+            local row = grid[ax]
+            if row then
+                for ay = gy - 1, gy + 1 do
+                    for _, h in ipairs(row[ay] or {}) do
+                        if lp:distance(h.position) <= R then
+                            plantsOf[l] = plantsOf[l] or {}
+                            table.insert(plantsOf[l], h)
+                            lightsOf[h] = lightsOf[h] or {}
+                            table.insert(lightsOf[h], l)
+                        end
+                    end
+                end
             end
         end
     end
@@ -100,6 +122,12 @@ function this.rebuild()
         #lights, #herbs, paired, plants)
 end
 
+-- a rest or wait: the pairing of the loaded cells has not changed (it is rebuilt when the cells do), only which
+-- plants are picked or regrown, so each paired light is dimmed again from the cached pairs
+function this.redim()
+    for l in pairs(plantsOf) do this.dim(l) end
+end
+
 function this.onPicked(e)
     for _, l in ipairs(lightsOf[e.reference] or {}) do this.dim(l, "picked " .. tostring(e.reference.id) .. ":") end
 end
@@ -109,8 +137,6 @@ function this.onActivate(e)
     if lightsOf[e.target] then
         local ref = e.target
         timer.delayOneFrame(function() this.onPicked({ reference = ref }) end)
-    elseif e.target and isHerb(e.target) then
-        log("Plant lights: picked %s: no cluster light within %d units", tostring(e.target.id), this.RADIUS)
     end
 end
 
@@ -134,7 +160,7 @@ function this.init()
     -- after GH (priority 0) has set its picked and regrown state
     event.register(tes3.event.cellChanged, this.rebuild, { priority = -10 })
     event.register(tes3.event.loaded, this.rebuild, { priority = -10 })
-    event.register(tes3.event.calcRestInterrupt, this.rebuild, { priority = -10 })
+    event.register(tes3.event.calcRestInterrupt, this.redim, { priority = -10 })
     event.register(tes3.event.containerClosed, this.onPicked, { priority = -10 })
     event.register(tes3.event.activate, this.onActivate, { priority = this.ACTIVATE_PRIORITY })
     return true
