@@ -155,14 +155,29 @@ local function unlistedTrainer(reference, dialogue)
     return trainedValue(reference, skillOfTopic(dialogue))
 end
 
--- A trainer who would refuse training (Elone until you are a Blade, low disposition...) does not tell what they teach.
+-- A trainer who would refuse the Training service (Elone until you are a Blade, low
+-- disposition, Service Requirements...) does not tell what they teach. This uses the
+-- same check as the Training button. Looking up Service Refusal with getInfo was
+-- matching Info Refusal ("Some words should be shared only by friends"), which hid
+-- the topics for strangers who would still train.
 local function refusesTraining(reference)
-    local refusal = tes3.findDialogue({ type = tes3.dialogueType.service, page = tes3.dialoguePage.service.serviceRefusal })
-    return refusal and refusal:getInfo({ actor = reference, context = tes3.dialogueFilterContext.serviceTraining })
+    if not reference or not tes3.checkMerchantOffersService then return nil end
+    local service = tes3.merchantService and tes3.merchantService.training or 0x4000
+    local offers, reply = tes3.checkMerchantOffersService({
+        reference = reference,
+        service = service,
+        context = tes3.dialogueFilterContext.serviceTraining,
+    })
+    if offers then return nil end
+    return reply or true
 end
 
 -- One log line per trainer and refusal, so a trainer whose topics stay hidden can be traced in mwsuite.log.
 local reported = {}
+
+local function refusalId(refusal)
+    if type(refusal) == "table" or type(refusal) == "userdata" then return refusal.id end
+end
 
 local function onInfoFilter(e)
     if not skillOfTopic(e.dialogue) then return end
@@ -172,11 +187,16 @@ local function onInfoFilter(e)
         if refusal then
             e.passes = false
             local base = e.reference and e.reference.baseObject
-            local key = tostring(base and base.id) .. tostring(refusal.id)
+            local key = tostring(base and base.id) .. tostring(refusalId(refusal) or "noreply")
             if not reported[key] then
                 reported[key] = true
+                local src, excerpt = "the training service", "refused"
+                if type(refusal) == "table" or type(refusal) == "userdata" then
+                    src = tostring(refusal.sourceMod)
+                    excerpt = tostring(refusal.text):sub(1, 60)
+                end
                 logInfo("[mwpluginpatches] Trainer Log: %s's training topics are hidden: a refusal from %s passes (\"%s\").",
-                    tostring(base and base.id), tostring(refusal.sourceMod), tostring(refusal.text):sub(1, 60))
+                    tostring(base and base.id), src, excerpt)
             end
         end
     end
