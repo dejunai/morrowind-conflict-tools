@@ -23,7 +23,7 @@ this rule were tested after release and are marked post-release.
 
 ## [0.97.1-beta] - 2026-12-05
 
-Tests: 3.15 2670 passed, 44 skipped; 3.9 2707 passed, 7 skipped; 3.14 2707 passed, 7 skipped (also in mwdialog_version.TESTED).
+Tests: 3.15 2677 passed, 44 skipped; 3.9 2714 passed, 7 skipped; 3.14 2714 passed, 7 skipped (also in mwdialog_version.TESTED).
 
 ### Added
 - mwcompanions: "Show what companions wear in their inventory" (off by default). In Companion Share, worn items get the equipped frame your own inventory uses, and armor tooltips give the rating from the companion's Armor skill instead of yours.
@@ -95,6 +95,9 @@ Tests: 3.15 2670 passed, 44 skipped; 3.9 2707 passed, 7 skipped; 3.14 2707 passe
   step turns plugins back on without starting a nested run. With `--yes`, an auto-merge byte for byte the one
   the last run built (sha256 in `mwdialog_merged_built.txt`) is used again without its before/after error check,
   two scans of the whole load order; with `--yes` that check never changed what is applied.
+- `release.py` puts `dist\Release Notes vX.Y[.Z] Beta.md` at the zip root (and fails if that file is
+  missing). `--check` allows that one root file beside the `conflict-tools\` tree, and still flags
+  anything else outside it, or a second notes file.
 
 ### Fixed
 - mwcompanions: a companion collapses only on a hit that would kill it. A magic hit used to collapse any companion under half health, however small: Jiub, saved at 23.7/48, was knocked out by the first tick of an effect after a load, and getting up at 40% health put him under half again, so he never stayed up. mwsuite.log now has a line for each collapse (hit, attacker, health) and each recovery.

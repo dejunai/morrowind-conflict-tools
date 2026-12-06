@@ -3,7 +3,7 @@
 __version__ = "0.97.1-beta"
 
 # the test suite (python -X utf8 -m pytest tests -q) on the code this version was cut from; update with each bump
-TESTED = "2026-12-05: Python 3.15 2670 passed, 44 skipped; Python 3.9 2707 passed, 7 skipped; Python 3.14 2707 passed, 7 skipped"
+TESTED = "2026-12-05: Python 3.15 2677 passed, 44 skipped; Python 3.9 2714 passed, 7 skipped; Python 3.14 2714 passed, 7 skipped"
 
 
 def version_label(tool=None):

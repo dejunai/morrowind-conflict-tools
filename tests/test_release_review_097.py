@@ -105,8 +105,10 @@ def test_release_check_finds_a_second_tree(tmp_path):
     good, bad = tmp_path / "good.zip", tmp_path / "bad.zip"
     with zipfile.ZipFile(good, "w") as z_:
         z_.writestr("conflict-tools/mwdialog_check.py", "")
+        z_.writestr("Release Notes v0.97.1 Beta.md", "")
     with zipfile.ZipFile(bad, "w") as z_:
         z_.writestr("conflict-tools/mwdialog_check.py", "")
+        z_.writestr("Release Notes v0.97.1 Beta.md", "")
         z_.writestr("conflict-tools-v0.97-beta/conflict-tools/mwdialog_check.py", "")
     assert release.zip_problems(str(good)) == []
     assert len(release.zip_problems(str(bad))) == 2

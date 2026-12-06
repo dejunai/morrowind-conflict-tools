@@ -16,7 +16,7 @@ New to all this? The **[Quick Start guide](docs/QUICK_START.md)** walks through 
 
 1. Install [Python](https://www.python.org/downloads/windows/) 3.9 or newer (tick "Add python.exe to PATH").
 2. Download the `conflict-tools-<version>.zip` asset from the GitHub Releases page (not "Source code", and not "Code > Download ZIP", which holds the developer files too).
-3. Unzip it into your Morrowind folder, so you get `Morrowind\conflict-tools\` beside `Morrowind.exe`.
+3. Unzip it into your Morrowind folder, so you get `Morrowind\conflict-tools\` beside `Morrowind.exe`. The zip's Release Notes file lands there too.
 4. Double-click `conflict-tools\mwdialog_check.bat`. It runs as a dry run (`--dry-run`): it writes a report and opens it in Notepad. Nothing in your game changes until you run a fix switch.
 5. To play, double-click `conflict-tools\Play Morrowind.bat` (or copy it into the Morrowind folder).
 6. To update, extract the new zip over the existing `Morrowind\conflict-tools\` folder. Do not delete that folder first: its `backups\`, `plans\` and `generated\` folders hold your backups (what every undo needs), plans, load order and records.
@@ -562,7 +562,7 @@ It reads `README.md` and `docs\*.md` (not `docs\dev\`, and not a local `docs\CHA
 
 ### release.py
 
-`python release.py [VERSION]` builds `dist\conflict-tools-<VERSION>.zip` for a GitHub release: a `conflict-tools\` folder holding what `deploy.py` ships, taken from the last commit (`git archive`, so `.bat` files are CRLF and everything else LF), except paths in `RELEASE_EXCLUDE` (the checkbox GUI in `gui/` stays out of the zip until tested). VERSION defaults to `git describe --tags --always`. It warns when shipped files have uncommitted changes. It is never deployed.
+`python release.py [VERSION]` builds `dist\conflict-tools-<VERSION>.zip` for a GitHub release: a `conflict-tools\` folder holding what `deploy.py` ships, taken from the last commit (`git archive`, so `.bat` files are CRLF and everything else LF), except paths in `RELEASE_EXCLUDE` (the checkbox GUI in `gui/` stays out of the zip until tested), and `dist\Release Notes vX.Y[.Z] Beta.md` at the zip root (the build fails if that file is missing). `python release.py --check ZIP` checks a zip holds that layout: one `conflict-tools\` tree and one Release Notes file at the root. VERSION defaults to `git describe --tags --always`. It warns when shipped files have uncommitted changes. It is never deployed.
 
 ### tes3diff.py
 
