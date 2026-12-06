@@ -4,7 +4,7 @@ local logInfo = require("suitelog").info
 -- shoulder on the upper-arm and forearm slots instead, so they still showed; and it hides them on the player only.
 -- Here, following Hidden Robe Armor's switches and blacklist, every part a pauldron or bracer draws is hidden,
 -- whatever slot it is on, on anyone wearing a robe (NPCs too: a modded pauldron given to Jiub showed through his
--- robe). Hidden Robe Armor's files are not edited. By dej (dejunai).
+-- robe). Hidden Robe Armor's files are not edited. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

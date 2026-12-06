@@ -3,7 +3,7 @@ local logInfo = require("suitelog").info
 -- AutoStartup answers Morrowind Comes Alive's and Ebonheart Underworks' setup questions once per save from the
 -- MCM settings. Its popup and cell-change handlers are only registered while the loaded game still needs that
 -- setup (MCA_Loaded not 1 or an invalid party size of 3; dd19rebirthConfig not 1), and come off once it is done.
--- The loaded hook stays so another save or a new game in the same session is checked again. By dej (dejunai).
+-- The loaded hook stays so another save or a new game in the same session is checked again. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 local intercept = require("mwpluginpatches.intercept")

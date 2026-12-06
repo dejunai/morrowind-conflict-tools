@@ -211,7 +211,7 @@ local CREDITS = {
       idea = "Companion and creature sneak detection: followers, escorts and blacklisted actors never notice you sneaking (inspector, blacklist and settings), now part of mwcriminal." },
 }
 local credits = template:createPage({ label = "Credits" })
-credits:createInfo({ text = "mwcriminal is by dejunai. It borrows ideas from the mods below. Each link opens the original mod's page; please support their authors." })
+credits:createInfo({ text = "mwcriminal is by MW Conflict Tools Team. It borrows ideas from the mods below. Each link opens the original mod's page; please support their authors." })
 for _, c in ipairs(CREDITS) do
     local cat = credits:createCategory(c.mod .. " - by " .. c.author)
     cat:createInfo({ text = c.idea })

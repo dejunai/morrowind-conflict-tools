@@ -8,7 +8,7 @@ local logInfo = require("suitelog").info
 -- (intercept.wrapHandlers; the mod's own event.unregister / isRegistered still work on it). Other `loaded` handlers
 -- from the same file are left alone, including the luafix log shim on line 1, which only flushes its log. The mod's
 -- journal function never runs, so the journal is never added to the inventory and the message is never shown. Its
--- unequipped / itemDropped handlers are not touched, and its files are not edited. By dej (dejunai).
+-- unequipped / itemDropped handlers are not touched, and its files are not edited. By MW Conflict Tools Team.
 --
 -- The book is put where it can be found instead: in the inventory of Oris Palius (rnr_dead_npc), the dead man the
 -- mod itself places just north of Seyda Neen, who is the man the journal belongs to. The book carries no script, so

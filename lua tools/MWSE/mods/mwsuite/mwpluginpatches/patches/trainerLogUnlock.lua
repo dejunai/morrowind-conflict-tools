@@ -3,7 +3,7 @@ local logInfo = require("suitelog").info
 -- Trainer Log: the 27 training topics are added once per loaded game (on load, or when the first trainer is
 -- talked to), and UI Expansion's training menu icons are scaled every time that menu opens. The topic hook on
 -- MenuDialog is one-shot: it is registered only while the topics are still to be added and comes off once they
--- are. The icon scaling stays (it runs whenever a training menu opens). By dej (dejunai).
+-- are. The icon scaling stays (it runs whenever a training menu opens). By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 local intercept = require("mwpluginpatches.intercept")

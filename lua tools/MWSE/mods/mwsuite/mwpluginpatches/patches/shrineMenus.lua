@@ -4,7 +4,7 @@ local logInfo = require("suitelog").info
 --     variable every shrine script made from the vanilla template waits on (no QuestionState: no Cancel, since
 --     the shrine could not be asked again);
 --   * a button named like a spell (by name or ID) shows that spell's tooltip on hover.
--- No mod's files are edited. By dej (dejunai).
+-- No mod's files are edited. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

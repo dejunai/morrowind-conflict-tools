@@ -15,7 +15,7 @@ local logInfo = require("suitelog").info
 -- unscripted containers (GH herbs) within 160 units of it. (Judging plant kinds once over every cell found none:
 -- a cell's herbs aren't loaded until the cell is.) GH harvests on activate and blocks it, so no container opens:
 -- a light is dimmed again one frame after one of its plants is activated. Harvest Lights should be off: while it
--- is on, this patch doesn't start. No mod's files are edited. By dej (dejunai).
+-- is on, this patch doesn't start. No mod's files are edited. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

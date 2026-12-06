@@ -7,7 +7,7 @@ local logInfo = require("suitelog").info
 -- on Intruder's own cell blacklist, in memory, while the player is in it (checked on every cell change, load and
 -- menu close, so a key handed over in dialogue counts at once). The entry is taken out whenever a menu opens, so
 -- Intruder's Mod Config page never saves it into its settings, and when the player leaves. Intruder's files are not
--- edited. By dej (dejunai).
+-- edited. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

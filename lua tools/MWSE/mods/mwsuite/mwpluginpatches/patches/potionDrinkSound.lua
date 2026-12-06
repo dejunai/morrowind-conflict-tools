@@ -5,7 +5,7 @@
 -- game's Drink sound. Here those mods' files are not edited. This intercept
 -- claims consume-and-alchemy first, plays a random installed gulp when the
 -- file is present, and falls back to Drink when it is not. Works with CSO,
--- Impact Sounds, both, or neither. By dej (dejunai).
+-- Impact Sounds, both, or neither. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

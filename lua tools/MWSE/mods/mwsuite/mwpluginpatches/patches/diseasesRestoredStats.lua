@@ -4,7 +4,7 @@ local logInfo = require("suitelog").info
 -- creature lives. 2026-12-05: a Decayed Skeleton outside a tomb had 895 Intelligence, Willpower and Agility (40 in
 -- its record, 57 cell changes) and could not be hit. Here an h11_dr_ creature's attributes are kept within the
 -- largest single bonus those scripts give (MAX_BONUS) over its own record; damage and drains are left alone.
--- Diseases Restored's files are not edited. By dej (dejunai).
+-- Diseases Restored's files are not edited. By MW Conflict Tools Team.
 
 local this = {}
 

@@ -2,7 +2,7 @@
 local logInfo = require("suitelog").info
 -- World-map fast travel: Mechanics Remastered (map-click fast travel) and Improved
 -- Global Map Markers (Gerotaritor, on diject's mapMarkerLib: icons over visited
--- places on the world map). Neither mod's files are edited. By dej (dejunai).
+-- places on the world map). Neither mod's files are edited. By MW Conflict Tools Team.
 --
 -- Mechanics Remastered reads the world-map tooltip on mouseDown and offers travel on
 -- mouseClick, both as registerBefore handlers on MenuMap_world. Its "visited" check

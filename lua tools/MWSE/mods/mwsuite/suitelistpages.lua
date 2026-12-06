@@ -1,5 +1,5 @@
 --[[
-    suitelistpages - a read-only Mod Config page that lists a --cell-conflicts data file (credit: dej (dejunai)).
+    suitelistpages - a read-only Mod Config page that lists a --cell-conflicts data file (credit: MW Conflict Tools Team).
 
     mwfloatfix, mwcollide, mwperformers and mwstranded each add one: the objects their MWSE\config\<name>.json lists, grouped as
         Plugin.esp (objects)                     <- header (header colour, font 1), the plugin that placed them

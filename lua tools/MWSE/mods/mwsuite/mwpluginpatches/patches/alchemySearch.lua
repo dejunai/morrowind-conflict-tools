@@ -3,7 +3,7 @@ local logInfo = require("suitelog").info
 -- ingredient, so an effect you have not discovered yet still keeps it listed. Here an ingredient stays only when
 -- its name or an effect you know matches; with Alchemical Knowledge's effect filter set, only effects of that
 -- kind count (Fortify Attribute + "intelligence" = Fortify Intelligence). The search text is also kept for the
--- next ingredient slot until the alchemy menu closes. No mod's files are edited. By dej (dejunai).
+-- next ingredient slot until the alchemy menu closes. No mod's files are edited. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

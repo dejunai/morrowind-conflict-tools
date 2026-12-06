@@ -9,7 +9,7 @@ local logInfo = require("suitelog").info
 -- sounds is played once at the destination door, or beside the player if that
 -- marker is missing. A load, recall, intervention, or fast travel does not set
 -- the door flag, so those transitions stay quiet, and walking in still uses the
--- original entry chime. By dej (dejunai).
+-- original entry chime. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

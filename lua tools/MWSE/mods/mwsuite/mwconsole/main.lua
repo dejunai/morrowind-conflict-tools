@@ -1,6 +1,6 @@
 --[[
     mwconsole - console commands, Tab completion, selection details and the effect inspector, in one mod.
-    Part of the mwsuite (MW Conflict Tools). By dejunai.
+    Part of the mwsuite (MW Conflict Tools). By MW Conflict Tools Team.
     Command API compatible with More Console Commands by JosephMcKean. Ideas from Blue's Smart Console (Safebox),
     Easy Console Commands (TribalLu) and Selection Details (NullCascade); no code from them is used.
 

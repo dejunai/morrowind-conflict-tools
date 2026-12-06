@@ -5,7 +5,7 @@
     equip is blocked, and one already on comes off (a Robe-n-Hood hood is taken away, since Robe-n-Hood made it,
     so the helmet goes back on). A hood is anything in the helmet slot named "hood", or one of Robe-n-Hood's.
     Companion = Attend Me companion, an NPC whose script's `companion` is 1, or anyone following the player.
-    Robe-n-Hood's files are not edited. By dej (dejunai).
+    Robe-n-Hood's files are not edited. By MW Conflict Tools Team.
 ]]
 
 local config = require("mwcompanions.config")

@@ -69,7 +69,7 @@ local logInfo = require("suitelog").info
 -- Runs once per actor, one frame after mobileActivated, and on loaded for
 -- actors already in the active cells. Nothing runs per frame. The two .kf
 -- files are read (never written) once per session. No mod's files are edited.
--- By dej (dejunai).
+-- By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

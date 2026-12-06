@@ -7,7 +7,7 @@ local logInfo = require("suitelog").info
 --   stuck: a started quest whose finishing lines belong only to named speakers is closed when all of them are
 --     gone: dead, or disabled for three game days running (another plugin took them out of the world). It
 --     opens again if one of them comes back.
--- No plugin is edited. By dej (dejunai).
+-- No plugin is edited. By MW Conflict Tools Team.
 
 local questTidy = {}
 local ready = false

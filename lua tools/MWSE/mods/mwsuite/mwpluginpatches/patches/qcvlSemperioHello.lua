@@ -10,7 +10,7 @@ local logInfo = require("suitelog").info
 -- global is still 0 two seconds later, the Hello's result is done here: the global is set (1 male, 2 female, as the
 -- mod does) and his dialogue opens (tes3.showDialogueMenu, the same as ForceGreeting). Once the
 -- global is not 0 the timer stops; only the cellChanged / loaded checks stay. If the player already talked to him
--- without the Hello, the mod's own conditions no longer match and the tree is not removed. The mod's files are not edited. By dej (dejunai).
+-- without the Hello, the mod's own conditions no longer match and the tree is not removed. The mod's files are not edited. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

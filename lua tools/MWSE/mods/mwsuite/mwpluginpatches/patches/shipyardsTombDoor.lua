@@ -3,7 +3,7 @@ local logInfo = require("suitelog").info
 -- Thelas Ancestral Tomb's, leading to the quest's copy of the tomb, and never takes it away again. Once Lalaine is
 -- gone (ShipyardMOD3 90) nothing of the quest is left in there (the reward is Goras's, in Sadrith Mora; Mavon's
 -- last scene is outdoors), so the quest door is disabled and the real tomb can be entered again. The plugin is not
--- edited. By dej (dejunai).
+-- edited. By MW Conflict Tools Team.
 
 local this = {}
 

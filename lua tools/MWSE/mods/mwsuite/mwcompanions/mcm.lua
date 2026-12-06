@@ -169,7 +169,7 @@ local CREDITS = {
       url = "https://www.nexusmods.com/morrowind/mods/60810" },
 }
 local credits = template:createPage({ label = "Credits" })
-credits:createInfo({ text = "mwcompanions is by dejunai. It borrows ideas from the mods below. Each link opens the original mod's page; please support their authors." })
+credits:createInfo({ text = "mwcompanions is by MW Conflict Tools Team. It borrows ideas from the mods below. Each link opens the original mod's page; please support their authors." })
 for _, c in ipairs(CREDITS) do
     local cat = credits:createCategory(c.mod .. " - by " .. c.author)
     cat:createInfo({ text = c.idea })

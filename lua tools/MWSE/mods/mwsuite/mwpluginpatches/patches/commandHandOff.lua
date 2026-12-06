@@ -6,7 +6,7 @@ local logInfo = require("suitelog").info
 -- she vanished and stood back home where the scroll caught her, most times.
 -- Here, an actor a script took over while commanded is watched until the game is reloaded: a jump back to the
 -- command's starting spot from another cell is undone, putting it back where it stood. A command no script touched
--- ends as in vanilla. By dej (dejunai).
+-- ends as in vanilla. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

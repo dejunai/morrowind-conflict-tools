@@ -3,7 +3,7 @@ local logInfo = require("suitelog").info
 -- When the script has no variables (Bitter and Blighted's empty vials only disable themselves once the mine is
 -- fixed), that data holds nothing: here it is dropped from carried items so they stack. Data with anything in it
 -- (a soul, wear, charge, an owner, Lua data) is kept. Checked on load, after a pickup and when a menu closes.
--- No mod's files are edited. By dej (dejunai).
+-- No mod's files are edited. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

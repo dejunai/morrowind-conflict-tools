@@ -39,7 +39,7 @@ local function statusText()
         string.format("ID list: %s", index.built and string.format("%d IDs, built in %.0f ms", index.count, index.buildMs) or "not built yet"),
         config.userScripts.on and string.format("Developer scripts: ON (%d commands)", users) or "Developer scripts: off",
         "",
-        "Credits: by dejunai. Command API compatible with More Console Commands by JosephMcKean; ideas from Blue's "
+        "Credits: by MW Conflict Tools Team. Command API compatible with More Console Commands by JosephMcKean; ideas from Blue's "
             .. "Smart Console (Safebox), Easy Console Commands (TribalLu) and Selection Details (NullCascade). "
             .. "Links are on the Credits page.",
     }, "\n")
@@ -333,7 +333,7 @@ function mcm.build(main)
           idea = "The effect inspector (showeffects, cleareffects and the in-game window), now part of mwconsole." },
     }
     local credits = template:createPage({ label = "Credits" })
-    credits:createInfo({ text = "mwconsole is by dejunai. It borrows ideas from the mods below. No code from the third-party mods is used. Each link opens the original mod's page; please support their authors." })
+    credits:createInfo({ text = "mwconsole is by MW Conflict Tools Team. It borrows ideas from the mods below. No code from the third-party mods is used. Each link opens the original mod's page; please support their authors." })
     for _, c in ipairs(CREDITS) do
         local cat = credits:createCategory(c.mod .. " - by " .. c.author)
         cat:createInfo({ text = c.idea })

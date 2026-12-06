@@ -1,6 +1,6 @@
 """mwcriminal, mwconsole and mwcompanions credit the mods they borrow ideas from: a Credits page in each MCM
-(source mod, author and a link when the original has a public page). Self-credits (suite mods by dejunai)
-may have no link. Compatibility and interop alone are not credited."""
+(source mod, author and a link when the original has a public page). Self-credits (original standalone
+mods by dejunai) may have no link. Suite MCM bylines use MW Conflict Tools Team. Compatibility and interop alone are not credited."""
 import re
 from pathlib import Path
 
@@ -58,7 +58,7 @@ def test_mcm_has_a_credits_page(mod):
             assert "dejunai" in author
     if linked:
         assert "createHyperlink" in mcm
-    assert "by dejunai" in mcm
+    assert "by MW Conflict Tools Team" in mcm
 
 
 def test_self_credits_dej_confirmed():

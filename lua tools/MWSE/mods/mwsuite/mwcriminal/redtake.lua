@@ -5,7 +5,7 @@ the image's own file is read once (a loose file or a BSA), its shape and alpha k
 palette's negative colour scaled so the brightest pixel is full red. The red copy is cached per file and swapped in
 only while the book is owned and the player is standing; the original texture goes back on the next book.
 An image that can't be read (an unknown format, a size the UI can't take) gets the plain tint as before.
-Credit: dej (dejunai).
+Credit: MW Conflict Tools Team.
 ]]
 local logInfo = require("suitelog").info
 

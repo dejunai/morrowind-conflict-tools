@@ -8,7 +8,7 @@ local logInfo = require("suitelog").info
 --   overwritten. The topic is the dialogue topic, greeting or service-refusal group, or the quest id of a
 --   journal entry; * matches any. A fix only touches a line that still comes from that plugin and still holds
 --   the wrong text exactly, so a mod update that fixes or rewrites the line leaves it alone.
--- Switched off with "Fix dialogue and journal typos" (Plugin Patches, Quests page). By dej (dejunai).
+-- Switched off with "Fix dialogue and journal typos" (Plugin Patches, Quests page). By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 

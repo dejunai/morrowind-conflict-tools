@@ -10,7 +10,7 @@ local logInfo = require("suitelog").info
 -- stays resident for the rest of the session. A thin loaded handler is kept so a new game started
 -- later in the same session can re-arm. Appearance is synced once more as the handlers come off.
 -- The post-census clock is a 1-second simulate timer, not a per-frame simulate handler.
--- By dej (dejunai).
+-- By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
 local intercept = require("mwpluginpatches.intercept")
