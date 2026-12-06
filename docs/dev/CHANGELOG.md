@@ -153,6 +153,22 @@ this rule were tested after release and are marked post-release.
 ### Fixed
 - `plainpaper.isBlankSheet` (mwcriminal's skip-to-inventory take and mwpluginpatches `readBooksTake`):
   reading `book.text` for the blank-sheet test fired `bookGetText`, which AstralPocket and
+- mwcompanions: a companion no longer shouts combat lines while nothing is fighting. Jiub (aa_comp_jiub) kept
+  playing his Attack and Hit lines because `joinPlayersFight` restarted his fight against whatever was on
+  the player's hostile list every second, and the engine plays the Attack line at each start. The log showed
+  'aa_comp_jiub joins the player's fight against ab01bat0200000000' once a second: abotWhereAreAllBirdsGoing's
+  bat (a flier, about 715 units above the player) stayed in combat with the player out of anyone's reach, and
+  cliff racers, muckleeches and the unreachable ab01firefly01 did the same. New switch `backOff` (Companion
+  Aggression page, on by default, still needs the master switch): a follower no longer starts or restarts a
+  fight, from our 1 s sweep or from the engine's own `combatStart`, against a target more than 350 units above
+  it (a flier also more than 350 below), or against one it started three times within 10 s with no hit either
+  way, and backs off from that target for 30 s with one MWSE.log line per back-off, not per second. Starts
+  after the first within 10 s mute that follower's Attack and Hit lines (`infoFilter`) for 3 s. A hit between
+  the follower and the target (the `damage` event) ends the back-off and the mute at once, so he still
+  defends himself, and Attend Me orders go through as before. The 1 s sweep is the existing one; the state
+  is in weak tables and nothing runs per frame. It is a height and repeat test, not a path search (the
+  pathgrid can't be queried from Lua), so a follower with a bow or a spell is also held back from a target
+  more than 350 units up. Tests: `tests/test_mwcompanions.py`.
   dejespreplacements use as their read trigger, so the 'mage trapped' and 'planted evidence'
   journal entries started on load when `readBooksTake` cleaned leftover paper. The result is
   cached per book id, filled on the player's own read, and any needed scan (load cleanup,

@@ -101,8 +101,99 @@ local function mayEngage(mob, target, partyFight, quiet)
     return allowed
 end
 
+-- fights that go nowhere (dej (dejunai), t370u: Jiub shouted combat lines every second while a bird 715 units up kept
+-- the player "in combat": joinPlayersFight started his fight against it each second, and the engine plays the Attack
+-- line at each start). A follower doesn't start a fight with a target that is out of reach (core.cannotReach), nor one
+-- it started REPEAT_STARTS times within REPEAT_WINDOW seconds with no hit either way, for BACKOFF_SECONDS. Starts after
+-- the first within the window mute the follower's Attack and Hit lines for BARK_MUTE_SECONDS. A hit on the follower by
+-- the target (or by the follower on it) ends the back-off and the mute at once. Weak tables keyed by the mobiles, so
+-- nothing outlives the actors; nothing runs per frame (the starts are the 1 s sweep and the engine's own combatStart).
+local BACKOFF_SECONDS = 30
+local REPEAT_WINDOW = 10
+local REPEAT_STARTS = 3
+local BARK_MUTE_SECONDS = 3
+local MAX_BACKOFF_LOGS = 100
+local WEAK = { __mode = "k" }
+local engage = setmetatable({}, WEAK)     -- follower mobile -> target mobile -> { starts = {clock}, hold = clock, hitAt = clock }
+local barkMute = setmetatable({}, WEAK)   -- follower mobile -> os.clock() until which its Attack and Hit lines are muted
+local backOffLogs = 0
+
+local function backOffOn() return config.enabled == true and config.backOff == true end
+
+local function pairState(mob, target, create)
+    local per = engage[mob]
+    if not per then
+        if not create then return nil end
+        per = setmetatable({}, WEAK)
+        engage[mob] = per
+    end
+    local s = per[target]
+    if not s and create then
+        s = { starts = {} }
+        per[target] = s
+    end
+    return s
+end
+
+local function beginBackOff(mob, target, s, why)
+    s.hold = os.clock() + BACKOFF_SECONDS
+    s.starts = {}
+    if backOffLogs < MAX_BACKOFF_LOGS then
+        backOffLogs = backOffLogs + 1
+        logInfo("[%s] %s backs off %s for %d s: %s", NAME, idOf(mob), idOf(target), BACKOFF_SECONDS, why)
+        if backOffLogs == MAX_BACKOFF_LOGS then logInfo("[%s] (no more back-off lines this load)", NAME) end
+    end
+end
+
+--- follower `mob` should not start a fight with `target` now. Logs once when a back-off begins, not while it lasts.
+local function backedOff(mob, target)
+    if ordering or not backOffOn() then return false end
+    local now = os.clock()
+    local s = pairState(mob, target, true)
+    if s.hitAt and now - s.hitAt < REPEAT_WINDOW then return false end   -- it hits us: defend
+    if s.hold and now < s.hold then return true end
+    local ok, why = pcall(core.cannotReach, mob, target)
+    if ok and why then
+        beginBackOff(mob, target, s, why)
+        return true
+    end
+    return false
+end
+
+--- a fight against `target` is starting: remember it, mute the lines of a repeat, back off at the third
+local function noteStart(mob, target)
+    if ordering or not backOffOn() then return end
+    local now = os.clock()
+    local s = pairState(mob, target, true)
+    local kept = {}
+    for _, t in ipairs(s.starts) do
+        if now - t < REPEAT_WINDOW then kept[#kept + 1] = t end
+    end
+    local repeated = #kept > 0
+    kept[#kept + 1] = now
+    s.starts = kept
+    if repeated then barkMute[mob] = now + BARK_MUTE_SECONDS end
+    if #kept >= REPEAT_STARTS then
+        beginBackOff(mob, target, s, string.format("started %d times in %d s without a hit either way", #kept,
+            REPEAT_WINDOW))
+    end
+end
+
+--- a hit between the two: a real fight, so no back-off, no mute, and a hit on the follower is always answered
+local function noteHit(victim, attacker)
+    if not victim or not attacker then return end
+    local now = os.clock()
+    local s = pairState(victim, attacker)       -- the attacker struck a follower of ours
+    if s then s.hold, s.starts, s.hitAt = nil, {}, now end
+    s = pairState(attacker, victim)             -- a follower of ours struck it
+    if s then s.hold, s.starts, s.hitAt = nil, {}, now end
+    barkMute[victim] = nil
+    barkMute[attacker] = nil
+end
+
 --- a fight this mod starts after checking it above: its own combatStart is not checked a second time
 local function startChecked(mob, enemy)
+    noteStart(mob, enemy)
     local was = ordering
     ordering = true
     local ok, err = pcall(mob.startCombat, mob, enemy)
@@ -127,8 +218,10 @@ local function joinPlayersFight(list)
         if f.kind == 2 and not mob.inCombat and not core.isEscort(mob) and not commandedElsewhere(mob) then
             local best, bestD
             for _, a in ipairs(hostile) do
-                local d = core.distanceBetween(mob, a)
-                if not bestD or d < bestD then best, bestD = a, d end
+                if not backedOff(mob, a) then
+                    local d = core.distanceBetween(mob, a)
+                    if not bestD or d < bestD then best, bestD = a, d end
+                end
             end
             if best and mayEngage(mob, best, true, true) then
                 if config.debugLog then
@@ -141,14 +234,19 @@ local function joinPlayersFight(list)
 end
 
 local function onCombatStart(e)
-    if ordering or not controlsOn() then return end
+    if ordering or not (controlsOn() or backOffOn()) then return end
     local mob, target, me = e.actor, e.target, tes3.mobilePlayer
     if not mob or not target or not me or mob == me or target == me then return end
     if core.isEscort(mob) or not core.isFollower(mob) or core.isFollower(target) then return end
-    if not mayEngage(mob, target, false) then
+    if backedOff(mob, target) then
         e.block = true
         return false
     end
+    if controlsOn() and not mayEngage(mob, target, false) then
+        e.block = true
+        return false
+    end
+    noteStart(mob, target)
 end
 
 -- Attend Me's Attack orders (its action menu, or its key held and released on a target) are the player's own: the
@@ -637,6 +735,7 @@ end
 local function onDamage(e)
     if not config.enabled then return end
     local mob, attacker = e.mobile, e.attacker
+    if mob and attacker and e.damage and e.damage ~= 0 then noteHit(mob, attacker) end
     if e.damage and e.damage ~= 0 then
         note(mob, string.format("damaged %.0f by %s (%s, health %.0f, follower kind %d)", e.damage, idOf(attacker),
             tostring(e.source), mob.health.current, core.followerKind(mob)))
@@ -709,18 +808,29 @@ local function onCombatStarted(e)
     if not enemy or core.isFollower(enemy) then return end
     for _, f in ipairs(followers()) do
         if f.kind == 2 and not f.mobile.inCombat and not core.isEscort(f.mobile) and not commandedElsewhere(f.mobile)
-            and mayEngage(f.mobile, enemy, true) then
+            and not backedOff(f.mobile, enemy) and mayEngage(f.mobile, enemy, true) then
             startChecked(f.mobile, enemy)
         end
     end
 end
 
 local function onInfoFilter(e)
-    if not e.passes or os.clock() >= muteUntil then return end
+    if not e.passes then return end
     local id = e.dialogue and e.dialogue.id
-    if id ~= "Attack" and id ~= "Hello" then return end
+    if id ~= "Attack" and id ~= "Hello" and id ~= "Hit" then return end
     local ref = e.reference
-    if ref and ref.mobile and core.isFollower(ref.mobile) then e.passes = false end
+    local mob = ref and ref.mobile
+    if not mob then return end
+    local now = os.clock()
+    if id ~= "Hit" and now < muteUntil and core.isFollower(mob) then
+        e.passes = false
+        return
+    end
+    -- the Attack and Hit lines of a follower whose fight is being restarted with nothing in reach (see backedOff)
+    if id ~= "Hello" and backOffOn() then
+        local until_ = barkMute[mob]
+        if until_ and now < until_ then e.passes = false end
+    end
 end
 
 local function sneakingAtFollower(ref)
@@ -840,6 +950,7 @@ event.register(tes3.event.loaded, function()
     downed = {}
     muteUntil = 0
     ordering = false
+    engage, barkMute, backOffLogs = setmetatable({}, WEAK), setmetatable({}, WEAK), 0
     lastLog, logCount = {}, 0
     reported, rebuilt, forced = {}, {}, {}
     watched, history = {}, {}

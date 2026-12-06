@@ -309,6 +309,36 @@ function core.distanceBetween(a, b)
     return d or math.huge
 end
 
+--- how far above a follower (or, for a flier, above or below) a target may be before no fight with it is worth
+--- starting: a melee follower can't climb to it (dej (dejunai), t370u: Jiub and a bird 715 units up)
+core.UNREACHABLE_HEIGHT = 350
+
+--- a creature that flies (its record's flag) or is flying now (levitating)
+function core.isFlier(mob)
+    return safe(function()
+        if mob.isFlying == true then return true end
+        local o = mob.object or (mob.reference and mob.reference.baseObject)
+        return o ~= nil and o.flies == true
+    end) == true
+end
+
+--- why `target` is out of `mob`'s reach, or nil when it is not known to be: too far above (any actor), or a flier too
+--- far above or below. Same cell only. Not a path search: the engine's pathgrid can't be asked from Lua.
+function core.cannotReach(mob, target)
+    local dz = safe(function()
+        local ra, rb = mob.reference, target.reference
+        if core.cellsApart(ra, rb) then return nil end
+        return rb.position.z - ra.position.z
+    end)
+    if not dz then return nil end
+    local limit = core.UNREACHABLE_HEIGHT
+    if dz > limit then
+        return string.format("%s %.0f units above it", core.isFlier(target) and "a flier" or "it is", dz)
+    end
+    if dz < -limit and core.isFlier(target) then return string.format("a flier %.0f units below it", -dz) end
+    return nil
+end
+
 --- whether follower `mob` may start a fight with `target`. opts: range (number, nil = no limit), ignorePassive,
 --- waitForPlayer, partyFight (the target is known to be in the player's fight). Self-defense is always allowed.
 --- Returns allowed, reason.

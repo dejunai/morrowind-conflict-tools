@@ -84,6 +84,12 @@ yesNo(picky, "ignorePassive", "Companions leave passive creatures and NPCs alone
 yesNo(picky, "waitForPlayer", "Companions wait for you to fight first",
     "Your companions and other followers don't start a fight until you are in combat. If something attacks you or "
         .. "them, they still fight back. Attack orders you give through Attend Me always go through.")
+yesNo(picky, "backOff", "Companions back off from fights that go nowhere",
+    "A companion or other follower doesn't start a fight with something that is far above them (a bird or cliff racer "
+        .. "circling high up, a firefly) or that they have started against three times in 10 seconds without a hit "
+        .. "either way, and keeps quiet about it, for 30 seconds. Fixes a companion shouting combat lines over and over "
+        .. "while nothing is fighting. If the thing hits them, or they hit it, they fight it at once. Attack orders you "
+        .. "give through Attend Me always go through.")
 yesNo(picky, "debugLog", "Log companion aggression decisions",
     "Writes a line to MWSE.log each time one of the three settings above stops a follower from starting a fight "
         .. "(at most once every 5 seconds for the same pair), and when a follower joins your fight once an enemy is in "

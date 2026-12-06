@@ -785,6 +785,7 @@ local function blocked(a, t)
   return e.block == true
 end
 config.enabled = true
+config.backOff = false     -- this test starts the same fights over and over by design; the back-off has its own tests
 
 -- companions leave passive creatures and NPCs alone
 config.ignorePassive = true
@@ -918,4 +919,144 @@ local p = escorts[1]
 check(p and p.destination[1] == 1000 and p.destination[2] == 2000 and p.duration == 24 and p.cell == "Ald'ruhn",
   "the escort goes on to its destination, not a plain follow")
 check(guide.reference.data.mwcompanionsCollapsedOrder == nil, "the kept order is cleared")
+''')
+
+
+# ---- t370u: a follower does not restart a fight with something out of reach, and keeps quiet about it ----------------
+
+BACKOFF_SETUP = r'''
+local clock = 1000
+os.clock = function() return clock end
+function advance(s) clock = clock + s end
+handlers.loaded()
+local jiub = actor("aa_comp_jiub", { package = "follow", companion = 1, position = vec(0, 0, 0) })
+party(jiub)
+local me = tes3.mobilePlayer
+on("assist", "waitForPlayer")
+me.inCombat = true
+function fires(id)
+  local e = { passes = true, dialogue = { id = id }, reference = jiub.reference }
+  handlers.infoFilter(e)
+  return e.passes == false
+end
+function backOffLines()
+  local n = 0
+  for _, l in ipairs(logs) do if l:find("backs off", 1, true) then n = n + 1 end end
+  return n
+end
+'''
+
+
+def test_back_off_defaults_on_with_a_switch():
+    run(r'''
+check(config.backOff == true, "the back-off is on by default (a fix, not a feature)")
+''')
+
+
+def test_a_flier_far_above_is_not_fought_and_logged_once():
+    run(BACKOFF_SETUP + r'''
+local bat = actor("ab01bat0200000000", { creature = true, position = vec(0, 0, 715) })
+bat.isFlying = true
+bat.actionData.target = me
+me.hostileActors = { bat }
+for _ = 1, 8 do tick(); advance(1) end
+check(not jiub.fighting, "no fight with a flier 715 units above")
+check(backOffLines() == 1, "one log line for the back-off, not one per second: " .. backOffLines())
+local named = false
+for _, l in ipairs(logs) do if l:find("aa_comp_jiub backs off ab01bat0200000000", 1, true) and l:find("a flier 715 units above it", 1, true) then named = true end end
+check(named, "the line names the companion, the target and the reason")
+check(not fires("Attack") and not fires("Hit"), "no combat line was muted: none was started")
+-- the engine's own attempt is blocked too, with no combat-controls switch involved
+local e = { actor = jiub, target = bat }
+check(handlers.combatStart(e) == false and e.block == true, "the engine's own start is blocked during the back-off")
+-- it dives and hits him: he defends at once, whatever the back-off says
+handlers.damage({ mobile = jiub, attacker = bat, damage = 4 })
+bat.reference.position = vec(0, 0, 100)
+tick()
+check(jiub.fighting == bat, "a hit on him ends the back-off")
+-- back-off over, still far above: another back-off (and another line), not a fight
+jiub.fighting, jiub.inCombat = nil, false
+bat.reference.position = vec(0, 0, 900)
+advance(60)
+tick()
+check(not jiub.fighting, "far above again after the hit window: backs off again")
+check(backOffLines() == 2, "one line per back-off")
+-- once it comes down within reach after the back-off, he fights it
+advance(60)
+bat.reference.position = vec(0, 0, 120)
+tick()
+check(jiub.fighting == bat, "within reach again: fights")
+''')
+
+
+def test_a_reachable_target_is_still_fought_and_a_swimmer_below_is_not_a_reason():
+    run(BACKOFF_SETUP + r'''
+local rat = actor("rat", { creature = true, position = vec(300, 0, 200) })
+me.hostileActors = { rat }
+tick()
+check(jiub.fighting == rat, "200 units up is within reach")
+jiub.fighting, jiub.inCombat = nil, false
+advance(20)
+local fish = actor("ab01fish", { creature = true, position = vec(300, 0, -900) })
+me.hostileActors = { fish }
+tick()
+check(jiub.fighting == fish, "something far below that doesn't fly is not turned away on height alone")
+''')
+
+
+def test_repeated_starts_without_a_hit_mute_the_lines_then_back_off():
+    run(BACKOFF_SETUP + r'''
+local racer = actor("cliff racer", { creature = true, position = vec(400, 0, 0) })
+me.hostileActors = { racer }
+tick()
+check(jiub.fighting == racer and not fires("Attack"), "the first start plays his line")
+for _ = 2, 3 do
+  jiub.inCombat, jiub.fighting = false, nil
+  advance(1)
+  tick()
+  check(jiub.fighting == racer, "start " .. _)
+  check(fires("Attack") and fires("Hit"), "his Attack and Hit lines are muted on a repeat start")
+end
+check(fires("Hello") == false, "Hello is not part of this")
+check(backOffLines() == 1, "the third start in 10 s begins a back-off, one line")
+jiub.inCombat, jiub.fighting = false, nil
+for _ = 1, 5 do advance(1); tick() end
+check(not jiub.fighting, "no more starts while backed off")
+check(backOffLines() == 1, "and no more lines")
+advance(3)
+check(not fires("Attack"), "the mute ends after a few seconds")
+-- he is hit: he fights back, and a Hit line of his is no longer muted
+handlers.damage({ mobile = jiub, attacker = racer, damage = 3 })
+check(not fires("Hit"), "a real hit lifts the mute")
+tick()
+check(jiub.fighting == racer, "and the back-off")
+-- a slow rhythm (a start every 11 s) is not a repeat
+local slow = actor("slowpoke", { creature = true, position = vec(400, 0, 0) })
+me.hostileActors = { slow }
+for _ = 1, 4 do
+  jiub.inCombat, jiub.fighting = false, nil
+  advance(11)
+  tick()
+  check(jiub.fighting == slow and not fires("Attack"), "starts 11 s apart are not repeats")
+end
+check(backOffLines() == 1, "and cause no back-off")
+''')
+
+
+def test_back_off_off_leaves_the_old_behaviour_and_attend_me_orders_pass():
+    run(BACKOFF_SETUP + r'''
+config.backOff = false
+local bat = actor("ab01bat0200000000", { creature = true, position = vec(0, 0, 715) })
+me.hostileActors = { bat }
+tick()
+check(jiub.fighting == bat, "with the switch off the fight starts as before")
+check(backOffLines() == 0 and not fires("Attack"), "no lines muted, none logged")
+config.backOff = true
+jiub.fighting, jiub.inCombat = nil, false
+-- the player's own order (Attend Me) is never turned away
+local e = { actor = jiub, target = bat }
+local am = { isOpen = function() return true end }
+package.loaded["AttendMeMWSE.actions"] = am
+handlers.mouseButtonDown({ button = 0 })
+check(handlers.combatStart(e) == nil and not e.block, "an Attend Me order goes through")
 ''')
