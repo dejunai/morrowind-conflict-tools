@@ -45,7 +45,7 @@ def test_a_normal_if_elseif_chain_is_left_alone():
 
 
 def test_an_elseif_after_an_endif_that_closed_a_conditional_is_left_alone():
-    """The endif breaks the conditional: the elseif after it dangles, and fixing it would run branches that never ran."""
+    """The endif breaks the conditional: the elseif after it is reported only (detected, never rewritten)."""
     src = (
         "Begin A\n"
         "if ( x == 1 )\nset x to 2\nendif\n"

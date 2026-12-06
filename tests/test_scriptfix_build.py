@@ -128,11 +128,13 @@ def test_patch_built_gated_slotted_and_undone(game):
     assert data["scripts"]["openscript"]["repairs"] == ["'elseif' opening a chain made 'if' (1)"]
     assert "danglescript" not in got and "okifscript" not in got          # an endif broke it / a normal chain
     cond = json.loads((game / "Data Files" / "MWSE" / "config" / SF.CONDITIONALS_DATA).read_text(encoding="utf-8"))
-    assert cond["version"] == 1 and cond["plugin"] == SF.SCRIPTFIX_NAME and cond["counts"] == {"fixed": 1, "left": 1}
-    assert cond["fixed"] == [{"script": "OpenScript", "plugin": "Morrowind.esm", "reason": "opens",
-                              "why": SF.COND_WHY["opens"], "lines": [3]}]
-    assert cond["left"] == [{"script": "DangleScript", "plugin": "Morrowind.esm", "reason": "after_endif",
-                             "why": SF.COND_WHY["after_endif"], "lines": [6]}]
+    assert cond["version"] == 1 and cond["plugin"] == SF.SCRIPTFIX_NAME
+    assert cond["counts"] == {"fixed": 1, "reported": 1, "left": 0}
+    assert cond["fixed"] == [{"script": "OpenScript", "plugin": "Morrowind.esm", "status": "fixed",
+                              "reason": "opens", "why": SF.COND_WHY["opens"], "lines": [3]}]
+    assert cond["reported"] == [{"script": "DangleScript", "plugin": "Morrowind.esm", "status": "reported",
+                                 "reason": "after_endif", "why": SF.COND_WHY["after_endif"], "lines": [6]}]
+    assert cond["left"] == []
     assert all(ord(c) < 128 for c in json.dumps(cond))
 
     # a second build reads the originals, not its own patch, and gives the same scripts
@@ -150,10 +152,12 @@ def test_conditional_entries_turn_a_gate_failure_into_a_left_case():
     patched = {"A": {}}
     skipped = {"B": ("y.esp", "its source doesn't recompile to the bytecode it ships with"),
                "C": ("y.esp", "the rewritten script didn't compile (ERROR): x")}
-    fixed, left = SF.conditional_entries(found, patched, skipped)
-    assert [(e["script"], e["lines"]) for e in fixed] == [("A", [3])]
-    assert [(e["script"], e["reason"], e["lines"]) for e in left] == [
-        ("A", "after_endif", [9]), ("B", "gate", [2, 7]), ("C", "compile", [2])]
+    fixed, reported, left = SF.conditional_entries(found, patched, skipped)
+    assert [(e["script"], e["status"], e["lines"]) for e in fixed] == [("A", "fixed", [3])]
+    assert [(e["script"], e["status"], e["reason"], e["lines"]) for e in reported] == [
+        ("A", "reported", "after_endif", [9])]
+    assert [(e["script"], e["status"], e["reason"], e["lines"]) for e in left] == [
+        ("B", "left", "gate", [2, 7]), ("C", "left", "compile", [2])]
 
 
 def test_dry_run_installs_nothing(game):

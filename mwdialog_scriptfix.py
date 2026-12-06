@@ -2,7 +2,8 @@
 MWRecompile into 'mwdialog_check - MWScriptFix.esp' (was MWSoundFix.esp; the old file is removed on the next build).
 Three rules: sound loops (below); AddItem/RemoveItem lines that name the script's own object (self_target); and a
 conditional chain that opens with elseif, which becomes if (elseif_open: only an elseif that OPENS the conditional,
-never one that follows an endif that broke it; mwconditionals_data.json lists both kinds for mwsuite's MCM). The
+never one that follows an endif that broke it; mwconditionals_data.json lists the fixed, the reported-only
+and the left cases for mwsuite's MCM). The
 Construction Set and MWRecompile compile an unmatched elseif as a statement that still uses the elseif opcode, so
 the first branch never runs.
 The MWSF_Epoch global and the mwsf* locals keep their names: saved games hold their values.
@@ -607,18 +608,25 @@ def run_mwrecompile(exe, data_dir, plugin, report, out=None):
 CONDITIONALS_DATA = "mwconditionals_data.json"       # Data Files\\MWSE\\config\\, read by mwsuite's Conditionals MCM page
 COND_WHY = {
     "opens": "an elseif opens the conditional (no if before it): made if",
-    "after_endif": "an elseif follows an endif that closed an earlier conditional: the endif breaks it, left as is",
+    "after_endif": "an elseif follows an endif that closed an earlier conditional: the endif breaks it, reported only",
     "unclosed": "an elseif opens a conditional that is never closed with endif: left as is",
     "gate": "its source doesn't recompile to the bytecode it ships with (stale source or a compiler difference): left as is",
     "compile": "the rewritten script didn't compile: left as is",
 }
 
 
+COND_STATUS = {          # reason -> JSON status (after_endif is report-only: detected, never rewritten)
+    "opens": "fixed", "after_endif": "reported",
+    "unclosed": "left", "gate": "left", "compile": "left",
+}
+
+
 def conditional_entries(found, patched, skipped):
-    """The Conditionals data: ({fixed entries}, {left entries}), each {script, plugin, lines, why, reason}, from
-    found {id: {owner, text, fixed, left}} (every script with an elseif that is not part of an open chain),
-    patched and skipped (build's results). A rule hit that the recompile gate or the compiler stopped is a left one."""
-    fixed, left = [], []
+    """The Conditionals data: (fixed, reported, left), each entry {script, plugin, status, reason, why, lines}, from
+    found {id: {owner, name, fixed, left}} (every script with an elseif that is not part of an open chain),
+    patched and skipped (build's results). after_endif is reported only. A rewrite the recompile gate or the
+    compiler stopped is left."""
+    buckets = {"fixed": [], "reported": [], "left": []}
     for sid, f in sorted(found.items(), key=lambda kv: (kv[0].lower(), kv[1]["owner"].lower())):
         hits = list(f["fixed"])
         if hits and sid not in patched:
@@ -627,16 +635,18 @@ def conditional_entries(found, patched, skipped):
             left_extra, hits = [(no, code) for no, _r in hits], []
         else:
             left_extra = []
-        for rows, bucket in ((hits, fixed), (sorted(f["left"] + left_extra), left)):
+        for rows in (hits, sorted(f["left"] + left_extra)):
             for reason in dict.fromkeys(r for _no, r in rows):
-                bucket.append({"script": f.get("name", sid), "plugin": f["owner"], "reason": reason, "why": COND_WHY[reason],
-                               "lines": [no for no, r in rows if r == reason]})
-    return fixed, left
+                status = COND_STATUS[reason]
+                buckets[status].append({"script": f.get("name", sid), "plugin": f["owner"], "status": status,
+                                        "reason": reason, "why": COND_WHY[reason],
+                                        "lines": [no for no, r in rows if r == reason]})
+    return buckets["fixed"], buckets["reported"], buckets["left"]
 
 
 def build(args, plugins, bsas, exe, conditionals=None):
-    """build_scripts, and (conditionals: a list to fill) the Conditionals data: [fixed entries, left entries]
-    (conditional_entries)."""
+    """build_scripts, and (conditionals: a list to fill) the Conditionals data:
+    [fixed entries, reported entries, left entries] (conditional_entries)."""
     found = {}
     result = _build(args, plugins, bsas, exe, found)
     if conditionals is not None:
@@ -853,24 +863,26 @@ def run_scriptfix(args, plugins, bsas, standalone=True):
 
 def write_conditionals(data_dir, conditionals, plugin):
     """Data Files\\MWSE\\config\\mwconditionals_data.json for mwsuite's Conditionals MCM page: every script with an
-    elseif that is not part of an open chain, fixed or left, each with plugin, script id, lines and a plain reason
-    (ASCII). Written atomically, like the suite's other data files; removed with --scriptfix-undo."""
-    fixed, left = conditionals if conditionals else ([], [])
+    elseif that is not part of an open chain, as fixed, reported or left, each with plugin, script id, status,
+    lines and a plain reason (ASCII). after_endif is reported only (detected, never rewritten). Written atomically,
+    like the suite's other data files; removed with --scriptfix-undo."""
+    fixed, reported, left = conditionals if conditionals else ([], [], [])
     path = os.path.join(data_dir, "MWSE", "config", CONDITIONALS_DATA)
-    if not fixed and not left:
+    if not fixed and not reported and not left:
         if os.path.exists(path):
             os.remove(path)
         return 0
     payload = {"version": 1, "generated": time.strftime("%Y-%m-%d %H:%M:%S"), "plugin": plugin,
-               "counts": {"fixed": len(fixed), "left": len(left)}, "fixed": fixed, "left": left,
-               "code": _code_digest()}
+               "counts": {"fixed": len(fixed), "reported": len(reported), "left": len(left)},
+               "fixed": fixed, "reported": reported, "left": left, "code": _code_digest()}
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=True, indent=1)
     os.replace(tmp, path)
-    print(f"  {CONDITIONALS_DATA}: {len(fixed)} fixed, {len(left)} left as they are (for mwsuite's Conditionals page)")
-    return len(fixed) + len(left)
+    print(f"  {CONDITIONALS_DATA}: {len(fixed)} fixed, {len(reported)} reported, {len(left)} left as they are "
+          f"(for mwsuite's Conditionals page)")
+    return len(fixed) + len(reported) + len(left)
 
 
 def retire_old(data_dir):
