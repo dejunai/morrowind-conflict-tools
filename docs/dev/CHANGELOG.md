@@ -151,6 +151,13 @@ this rule were tested after release and are marked post-release.
 - mwcompanions: dropped Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" (share.lua, the gold copies under `lua tools/Textures/mwsuite`, and the shareEquipped setting). The frames stayed grey; the gold-frame work is given up.
 
 ### Fixed
+- `plainpaper.isBlankSheet` (mwcriminal's skip-to-inventory take and mwpluginpatches `readBooksTake`):
+  reading `book.text` for the blank-sheet test fired `bookGetText`, which AstralPocket and
+  dejespreplacements use as their read trigger, so the 'mage trapped' and 'planted evidence'
+  journal entries started on load when `readBooksTake` cleaned leftover paper. The result is
+  cached per book id, filled on the player's own read, and any needed scan (load cleanup,
+  tooltip, tile, or taking a sheet) claims `bookGetText` at top priority so other mods never
+  see it. Nothing per frame.
 - mwpluginpatches `plantLights`: a harvested plant in an exterior (Seyda Neen mushrooms) got its
   glow back on returning to the cell, even though the mushroom was still gone. Graphic Herbalism
   clears `ref.data.GH` when the engine restocks the container; plant lights rebuilt at priority -10

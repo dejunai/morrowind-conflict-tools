@@ -95,13 +95,13 @@ local function sheet(extra)
     for k, v in pairs(extra or {}) do b[k] = v end
     return b
 end
-assert(paper.isBlankSheet(sheet()) == true, "empty scroll is paper")
-assert(paper.isBlankSheet(sheet({ text = "<BR>  \n\t" })) == true, "tags and whitespace only is paper")
-assert(paper.isBlankSheet(sheet({ text = "<div align=\"left\"><BR><BR></div>" })) == true, "html wrapper only is paper")
-assert(paper.isBlankSheet(sheet({ text = nil })) == true, "missing text is paper")
-assert(paper.isBlankSheet(sheet({ text = "A warning." })) == false, "a note with words is not paper")
-assert(paper.isBlankSheet(sheet({ text = "<img src=\"paper.tga\">" })) == false, "an image is not paper")
-assert(paper.isBlankSheet(sheet({ type = tes3.bookType.book, text = "" })) == false, "a book is not paper")
+assert(paper.isBlankSheet(sheet({ id = "sc_empty" })) == true, "empty scroll is paper")
+assert(paper.isBlankSheet(sheet({ id = "sc_tags", text = "<BR>  \n\t" })) == true, "tags and whitespace only is paper")
+assert(paper.isBlankSheet(sheet({ id = "sc_html", text = "<div align=\"left\"><BR><BR></div>" })) == true, "html wrapper only is paper")
+assert(paper.isBlankSheet(sheet({ id = "sc_nil", text = nil })) == true, "missing text is paper")
+assert(paper.isBlankSheet(sheet({ id = "sc_note", text = "A warning." })) == false, "a note with words is not paper")
+assert(paper.isBlankSheet(sheet({ id = "sc_img", text = "<img src=\"paper.tga\">" })) == false, "an image is not paper")
+assert(paper.isBlankSheet(sheet({ id = "bk_empty", type = tes3.bookType.book, text = "" })) == false, "a book is not paper")
 assert(paper.isBlankSheet({ type = tes3.bookType.scroll, text = "x" }) == false, "text remains after tags")
 assert(not paper.isBlankSheet(nil) and not paper.isBlankSheet({}), "missing book")
 
@@ -206,3 +206,137 @@ def test_luajit_loadfile_read_books_and_plainpaper():
             capture_output=True, text=True, cwd=ROOT, timeout=30,
         )
         assert out.returncode == 0, path.name + "\n" + out.stdout + out.stderr
+
+
+@pytest.mark.skipif(not LUAJIT.is_file(), reason="LuaJIT not available")
+def test_blank_sheet_scan_does_not_fire_book_get_text():
+    """isBlankSheet must not let other mods see bookGetText during a scan or load cleanup."""
+    run(r"""
+local handlers, handlerList, textReads, quests, lastEvent = {}, {}, 0, {}, nil
+package.path = [[SUITE]] .. "/?.lua;" .. package.path
+event = {
+    register = function(name, fn, opts)
+        local key = name .. (opts and opts.filter or "")
+        handlerList[key] = handlerList[key] or {}
+        handlerList[key][#handlerList[key] + 1] = { fn = fn, priority = (opts and opts.priority) or 0 }
+        table.sort(handlerList[key], function(a, b) return a.priority > b.priority end)
+        handlers[key] = function(e)
+            local result
+            for _, h in ipairs(handlerList[key]) do
+                result = h.fn(e)
+                if e and e.claim then break end
+            end
+            return result
+        end
+    end,
+}
+tes3 = {
+    event = { bookGetText = "bookGetText", activate = "activate", uiActivated = "uiActivated" },
+    objectType = { book = 1 }, bookType = { book = 0, scroll = 1 },
+    objects = {},
+    getObject = function(id) return tes3.objects[id] end,
+    iterateObjects = function(kind)
+        local list, i = {}, 0
+        for _, obj in pairs(tes3.objects) do
+            if not kind or obj.objectType == kind then list[#list + 1] = obj end
+        end
+        return function() i = i + 1; return list[i] end
+    end,
+}
+package.loaded["suitelog"] = { info = function() end }
+package.loaded["mwpluginpatches.config"] = { enabled = true, readBooksTakeEnabled = true, readBooksOpenKey = { keyCode = 42 } }
+package.loaded["mwcriminal.interop"] = { takeAsPaper = function() return true end }
+lfs = { fileexists = function() return false end }
+mwse = { log = function() end, loadConfig = function() return {} end }
+tes3.player = { data = { bookIndicator = { booksRead = { { id = "bk_read", name = "Read" } } } } }
+
+local paper = require("plainpaper")
+event.register("bookGetText", function(e)
+    quests[#quests + 1] = e.book and e.book.id
+end, { priority = 1000 })
+
+local function sheet(id, extra)
+    local b = { objectType = tes3.objectType.book, type = tes3.bookType.scroll, id = id, name = id, text = "" }
+    for k, v in pairs(extra or {}) do b[k] = v end
+    return b
+end
+
+local function arm(book, raw)
+    raw = raw or book.text or ""
+    book.text = nil
+    return setmetatable(book, {
+        __index = function(t, k)
+            if k == "text" then
+                textReads = textReads + 1
+                lastEvent = { book = t, text = raw }
+                if handlers.bookGetText then handlers.bookGetText(lastEvent) end
+                return lastEvent.text
+            end
+        end,
+    })
+end
+
+-- existing blank-sheet cases still hold when text is a plain field (no event)
+assert(paper.isBlankSheet(sheet("sc_plain")) == true, "empty scroll is paper")
+assert(paper.isBlankSheet(sheet("sc_tags", { text = "<BR>  \n\t" })) == true, "tags and whitespace only is paper")
+assert(paper.isBlankSheet(sheet("sc_html", { text = "<div align=\"left\"><BR><BR></div>" })) == true, "html wrapper only is paper")
+assert(paper.isBlankSheet(sheet("sc_nil", { text = nil })) == true, "missing text is paper")
+assert(paper.isBlankSheet(sheet("sc_note", { text = "A warning." })) == false, "a note with words is not paper")
+assert(paper.isBlankSheet(sheet("sc_img", { text = "<img src=\"paper.tga\">" })) == false, "an image is not paper")
+assert(paper.isBlankSheet(sheet("bk_empty", { type = tes3.bookType.book, text = "" })) == false, "a book is not paper")
+assert(#quests == 0, "a plain-field test must not notify other mods")
+
+-- a scan reads book.text once, claims bookGetText, and does not notify other mods
+local blank = arm(sheet("sc_scan", { name = "Sheet of Paper" }), "")
+assert(paper.isBlankSheet(blank) == true, "armed empty scroll is paper")
+assert(textReads == 1 and lastEvent and lastEvent.claim == true, "scan claims bookGetText")
+assert(#quests == 0, "scan must not notify other bookGetText handlers")
+assert(paper.isBlankSheet(blank) == true and textReads == 1, "a second check uses the cache")
+
+local note = arm(sheet("sc_words", { name = "A Note" }), "Meet me at dusk.")
+assert(paper.isBlankSheet(note) == false, "armed note with words is not paper")
+assert(textReads == 2 and lastEvent.claim == true and #quests == 0, "a note scan is also claimed")
+
+-- a real read (the engine opening the book) still reaches other mods and fills the cache
+local mage = sheet("bk_mage", { name = "A Mage", text = "A mage is trapped in the pocket." })
+lastEvent = { book = mage, text = mage.text }
+handlers.bookGetText(lastEvent)
+assert(not lastEvent.claim and #quests == 1 and quests[1] == "bk_mage", "a real read is not claimed")
+local farmers = sheet("bk_farmers", { name = "Evidence", text = "planted evidence among the farmers" })
+lastEvent = { book = farmers, text = farmers.text }
+handlers.bookGetText(lastEvent)
+assert(not lastEvent.claim and #quests == 2 and quests[2] == "bk_farmers", "another real read is not claimed")
+
+-- cache from that real read means isBlankSheet does not read book.text again
+local mageArmed = arm(sheet("bk_mage", { name = "A Mage" }), "A mage is trapped in the pocket.")
+local readsBefore = textReads
+assert(paper.isBlankSheet(mageArmed) == false and textReads == readsBefore, "cache from the real read skips book.text")
+assert(#quests == 2, "a cache hit must not fire bookGetText")
+
+-- load cleanup still strips leftover paper, without notifying other mods
+local patch = assert(loadfile([[PATCH]]))()
+assert(patch.init())
+local leftover = arm(sheet("sc_paper_old", { name = "Sheet of Paper (Read)" }), "  ")
+tes3.objects["sc_paper_old"] = leftover
+local list = tes3.player.data.bookIndicator.booksRead
+table.insert(list, { id = "sc_paper_old", name = leftover.name })
+local other = { objectType = tes3.objectType.book, type = tes3.bookType.book, id = "bk_keep", name = "Sithis (Read)" }
+tes3.objects["bk_keep"] = other
+local questsBefore = #quests
+handlers.loaded()
+assert(#list == 1 and list[1].id == "bk_read", "leftover paper is dropped from the list")
+assert(leftover.name == "Sheet of Paper", "a renamed paper name loses the suffix")
+assert(other.name == "Sithis (Read)", "a real book's name is left alone")
+assert(#quests == questsBefore, "load cleanup must not notify other bookGetText handlers")
+
+-- tooltip and inventory tile scans are claimed too
+local shown = arm(sheet("sc_tip", { name = "Sheet of Paper (Read)" }), "")
+local tipName = { name = "HelpMenu_name", text = "Sheet of Paper (Read)", children = {} }
+local tip = { children = { tipName } }
+function tip:findChild(id) if id == "HelpMenu_name" then return tipName end end
+handlers.uiObjectTooltip({ object = shown, tooltip = tip })
+assert(shown.name == "Sheet of Paper" and tipName.text == "Sheet of Paper", "tooltip suffix is stripped")
+assert(#quests == questsBefore, "a tooltip scan must not notify other bookGetText handlers")
+
+print("ok")
+""".replace("[[PATCH]]", "[[" + PATCH.as_posix() + "]]").replace("[[SUITE]]", "[[" + SUITE.as_posix() + "]]"))
