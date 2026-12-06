@@ -50,10 +50,6 @@ yesNo(move, "noHoods", "Companions wear no hoods",
         .. "and then, over a companion's helmet too. A Robe-n-Hood hood is taken away, so their helmet goes back on.")
 yesNo(move, "noRobes", "Companions wear no robes",
     "Your companions never put on a robe, and take one off if they wear it.")
-yesNo(move, "shareEquipped", "Show what companions wear in their inventory",
-    "In a companion's inventory (Companion Share), what they wear gets the same frame your own equipped items "
-        .. "have, so under a robe you can tell which of several cuirasses they chose. An armor tooltip there shows "
-        .. "the armor rating from their Armor skill, not yours.")
 
 local fight = page:createCategory("Combat")
 yesNo(fight, "noFriendlyFire", "No friendly fire",

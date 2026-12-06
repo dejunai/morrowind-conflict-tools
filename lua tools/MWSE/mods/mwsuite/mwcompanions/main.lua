@@ -8,7 +8,6 @@ local logInfo = require("suitelog").info
 local config = require("mwcompanions.config")
 local core = require("mwcompanions.core")
 local attire = require("mwcompanions.attire")
-local share = require("mwcompanions.share")
 
 local NAME = "mwcompanions"
 local tick          -- the 1 s timer
@@ -801,7 +800,6 @@ end
 
 event.register(tes3.event.initialized, function()
     attire.register()
-    share.register()
     timer.register("mwcompanions:recover", recover)
     event.register(tes3.event.damage, onDamage)
     event.register(tes3.event.spellResist, onSpellResist)

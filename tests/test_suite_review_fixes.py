@@ -1,7 +1,6 @@
 """Fixes and speedups from the suite review: mwguard's saved exempt list gains new suite names, F4 and sOK are spelled the
 way MWSE spells them, the save-name validator does not double its prefix, plant lights pair once per cell and a
-rest only dims again, mwcollide and mwstranded skip cells settled while they stayed loaded, the share finds its owner
-once per opening, quick toggle builds its slot table once."""
+rest only dims again, mwcollide and mwstranded skip cells settled while they stayed loaded, quick toggle builds its slot table once."""
 import os
 import re
 import subprocess
@@ -225,33 +224,6 @@ handlers.cellChanged() flush()
 active = { cell }
 handlers.cellChanged() flush()
 assert(scans == 4, "an interior that unloaded is scanned when it loads again: " .. scans)
-print("ok")
-''', tmp_path)
-
-
-# -- share ----------------------------------------------------------------------------------------------
-
-def test_share_finds_its_owner_once_per_opening(tmp_path):
-    lua(r'''
-package.loaded["mwcompanions.config"] = { enabled = true, shareEquipped = true }
-package.loaded["suitelog"] = { info = function() end }
-handlers = {}
-event = { register = function(name, fn) handlers[name] = fn end }
-tes3 = { event = setmetatable({}, { __index = function(_, k) return k end }) }
-local share = assert(loadfile([[''' + MODS + r'''/mwcompanions/share.lua]]))()
-share.register()
-local lookups = 0
-local jiub = { mobile = {} }
-local menu = { getPropertyInt = function() return 0 end,
-  getPropertyObject = function() lookups = lookups + 1 return jiub end }
-for _ = 1, 50 do assert(share.owner(menu) == jiub) end
-assert(lookups == 1, "looked up per tile: " .. lookups)
-local other = { mobile = {} }
-jiub = other
-handlers.uiActivated()                                     -- opened again, maybe for someone else
-assert(share.owner(menu) == other and lookups == 2)
-handlers.menuExit()
-assert(share.owner(menu) == other and lookups == 3, "closing drops it")
 print("ok")
 ''', tmp_path)
 

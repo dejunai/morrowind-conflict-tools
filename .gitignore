@@ -53,8 +53,6 @@ mwdialog_luafix_known_bugs.txt
 *.nif
 *.kf
 *.dds
-# unique vanilla gold frames shipped with mwcompanions share; --play copies lua tools/Textures into Data Files/Textures
-!lua tools/Textures/mwsuite/*.dds
 *.bik
 Morrowind.ini
 mgeXE.toml

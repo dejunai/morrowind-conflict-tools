@@ -100,6 +100,9 @@ this rule were tested after release and are marked post-release.
   the manifest's entries. The earlier no-downgrade rule (hash lineage, then file dates) is gone from this deploy.
   `sync.py` still uses it.
 
+### Removed
+- mwcompanions: dropped Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" (share.lua, the gold copies under `lua tools/Textures/mwsuite`, and the shareEquipped setting). The frames stayed grey; the gold-frame work is given up.
+
 ### Fixed
 - mwpluginpatches `shrineMenus`: the blessing box's Cancel button and spell tooltips were never applied
   (every shrine left alone, for example Furn_shrineVelothcure_Elayne_U). The lookup used
