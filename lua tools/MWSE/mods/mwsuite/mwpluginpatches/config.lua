@@ -215,7 +215,7 @@ function config.isCleanTalesActive()
         or tes3.isModActive("Clean Tales of Seyda Neen.ESP")
 end
 
--- Abot's Water Life with More QuickLoot (patches/abotFishQuickLoot): the QuickLoot menu stays off dead fish
+-- Abot's Water Life with More QuickLoot (patches/abotFishQuickLoot): the QuickLoot menu stays off dead Water Life creatures
 function config.isAbotWaterLifeActive()
     return tes3.isModActive("abotWaterLife.esm")
         or tes3.isModActive("abotWaterLife.ESM")
@@ -465,7 +465,7 @@ local function getDynamicDefaults()
 
         -- Clean Tales of Seyda Neen: den_dazagh is disabled after the russula quest, once he is out of sight
         cleanTalesDazaghEnabled = config.isCleanTalesActive(),
-        -- Abot's Water Life + More QuickLoot: no QuickLoot menu on a dead fish, so a normal activation reaches Abot's script
+        -- Abot's Water Life + More QuickLoot: no QuickLoot menu on a dead Water Life creature, so a normal activation reaches Abot's script
         abotFishQuickLootEnabled = config.isAbotFishQuickLootActive(),
         -- Abot's Water Life: a fishing pole that comes into the player's inventory becomes ab01wlFishingRod (one rod only)
         abotFishingRodEnabled = config.isAbotFishingRodPresent(),

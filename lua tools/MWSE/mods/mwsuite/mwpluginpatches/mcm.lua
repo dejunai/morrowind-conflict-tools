@@ -357,14 +357,15 @@ newPatches:createYesNoButton({
 })
 
 newPatches:createYesNoButton({
-    label = string.format("Abot's Water Life: no QuickLoot menu on dead fish%s",
+    label = string.format("Abot's Water Life: no QuickLoot menu on dead Water Life creatures%s",
         getStatusText(config.isAbotFishQuickLootActive())),
-    description = "A fish killed in Abot's Water Life is a corpse More QuickLoot can open, but its menu shows it empty "
-        .. "(the fish itself comes from Abot's script when you activate the corpse normally). With this on, More QuickLoot "
-        .. "builds no menu for a dead fish (the creatures Abot's fish scripts drive, slaughterfish included), so a "
-        .. "normal activation reaches Abot's script. Live creatures and every other corpse keep the QuickLoot menu. "
-        .. "Neither mod's files are edited. Off unless both Abot's Water Life and More QuickLoot are installed. "
-        .. "Can be changed without a restart.",
+    description = "When Abot's Water Life and More QuickLoot are detected, a dead Water Life creature is a corpse "
+        .. "More QuickLoot can open, but its menu shows it empty (the loot comes from Abot's script when you activate "
+        .. "the corpse normally). With this on, More QuickLoot builds no menu for any dead creature defined by Abot's "
+        .. "Water Life or its TR addon (fish, crabs, dreugh, ducks, drowned corpses, the TR addon's sea life, "
+        .. "slaughterfish, and the rest; in v0.98 this covered only fish), so a normal activation reaches Abot's "
+        .. "script. Live creatures and every other corpse keep the QuickLoot menu. Neither mod's files are edited. "
+        .. "Off unless both Abot's Water Life and More QuickLoot are installed. Can be changed without a restart.",
     variable = mwse.mcm.createTableVariable({ id = "abotFishQuickLootEnabled", table = config }),
 })
 

@@ -19,7 +19,11 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.98-beta)
+## [Unreleased] (after v0.98.1-beta)
+
+## [0.98.1-beta] - 2026-12-06
+
+Tests: pending the release-prep suites.
 
 ### Added
 - When Abot's Water Life is detected (its weapon `ab01wlFishingRod` exists), mwpluginpatches `abotFishingRod` (New
@@ -42,6 +46,10 @@ this rule were tested after release and are marked post-release.
   the player would use), not as a placed object or in NPC, container or leveled-list inventories. A later `--fix`
   (and `--multipatch`) simply rebuilds Cell Fixes and the Multipatch without those swapped records; there is no
   upgrade step. `--no-pole-swap` and `mwdialog_itemswap.py` are gone. `item_swaps.txt` is no longer read or written.
+
+- When Abot's Water Life and More QuickLoot are detected, no dead Water Life creature opens More
+  QuickLoot's empty menu (in v0.98 this covered only fish).
+
 ## [0.98-beta] - 2026-12-06
 
 Tests: 3.15 2852 passed, 50 skipped; 3.9 2889 passed, 13 skipped (also in mwdialog_version.TESTED).
