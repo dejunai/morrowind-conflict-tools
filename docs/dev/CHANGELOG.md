@@ -47,8 +47,10 @@ Tests: pending the release-prep suites.
   (and `--multipatch`) simply rebuilds Cell Fixes and the Multipatch without those swapped records; there is no
   upgrade step. `--no-pole-swap` and `mwdialog_itemswap.py` are gone. `item_swaps.txt` is no longer read or written.
 
-- When Abot's Water Life and More QuickLoot are detected, no dead Water Life creature opens More
-  QuickLoot's empty menu (in v0.98 this covered only fish).
+- When Abot's Water Life and More QuickLoot are detected, Water Life creatures that turn into ingredients
+  and carry nothing no longer open More QuickLoot's empty menu; creatures with loot still use it. When
+  Abot's Where Are All Birds Going or Creatures and Critters (Danae et al.) is detected, those creatures
+  keep QuickLoot, because they already carry loot or put it on the corpse when they die.
 
 - `--scriptfix` `elseif_open` is enabled again (it was disabled pending in-game testing in the 0.98-beta commits) and
   narrowed. It rewrites an `elseif` to `if` only when that `elseif` opens the conditional: no `if` is open at its

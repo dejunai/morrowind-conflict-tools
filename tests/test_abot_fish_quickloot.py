@@ -1,7 +1,8 @@
-"""mwpluginpatches Abot's Water Life + More QuickLoot: a dead Water Life creature
-gets no More QuickLoot menu, so a normal activation reaches Abot's script. Done
-by blocking and claiming More QuickLoot's pick_container event at a higher
-priority. Neither mod is edited."""
+"""mwpluginpatches Abot's Water Life / Where Are All Birds Going / Creatures and Critters
++ More QuickLoot: a dead creature that turns into an ingredient and carries nothing
+gets no More QuickLoot menu, so a normal activation reaches the plugin's script.
+Creatures with loot keep the menu. Done by blocking and claiming More QuickLoot's
+pick_container event at a higher priority. No third-party files are edited."""
 import os
 import subprocess
 
@@ -17,12 +18,15 @@ registered, logs = {}, {}
 package.loaded["suitelog"] = { info = function(fmt, ...) logs[#logs + 1] = string.format(fmt, ...) end }
 cfg = {
   enabled = true, abotFishQuickLootEnabled = true,
-  abot = true, mql = true,
-  isAbotFishQuickLootActive = function() return cfg.abot and cfg.mql end,
+  abot = true, birds = true, critters = true, mql = true,
+  isAbotWaterLifeActive = function() return cfg.abot end,
+  isAbotBirdsActive = function() return cfg.birds end,
+  isCreaturesAndCrittersActive = function() return cfg.critters end,
+  isMoreQuickLootInstalled = function() return cfg.mql end,
+  isAbotFishQuickLootActive = function() return cfg.mql and (cfg.abot or cfg.birds or cfg.critters) end,
 }
 package.loaded["mwpluginpatches.config"] = cfg
 tes3 = { objectType = { creature = 1, npc = 2 } }
--- a small event bus that honours priority and filter like MWSE does
 event = {
   register = function(name, fn, opts)
     registered[name] = registered[name] or {}
@@ -37,7 +41,6 @@ function trigger(name, payload, opts)
   end
   return payload
 end
--- More QuickLoot's own Dead handler (default priority 0), as in containers/Dead.lua
 deadPicked = 0
 event.register("herbert:MQL.pick_container", function(e)
   if e.claim or e.container_cls or e.is_organic or e.ref.isDead ~= true then return end
@@ -46,7 +49,8 @@ event.register("herbert:MQL.pick_container", function(e)
 end, { filter = 1 })
 function ref(script, dead, baseOnly, opts)
   opts = opts or {}
-  local obj = { id = opts.id or "x", script = script and { id = script } or nil, sourceMod = opts.sourceMod }
+  local obj = { id = opts.id or "x", script = script and { id = script } or nil, sourceMod = opts.sourceMod,
+                inventory = opts.inventory }
   local r = { isDead = dead }
   if baseOnly then r.baseObject = obj else r.baseObject = obj; r.object = obj end
   return r
@@ -84,21 +88,18 @@ def test_luajit_loadfile_patch_and_wiring_files():
         assert out.returncode == 0, rel + out.stdout + out.stderr
 
 
-def test_init_registers_only_with_both_mods_and_the_suite_on():
+def test_init_registers_when_quickloot_and_any_of_the_three_mods_are_on():
     run(r"""
-cfg.abot = false
+cfg.abot, cfg.birds, cfg.critters, cfg.mql = false, false, false, true
 assert(patch.init() == false and not patch.isRegistered())
-cfg.abot, cfg.mql = true, false
+cfg.mql = false
+cfg.abot = true
 assert(patch.init() == false and not patch.isRegistered())
-cfg.mql = true
-cfg.enabled = false
-assert(patch.init() == false and not patch.isRegistered())
-cfg.enabled = true
+cfg.mql, cfg.abot = true, false
+cfg.birds = true
 assert(patch.init() == true and patch.isRegistered())
 local list = registered["herbert:MQL.pick_container"]
--- ours is the first handler, above More QuickLoot's own at priority 0, and only for creatures
 assert(list[1].fn == patch.onPickContainer and list[1].priority > 0 and list[1].filter == 1)
--- a second init adds nothing
 local n = #list
 patch.init()
 assert(#registered["herbert:MQL.pick_container"] == n)
@@ -106,65 +107,76 @@ print("ok")
 """)
 
 
-def test_dead_water_life_creatures_get_no_quickloot_container():
+def test_empty_ingredient_corpses_get_no_quickloot_container():
     run(r"""
 assert(patch.init())
--- fish scripts still match (including vanilla slaughterfish and case folding)
+-- Water Life fish, crabs and snails with an empty inventory (the OnActivate-ingredient scripts)
 for _, script in ipairs({ "ab01wlcrFishFreshScript", "ab01wlcrFishSaltScript", "ab01wlcrSlaughterFishScript",
-                          "AB01WLCRFISHFRESHSCRIPT" }) do
-  local e = pick(ref(script, true))
-  assert(e.block == true and e.claim == true and e.container_cls == nil, script)
-end
--- other Water Life scripts (crabs, predators, dreugh, drowned corpses) also match
-for _, script in ipairs({ "ab01wlcrCrabScript", "ab01wlcrPredatorScript", "ab01wlcrCorpseDeadScript",
-                          "ab01wlcrDreughScript" }) do
-  local e = pick(ref(script, true))
+                          "AB01WLCRFISHFRESHSCRIPT", "ab01wlcrCrabScript", "ab01wlcrSnailScript" }) do
+  local e = pick(ref(script, true, false, { inventory = {} }))
   assert(e.block == true and e.claim == true and e.container_cls == nil, script)
 end
 assert(deadPicked == 0)
--- only the base object carries the script (a cloned object without its own) still matches
-local e = pick(ref("ab01wlcrSaltScript", true, true))
+-- only the base object carries the script, empty inventory still matches
+local e = pick(ref("ab01wlcrFishSaltScript", true, true, { inventory = {} }))
 assert(e.block and e.claim and e.container_cls == nil)
--- sourceMod of the creature record (abotWaterLife.esm or its TR addon), even with no script
-e = pick(ref(nil, true, false, { id = "dreugh", sourceMod = "abotWaterLife.esm" }))
+-- TR addon scripts, empty inventory
+e = pick(ref("ab01wlcrEyestarScript", true, false, { inventory = {} }))
 assert(e.block and e.claim and e.container_cls == nil)
-e = pick(ref(nil, true, false, { id = "ab01TRseatroll", sourceMod = "ABOTWATERLIFETRADDON.ESP" }))
-assert(e.block and e.claim and e.container_cls == nil)
--- id prefix ab01wl or ab01TR when a later patch won the record (sourceMod is not Water Life, no script)
-e = pick(ref(nil, true, false, { id = "ab01wlCorpse", sourceMod = "avp BTBGI-NE - Creature Buffs - abotWaterLife.esp" }))
-assert(e.block and e.claim and e.container_cls == nil)
-e = pick(ref(nil, true, false, { id = "AB01TRSEATROLL" }))
+e = pick(ref("ab01wlcrMoleCrabScript", true, false, { inventory = {} }))
 assert(e.block and e.claim and e.container_cls == nil)
 print("ok")
 """)
 
 
-def test_everything_else_keeps_the_quickloot_menu():
+def test_creatures_with_loot_keep_the_quickloot_menu():
     run(r"""
 assert(patch.init())
--- a live Water Life creature
-local e = pick(ref("ab01wlcrFishFreshScript", false))
+local loot = { { object = "ingred_scales_01", count = 2 } }
+-- a live empty fish
+local e = pick(ref("ab01wlcrFishFreshScript", false, false, { inventory = {} }))
 assert(e.block == false and e.claim == false)
-e = pick(ref("ab01wlcrCrabScript", false, false, { id = "ab01crab01", sourceMod = "abotWaterLife.esm" }))
+-- ingredient script, but the corpse already has loot (slaughterfish scales, a fish with an added stack)
+e = pick(ref("ab01wlcrSlaughterFishScript", true, false, { id = "slaughterfish", inventory = loot }))
+assert(e.block == false and e.claim == false and e.container_cls == "Dead")
+e = pick(ref("ab01wlcrFishFreshScript", true, false, { inventory = loot }))
+assert(e.block == false and e.claim == false and e.container_cls == "Dead")
+-- Water Life creatures that keep inventory and just activate: dreugh wax, shark loot, a duck
+e = pick(ref("ab01wlcrDreughScript", true, false, { id = "dreugh", inventory = { { object = "random_dreugh_wax", count = 1 } } }))
+assert(e.block == false and e.claim == false and e.container_cls == "Dead")
+e = pick(ref("ab01wlcrPredatorScript", true, false, { id = "ab01shark", inventory = loot }))
 assert(e.block == false and e.claim == false)
--- other scripts, no script, an unknown isDead
-for _, r in ipairs({ ref("someOtherScript", true), ref(nil, true),
-                     ref("ab01wlcrFishFreshScript", nil) }) do
-  local e2 = pick(r)
-  assert(e2.block == false and e2.claim == false)
-end
--- Abot's birds and guars share the ab01 id prefix but are not Water Life
-e = pick(ref(nil, true, false, { id = "ab01bird01", sourceMod = "abotWhereAreAllBirdsGoing.esp" }))
+-- a duck that got feathers on death (AddItem at GetHealth, then activate)
+e = pick(ref("ab01wlcrDuckScript", true, false, { inventory = { { object = "FKA_feathers", count = 1 } } }))
 assert(e.block == false and e.claim == false)
-e = pick(ref(nil, true, false, { id = "ab01guGuarPackMount", sourceMod = "abotGuars.esp" }))
+-- empty inventory but not an ingredient-on-activate script (empty duck / gondolier)
+e = pick(ref("ab01wlcrDuckScript", true, false, { inventory = {} }))
 assert(e.block == false and e.claim == false)
--- vanilla slaughterfish or dreugh not last-modified by Water Life and without Abot's script
-e = pick(ref(nil, true, false, { id = "slaughterfish", sourceMod = "Morrowind.esm" }))
+e = pick(ref("ab01wlcrGondolierScript", true, false, { inventory = {} }))
 assert(e.block == false and e.claim == false)
-e = pick(ref(nil, true, false, { id = "dreugh", sourceMod = "Morrowind.esm" }))
+-- birds: AddItem on death, then activate; never skipped, empty or not
+e = pick(ref("ab01bird01Script", true, false, { id = "ab01bird01", inventory = {} }))
 assert(e.block == false and e.claim == false)
-assert(deadPicked == 6)
--- a bad reference or payload never raises
+e = pick(ref("ab01bird01Script", true, false, { inventory = { { object = "ab01ingred_bird_meat", count = 1 } } }))
+assert(e.block == false and e.claim == false)
+-- Creatures and Critters: loot stays in QuickLoot; an empty moth is not an ingredient script
+e = pick(ref("ho_DayDisable", true, false, { id = "aa_cr_Moth02", inventory = {} }))
+assert(e.block == false and e.claim == false)
+e = pick(ref(nil, true, false, { id = "aa_cr_butterfly01", inventory = loot }))
+assert(e.block == false and e.claim == false)
+-- Water Life detector off: a dead empty fish is left alone
+cfg.abot = false
+e = pick(ref("ab01wlcrFishFreshScript", true, false, { inventory = {} }))
+assert(e.block == false and e.claim == false)
+cfg.abot = true
+-- unknown isDead, no script, a nil inventory cannot be read so it is not skipped
+e = pick(ref("ab01wlcrFishFreshScript", nil, false, { inventory = {} }))
+assert(e.block == false and e.claim == false)
+e = pick(ref(nil, true, false, { inventory = {} }))
+assert(e.block == false and e.claim == false)
+e = pick(ref("ab01wlcrFishFreshScript", true)) -- inventory nil
+assert(e.block == false and e.claim == false)
+assert(deadPicked >= 10)
 patch.onPickContainer(nil)
 patch.onPickContainer({})
 patch.onPickContainer({ ref = setmetatable({}, { __index = function() error("dead ref") end }) })
@@ -176,13 +188,12 @@ def test_toggle_is_read_at_event_time_and_nothing_is_logged_while_playing():
     run(r"""
 assert(patch.init())
 cfg.abotFishQuickLootEnabled = false
-local e = pick(ref("ab01wlcrFishFreshScript", true))
+local e = pick(ref("ab01wlcrFishFreshScript", true, false, { inventory = {} }))
 assert(e.block == false and e.claim == false and e.container_cls == "Dead")
 cfg.abotFishQuickLootEnabled = true
-e = pick(ref("ab01wlcrFishFreshScript", true))
+e = pick(ref("ab01wlcrFishFreshScript", true, false, { inventory = {} }))
 assert(e.block == true and e.container_cls == nil)
 assert(#logs == 0)
--- toggle off at start: registered, but init reports it is not active
 cfg.abotFishQuickLootEnabled = false
 package.loaded["mwpluginpatches.patches.abotFishQuickLoot"] = nil
 registered = {}
@@ -205,11 +216,15 @@ def test_wired_into_main_mcm_config_and_docs():
     config = read(MOD, "config.lua")
     assert "abotFishQuickLootEnabled = config.isAbotFishQuickLootActive()" in config
     assert 'tes3.isModActive("abotWaterLife.esm")' in config
+    assert 'tes3.isModActive("abotWhereAreAllBirdsGoing.esp")' in config
+    assert 'tes3.isModActive("Creatures and Critters.ESP")' in config
     assert "herbert100/more quickloot/main.lua" in config
-    assert "dead Water Life creature" in read(ROOT, "docs", "MORE_INFO.md")
+    assert "turns into ingredients and carries nothing" in read(ROOT, "docs", "MORE_INFO.md")
     assert "Abot's Water Life: Dead Creatures and QuickLoot" in read(ROOT, "docs", "MWSUITE-README.md")
     assert "abotFishQuickLoot" in read(ROOT, "docs", "dev", "CHANGELOG.md")
-    assert "When Abot's Water Life and More QuickLoot are detected" in read(ROOT, "docs", "dev", "CHANGELOG.md")
+    chg = read(ROOT, "docs", "dev", "CHANGELOG.md")
+    assert "When Abot's Water Life and More QuickLoot are detected" in chg
+    assert "creatures with loot still use it" in chg
     assert "More QuickLoot" in read(ROOT, "lua tools", "mwpluginpatches-metadata.toml")
 
 

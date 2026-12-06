@@ -357,15 +357,17 @@ newPatches:createYesNoButton({
 })
 
 newPatches:createYesNoButton({
-    label = string.format("Abot's Water Life: no QuickLoot menu on dead Water Life creatures%s",
+    label = string.format("No QuickLoot menu on empty ingredient corpses (Water Life, birds, Creatures and Critters)%s",
         getStatusText(config.isAbotFishQuickLootActive())),
-    description = "When Abot's Water Life and More QuickLoot are detected, a dead Water Life creature is a corpse "
-        .. "More QuickLoot can open, but its menu shows it empty (the loot comes from Abot's script when you activate "
-        .. "the corpse normally). With this on, More QuickLoot builds no menu for any dead creature defined by Abot's "
-        .. "Water Life or its TR addon (fish, crabs, dreugh, ducks, drowned corpses, the TR addon's sea life, "
-        .. "slaughterfish, and the rest; in v0.98 this covered only fish), so a normal activation reaches Abot's "
-        .. "script. Live creatures and every other corpse keep the QuickLoot menu. Neither mod's files are edited. "
-        .. "Off unless both Abot's Water Life and More QuickLoot are installed. Can be changed without a restart.",
+    description = "When Abot's Water Life and More QuickLoot are detected, a Water Life creature that turns into an "
+        .. "ingredient and carries nothing (fish, crabs, snails: Abot's script adds the ingredient only when you "
+        .. "activate the corpse) does not open More QuickLoot's empty menu, so a normal activation reaches Abot's "
+        .. "script. Creatures with loot still use QuickLoot, including slaughterfish and dreugh (they keep their "
+        .. "scales and wax), sharks, drowned corpses, the TR addon's sea life, and ducks or geese that already got "
+        .. "their feathers or meat when they died. When Abot's Where Are All Birds Going is detected, or when "
+        .. "Creatures and Critters (Danae et al.) is detected, those creatures keep QuickLoot too: they already "
+        .. "carry loot, or the script puts it on the corpse when they die. Neither mod's files are edited. Off "
+        .. "unless More QuickLoot and at least one of those plugins is installed. Can be changed without a restart.",
     variable = mwse.mcm.createTableVariable({ id = "abotFishQuickLootEnabled", table = config }),
 })
 
