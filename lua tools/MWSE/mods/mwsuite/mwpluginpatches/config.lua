@@ -229,6 +229,14 @@ function config.isAbotFishQuickLootActive()
     return config.isAbotWaterLifeActive() and config.isMoreQuickLootInstalled()
 end
 
+-- Abot's Water Life fishing rod (patches/abotFishingRod): detected by the weapon ab01wlFishingRod itself, not by a file name
+function config.isAbotFishingRodPresent()
+    if not (tes3 and tes3.getObject) then return false end
+    local ok, obj = pcall(tes3.getObject, "ab01wlFishingRod")
+    if not ok or obj == nil then return false end
+    return not (tes3.objectType and obj.objectType ~= tes3.objectType.weapon)
+end
+
 
 -- Visible Alchemy Success Chance (patches/alchemyChanceRefresh): the shown chance
 -- updates when Alchemy, Intelligence or Luck changes while the Alchemy menu is open
@@ -459,6 +467,8 @@ local function getDynamicDefaults()
         cleanTalesDazaghEnabled = config.isCleanTalesActive(),
         -- Abot's Water Life + More QuickLoot: no QuickLoot menu on a dead fish, so a normal activation reaches Abot's script
         abotFishQuickLootEnabled = config.isAbotFishQuickLootActive(),
+        -- Abot's Water Life: a fishing pole that comes into the player's inventory becomes ab01wlFishingRod (one rod only)
+        abotFishingRodEnabled = config.isAbotFishingRodPresent(),
         -- Any creature: one that drifted into the ceiling or off the floor goes to the nearest path grid point;
         -- flagged a second time it is disabled
         stuckCreatureGuardEnabled = true,

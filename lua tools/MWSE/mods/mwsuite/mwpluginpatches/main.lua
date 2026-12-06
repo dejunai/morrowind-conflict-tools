@@ -66,6 +66,7 @@ local abotFishQuickLoot = require("mwpluginpatches.patches.abotFishQuickLoot")
 local stuckCreatureGuard = require("mwpluginpatches.patches.stuckCreatureGuard")
 local jiubCliffRacers = require("mwpluginpatches.patches.jiubCliffRacers")
 local alchemyChanceRefresh = require("mwpluginpatches.patches.alchemyChanceRefresh")
+local abotFishingRod = require("mwpluginpatches.patches.abotFishingRod")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -271,6 +272,9 @@ local function onInitialized()
     end
     if alchemyChanceRefresh.init() then
         logInfo("[mwpluginpatches] Visible Alchemy: the success chance updates while the Alchemy menu is open.")
+    end
+    if abotFishingRod.init() then
+        logInfo("[mwpluginpatches] Abot's Water Life: a fishing pole that comes into your inventory becomes Abot's fishing rod (one rod only).")
     end
     if config.uiExpansionStatDamageEnabled and config.isUIExpansionActive() then
         uiExpansionStatDamage.init()

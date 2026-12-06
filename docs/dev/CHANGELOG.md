@@ -21,6 +21,21 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.98-beta)
 
+### Added
+- When Abot's Water Life is detected (its weapon `ab01wlFishingRod` exists), mwpluginpatches `abotFishingRod` (New
+  Patches, off unless that rod is in the load order, MCM toggle, no restart needed) turns a fishing pole that comes
+  into the player's inventory into the rod, replacing the old `--fix`/Multipatch pole swap with a Lua hook. MWSE has
+  no itemAdded event, so the inventory is looked at once after each event that can add an item (the player
+  activating a pole in the world, a container or menu closing, leaving or entering menu mode, a dialogue result
+  with AddItem, a cell change, a save loading) and a pole counts when the pole count has risen since the last look
+  (after a load, every pole counts); nothing runs per frame. Swapped: `misc_de_fishing_pole` and ids ending in
+  `misc_de_fishing_pole_DOCK` (case-insensitive). Never swapped: `AF_galyn_fishing_pole`, `TR_m4_q_grumpole`,
+  `PC_m1_Anv_WorkOrc_Pole`, `AM_FishingPole`. One rod at most (Abot's rod script refuses a second): one pole
+  becomes the rod only when the player has none, the rest stay poles. Poles from Cyr_Main.esm references, containers
+  and NPCs, and anything while the player is in a Cyr_Main.esm cell, stay poles (the Anvil quests ask for the plain
+  pole). An equipped pole's rod is equipped, a stolen pole makes a stolen rod, nothing happens during character
+  creation, and a guard stops the swap from running itself. World placements, NPC, container and leveled-list
+  records and merchants are not changed. Not yet tried in game.
 ### Changed
 - The hardcoded `--fix` and Multipatch swap of fishing poles for Abot's Water Life fishing rod (`ab01wlFishingRod`)
   is removed; it is replaced by a Lua hook that swaps a pole only when it is added to the player's inventory (a pole

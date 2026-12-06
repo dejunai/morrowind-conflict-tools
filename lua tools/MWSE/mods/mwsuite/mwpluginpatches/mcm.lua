@@ -369,6 +369,23 @@ newPatches:createYesNoButton({
 })
 
 newPatches:createYesNoButton({
+    label = string.format("Abot's Water Life: fishing poles you pick up become Abot's fishing rod%s",
+        getStatusText(config.isAbotFishingRodPresent())),
+    description = "Abot's Water Life fish only react to its own fishing rod (ab01wlFishingRod), so the plain "
+        .. "fishing pole (the vanilla one, and the one at the Gnisis docks) catches nothing. When Abot's Water Life "
+        .. "is detected, a pole that comes into your inventory (picked up, bought, taken from a container or a "
+        .. "companion, or added by a script) becomes the rod, and a pole you were holding is held as the rod. You "
+        .. "carry one rod at most (Abot's own script refuses a second), so with a rod already in your pack the "
+        .. "poles stay poles. Poles from Cyr_Main.esm (Cyrodiil, where the Anvil quests ask for the plain pole), "
+        .. "the quest and mod poles AF_galyn_fishing_pole, TR_m4_q_grumpole, PC_m1_Anv_WorkOrc_Pole and "
+        .. "AM_FishingPole are never changed, and nothing is swapped while you are in a Cyr_Main.esm cell or "
+        .. "during character creation. Poles lying in the world and in NPC, container and leveled-list records are "
+        .. "left as they are, and merchants are not touched. A stolen pole makes a stolen rod. No mod's files are "
+        .. "edited. Off unless Abot's Water Life's rod is in the load order. Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "abotFishingRodEnabled", table = config }),
+})
+
+newPatches:createYesNoButton({
     label = string.format("Friends & Frens: every cliff racer counts for Jiub%s",
         getStatusText(config.isFriendsAndFrensActive())),
     description = "Jiub's quest waits until twenty cliff racers are dead, but the game only counts the plain "
