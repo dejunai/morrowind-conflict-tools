@@ -54,16 +54,16 @@ NODE_TYPES = frozenset((b"NiNode", SHAPE, COLLISION_ROOT, AVOID, b"NiBSAnimation
 NO_COLLISION = (b"\x03\x00\x00\x00NCO", b"\x02\x00\x00\x00NC")
 
 
-def nif_triangles(data):
+def nif_triangles(data, visual=False):
     """The triangles an actor stands on in a Morrowind model (RootCollisionNode's, where it has one), or None
-    when the model can't be read."""
+    when the model can't be read. visual: the shapes that are drawn instead (the collision ones left out)."""
     try:
-        return _triangles(data)
+        return _triangles(data, visual)
     except (ValueError, IndexError, struct.error, RecursionError):
         return None
 
 
-def _triangles(b):
+def _triangles(b, visual=False):
     def u32(p):
         return struct.unpack_from("<I", b, p)[0]
     count = u32(b.index(b"\n") + 5)
@@ -88,8 +88,8 @@ def _triangles(b):
         p += 4 + (64 if u32(p) else 0)           # bounding box
         kids = struct.unpack_from("<i", b, p) if kind == SHAPE else struct.unpack_from(f"<{u32(p)}i", b, p + 4)
         nodes[i] = (kind, hidden, transform, kids)
-    rooted = any(n[0] == COLLISION_ROOT for n in nodes.values())
-    if not rooted and any(mark in b for mark in NO_COLLISION):
+    rooted = not visual and any(n[0] == COLLISION_ROOT for n in nodes.values())
+    if not visual and not rooted and any(mark in b for mark in NO_COLLISION):
         return []
     out = []
 
@@ -97,8 +97,9 @@ def _triangles(b):
         if i not in nodes:
             return
         kind, hidden, transform, kids = nodes[i]
-        if kind == AVOID:
+        if kind == AVOID or (visual and kind == COLLISION_ROOT):
             return
+
         solid = solid or kind == COLLISION_ROOT
         chain = [transform] + chain
         if kind != SHAPE:

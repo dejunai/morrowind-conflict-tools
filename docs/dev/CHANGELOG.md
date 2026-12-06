@@ -22,6 +22,18 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.97.1-beta)
 
 ### Added
+- `--fix` and the Multipatch give Abot's Water Life fishing rod (`ab01wlFishingRod`) in place of the plain fishing
+  poles, only when the rod's WEAP record is in the load order (Water Life fishing only works with that id). The poles
+  are found from the data, not a list: MISC records with the rod's icon or the pole's model (`misc_de_fishing_pole`,
+  `*misc_de_fishing_pole_DOCK`). The Multipatch swaps them in every NPC (restocking sign and count kept), container
+  and item leveled list whose winning version carries one, and notes merchants that sell it but don't buy weapons.
+  Cell Fixes swaps placed poles, turned, moved and scaled so the rod fills the pole's space. The pose is fitted from
+  the two models' vertices; when the fit isn't clear-cut, or the scale would leave the game's 0.5-2.0, the pole is
+  left. Left alone: anything Cyr_Main.ESM made or changed, poles a mod moved into another cell, and ids a script or
+  dialogue names. `item_swaps.txt` (beside `mwdialog_load_order.txt`) lists the protected ids
+  (`AF_galyn_fishing_pole`, `TR_m4_q_grumpole`, `PC_m1_Anv_WorkOrc_Pole`, `AM_FishingPole`) and the skipped plugins;
+  `--no-pole-swap` turns it off. Steam load order (read-only check): 155 NPCs, 7 containers, 1 leveled list and 512
+  placed poles; 14 NPCs and 47 placed poles from Cyr_Main left. Not yet checked in game.
 - mwpluginpatches `abotFishQuickLoot` (New Patches, off unless Abot's Water Life and More QuickLoot are installed): a dead fish no longer opens More QuickLoot's (empty) menu, so a normal activation reaches Abot's script, which gives the fish ingredient. A dead creature is matched by its script (`ab01wlcrFishFreshScript`, `ab01wlcrFishSaltScript` or `ab01wlcrSlaughterFishScript`, which also covers Abot's slaughterfish), through a higher-priority handler on More QuickLoot's `herbert:MQL.pick_container` event that sets block and claim. Live creatures and other corpses are unaffected. Event driven only. Neither mod's files are edited.
 - mwpluginpatches `cleanTalesDazagh` (New Patches, off unless Clean Tales of Seyda Neen is installed): after the russula quest is finished (`den_russula` 15), den_dazagh is disabled once he is out of sight (no line of sight and more than about 1024 units away, or more than about 4096 units away), or at once if his cell is not loaded. He is not disabled while you are talking to him or while he is in combat. A save already past that stage is caught on load. The plugin is not edited.
 - mwpluginpatches `stAlchemyMossWebs` (New Patches, off unless ST Alchemy's Dynamic Object Replacer table and Dynamic Object Replacer itself are installed): hanging moss (`flora_bc_moss_01` to `flora_bc_moss_21`) and spider webs (`furn_web00`, `furn_web10`) always become ST Alchemy ingredient containers. Kelp, coal piles and burnt ashtrees keep the pack's usual chance. Moss and webs already walked past and left as statics are rolled again. Neither mod's files are edited.
