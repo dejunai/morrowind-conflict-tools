@@ -31,6 +31,46 @@ this rule were tested after release and are marked post-release.
   float drops and pathgrid repairs see the new land. Seams over 2048 units (a plugin made for other land), cells
   too steep for the height format, and seams whose corner can't change are left and listed. Steam load order: 185
   visible seams, 140 closed. Regenerate MGE XE's distant land after a run that changes land. Not tested in game.
+- `--sort` records the date and size of every active plugin it leaves behind, in `generated\mwdialog_sort_snapshot.json`
+  (beside `mwdialog_load_order.txt`, never in Data Files). Before it starts the game, `--play` compares the mods
+  with it. A mod updated (new file date or size) or added since the last `--sort` that would load among or after our
+  generated patches (the load order lists it after the first of them, or, for an `.esp`, its file date is later than
+  the earliest patch's) stops `--play` with exit 6, naming the plugin and the reason and telling you to run `--sort`
+  first. Nothing is written and the game is not started. A changed mod that still loads before the patches only gets
+  one warning line. `--play-anyway` starts regardless, with a warning and no prompt. Before the first `--sort` with
+  this version, plugins whose dates aren't ones `--sort` gives count as updated (when most are). Our own patches are
+  left to the hash check.
+- mwpluginpatches `readBooksTake` (New Patches, off unless Book Worm is installed): activating a book you have read
+  (on Book Worm's read list, or a skill book abot's Tooltip marks) takes it like plain paper, without opening its
+  window. A key opens it anyway (default Left Shift: Alt never reaches the game, and Ctrl is sneak, which mwcriminal
+  uses for stealing); books with a script and magic scrolls always open; notes and letters opened in the scroll
+  window join Book Worm's list. Ownership, the stolen flag and the theft crime are kept: the take is mwcriminal's
+  plain-paper take, moved to core and shared as `interop.takeAsPaper`. Neither mod's files are edited. Plan and
+  findings: docs/dev/READ_BOOKS_PLAN.md.
+
+### Changed
+- mwpluginpatches `plantLights`: a hidden cluster light counts when a lighting mod widened it. The 256 radius cap
+  skipped most Bitter Coast mushroom lights once TLAD Lights raised them to 300, so picks dimmed nothing; any meshless
+  light under 512 (the coast lights) counts now. The pairing line in the log is written once a session, not on every
+  cell change.
+- mwpluginpatches `textFixes`: typo fixes for a journal quest also reach the journal book. The journal shows the text
+  the game stored when the entry was added, which never passes through `infoGetText`, so the fix is applied to the
+  page text as it is shown (registered after MenuJournal's update, so Smart Journal's own handler still runs). Only the
+  differing part is replaced, so topic links stay (AFFresh: "his fried" now reads "his friend").
+- mwpluginpatches `uiExpansionTopics`: the heard marks for responses that run `ClearInfoActor` are kept by response id
+  and the speaker's base id, so Background greys only on an NPC it was heard from. They are stored as
+  `mwpluginpatches_clearedHeardBy` in the save; the old flat table is ignored.
+- mwcompanions: the share diagnostic line is gone from the log.
+
+### Fixed
+- mwpluginpatches `mcaSitters`: a seat counts as under a sitter when the pelvis is over it (or the seat is within
+  24 units of the origin) and the seat's base is at the origin's height, not only when the model's top is just below the
+  pelvis. A chair's model top is its back, so the Seyda Neen census office writer, placed squarely on his chair, was
+  moved and turned to face the other way. A posed sitter that does need a seat keeps its own facing.
+- mwpluginpatches `mcaSitters`: a posed sitter already on a seat is left where they sit, but when a saved game has
+  turned them (the facing differs from the placed one by more than 0.05 radians, wrapping around) the placed facing
+  is put back and logged once. Sitters this patch moves, including MCA sitters, are not turned this way. The census
+  office writer, saved facing 180 after an earlier latch, is restored to the placed 360.
 
 ## [0.97.1-beta] - 2026-12-05
 

@@ -106,9 +106,10 @@ from mwdialog_backup import (  # noqa: E402,F401
     backup_candidates, BACKUP_DIR, backup_path, bak_home, chain_tail, game_dir_of, stamped_backup,
     index_dir)
 from mwdialog_loadorder import (  # noqa: E402,F401
-    BAD_RULE_ENTRIES, default_ini, game_files_overflow, ini_game_files, INI_SECTION_LIMIT, LOAD_ORDER_FILE,
-    LOAD_ORDER_WRITTEN, name_matcher, parse_rules, PLUGIN_EXTS, read_ini_sections, read_load_order, rule_entry_lines,
-    set_game_files, sort_vanilla, truncated_game_files, write_ini_game_files, write_load_order
+    BAD_RULE_ENTRIES, changed_since_sort, DATE_BASE, default_ini, game_files_overflow, ini_game_files, INI_SECTION_LIMIT, LOAD_ORDER_FILE,
+    interleaved_in_patches, LOAD_ORDER_WRITTEN, name_matcher, parse_rules, PLUGIN_EXTS, read_ini_sections,
+    read_load_order, rule_entry_lines, set_game_files, sort_vanilla, truncated_game_files, write_ini_game_files,
+    write_load_order, write_sort_snapshot
 )
 from mwdialog_records import (  # noqa: E402,F401
     block_digest, block_key, clean_cell, defined_names, extract_record, height_at, index_masters, land_heights,
@@ -3410,6 +3411,9 @@ def launch_game(args):
                 print("    " + p, file=sys.stderr)
             print("\n  (--play-anyway starts the game regardless)", file=sys.stderr)
             return 3
+    rc = check_patch_block_for_play(args, order)
+    if rc:
+        return rc
     rc = check_plugins_for_play(args, order)
     if rc:
         return rc
@@ -3483,6 +3487,51 @@ def launch_game(args):
         except OSError as e:
             print(f"--play: could not start the log capture ({e}); the game runs without it.", file=sys.stderr)
     return 0
+
+
+def check_patch_block_for_play(args, order):
+    """--play, once, before anything is written: a mod updated (new file date or size) or added since the last --sort
+    that would load among or after our generated patches (mwdialog_loadorder.interleaved_in_patches) is refused
+    (exit 6): the patches have to load after every mod, and only --sort puts them back there. Other changed mods
+    get one warning line. --play-anyway starts regardless (a warning, never a prompt). 0: go on."""
+    if not order:
+        return 0
+    data_dir = os.path.abspath(args.data_dir)
+    game_dir = os.path.dirname(data_dir)
+    ours = {n.lower() for n in MH.our_plugins(data_dir)}
+    rec, _err = MH.read_record(MH.record_path(data_dir))
+    ours |= {k.lower() for k in (rec or {}).get("patches", {})}
+    changed = changed_since_sort(game_dir, data_dir, order, skip=ours)
+    if not changed:
+        return 0
+    bad = interleaved_in_patches(data_dir, order, changed, ours)
+    bad_names = {n for n, _why in bad}
+    rest = [n for n, _how in changed if n not in bad_names]
+    if rest:
+        print(f"--play: note: {len(rest)} mod(s) were updated or added since the last --sort: " + ", ".join(rest[:6])
+              + (f" ... and {len(rest) - 6} more" if len(rest) > 6 else "")
+              + ". They don't load among our patches; --sort makes sure of the order.", file=sys.stderr)
+    if not bad:
+        return 0
+    if getattr(args, "play_anyway", False):
+        print(f"--play-anyway: {len(bad)} updated or added plugin(s) would load among our patches ("
+              + ", ".join(n for n, _why in bad[:6]) + "). Starting the game anyway: run --sort before you play on.",
+              file=sys.stderr)
+        return 0
+    bar = "=" * 72
+    print(bar, file=sys.stderr)
+    print("--play: NOT starting the game. A mod was updated or added since the last --sort, and it would load "
+          "among our patches:", file=sys.stderr)
+    for n, why in bad[:10]:
+        print(f"  {n}: {why}", file=sys.stderr)
+    if len(bad) > 10:
+        print(f"  ... and {len(bad) - 10} more", file=sys.stderr)
+    print("Our patches must load after every mod. Run mwdialog_check --sort first (it puts them back at the end and "
+          "sets the file dates), then --play again.", file=sys.stderr)
+    print("--play-anyway starts the game regardless, but the patches then load before that mod and no longer "
+          "cover it.", file=sys.stderr)
+    print(bar, file=sys.stderr)
+    return MH.REFUSED_SORT
 
 
 def check_plugins_for_play(args, order):
@@ -9855,9 +9904,6 @@ def run_header(args):
 # --------------------------------------------------------------------------
 
 
-DATE_BASE = 946684800                 # 2000-01-01 00:00 UTC: Morrowind.esm, then one day per plugin
-
-
 DEFAULT_RULES = f"""; {RULES_FILE}: load order rules for mwdialog_check.py --sort
 ;
 ; The same format as mlox rules (mlox_user.txt / mlox_base.txt). Rules here win over mlox's own:
@@ -10720,6 +10766,8 @@ def run_sort(args, plugins):
         print(f"    ... and {len(shown) - 60} more")
     if not changes:
         print("  Load order already matches; nothing to change.")
+        if not args.dry_run:
+            write_sort_snapshot(game_dir, args.data_dir, order)
         sync_ini_order(args, order)
         return
     if args.dry_run:
@@ -10750,6 +10798,7 @@ def run_sort(args, plugins):
               f"close the game (or clear read-only) and sort again, or undo with --restore-dates:")
         for x in failed:
             print(f"    {x}")
+    write_sort_snapshot(game_dir, args.data_dir, order)      # what --play compares the mods with (mod updates)
     sync_ini_order(args, order)
     # only a different order calls for --fix and --multipatch again; new dates on the same order don't
     args.sort_changed = bool(moved)
@@ -11581,10 +11630,13 @@ def check_parser():
     gm = ap.add_argument_group("game")
     gm.add_argument("--play", action="store_true",
                     help="start Morrowind.exe directly, skipping the Morrowind Launcher (after any other steps "
-                         "given, e.g. --sort --play). Sets SteamAppId so Steam doesn't redirect to the Launcher")
+                         "given, e.g. --sort --play). Sets SteamAppId so Steam doesn't redirect to the Launcher. Refuses "
+                         "(exit 6) when a mod updated or added since the last --sort would load among our patches: "
+                         "run --sort first")
     gm.add_argument("--steam-appid", default=STEAM_APPID, help=f"with --play: Steam app id (default {STEAM_APPID})")
     gm.add_argument("--play-anyway", action="store_true",
-                    help="with --play: start the game even if a plugin's master is missing or loads after it")
+                    help="with --play: start the game even if a plugin's master is missing or loads after it, or a "
+                         "mod updated since the last --sort would load among our patches")
     gm.add_argument("--exe", default="Morrowind.exe", help="with --play: the game executable (default Morrowind.exe)")
     gm.add_argument("--play-force", action="store_true",
                     help="with --play: start the game even when a core file (Morrowind/Tribunal/Bloodmoon .esm/.bsa) "
