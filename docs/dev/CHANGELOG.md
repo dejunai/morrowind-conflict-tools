@@ -117,6 +117,7 @@ this rule were tested after release and are marked post-release.
   `main.lua` kept requiring the pruned `redtake.lua`). It now deploys anything that doesn't match what is live.
 - mwcriminal: the Take button of someone else's book is tinted with the palette's negative color again, as before
   0.97.1; the image recolouring (redtake.lua, 111e7aa, 997211f, 9abdd00) is reverted. It drew a white button.
+- mwpluginpatches storeEntranceChimesExit: the exit chime now rings the way Store Entrance Chimes' own script does. R0_doorchime_scr runs `PlaySound3D` on the chime, a placed object with a 3D model, in the cell the player is in. Ours played through `tes3.playSound` on the destination door marker (no model), which was cut short at 0, 1 frame, 0.5 s and 0.75 s. It now runs the engine's own `PlaySound3D` (`tes3.runLegacyScript`) on the door the player just came out of in the arrival cell (nearest door whose destination is the shop, with a model, within 1024 units), or on the player if there is none; `tes3.playSound` on the same object only if the script will not run. One log line per ring names the sound, the object (door or player) and whether it started. Not tested in game.
 
 ## [0.97.1-beta] - 2026-12-05
 
