@@ -22,6 +22,7 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.97.1-beta)
 
 ### Added
+- mwcompanions: the Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" are back, with the armor tooltips that use the companion's Armor skill. Frames use the game's own `menu_icon_equip` / `menu_icon_magic_equip` paths (grey under Kezyma's UI Remastered). The gold-frame copies are not brought back.
 - `--scriptfix` (and `--fix`) rewrites a conditional chain that opens with `elseif` (no `if` still open at that
   nesting level) into `if`, then recompiles it into `mwdialog_check - MWScriptFix.esp` (`elseif_open`). The Construction
   Set and MWRecompile compile an unmatched `elseif` as a statement that still uses the elseif opcode, so the first
