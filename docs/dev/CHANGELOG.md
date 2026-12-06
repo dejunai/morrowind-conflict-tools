@@ -76,7 +76,7 @@ this rule were tested after release and are marked post-release.
 - mwcriminal: the Take button of someone else's book or note reads red whatever image it uses (the vanilla outlined
   "Take", Kezyma's UI Remastered hand, another mod's). Tinting can't brighten a dark image, so the image's own file
   (loose or in a BSA; DDS DXT1/3/5 or uncompressed, TGA) is read once, its shape and alpha kept, and redrawn in the
-  palette's negative colour with the brightest pixel full red. The copy is cached per file and only swapped in while
+  palette's negative color with the brightest pixel full red. The copy is cached per file and only swapped in while
   the book is owned and the player is standing; the next book gets its own image back. An image it can't read keeps
   the plain tint. One MWSE.log line on the first build.
 

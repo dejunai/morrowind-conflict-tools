@@ -11635,8 +11635,8 @@ def check_parser():
                     help="with --merge-plan: at most N plugins per merge (small patches aren't capped)")
     mg.add_argument("--no-follow-up", "--no-follow-fix", dest="no_follow_fix", action="store_true",
                     help="don't run the usual follow-ups: --fix --multipatch after --auto-merge or a --sort "
-                         "that changed the order, --add-all-esp --sort after --unmerge, and --fix's own re-scans "
-                         "for follow-on fixes (one final check still runs)")
+                         "that changes which version of a record wins, --add-all-esp --sort after --unmerge, "
+                         "and --fix's own re-scans for follow-on fixes (one final check still runs)")
     mg.add_argument("--unmerge", nargs="*", metavar="NAME.esp",
                     help="undo an --auto-merge: reactivate the plugins it replaced and remove the merged plugin "
                          "(all recorded merges if no name is given)")
