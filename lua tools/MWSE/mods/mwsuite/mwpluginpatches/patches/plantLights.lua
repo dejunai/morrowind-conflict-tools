@@ -4,11 +4,15 @@ local logInfo = require("suitelog").info
 -- Harvest Lights turns a light off only once every plant within 160 units of it is picked, so picking 1 of 3
 -- changes nothing, and a plant that can't be reached (inside a big tree) keeps it on for good.
 --
--- Here, in a cell with at most PLANT_LIMIT such plants, each unpicked plant gets its own small light (the colour of
--- the designers' light over it, which is turned off); picking it puts that light out, regrowing brings it back.
--- A busier cell (egg mines, crowded caves: hundreds of plants, too many lights) keeps the designers' lights, each
--- dimmed by the share of its plants still unpicked: 1 of 3 picked leaves it at 2/3, all picked turns it off. Lights
--- are attached and dimmed in memory only: nothing goes into the save.
+-- Here, in every exterior cell, and in an interior with at most PLANT_LIMIT such plants, each unpicked plant gets its
+-- own small light (the colour of the designers' light over it, which is turned off); picking it puts that light out,
+-- regrowing brings it back. A busier interior (egg mines, crowded caves: hundreds of plants, too many lights) keeps
+-- the designers' lights, each dimmed by the share of its plants still unpicked: 1 of 3 picked leaves it at 2/3, all
+-- picked turns it off. Lights are attached and dimmed in memory only: nothing goes into the save.
+--
+-- A plant ref in a cell that has since unloaded is dead: touching it raises an error. Walking through exterior cells
+-- unloads them all the time, so every plant we had lit is checked inside pcall, or the rebuild stops at the first dead
+-- one, never pairs the new cells and leaves the designers' lights on (2026-12-06: the glow stayed in the Bitter Coast).
 --
 -- Which lights belong to plants is worked out in the loaded cells, not from a list: a light with no mesh and a
 -- radius under 512 (the designers' kind; the big region lights, 512 and up, are left alone) goes with the organic,
@@ -23,7 +27,7 @@ local this = {}
 this.RADIUS = 160
 this.MAX_LIGHT_RADIUS = 511   -- under the coast lights (512, 1024); lighting mods raise bc mushrooms' 256 to 300
 this.ACTIVATE_PRIORITY = 300                         -- before GH's activate (200), which blocks the event
-this.PLANT_LIMIT = 40     -- most lit plants in a cell for one light each (84% of cells in an 833-plugin load order)
+this.PLANT_LIMIT = 40     -- most lit plants in an interior for one light each (84% of cells in an 833-plugin load order)
 this.MIN_PLANT_RADIUS = 65    -- was 72; 10% down from the 1.5x values
 
 local lightsOf = setmetatable({}, { __mode = "k" }) -- plant ref -> { light ref, ... } in the loaded cells
@@ -31,6 +35,8 @@ local plantsOf = setmetatable({}, { __mode = "k" }) -- light ref -> { plant ref,
 local baseDimmer = setmetatable({}, { __mode = "k" }) -- light ref -> its dimmer before we touched it
 local perPlant = setmetatable({}, { __mode = "k" })   -- light ref -> true in a quiet cell: its plants carry lights
 local lit = setmetatable({}, { __mode = "k" })        -- plant ref -> true while it carries our light
+local wanted = setmetatable({}, { __mode = "k" })     -- plant ref -> true when this pairing wants it lit
+local generation = 0                                  -- counts rebuilds: a retry timer from an older one gives up
 local active = false
 
 local function log(fmt, ...) logInfo("[mwpluginpatches] " .. fmt, ...) end
@@ -50,15 +56,16 @@ local function picked(ref)
     return ref.disabled or ref.deleted or (ref.data and ref.data.GH ~= nil) or false
 end
 
+-- false when something wasn't there to light yet (the light's node, a plant's scene node)
 function this.dim(light, why)
     local plants = plantsOf[light]
     local node = light.light
     if not (plants and node) then
         -- diagnostic (2026-12-05: the glow didn't fade in game): a light we can't change says so
         if why then log("Plant lights: %s %s: no light node to dim", why, tostring(light.id)) end
-        return
+        return false
     end
-    local left = 0
+    local left, complete = 0, true
     for _, p in ipairs(plants) do
         if not picked(p) then left = left + 1 end
     end
@@ -66,7 +73,9 @@ function this.dim(light, why)
     local before = node.dimmer
     if perPlant[light] then
         node.dimmer = 0
-        for _, p in ipairs(plants) do this.plantLight(p, light, not picked(p)) end
+        for _, p in ipairs(plants) do
+            if not this.plantLight(p, light, not picked(p)) then complete = false end
+        end
     else
         node.dimmer = baseDimmer[light] * left / #plants
     end
@@ -74,19 +83,32 @@ function this.dim(light, why)
         log("Plant lights: %s %s: %d of %d plants left, dimmer %.2f -> %.2f (radius %s)", why, tostring(light.id), left, #plants,
             before, node.dimmer, tostring(light.object.radius))
     end
+    return complete
+end
+
+local function dropLight(plant)
+    if plant.sceneNode then plant:deleteDynamicLightAttachment(true) end   -- an unloaded one took it along
+end
+
+local function stillLit(plant)
+    return plant.sceneNode ~= nil and plant:getAttachedDynamicLight() ~= nil
 end
 
 -- a plant's own light: the designers' light's colour, 0.675 of its reach (10% down from the 1.5x values)
+-- returns false when the light is wanted but couldn't be attached yet
 function this.plantLight(plant, light, on)
     if not on then
+        wanted[plant] = nil
         if lit[plant] then
-            if plant.sceneNode then plant:deleteDynamicLightAttachment(true) end   -- an unloaded one took it along
             lit[plant] = nil
+            pcall(dropLight, plant)                    -- the plant may be a dead ref
         end
-        return
+        return true
     end
-    if lit[plant] or not plant.sceneNode then return end
+    wanted[plant] = true
+    if lit[plant] then return true end
     local src = light.light
+    if not (plant.sceneNode and src) then return false end
     local node = niPointLight.new()
     node.diffuse = src.diffuse
     node.ambient = src.ambient
@@ -94,11 +116,17 @@ function this.plantLight(plant, light, on)
     node.dimmer = baseDimmer[light] or 1
     plant:getOrCreateAttachedDynamicLight(node)
     lit[plant] = true
+    return true
 end
 
 -- pair every cluster light in the loaded cells with the glowing plants near it, then dim each
 function this.rebuild()
-    for p in pairs(lit) do this.plantLight(p, nil, false) end       -- the quiet cells may have changed
+    generation = generation + 1
+    for k in pairs(wanted) do wanted[k] = nil end
+    for p in pairs(lit) do                          -- a plant whose cell unloaded took its light along (or is dead)
+        local ok, attached = pcall(stillLit, p)
+        if not (ok and attached) then lit[p] = nil end
+    end
     for k in pairs(lightsOf) do lightsOf[k] = nil end
     for k in pairs(plantsOf) do plantsOf[k] = nil end
     for k in pairs(perPlant) do perPlant[k] = nil end
@@ -148,30 +176,63 @@ function this.rebuild()
             end
         end
     end
-    -- lit plants per cell: a quiet cell's plants carry their own lights
+    -- lit plants per cell: an exterior's plants, and a quiet interior's, carry their own lights
     local count = {}
     for h in pairs(lightsOf) do count[cellOf[h]] = (count[cellOf[h]] or 0) + 1 end
-    local paired, plants, quiet = 0, 0, 0
+    local paired, plants, quiet, incomplete = 0, 0, 0, false
     for l in pairs(plantsOf) do
-        if (count[cellOf[l]] or 0) <= this.PLANT_LIMIT then
+        local cell = cellOf[l]
+        if cell.isInterior == false or (count[cell] or 0) <= this.PLANT_LIMIT then
             perPlant[l] = true
             quiet = quiet + 1
         end
-        this.dim(l)
+        if this.dim(l) == false then incomplete = true end
         paired, plants = paired + 1, plants + #plantsOf[l]
     end
+    for p in pairs(lit) do                          -- lit before, not wanted now (cell left, plant picked, no longer paired)
+        if not wanted[p] then
+            lit[p] = nil
+            pcall(dropLight, p)
+        end
+    end
+    if incomplete then this.retry(1) end
     if not this.pairingLogged then                 -- the same line on every cell change fills the log: once a session
         this.pairingLogged = true
         log("Plant lights: %d cluster light(s) and %d herb(s) in the loaded cells; %d light(s) paired with %d plant(s); "
-            .. "%d in quiet cells give each plant its own light (further pairings are not logged)",
+            .. "%d in exteriors and quiet interiors give each plant its own light (further pairings are not logged)",
             #lights, #herbs, paired, plants, quiet)
     end
 end
 
 -- a rest or wait: the pairing of the loaded cells has not changed (it is rebuilt when the cells do), only which
 -- plants are picked or regrown, so each paired light is dimmed again from the cached pairs
+local function dimAll()
+    local complete = true
+    for l in pairs(plantsOf) do
+        if this.dim(l) == false then complete = false end
+    end
+    return complete
+end
+
 function this.redim()
-    for l in pairs(plantsOf) do this.dim(l) end
+    dimAll()
+end
+
+-- a plant or light that had no scene node when its cell was paired (an exterior still loading in): look again a few
+-- times, a second and a half apart, then give up. One timer at a time, none once the cells have changed again.
+this.RETRY_SECONDS = 1.5
+this.RETRY_TRIES = 3
+function this.retry(try)
+    local gen = generation
+    timer.start({ duration = this.RETRY_SECONDS, type = timer.simulate, iterations = 1, callback = function()
+        if gen ~= generation then return end          -- the cells changed: that rebuild has its own retry
+        if dimAll() then return end
+        if try < this.RETRY_TRIES then
+            this.retry(try + 1)
+        else
+            log("Plant lights: some plants in the loaded cells still had no scene node after %d tries", try)
+        end
+    end })
 end
 
 function this.onPicked(e)

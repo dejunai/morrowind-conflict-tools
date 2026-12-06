@@ -108,6 +108,13 @@ this rule were tested after release and are marked post-release.
 - mwcompanions: dropped Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" (share.lua, the gold copies under `lua tools/Textures/mwsuite`, and the shareEquipped setting). The frames stayed grey; the gold-frame work is given up.
 
 ### Fixed
+- mwpluginpatches `plantLights`: the glow in the Bitter Coast stayed on and never dimmed. A plant we had lit in a cell that
+  then unloaded is a dead ref, and touching it raised an error on every cell change (MWSE.log: plantlights.lua:83, 'self'
+  argument is lua_nil), so the rebuild stopped before pairing the new cells and their hidden lights kept shining. Every
+  plant we had lit is now checked inside pcall, and lights no longer wanted are dropped after the new pairing instead of
+  before it. Exterior cells always give each plant its own light, whatever the count; only interiors with more than 40
+  glowing plants keep the dimmed group light. A plant or light with no scene node yet (an exterior still loading in) is
+  looked at again up to three times, 1.5 s apart. Nothing runs per frame.
 - mwpluginpatches `shrineMenus`: the blessing box's Cancel button and spell tooltips were never applied
   (every shrine left alone, for example Furn_shrineVelothcure_Elayne_U). The lookup used
   `MenuMessage_button_0`, which Morrowind.exe does not have. It now finds the button row by the engine's

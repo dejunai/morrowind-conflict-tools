@@ -1,6 +1,7 @@
 """mwpluginpatches plant lights: each meshless light of radius under 512 in the loaded cells is dimmed by the share of
 the herbs within 160 still unpicked, back up as they regrow; a GH pick (activate, blocked) is seen one frame later;
-it does not start while Harvest Lights is on."""
+it does not start while Harvest Lights is on. In an exterior every plant carries its own light whatever the count, and a
+plant ref gone dead when its cell unloaded does not stop the next rebuild."""
 import os
 import subprocess
 
@@ -29,13 +30,14 @@ function herb(id, x, y)
   local ref = { object = o, baseObject = o, position = vec(x, y), data = {}, sceneNode = {} }
   ref.getOrCreateAttachedDynamicLight = function(self, node) self.own = node return { light = node } end
   ref.deleteDynamicLightAttachment = function(self) self.own = nil end
+  ref.getAttachedDynamicLight = function(self) return self.own and { light = self.own } or nil end
   return ref
 end
 function lamp(id, x, y, radius, mesh)
   local o = { id = id, objectType = LIGHT, radius = radius or 128, mesh = mesh or "" }
   return { object = o, baseObject = o, position = vec(x, y), light = { dimmer = 1, diffuse = "green", ambient = 0 } }
 end
-function cellOf(refs) return { iterateReferences = function()
+function cellOf(refs, interior) return { isInterior = interior, iterateReferences = function()
   local i = 0 return function() i = i + 1 return refs[i] end end } end
 -- a cave: three mushrooms under one light, a comberry far from any light, a torch-like light with a mesh
 m1, m2, m3 = herb("bc_shroom", 0, 0), herb("bc_shroom", 50, 0), herb("bc_shroom", 0, 50)
@@ -46,7 +48,10 @@ big = lamp("blue coast ref 512", 0, 0, 512)
 cave = cellOf({ m1, m2, m3, berry, glow, torch, big })
 world = { cave }
 frames = {}
-timer = { delayOneFrame = function(f) frames[#frames + 1] = f end }
+timers = {}
+timer = { delayOneFrame = function(f) frames[#frames + 1] = f end, simulate = 1,
+  start = function(t) timers[#timers + 1] = t.callback end }
+function fireTimers() local f = timers timers = {} for _, g in ipairs(f) do g() end end
 function nextFrame() local f = frames frames = {} for _, g in ipairs(f) do g() end end
 niPointLight = { new = function() return { setRadius = function(self, r) self.radius = r end } end }
 tes3 = {
@@ -133,5 +138,73 @@ assert(patch.init())
 handlers.loaded()
 for _ = 1, 5 do handlers.cellChanged() end
 assert(logCount == 1, "one pairing line, not one per cell change: " .. logCount)
+print("ok")
+""")
+
+
+def test_an_exterior_always_gives_each_plant_its_own_light_however_many():
+    run(r"""
+patch.PLANT_LIMIT = 0                                    -- more lit plants than the limit allows
+assert(patch.init())
+world = { cellOf({ m1, m2, m3, berry, glow }, false) }   -- an exterior cell
+handlers.cellChanged()
+assert(glow.light.dimmer == 0, "the designers' light is off, not dimmed by share")
+assert(m1.own and m2.own and m3.own and not berry.own, "each glowing plant has its own light")
+handlers.activate({ target = m1 }) m1.data.GH = 1
+nextFrame()
+assert(not m1.own and m2.own and m3.own, "picked: that light is out")
+m2.data.GH = 1 m3.data.GH = 1 handlers.containerClosed({ reference = m2 }) handlers.containerClosed({ reference = m3 })
+assert(not m2.own and not m3.own and glow.light.dimmer == 0, "all picked: no glow left")
+-- the same count in an interior is a busy cell: dimmed by share instead
+m1.data.GH = nil m2.data.GH = nil m3.data.GH = nil
+world = { cellOf({ m1, m2, m3, berry, glow }, true) }
+handlers.cellChanged()
+assert(glow.light.dimmer == 1 and not m1.own, "a busy interior keeps the designers' light")
+print("ok")
+""")
+
+
+def test_a_plant_ref_dead_after_its_cell_unloaded_does_not_stop_the_rebuild():
+    run(r"""
+assert(patch.init())
+world = { cellOf({ m1, m2, m3, glow }, false) }
+handlers.loaded()
+assert(m1.own and m2.own and m3.own)
+-- walk on: the first cell unloads (its refs are dead: any access raises), a new one with a plant and a light loads
+for k in pairs(m1) do m1[k] = nil end
+setmetatable(m1, { __index = function() error("sol: 'self' argument is lua_nil") end })
+for k in pairs(m2) do m2[k] = nil end
+setmetatable(m2, { __index = function() error("sol: 'self' argument is lua_nil") end })
+n1 = herb("bc_shroom", 5000, 0)
+glow2 = lamp("bc mushroom 256", 5010, 10, 300)
+world = { cellOf({ n1, m3, glow, glow2 }, false) }
+handlers.cellChanged()
+assert(n1.own and glow2.light.dimmer == 0, "the new cell is paired and lit")
+assert(m3.own, "a plant still loaded keeps its light")
+print("ok")
+""")
+
+
+def test_a_plant_without_a_scene_node_yet_is_lit_on_a_retry():
+    run(r"""
+assert(patch.init())
+m1.sceneNode = nil                                       -- its cell is still loading in
+world = { cellOf({ m1, m2, glow }, false) }
+handlers.cellChanged()
+assert(not m1.own and m2.own, "no scene node: not lit yet, the others are")
+assert(#timers == 1, "one retry is waiting")
+m1.sceneNode = {}
+fireTimers()
+assert(m1.own, "lit on the retry")
+assert(#timers == 0, "nothing left waiting")
+-- a retry from before the cells changed again does nothing
+m1.own = nil m1.sceneNode = nil
+handlers.cellChanged()
+old = timers[1]
+handlers.cellChanged()
+m1.sceneNode = {}
+timers = { old }
+fireTimers()
+assert(not m1.own, "a stale retry is ignored")
 print("ok")
 """)
