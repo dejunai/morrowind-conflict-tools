@@ -153,8 +153,18 @@ this rule were tested after release and are marked post-release.
 - mwcompanions: dropped Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" (share.lua, the gold copies under `lua tools/Textures/mwsuite`, and the shareEquipped setting). The frames stayed grey; the gold-frame work is given up.
 
 ### Fixed
-- `plainpaper.isBlankSheet` (mwcriminal's skip-to-inventory take and mwpluginpatches `readBooksTake`):
-  reading `book.text` for the blank-sheet test fired `bookGetText`, which AstralPocket and
+- mwpluginpatches `textFixes`: typo fixes for a journal quest now also reach abot's Smart Journal All Quests hover.
+  The hover (`getHint`) reads `info.text` and caches the built string in `qd.hint`, so a typo could stick after the
+  first look (AFFresh: "his fried" stayed in the tooltip). When there are journal typo fixes, quest-list rows are
+  wrapped with `registerAfter('help')` and the tooltip label is rewritten from the same typo list on every hover,
+  around that cache. Smart Journal's files are not edited, and nothing is registered if it is absent or there are
+  no journal typo fixes. Journal `infoGetText` matches a journal INFO by identity against `tes3.findDialogue{topic}`'s
+  infos, and the first miss is logged, so a journal typo still applies when `info:findDialogue()` does not.
+- typos.txt and mwpluginpatches `jiubJoinedNote`: Jiub's joined journal note no longer rewrites stage 1 of
+  `aa_FF_jiub` (or the rumor line) with a hardcoded string. The dated note is still written once he follows at
+  stage 1. Older notes that said "only the common kind counts; the sickly ones, he says, are beneath his notice"
+  are corrected through typos.txt to "every kind counts, even the sickly ones", matching `jiubCliffRacers`. New
+  notes are written with that wording.
 - mwcompanions: a companion no longer shouts combat lines while nothing is fighting. Jiub (aa_comp_jiub) kept
   playing his Attack and Hit lines because `joinPlayersFight` restarted his fight against whatever was on
   the player's hostile list every second, and the engine plays the Attack line at each start. The log showed
@@ -171,6 +181,8 @@ this rule were tested after release and are marked post-release.
   is in weak tables and nothing runs per frame. It is a height and repeat test, not a path search (the
   pathgrid can't be queried from Lua), so a follower with a bow or a spell is also held back from a target
   more than 350 units up. Tests: `tests/test_mwcompanions.py`.
+- `plainpaper.isBlankSheet` (mwcriminal's skip-to-inventory take and mwpluginpatches `readBooksTake`):
+  reading `book.text` for the blank-sheet test fired `bookGetText`, which AstralPocket and
   dejespreplacements use as their read trigger, so the 'mage trapped' and 'planted evidence'
   journal entries started on load when `readBooksTake` cleaned leftover paper. The result is
   cached per book id, filled on the player's own read, and any needed scan (load cleanup,

@@ -3,9 +3,10 @@ Friends & Frens: Jiub's quest (aa_FF_jiub) stays at stage 1, "I should talk to h
 rumor until twenty cliff racers are dead and he is asked about cliff racers (his count, the global aacliffkilled, is
 only taken when asked); long after he has joined, that is still the quest's last entry. A plugin stage can't be
 added from Lua, and entering stage 1 again does not write a new entry. Once he follows (his `companion` local is 1)
-while the quest is still at 1, a dated journal note says what he wants, and stage 1's text is rewritten to the same
-wording (the rumor line changes too). Once per save (tes3.player.data). A save that already tried the old
-stage-1 rewrite, or where he is already following at stage 1, gets the note once on load.
+while the quest is still at 1, a dated journal note says what he wants. Stage 1's own text is left as the plugin
+wrote it (typos and wording go through typos.txt, not a hardcoded rewrite). Once per save (tes3.player.data). A
+save that already tried the old stage-1 rewrite, or where he is already following at stage 1, gets the note once
+on load.
 ]]
 
 local logInfo = require("suitelog").info
@@ -20,8 +21,8 @@ this.OLD_FLAG = "mwpluginpatches_jiubStage1Rejoined"
 this.TEXT = "Jiub has thrown in with me. Old habits from the prison ship die hard: his eyes follow every shadow that "
     .. "crosses the sun, and at the first shriek of a cliff racer his blades are out before I can blink. He swears "
     .. "the beasts remember him, and that he means to give them reason to. He keeps a tally of every one we bring "
-    .. "down together, and only the common kind counts; the sickly ones, he says, are beneath his notice. Once we "
-    .. "have put a score of them in the dirt, I should ask him about cliff racers."
+    .. "down together, and every kind counts, even the sickly ones. Once we have put a score of them in the dirt, "
+    .. "I should ask him about cliff racers."
 
 local function playerData()
     return tes3.player and tes3.player.data
@@ -59,19 +60,12 @@ function this.write()
     logInfo("[mwpluginpatches] Friends & Frens: wrote Jiub's joined journal note.")
 end
 
-function this.onInfoGetText(e)
-    if not this.joinHasHappened() then return end
-    local dialogue = tes3.findDialogue({ topic = this.QUEST })
-    if dialogue and e.info == dialogue:getJournalInfo(1) then e.text = this.TEXT end
-end
-
 function this.check()
     this.write()
 end
 
 function this.init()
     if not (config.enabled and config.jiubJoinedNoteEnabled and config.isFriendsAndFrensActive()) then return false end
-    event.register(tes3.event.infoGetText, this.onInfoGetText)
     event.register(tes3.event.menuExit, this.check)     -- he joins in dialogue; the note follows when it closes
     event.register(tes3.event.loaded, this.check)       -- catch up a save that already joined without the note
     return true

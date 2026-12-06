@@ -1,7 +1,8 @@
-"""Friends & Frens: once Jiub follows while his quest is at 1, a dated journal note is written and
-stage 1 is rewritten to the same text (the rumor line too). A save that already has the old flag, or
-where he is already following at stage 1, gets the note once on load. Privileges & Services: the
-"scout's services" companion topic is hidden while companions warp to the player."""
+"""Friends & Frens: once Jiub follows while his quest is at 1, a dated journal note is written.
+Stage 1's plugin text is left alone (wording goes through typos.txt, not a hardcoded rewrite). A save
+that already has the old flag, or where he is already following at stage 1, gets the note once on
+load. Privileges & Services: the "scout's services" companion topic is hidden while companions warp
+to the player."""
 import os
 import subprocess
 
@@ -45,18 +46,19 @@ local note = assert(loadfile([[@@MOD@@/patches/jiubJoinedNote.lua]]))()
 assert(note.init())
 assert(note.FLAG == "mwpluginpatches_jiubJoinNoteWritten")
 assert(note.OLD_FLAG == "mwpluginpatches_jiubStage1Rejoined")
+assert(note.TEXT:find("every kind counts, even the sickly ones", 1, true), "new notes say every kind counts")
+assert(not note.TEXT:find("only the common kind counts", 1, true), "the old wording is not written")
+assert(note.onInfoGetText == nil, "stage 1 is not rewritten")
+assert(handlers.infoGetText == nil, "infoGetText is not hooked")
 handlers.menuExit()
 assert(#entries == 0, "not following yet")
-local e = { info = quest.stages[1], text = "rumor" } handlers.infoGetText(e)
-assert(e.text == "rumor", "the rumor entry itself is left alone before he joins")
 jiub.context.companion = 1
 handlers.menuExit() handlers.menuExit()
 assert(#entries == 1 and entries[1]:find("^note:Jiub has thrown in"), "one dated note")
+assert(entries[1]:find("every kind counts, even the sickly ones", 1, true), "the dated note uses the new wording")
 assert(tes3.player.data[note.FLAG] == true, "flag set after the note")
 assert(updates == 0, "does not re-enter stage 1")
 assert(#logs == 1, "one log line when the note is written")
-e = { info = quest.stages[1], text = "rumor" } handlers.infoGetText(e)
-assert(e.text:find("^Jiub has thrown in"), "stage 1 rewritten after he joins")
 tes3.player.data = {} index = 10 entries = {} logs = {}
 handlers.menuExit()
 assert(#entries == 0, "quest already moved on")
