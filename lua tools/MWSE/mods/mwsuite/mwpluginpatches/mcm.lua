@@ -78,6 +78,17 @@ fnfLoreCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "friendsAndFrensLoreEnabled", table = config }),
 })
 
+local jiubNoteCategory = quests:createCategory(string.format("Friends & Frens: Jiub's Journal Note%s",
+    getStatusText(config.isFriendsAndFrensActive())))
+jiubNoteCategory:createOnOffButton({
+    label = "Journal note when Jiub joins",
+    description = "Jiub's quest says to talk to him and then stays there until twenty cliff racers are dead and you "
+        .. "ask him about cliff racers, which nothing tells you. When he joins you, one journal entry says so. It is "
+        .. "an entry of its own, not a new stage of his quest. Friends & Frens' files are not edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "jiubJoinedNoteEnabled", table = config }),
+})
+
 -- SECTION 2: THE LOST HEIR
 local lostHeirCategory = quests:createCategory(string.format("The Lost Heir: Delayer%s", getStatusText(config.isLostHeirActive())))
 
@@ -103,6 +114,18 @@ ysmirCategory:createYesNoButton({
     label = "Enable Dynamic Combat-Only Shield",
     description = "Nord NPCs no longer glow with a blue shield bubble all the time. They get a shield only while fighting, and it goes away afterwards. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "ysmirShieldEnabled", table = config }),
+})
+
+-- Diseases Restored: creature bonus once
+local diseasesRestoredCategory = behavior:createCategory("Diseases Restored: Creature Bonus Once")
+diseasesRestoredCategory:createOnOffButton({
+    label = "Give a diseased creature its attribute bonus once",
+    description = "Diseases Restored gives a diseased creature +15 or +20 to some attributes every time you change "
+        .. "cells, so the bonus piles up: a Decayed Skeleton reached 895 Agility and could not be hit. With this "
+        .. "on, such a creature keeps at most one bonus over its own record, and creatures already piled up are "
+        .. "brought back. No mod's files are edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "diseasesRestoredStatsEnabled", table = config }),
 })
 
 -- SECTION 5: MORROWIND COMES ALIVE (MCA)
@@ -211,6 +234,18 @@ mcaSittersCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "mcaSitterSeatEnabled", table = config }),
 })
 
+-- Seated NPCs: onto a free seat
+local posedSittersCategory = behavior:createCategory("Seated NPCs: Onto a Free Seat")
+posedSittersCategory:createOnOffButton({
+    label = "Move seated NPCs off thin air",
+    description = "An NPC with its own animation (Animated Morrowind's hand-placed sitters, for example) whose pose "
+        .. "is sitting on a chair, with no seat under it because a layout mod or a rebuilt interior moved the "
+        .. "stools, is moved onto the nearest free stool, chair or bench on its floor, facing the seat's way. "
+        .. "Morrowind Comes Alive's own sitters are handled by its Bar Sitters patch. No mod's files are edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "posedSittersEnabled", table = config }),
+})
+
 -- SECTION 6: EBONHEART UNDERWORKS
 local euCategory = setups:createCategory(string.format("Ebonheart Underworks: AutoStartup%s", getStatusText(config.isEbonheartUnderworksActive())))
 
@@ -284,101 +319,7 @@ mertaCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "killMertaFixEnabled", table = config }),
 })
 
--- New Patches: a new patch starts here, on the first page, until it is tested in game; then it moves to its page
-local newPatches = page:createCategory("New Patches")
-
-local ssqnCategory = newPatches:createCategory(string.format("Skyrim Style Quest Notifications: Missing Icons%s",
-    getStatusText(config.isSsqnActive())))
-ssqnCategory:createOnOffButton({
-    label = "Skip missing SSQN quest icons",
-    description = "Uses SSQN's normal fallback icon when a configured quest icon is missing. "
-        .. "Icons supplied as loose files or in archives still work. Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "ssqnIconsEnabled", table = config }),
-})
-local ssqnGuessButton
-ssqnCategory:createOnOffButton({
-    label = "Guess icons for quests SSQN does not know",
-    description = "Quest mods that never added SSQN icons show SSQN's default icon. When this is on, the button below "
-        .. "goes through those quests and gives one of SSQN's own generic icons to a quest whose name plainly says "
-        .. "what it is about (Vampire, Bounty, Ring, Map, Letter...). Anything else keeps the default icon.",
-    variable = mwse.mcm.createTableVariable({ id = "ssqnGuessEnabled", table = config }),
-    callback = function()
-        if ssqnGuessButton then
-            pcall(function() if config.ssqnGuessEnabled then ssqnGuessButton:enable() else ssqnGuessButton:disable() end end)
-        end
-    end,
-})
-ssqnGuessButton = ssqnCategory:createButton({
-    buttonText = "Guess icons now",
-    label = "Quests without an SSQN icon",
-    description = "Goes through every quest SSQN has no icon for and saves the guesses; they are used from now on. "
-        .. "Run it again after adding quest mods.",
-    checkDisabled = function() return not config.ssqnGuessEnabled end,
-    callback = function()
-        local guessed, unlisted = require("mwpluginpatches.patches.ssqnIcons").generate()
-        tes3.messageBox("SSQN: %d of %d quests without an icon got a guessed icon. The rest keep the default.",
-            guessed, unlisted)
-    end,
-})
-
-local animatedDialogueCategory = newPatches:createCategory(string.format("Animated Dialogue: Blocked Close-Up%s",
-    getStatusText(config.isAnimatedDialogueActive())))
-animatedDialogueCategory:createOnOffButton({
-    label = "Keep the camera out of the speaker",
-    description = "In a cramped room the dialogue close-up can be blocked by furniture or other people and end up "
-        .. "inside the speaker's head. When that happens the camera stays at your own view and turns to the speaker. "
-        .. "Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "animatedDialogueCameraEnabled", table = config }),
-})
-
-local posedSittersCategory = newPatches:createCategory("Seated NPCs: Onto a Free Seat")
-posedSittersCategory:createOnOffButton({
-    label = "Move seated NPCs off thin air",
-    description = "An NPC with its own animation (Animated Morrowind's hand-placed sitters, for example) whose pose "
-        .. "is sitting on a chair, with no seat under it because a layout mod or a rebuilt interior moved the "
-        .. "stools, is moved onto the nearest free stool, chair or bench on its floor, facing the seat's way. "
-        .. "Morrowind Comes Alive's own sitters are handled by its Bar Sitters patch. No mod's files are edited. "
-        .. "Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "posedSittersEnabled", table = config }),
-})
-
-local plantLightsCategory = newPatches:createCategory(string.format("Graphic Herbalism: Plant Lights Dim as You Pick%s",
-    getStatusText(config.isGraphicHerbalismActive())))
-plantLightsCategory:createOnOffButton({
-    label = "Dim a glowing group's light with each pick",
-    description = "Glowing mushrooms, kwama eggs and other glowing plants are lit by one hidden light per group. "
-        .. "Each plant you pick dims that light by its share: pick 1 of 3 and it keeps 2/3, pick them all and it "
-        .. "goes out; it comes back as they grow again. A plant you can't reach (inside a tree) keeps only its own "
-        .. "small share. Which plants glow is worked out from the game data the first time (a few seconds) and again "
-        .. "after the load order changes. Replaces Harvest Lights: turn Harvest Lights off, or this stays off. "
-        .. "Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "plantLightsEnabled", table = config }),
-})
-
-local hiddenRobeArmorCategory = newPatches:createCategory("Hidden Robe Armor: All Pauldron Parts")
-hiddenRobeArmorCategory:createOnOffButton({
-    label = "Hide every part of a pauldron or bracer under a robe",
-    description = "Hidden Robe Armor hides only the parts on the pauldron and wrist slots. Many pauldrons (Tamriel "
-        .. "Data, MCA, OAAB rebalances...) draw the shoulder on the upper-arm slots, so they still showed through "
-        .. "a robe. With this on, all of a pauldron's or bracer's parts are hidden, following Hidden Robe Armor's "
-        .. "own switches and blacklist, on you and on NPCs (Hidden Robe Armor itself only covers you). No mod's "
-        .. "files are edited. "
-        .. "Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "hiddenRobeArmorPartsEnabled", table = config }),
-})
-
-local diseasesRestoredCategory = newPatches:createCategory("Diseases Restored: Creature Bonus Once")
-diseasesRestoredCategory:createOnOffButton({
-    label = "Give a diseased creature its attribute bonus once",
-    description = "Diseases Restored gives a diseased creature +15 or +20 to some attributes every time you change "
-        .. "cells, so the bonus piles up: a Decayed Skeleton reached 895 Agility and could not be hit. With this "
-        .. "on, such a creature keeps at most one bonus over its own record, and creatures already piled up are "
-        .. "brought back. No mod's files are edited. "
-        .. "Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "diseasesRestoredStatsEnabled", table = config }),
-})
-
-local shipyardsDoorCategory = newPatches:createCategory("Shipyards of Vvardenfell: Thelas Tomb Door")
+local shipyardsDoorCategory = quests:createCategory("Shipyards of Vvardenfell: Thelas Tomb Door")
 shipyardsDoorCategory:createOnOffButton({
     label = "Take the quest's tomb door away once the kidnap quest is done",
     description = "Shipyards of Vvardenfell puts its own door over Thelas Ancestral Tomb's, leading to the quest's "
@@ -388,7 +329,7 @@ shipyardsDoorCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "shipyardsTombDoorEnabled", table = config }),
 })
 
-local commandHandOffCategory = newPatches:createCategory("Command Spells: Quest Hand-Off")
+local commandHandOffCategory = quests:createCategory("Command Spells: Quest Hand-Off")
 commandHandOffCategory:createOnOffButton({
     label = "Keep a commanded actor a script took over where it is",
     description = "When Command Humanoid or Command Creature ends, the game sends the actor back to where the "
@@ -400,69 +341,8 @@ commandHandOffCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "commandHandOffEnabled", table = config }),
 })
 
-local scriptedItemStacksCategory = newPatches:createCategory("Scripted Items: Stack in Inventory")
-scriptedItemStacksCategory:createOnOffButton({
-    label = "Stack carried items whose script keeps nothing",
-    description = "An item with a script carries its own data, and items with data never stack (Bitter and "
-        .. "Blighted's empty vials, for one). When the script has no variables, that data holds nothing, so it is "
-        .. "dropped from items you carry and they stack. Items with a soul, wear, charge or other data are left "
-        .. "alone. No mod's files are edited.",
-    variable = mwse.mcm.createTableVariable({ id = "scriptedItemStacksEnabled", table = config }),
-})
-
-local alchemySearchCategory = newPatches:createCategory(string.format("UI Expansion: Ingredient Search%s",
-    getStatusText(config.isUIExpansionActive())))
-alchemySearchCategory:createOnOffButton({
-    label = "Search only known effects, keep the search",
-    description = "When picking an ingredient in the alchemy menu, the search matches an ingredient's name or an "
-        .. "effect you have discovered, not one still shown as \"?\". With Alchemical Knowledge's effect filter "
-        .. "set, only effects of that kind count (Fortify Attribute + \"intelligence\" finds Fortify "
-        .. "Intelligence). The search text stays for the next slot until you leave the alchemy menu. "
-        .. "No mod's files are edited. Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "alchemySearchEnabled", table = config }),
-})
-
-local shrineMenusCategory = newPatches:createCategory("Shrines: Cancel and Blessing Tooltips")
-shrineMenusCategory:createOnOffButton({
-    label = "Cancel and tooltips on every shrine's blessing box",
-    description = "Any shrine's \"What blessing do you ask for?\" box (shrines added by mods too) gets a Cancel "
-        .. "button when it has none, and hovering a blessing named after a spell shows what that spell does. "
-        .. "Cancel is only added to shrines built from the vanilla shrine script, so the shrine can be asked "
-        .. "again. No mod's files are edited. Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "shrineMenusEnabled", table = config }),
-})
-
-local jiubNoteCategory = newPatches:createCategory(string.format("Friends & Frens: Jiub's Journal Note%s",
-    getStatusText(config.isFriendsAndFrensActive())))
-jiubNoteCategory:createOnOffButton({
-    label = "Journal note when Jiub joins",
-    description = "Jiub's quest says to talk to him and then stays there until twenty cliff racers are dead and you "
-        .. "ask him about cliff racers, which nothing tells you. When he joins you, one journal entry says so. It is "
-        .. "an entry of its own, not a new stage of his quest. Friends & Frens' files are not edited. "
-        .. "Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "jiubJoinedNoteEnabled", table = config }),
-})
-
-local statDamageCategory = newPatches:createCategory(string.format("UI Expansion: Damaged Stats in Tooltips%s",
-    getStatusText(config.isUIExpansionActive())))
-statDamageCategory:createOnOffButton({
-    label = "List damage in attribute and skill tooltips",
-    description = "UI Expansion's tooltip for an attribute or skill lists the spells raising or lowering it, and "
-        .. "shows nothing when none are active. Damage (from a disease, trap or creature) stays after its spell "
-        .. "ends, so a red stat showed no reason. Any difference the listed spells don't explain is added as a "
-        .. "Damaged line. UI Expansion's files are not edited. Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "uiExpansionStatDamageEnabled", table = config }),
-})
-
-local intruderKeyholderCategory = newPatches:createCategory("Intruder: Keyholders Are Welcome")
-intruderKeyholderCategory:createOnOffButton({
-    label = "No trespassing where you hold a key",
-    description = "Intruder makes anyone in a house, shop or quarters at night a trespasser, even with a key the "
-        .. "owner gave you. While you carry a key that opens a door in the room you are in, Intruder leaves you alone "
-        .. "there. The room is not added to Intruder's saved blacklist. Intruder's files are not edited. "
-        .. "Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "intruderKeyholderEnabled", table = config }),
-})
+-- New Patches: a new patch starts here, on the first page, until it is tested in game; then it moves to its page
+local newPatches = page:createCategory("New Patches")
 
 -- SECTION 12: TRAINER LOG
 local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
@@ -499,6 +379,21 @@ graphicHerbalismCategory:createSlider({
     step = 1,
     jump = 5,
     variable = mwse.mcm.createTableVariable({ id = "herbRespawnDays", table = config }),
+})
+
+-- Graphic Herbalism: plant lights dim as you pick
+local plantLightsCategory = behavior:createCategory(string.format("Graphic Herbalism: Plant Lights Dim as You Pick%s",
+    getStatusText(config.isGraphicHerbalismActive())))
+plantLightsCategory:createOnOffButton({
+    label = "Dim a glowing group's light with each pick",
+    description = "Glowing mushrooms, kwama eggs and other glowing plants are lit by one hidden light per group. "
+        .. "In a cell with up to 40 of them, each plant gets its own small light instead, in the group light's "
+        .. "colour: pick it and its light goes out, and it comes back when the plant grows again. In a busier cell "
+        .. "(egg mines, crowded caves) each plant you pick dims the group light by its share: pick 1 of 3 and it "
+        .. "keeps 2/3, pick them all and it goes out. Which plants glow is worked out in game from the hidden lights "
+        .. "near them. Replaces Harvest Lights: turn Harvest Lights off, or this stays off. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "plantLightsEnabled", table = config }),
 })
 
 -- Glow in the Dahrk: window lights
@@ -600,6 +495,17 @@ itHoursCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "immersiveTravelHoursEnabled", table = config }),
 })
 
+-- Animated Dialogue: blocked close-up
+local animatedDialogueCategory = behavior:createCategory(string.format("Animated Dialogue: Blocked Close-Up%s",
+    getStatusText(config.isAnimatedDialogueActive())))
+animatedDialogueCategory:createOnOffButton({
+    label = "Keep the camera out of the speaker",
+    description = "In a cramped room the dialogue close-up can be blocked by furniture or other people and end up "
+        .. "inside the speaker's head. When that happens the camera stays at your own view and turns to the speaker. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "animatedDialogueCameraEnabled", table = config }),
+})
+
 -- Immersive Travel: no fights reach the player during a trip
 local fakeCoinCategory = behavior:createCategory("Quests for Clans and Vampire Legends")
 fakeCoinCategory:createYesNoButton({
@@ -631,6 +537,28 @@ rnhCategory:createYesNoButton({
         .. "owning it, so Robe-n-Hood leaves it on (and adds no hat over it). Robe-n-Hood's files are not edited. "
         .. "Helmets already lost don't come back. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "robenHoodHelmetsEnabled", table = config }),
+})
+
+local hiddenRobeArmorCategory = behavior:createCategory("Hidden Robe Armor: All Pauldron Parts")
+hiddenRobeArmorCategory:createOnOffButton({
+    label = "Hide every part of a pauldron or bracer under a robe",
+    description = "Hidden Robe Armor hides only the parts on the pauldron and wrist slots. Many pauldrons (Tamriel "
+        .. "Data, MCA, OAAB rebalances...) draw the shoulder on the upper-arm slots, so they still showed through "
+        .. "a robe. With this on, all of a pauldron's or bracer's parts are hidden, following Hidden Robe Armor's "
+        .. "own switches and blacklist, on you and on NPCs (Hidden Robe Armor itself only covers you). No mod's "
+        .. "files are edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "hiddenRobeArmorPartsEnabled", table = config }),
+})
+
+local scriptedItemStacksCategory = behavior:createCategory("Scripted Items: Stack in Inventory")
+scriptedItemStacksCategory:createOnOffButton({
+    label = "Stack carried items whose script keeps nothing",
+    description = "An item with a script carries its own data, and items with data never stack (Bitter and "
+        .. "Blighted's empty vials, for one). When the script has no variables, that data holds nothing, so it is "
+        .. "dropped from items you carry and they stack. Items with a soul, wear, charge or other data are left "
+        .. "alone. No mod's files are edited.",
+    variable = mwse.mcm.createTableVariable({ id = "scriptedItemStacksEnabled", table = config }),
 })
 
 local itBubbleCategory = behavior:createCategory(string.format("Immersive Travel: Safe Trips%s",
@@ -679,6 +607,17 @@ emptyBarterCategory:createYesNoButton({
         .. "Barter. Rechecked when the dialogue menu opens or its service list is rebuilt, not "
         .. "every frame. On by default. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "emptyBarterHideEnabled", table = config }),
+})
+
+-- Intruder: keyholders are welcome
+local intruderKeyholderCategory = behavior:createCategory("Intruder: Keyholders Are Welcome")
+intruderKeyholderCategory:createOnOffButton({
+    label = "No trespassing where you hold a key",
+    description = "Intruder makes anyone in a house, shop or quarters at night a trespasser, even with a key the "
+        .. "owner gave you. While you carry a key that opens a door in the room you are in, Intruder leaves you alone "
+        .. "there. The room is not added to Intruder's saved blacklist. Intruder's files are not edited. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "intruderKeyholderEnabled", table = config }),
 })
 
 -- SECTION 14: SEYDA NEEN COAST GUARD: CONTRABAND
@@ -749,6 +688,29 @@ topicsCategory:createYesNoButton({
         .. "the window early (Immersive Travel, with travel NPCs), every topic stays amber. This makes the colouring "
         .. "wait until the topic list is ready. Neither mod is edited. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "uiExpansionTopicsEnabled", table = config }),
+})
+
+local alchemySearchCategory = interface:createCategory(string.format("UI Expansion: Ingredient Search%s",
+    getStatusText(config.isUIExpansionActive())))
+alchemySearchCategory:createOnOffButton({
+    label = "Search only known effects, keep the search",
+    description = "When picking an ingredient in the alchemy menu, the search matches an ingredient's name or an "
+        .. "effect you have discovered, not one still shown as \"?\". With Alchemical Knowledge's effect filter "
+        .. "set, only effects of that kind count (Fortify Attribute + \"intelligence\" finds Fortify "
+        .. "Intelligence). The search text stays for the next slot until you leave the alchemy menu. "
+        .. "No mod's files are edited. Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "alchemySearchEnabled", table = config }),
+})
+
+local statDamageCategory = interface:createCategory(string.format("UI Expansion: Damaged Stats in Tooltips%s",
+    getStatusText(config.isUIExpansionActive())))
+statDamageCategory:createOnOffButton({
+    label = "List damage in attribute and skill tooltips",
+    description = "UI Expansion's tooltip for an attribute or skill lists the spells raising or lowering it, and "
+        .. "shows nothing when none are active. Damage (from a disease, trap or creature) stays after its spell "
+        .. "ends, so a red stat showed no reason. Any difference the listed spells don't explain is added as a "
+        .. "Damaged line. UI Expansion's files are not edited. Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "uiExpansionStatDamageEnabled", table = config }),
 })
 
 local personalEffectsCategory = quests:createCategory(string.format("Personal Effects: Census and Excise%s",
@@ -828,6 +790,40 @@ essentialCategory:createYesNoButton({
         .. "summoned, or your arrow, bolt, thrown weapon or spell. Essential characters are still protected as before. "
         .. "Its files are not edited. Off unless Essential Indicators is installed. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "essentialAttackerFilterEnabled", table = config }),
+})
+
+local ssqnCategory = interface:createCategory(string.format("Skyrim Style Quest Notifications: Missing Icons%s",
+    getStatusText(config.isSsqnActive())))
+ssqnCategory:createOnOffButton({
+    label = "Skip missing SSQN quest icons",
+    description = "Uses SSQN's normal fallback icon when a configured quest icon is missing. "
+        .. "Icons supplied as loose files or in archives still work. Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "ssqnIconsEnabled", table = config }),
+})
+local ssqnGuessButton
+ssqnCategory:createOnOffButton({
+    label = "Guess icons for quests SSQN does not know",
+    description = "Quest mods that never added SSQN icons show SSQN's default icon. When this is on, the button below "
+        .. "goes through those quests and gives one of SSQN's own generic icons to a quest whose name plainly says "
+        .. "what it is about (Vampire, Bounty, Ring, Map, Letter...). Anything else keeps the default icon.",
+    variable = mwse.mcm.createTableVariable({ id = "ssqnGuessEnabled", table = config }),
+    callback = function()
+        if ssqnGuessButton then
+            pcall(function() if config.ssqnGuessEnabled then ssqnGuessButton:enable() else ssqnGuessButton:disable() end end)
+        end
+    end,
+})
+ssqnGuessButton = ssqnCategory:createButton({
+    buttonText = "Guess icons now",
+    label = "Quests without an SSQN icon",
+    description = "Goes through every quest SSQN has no icon for and saves the guesses; they are used from now on. "
+        .. "Run it again after adding quest mods.",
+    checkDisabled = function() return not config.ssqnGuessEnabled end,
+    callback = function()
+        local guessed, unlisted = require("mwpluginpatches.patches.ssqnIcons").generate()
+        tes3.messageBox("SSQN: %d of %d quests without an icon got a guessed icon. The rest keep the default.",
+            guessed, unlisted)
+    end,
 })
 
 local magicantCategory = performance:createCategory(string.format("Magican't: Menu Pause%s",
@@ -941,6 +937,17 @@ keepThisCategory:createYesNoButton({
         .. "own (the star and the mark key). Buying from a merchant is untouched, and so is dropping. Keep This's files "
         .. "are not edited. Off unless Keep This is installed. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "keepThisSaleEnabled", table = config }),
+})
+
+-- Shrines: cancel and blessing tooltips
+local shrineMenusCategory = interface:createCategory("Shrines: Cancel and Blessing Tooltips")
+shrineMenusCategory:createOnOffButton({
+    label = "Cancel and tooltips on every shrine's blessing box",
+    description = "Any shrine's \"What blessing do you ask for?\" box (shrines added by mods too) gets a Cancel "
+        .. "button when it has none, and hovering a blessing named after a spell shows what that spell does. "
+        .. "Cancel is only added to shrines built from the vanilla shrine script, so the shrine can be asked "
+        .. "again. No mod's files are edited. Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "shrineMenusEnabled", table = config }),
 })
 
 -- Mechanics Remastered and Improved Global Map Markers: world-map fast travel
