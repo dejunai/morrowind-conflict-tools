@@ -60,6 +60,8 @@ this rule were tested after release and are marked post-release.
   skipped most Bitter Coast mushroom lights once TLAD Lights raised them to 300, so picks dimmed nothing; any meshless
   light under 512 (the coast lights) counts now. The pairing line in the log is written once a session, not on every
   cell change.
+- mwpluginpatches `plantLights`: in a quiet cell, each plant's own light is 50% larger (three-quarters of the group
+  light's reach, floor 72; was half, floor 48). Busy cells still use the dimmed group lights, unchanged.
 - mwpluginpatches `textFixes`: typo fixes for a journal quest also reach the journal book. The journal shows the text
   the game stored when the entry was added, which never passes through `infoGetText`, so the fix is applied to the
   page text as it is shown (registered after MenuJournal's update, so Smart Journal's own handler still runs). Only the

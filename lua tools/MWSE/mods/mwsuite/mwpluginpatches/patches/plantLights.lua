@@ -24,7 +24,7 @@ this.RADIUS = 160
 this.MAX_LIGHT_RADIUS = 511   -- under the coast lights (512, 1024); lighting mods raise bc mushrooms' 256 to 300
 this.ACTIVATE_PRIORITY = 300                         -- before GH's activate (200), which blocks the event
 this.PLANT_LIMIT = 40     -- most lit plants in a cell for one light each (84% of cells in an 833-plugin load order)
-this.MIN_PLANT_RADIUS = 48
+this.MIN_PLANT_RADIUS = 72    -- was 48; each plant light is 1.5x its former reach
 
 local lightsOf = setmetatable({}, { __mode = "k" }) -- plant ref -> { light ref, ... } in the loaded cells
 local plantsOf = setmetatable({}, { __mode = "k" }) -- light ref -> { plant ref, ... }
@@ -76,7 +76,7 @@ function this.dim(light, why)
     end
 end
 
--- a plant's own light: the designers' light's colour, a share of its reach
+-- a plant's own light: the designers' light's colour, three-quarters of its reach (1.5x the former half)
 function this.plantLight(plant, light, on)
     if not on then
         if lit[plant] then
@@ -90,7 +90,7 @@ function this.plantLight(plant, light, on)
     local node = niPointLight.new()
     node.diffuse = src.diffuse
     node.ambient = src.ambient
-    node:setRadius(math.max(this.MIN_PLANT_RADIUS, (light.object.radius or 128) / 2))
+    node:setRadius(math.max(this.MIN_PLANT_RADIUS, (light.object.radius or 128) * 0.75))
     node.dimmer = baseDimmer[light] or 1
     plant:getOrCreateAttachedDynamicLight(node)
     lit[plant] = true
