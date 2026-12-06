@@ -64,6 +64,13 @@ this rule were tested after release and are marked post-release.
   findings: docs/dev/READ_BOOKS_PLAN.md.
 
 ### Changed
+- mwcriminal: a door is not night-locked if its owner NPC is dead, disabled or deleted, if a faction
+  owner has no living member in the loaded destination, or if an unowned door's destination household
+  is all dead. The rule is applied before Intruder's trespass check and before the fallback evening
+  rules, so a dead owner's shack is not locked when Intruder would match 'Shack'. A lock mwcriminal
+  placed is removed and the flag cleared; an ESP or script lock is left in place. Loaded cells are
+  also refreshed when an NPC dies (nothing per frame).
+
 - mwcriminal: the door and container Blacklist stops those objects being night-locked. It no longer skips crime
   or lockpicking when they are used, so an ESP or script lock stays locked and is not made legal to pick. Adding
   an entry removes a lock mwcriminal placed (`mwcriminalLocked`) and leaves any other lock in place; removing one

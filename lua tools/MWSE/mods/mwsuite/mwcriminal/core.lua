@@ -142,7 +142,9 @@ end
 
 function core.npcAlive(npc)
     local ref = tes3.getReference(npc.id)
-    return not (ref and ref.isDead == true)   -- an owner that can't be found is treated as alive
+    if not ref then return true end           -- an owner that can't be found is treated as alive
+    if ref.disabled or ref.deleted or ref.isDead == true then return false end
+    return true
 end
 
 -- a home whose household is all dead: no one is left to lock its door. Its references are only in memory while
@@ -325,12 +327,41 @@ function core.intruderTrespass(cell, hour)
     return ok and hit == true
 end
 
+
+-- true when no one is left who should keep this door night-locked: a dead, disabled or deleted
+-- NPC owner; a faction owner with no living member in a loaded destination; or, with no owner
+-- on the door, a destination whose household is all dead (core.householdDead).
+function core.nightLockOwnerGone(door)
+    local dest = door.destination and door.destination.cell
+    local owner = tes3.getOwner({ reference = door })
+    if owner and owner.objectType == tes3.objectType.npc then
+        return not core.npcAlive(owner)
+    end
+    if owner and owner.objectType == tes3.objectType.faction then
+        if not dest or not cellIsActive(dest) then return false end
+        local living, dead = 0, 0
+        for ref in dest:iterateReferences(tes3.objectType.npc) do
+            local fac = ref.object and ref.object.faction
+            if fac == owner then
+                if alive(ref) then living = living + 1
+                elseif ref.isDead == true then dead = dead + 1 end
+            end
+        end
+        return living == 0 and dead > 0
+    end
+    return dest ~= nil and core.householdDead(dest)
+end
+
 --[[ What the evening rule wants for a door into an interior:
     "open"   unlock any lock (dead owner, faction member)
     "unlock" remove mwcriminal's own lock
     "lock"   lock it if it isn't
     nil      not a door mwcriminal manages
     A blacklisted door is never night-locked (nil), so only a lock mwcriminal placed is removed.
+    If the owner NPC is dead, disabled or deleted, or a faction owner has no living member in the
+    loaded destination, or an unowned door's destination household is all dead, the door is not
+    night-locked (nil), so only a lock mwcriminal placed is removed; an ESP or script lock stays.
+    This is decided before Intruder's trespass check and before the fallback rules.
     With Intruder installed and useIntruderHours on, the door is locked exactly when entering its
     destination would be trespassing under Intruder's own check (core.intruderTrespass, which calls
     isMatchingCell and reads the live config from Intruder's detectSneak handler). mwcriminal's
@@ -345,6 +376,7 @@ function core.lockVerdict(door, hour)
     if door.object.script then return nil end             -- quest and lock-script doors keep their own logic
     if core.isLadderOrHatch(door) then return nil end     -- ladders and sewer hatches are never evening-locked
     if not (core.isOutside(src) or core.isPublic(src)) then return nil end   -- never lock the player in a home
+    if core.nightLockOwnerGone(door) then return nil end
     -- Intruder's hours switch: lock only when Intruder would call entering trespassing (not our name lists)
     if core.usingIntruderHours() then
         return core.intruderTrespass(dest, hour) and "lock" or nil

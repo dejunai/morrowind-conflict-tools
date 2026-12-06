@@ -387,6 +387,14 @@ local function applyEveningLocks()
     core.applyCellLocks(tes3.player.cell, hour)
 end
 
+-- a death in a loaded cell can leave a door we locked (the owner just died); refresh those cells
+local function onDeath(e)
+    if not config.enabled or not config.eveningLocks then return end
+    local ref = e and (e.reference or (e.mobile and e.mobile.reference))
+    if not ref or not ref.object or ref.object.objectType ~= tes3.objectType.npc then return end
+    core.refreshLoadedCellLocks()
+end
+
 -- when opening hours start or end while the player is standing in a street or hall
 local function onEveningTick()
     if not config.enabled or not config.eveningLocks or not tes3.worldController then return end
@@ -521,6 +529,7 @@ event.register(tes3.event.initialized, function()
     event.register(tes3.event.uiActivated, onBookMenu, { filter = "MenuScroll" })
     event.register(tes3.event.detectSneak, onDetectSneak, { priority = 2000 })
     event.register(tes3.event.cellChanged, onCellChanged)
+    event.register(tes3.event.death, onDeath)
     event.register(tes3.event.activationTargetChanged, onFactionTarget, { priority = 1000 })
     core.wrapIntruder()                       -- an answered knock makes the player a guest Intruder leaves alone
     local ok, interop = pcall(require, "Essential Indicators.interop")
