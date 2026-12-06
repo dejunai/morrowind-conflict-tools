@@ -1,9 +1,9 @@
 """Suite Lua metadata authors must be MW Conflict Tools Team.
 
 Covers MWSE *-metadata.toml [package] authors, MCM bylines for the suite mods,
-and header Author / By / Credit lines under lua tools/. Credits for third-party
-mods, and for the original standalone mods mwcompanionsneak and mweffectinspector,
-are left as those authors wrote them.
+header Author / By / Credit lines under lua tools/, and the mwcompanionsneak
+and mweffectinspector credit authors. Credits for third-party mods are left
+as those authors wrote them.
 """
 from __future__ import annotations
 
@@ -18,8 +18,6 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[1]
 LUA_TOOLS = ROOT / "lua tools"
 TEAM = "MW Conflict Tools Team"
-SELF_CREDIT_MODS = {"mwcompanionsneak", "mweffectinspector"}
-
 # Header / byline leftovers that are our metadata, not a ticket note or a third-party credit.
 BAD_HEADER = re.compile(
     r"(?im)"
@@ -75,11 +73,9 @@ def test_suite_lua_author_headers_and_bylines_are_the_team():
             if BAD_HEADER.search(line):
                 leftovers.append("%s:%d:%s" % (rel, i, line.strip()))
             m = CREDIT_ENTRY.search(line)
-            if m and m.group(1) not in SELF_CREDIT_MODS:
-                # Third-party credit authors are not required to be the team;
-                # our own leftover package-style authors= lines are already
-                # covered above. Skip author = "abot" and the like.
-                pass
+            if m and m.group(1) in ("mwcompanionsneak", "mweffectinspector"):
+                if m.group(2) != TEAM:
+                    leftovers.append("%s:%d:%s" % (rel, i, line.strip()))
             if re.search(r'(?m)^authors\s*=', line) and TEAM not in line:
                 leftovers.append("%s:%d:%s" % (rel, i, line.strip()))
     assert leftovers == []
@@ -89,8 +85,8 @@ def test_credits_pages_still_name_original_mod_authors():
     criminal = (LUA_TOOLS / "MWSE" / "mods" / "mwsuite" / "mwcriminal" / "mcm.lua").read_text(encoding="utf-8")
     console = (LUA_TOOLS / "MWSE" / "mods" / "mwsuite" / "mwconsole" / "mcm.lua").read_text(encoding="utf-8")
     companions = (LUA_TOOLS / "MWSE" / "mods" / "mwsuite" / "mwcompanions" / "mcm.lua").read_text(encoding="utf-8")
-    assert 'mod = "mwcompanionsneak", author = "dej (dejunai)"' in criminal
-    assert 'mod = "mweffectinspector", author = "dej (dejunai)"' in console
+    assert 'mod = "mwcompanionsneak", author = "%s"' % TEAM in criminal
+    assert 'mod = "mweffectinspector", author = "%s"' % TEAM in console
     assert 'author = "abot"' in companions
     assert 'author = "Merlord"' in criminal
     assert "is by %s." % TEAM in criminal

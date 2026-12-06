@@ -1,6 +1,5 @@
 """mwcriminal, mwconsole and mwcompanions credit the mods they borrow ideas from: a Credits page in each MCM
-(source mod, author and a link when the original has a public page). Self-credits (original standalone
-mods by dejunai) may have no link. Suite MCM bylines use MW Conflict Tools Team. Compatibility and interop alone are not credited."""
+(source mod, author and a link when the original has a public page). Self-credits (mwcompanionsneak, mweffectinspector) may have no link and use MW Conflict Tools Team. Compatibility and interop alone are not credited."""
 import re
 from pathlib import Path
 
@@ -55,7 +54,7 @@ def test_mcm_has_a_credits_page(mod):
             assert "interop" not in idea.lower()
         else:
             assert name in SELF
-            assert "dejunai" in author
+            assert author == "MW Conflict Tools Team"
     if linked:
         assert "createHyperlink" in mcm
     assert "by MW Conflict Tools Team" in mcm
@@ -64,7 +63,7 @@ def test_mcm_has_a_credits_page(mod):
 def test_self_credits_dej_confirmed():
     criminal = read(MODS / "mwcriminal" / "mcm.lua")
     console = read(MODS / "mwconsole" / "mcm.lua")
-    assert 'mod = "mwcompanionsneak"' in criminal and "dej (dejunai)" in criminal
-    assert 'mod = "mweffectinspector"' in console and "dej (dejunai)" in console
+    assert 'mod = "mwcompanionsneak"' in criminal and "MW Conflict Tools Team" in criminal
+    assert 'mod = "mweffectinspector"' in console and "MW Conflict Tools Team" in console
     assert "url =" not in re.search(r'\{ mod = "mwcompanionsneak".*?\}', criminal, re.S).group()
     assert "url =" not in re.search(r'\{ mod = "mweffectinspector".*?\}', console, re.S).group()

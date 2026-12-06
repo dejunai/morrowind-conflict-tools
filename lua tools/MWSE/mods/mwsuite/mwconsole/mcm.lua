@@ -329,7 +329,7 @@ function mcm.build(main)
         { mod = "Selection Details", author = "NullCascade",
           idea = "Details of the selected object (ID, source, mesh, textures, scripts, ownership, Lua data) shown beside the console.",
           url = "https://www.nexusmods.com/morrowind/mods/51095" },
-        { mod = "mweffectinspector", author = "dej (dejunai)",
+        { mod = "mweffectinspector", author = "MW Conflict Tools Team",
           idea = "The effect inspector (showeffects, cleareffects and the in-game window), now part of mwconsole." },
     }
     local credits = template:createPage({ label = "Credits" })

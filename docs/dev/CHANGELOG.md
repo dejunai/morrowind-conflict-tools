@@ -49,7 +49,7 @@ this rule were tested after release and are marked post-release.
   findings: docs/dev/READ_BOOKS_PLAN.md.
 
 ### Changed
-- Suite Lua metadata authors (MWSE *-metadata.toml package authors, MCM bylines for the suite mods, and header Author/By/Credit lines) are set to MW Conflict Tools Team.
+- Suite Lua metadata authors (MWSE *-metadata.toml package authors, MCM bylines for the suite mods, header Author/By/Credit lines, and the mwcompanionsneak and mweffectinspector credit authors) are set to MW Conflict Tools Team.
 - GUI: shows only current switch names (aliases hidden); switches graded easy / advanced / dev-only, sorted by grade, with Advanced and a nested Dev-only fold collapsed by default (--add-all-esp is easy); previews run in the window with a plain summary, next step, Show details and a Stop button; a toolbar of dry-run one-click jobs (Check Game, Plan Tidy, Preview Fixes and Patches, Preview Undo) plus a Make changes menu that asks first. (d8bbb00, e6e7168)
 - `--sort` runs `--fix --multipatch` after a reorder only when it changes a winner: two plugins that swapped places
   both change the same record (an object, a dialogue line, a cell's settings, one placed reference, land, a pathgrid)

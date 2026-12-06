@@ -207,7 +207,7 @@ local CREDITS = {
     { mod = "Door Locks (abotDoorLocks)", author = "abot",
       idea = "Homes lock by time of day, place, faction and owner while public places stay open; knocking on a locked door and someone answering it; opening doors with keys kept on a keyring.",
       url = "https://www.nexusmods.com/morrowind/mods/54754" },
-    { mod = "mwcompanionsneak", author = "dej (dejunai)",
+    { mod = "mwcompanionsneak", author = "MW Conflict Tools Team",
       idea = "Companion and creature sneak detection: followers, escorts and blacklisted actors never notice you sneaking (inspector, blacklist and settings), now part of mwcriminal." },
 }
 local credits = template:createPage({ label = "Credits" })
