@@ -19,7 +19,11 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.97-beta)
+## [Unreleased] (after v0.97.1-beta)
+
+## [0.97.1-beta] - 2026-12-05
+
+Tests: 3.15 2670 passed, 44 skipped; 3.9 2707 passed, 7 skipped; 3.14 2707 passed, 7 skipped (also in mwdialog_version.TESTED).
 
 ### Added
 - mwcompanions: "Show what companions wear in their inventory" (off by default). In Companion Share, worn items get the equipped frame your own inventory uses, and armor tooltips give the rating from the companion's Armor skill instead of yours.
