@@ -108,11 +108,17 @@ end
 
 -- The journal book shows the journal text the game stored when each entry was added, not the info's text, so
 -- infoGetText never reaches it: fixes for a journal quest are also applied to the journal's pages as they are
--- shown. Only the part that differs is replaced, and the topic links' marks (@ and #) may stand around words.
+-- shown. Only the part that differs is replaced, and a link's @ or #, or a wrap's space or newline, may stand
+-- around words.
 local journalFixes = {}     -- { pattern with two position captures around the wrong part, right part }
 
-local function loose(s)     -- s as a pattern, letting a link's @ or # stand between any two characters
-    return (s:gsub(".", function(c) return (c:gsub("%p", "%%%0")) .. "[@#]*" end))
+local function loose(s)     -- s as a pattern, letting @, #, or whitespace stand between any two characters
+    return (s:gsub(".", function(c)
+        if c:match("%s") then
+            return "%s*"
+        end
+        return (c:gsub("%p", "%%%0")) .. "[@#%s]*"
+    end))
 end
 
 function textFixes.journalPattern(wrong, right)
@@ -120,7 +126,7 @@ function textFixes.journalPattern(wrong, right)
     while p < #wrong and p < #right and wrong:byte(p + 1) == right:byte(p + 1) do p = p + 1 end
     local s = 0
     while s < #wrong - p and s < #right - p and wrong:byte(#wrong - s) == right:byte(#right - s) do s = s + 1 end
-    local pat = loose(wrong:sub(1, p)) .. "()" .. (wrong:sub(p + 1, #wrong - s):gsub("%p", "%%%0")) .. "()"
+    local pat = loose(wrong:sub(1, p)) .. "()" .. loose(wrong:sub(p + 1, #wrong - s)) .. "()"
         .. loose(wrong:sub(#wrong - s + 1))
     return { pat, right:sub(p + 1, #right - s) }
 end
@@ -138,17 +144,34 @@ function textFixes.fixJournalText(text)
 end
 
 local idPages, idHypertext
+local updating = false
 
 local function onJournalUpdate(e)
     local menu = e.source:getTopLevelMenu()
+    local changed = false
     for _, id in ipairs(idPages) do
         local page = menu:findChild(id)
         for _, el in ipairs(page and page.children or {}) do
             if el.id == idHypertext and el.text then
                 local fixed = textFixes.fixJournalText(el.text)
-                if fixed then el.text = fixed end
+                if fixed then
+                    el.text = fixed
+                    changed = true
+                end
             end
         end
+    end
+    -- Layout the pages only, not the journal menu, so vanilla and Smart Journal are not run again
+    -- (their update would restore the stored typo). The re-entry guard covers a nested update.
+    if changed and not updating then
+        updating = true
+        for _, id in ipairs(idPages) do
+            local page = menu:findChild(id)
+            if page and page.updateLayout then
+                page:updateLayout()
+            end
+        end
+        updating = false
     end
 end
 
@@ -179,10 +202,11 @@ function textFixes.init()
     event.register("infoGetText", textFixes.onInfoGetText)
     idPages = { tes3ui.registerID("MenuBook_page_1"), tes3ui.registerID("MenuBook_page_2") }
     idHypertext = tes3ui.registerID("MenuBook_hypertext")
-    if buildJournalFixes() > 0 then
+    local j = buildJournalFixes()
+    if j > 0 then
         event.register("uiActivated", onJournalMenu, { filter = "MenuJournal" })
     end
-    logInfo("[mwpluginpatches] typo fixes: %d loaded (typos.txt, and yours in MWSE\\config\\mwpluginpatches_typos.txt)", n)
+    logInfo("[mwpluginpatches] typo fixes: %d loaded (typos.txt, and yours in MWSE\\config\\mwpluginpatches_typos.txt), %d for the journal book", n, j)
     return true
 end
 

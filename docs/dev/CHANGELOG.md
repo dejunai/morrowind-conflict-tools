@@ -90,6 +90,10 @@ this rule were tested after release and are marked post-release.
   `sync.py` still uses it.
 
 ### Fixed
+- mwpluginpatches `textFixes`: typo fixes for a journal quest still reach the journal book when a page wraps
+  the line (a newline after "fried," or inside "Sky-Crest"), and the page is laid out after the text is
+  changed so the new wording is drawn. Smart Journal's own handler still runs first. The start-up log names
+  how many of those journal-book fixes were built.
 - mwpluginpatches `jiubJoinedNote`: once Jiub joins (quest still at 1), a dated journal note is always written,
   and stage 1's "I should talk to him" text is rewritten to the same wording (the rumor line changes too).
   Re-entering stage 1 did not add an entry, and the once-per-save flag was set anyway, so the quest stayed on

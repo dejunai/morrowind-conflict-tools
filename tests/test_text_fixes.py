@@ -12,6 +12,7 @@ MOD = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite", "mwpluginpatche
 
 SCRIPT = r"""
 local handlers, logged = {}, {}
+package.loaded["suitelog"] = { info = function(fmt, ...) logged[#logged + 1] = string.format(fmt, ...) end }
 event = { register = function(n, f) handlers[n] = f end }
 mwse = { log = function(fmt, ...) logged[#logged + 1] = string.format(fmt, ...) end }
 package.loaded["mwpluginpatches.config"] = {}
@@ -55,17 +56,51 @@ assert(get("My Mod.esp", "Greeting 5", "I saw teh guard.") == "I saw the guard."
 assert(#logged == 1 and logged[1]:find("left out", 1, true), "an unreadable line is logged")
 
 -- the journal book shows the text stored when the entry was added: its pages are fixed as they are shown,
--- with the topic link's marks kept
+-- with the topic link's marks kept, including when a wrap puts a newline in the line
 T.init()
+local saw
+for i = 1, #logged do
+  if logged[i]:find("%d for the journal book") and logged[i]:find(", 1 for the journal book", 1, true) then
+    saw = logged[i]
+  end
+end
+assert(saw, table.concat(logged, "\n"))
 assert(T.fixJournalText("to find his fried, @Sky-Crest#, who") == "to find his friend, @Sky-Crest#, who")
 assert(T.fixJournalText("to find his friend, @Sky-Crest#, who") == nil, "already right")
+assert(T.fixJournalText("to find his fried,\nSky-Crest, who") == "to find his friend,\nSky-Crest, who", "wrap after the comma")
+assert(T.fixJournalText("to find his fried, Sky-\nCrest, who") == "to find his friend, Sky-\nCrest, who", "wrap in Sky-Crest")
+assert(T.fixJournalText("to find his friend,\n@Sky-Crest#, who") == nil, "already right, wrapped")
+local layouts = 0
 local hyper = { id = "MenuBook_hypertext", text = "asked me to find his fried, @Sky-Crest#, who may" }
-local page = { children = { hyper } }
+local page = { children = { hyper }, updateLayout = function() layouts = layouts + 1 end }
 local menu = { findChild = function(_, id) return id == "MenuBook_page_1" and page or nil end }
 local after
 handlers.uiActivated({ newlyCreated = true, element = { registerAfter = function(_, n, f) after = f end } })
 after({ source = { getTopLevelMenu = function() return menu end } })
 assert(hyper.text == "asked me to find his friend, @Sky-Crest#, who may", hyper.text)
+assert(layouts == 1, "the page is laid out once after the text is fixed")
+
+-- already-correct page text is left alone, and is not laid out again
+local layouts2 = 0
+local hyper2 = { id = "MenuBook_hypertext", text = "asked me to find his friend, @Sky-Crest#, who may" }
+local page2 = { children = { hyper2 }, updateLayout = function() layouts2 = layouts2 + 1 end }
+local menu2 = { findChild = function(_, id) return id == "MenuBook_page_1" and page2 or nil end }
+after({ source = { getTopLevelMenu = function() return menu2 end } })
+assert(layouts2 == 0)
+
+-- a nested update from the page layout must not loop, and a wrapped line is still fixed
+local layouts3 = 0
+local hyper3 = { id = "MenuBook_hypertext", text = "asked me to find his fried, Sky-\nCrest, who may" }
+local page3, menu3
+page3 = { children = { hyper3 }, updateLayout = function()
+  layouts3 = layouts3 + 1
+  if layouts3 > 8 then error("layout loop") end
+  after({ source = { getTopLevelMenu = function() return menu3 end } })
+end }
+menu3 = { findChild = function(_, id) return id == "MenuBook_page_1" and page3 or nil end }
+after({ source = { getTopLevelMenu = function() return menu3 end } })
+assert(hyper3.text == "asked me to find his friend, Sky-\nCrest, who may", hyper3.text)
+assert(layouts3 == 1, tostring(layouts3))
 print("OK")
 """
 
