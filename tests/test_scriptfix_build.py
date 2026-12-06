@@ -107,9 +107,8 @@ def test_patch_built_gated_slotted_and_undone(game):
     assert not (data / SF.OLD_NAME).exists() and not (data / "MWSE" / "config" / SF.OLD_DATA).exists()
     patch = game / "Data Files" / SF.SCRIPTFIX_NAME
     got = scripts_in(patch)
-    assert set(got) == {"loopscript", "shotscript", "cratescript", "openscript"}  # StaleScript failed the gate; OkIfScript needs no change
-    assert got["openscript"].split("\r\n")[2] == "if ( done == 0 )"
-    assert "elseif ( done == 1 )" in got["openscript"]
+    assert set(got) == {"loopscript", "shotscript", "cratescript"}  # StaleScript failed the gate; OkIfScript needs no change
+    # OpenScript: elseif_open is disabled; the cases below are in test_open_elseif_chain_is_rewritten
     assert '\tAddItem "bread" 3 ; restock' in got["cratescript"] and '"NV_Crate"' not in got["cratescript"]
     assert "if ( mwsfOn1 == 0 )" in got["loopscript"]
     assert "set mwsfT1 to ( 2.0000 - GetSecondsPassed )" in got["shotscript"]
@@ -121,12 +120,24 @@ def test_patch_built_gated_slotted_and_undone(game):
     assert data["scripts"]["loopscript"]["repairs"] == ["loop: hum"]               # shown in its MCM page
     assert data["scripts"]["shotscript"]["repairs"] == ["one-shot: bell"]
     assert data["scripts"]["cratescript"]["repairs"] == ["AddItem/RemoveItem on its own object made implicit (1)"]
-    assert data["scripts"]["openscript"]["repairs"] == ["'elseif' opening a chain made 'if' (1)"]
     # a second build reads the originals, not its own patch, and gives the same scripts
     assert SF.run_scriptfix(args_for(game), plugins_of(game) + [(SF.SCRIPTFIX_NAME, str(patch))], []) == 0
     assert scripts_in(patch) == got
     SF.undo(args_for(game))
     assert not patch.exists() and m.read_load_order(args_for(game)) == ["Morrowind.esm", "mwdialog_check Multipatch.esp"]
+
+
+@pytest.mark.skip(reason="elseif_open is disabled pending in-game testing")
+def test_open_elseif_chain_is_rewritten(game):
+    """OpenScript is patched: the opening elseif becomes if; later elseifs stay; listed in the helper data."""
+    assert SF.run_scriptfix(args_for(game), plugins_of(game), []) == 0
+    patch = game / "Data Files" / SF.SCRIPTFIX_NAME
+    got = scripts_in(patch)
+    assert "openscript" in got
+    assert got["openscript"].split("\r\n")[2] == "if ( done == 0 )"
+    assert "elseif ( done == 1 )" in got["openscript"]
+    data = json.loads((game / "Data Files" / "MWSE" / "config" / SF.DATA_JSON).read_text(encoding="utf-8"))
+    assert data["scripts"]["openscript"]["repairs"] == ["'elseif' opening a chain made 'if' (1)"]
 
 
 def test_dry_run_installs_nothing(game):

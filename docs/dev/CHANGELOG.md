@@ -21,6 +21,11 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.98-beta)
 
+### Changed
+- `--scriptfix` `elseif_open` is present but disabled pending in-game testing. The rule (a conditional chain that
+  opens with `elseif` rewritten to `if`) remains in `mwdialog_scriptfix.py` and can be re-enabled by uncommenting
+  it. Nothing is patched by this rule until then.
+
 ## [0.98-beta] - 2026-12-06
 
 Tests: 3.15 2858 passed, 43 skipped; 3.9 2895 passed, 6 skipped; 3.14 2895 passed, 6 skipped (also in mwdialog_version.TESTED).

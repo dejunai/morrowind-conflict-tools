@@ -1,7 +1,8 @@
 """mwdialog_scriptfix.py - --scriptfix (was --soundfix, still accepted): scripts rewritten and recompiled with
 MWRecompile into 'mwdialog_check - MWScriptFix.esp' (was MWSoundFix.esp; the old file is removed on the next build).
 Three rules: sound loops (below); AddItem/RemoveItem lines that name the script's own object (self_target); and a
-conditional chain that opens with elseif, which becomes if (elseif_open). The Construction Set and MWRecompile
+conditional chain that opens with elseif, which becomes if (elseif_open; present but disabled pending in-game
+testing -- uncomment the rule's call in build() and its helpers to re-enable it). The Construction Set and MWRecompile
 compile an unmatched elseif as a statement that still uses the elseif opcode, so the first branch never runs.
 The MWSF_Epoch global and the mwsf* locals keep their names: saved games hold their values.
 
@@ -375,47 +376,48 @@ def self_target(text, own):
     return nl.join(out), n
 
 
-ELSEIF_RE = re.compile(r"^(\s*)elseif\b", re.I)
-
-
-def _kw(code):
-    """The leading keyword of a script line (letters only: 'elseif(' and 'ElseIf' are 'elseif'), or ''."""
-    w = (code or "").strip().split(None, 1)
-    return re.match(r"[a-z]*", w[0].lower()).group(0) if w else ""
-
-
-def elseif_open(text):
-    """(new text, count): each 'elseif' that opens a conditional chain (no 'if' still open at that nesting
-    level) becomes 'if'. A chain that is never closed is left as it is. Indent, the rest of the line and the
-    line ending are kept."""
-    nl = "\r\n" if "\r\n" in text else "\n"
-    lines = text.split(nl)
-    out, n, stack, opened = [], 0, [], set()
-    for ln in lines:
-        kw = _kw(split_comment(ln)[0])
-        if kw == "if":
-            stack.append("if")
-        elif kw == "while":
-            stack.append("while")
-        elif kw == "elseif":
-            if not stack or stack[-1] != "if":
-                out.append(ELSEIF_RE.sub(r"\1if", ln, count=1))
-                n += 1
-                opened.add(len(stack))
-                stack.append("if")
-                continue
-        elif kw == "endif":
-            if stack and stack[-1] == "if":
-                opened.discard(len(stack) - 1)
-                stack.pop()
-        elif kw == "endwhile":
-            if stack and stack[-1] == "while":
-                stack.pop()
-        out.append(ln)
-    if opened:
-        return text, 0
-    return nl.join(out), n
-
+# elseif_open is disabled pending in-game testing. Uncomment this block and the call in build() to re-enable it.
+# ELSEIF_RE = re.compile(r"^(\s*)elseif\b", re.I)
+#
+#
+# def _kw(code):
+#     """The leading keyword of a script line (letters only: 'elseif(' and 'ElseIf' are 'elseif'), or ''."""
+#     w = (code or "").strip().split(None, 1)
+#     return re.match(r"[a-z]*", w[0].lower()).group(0) if w else ""
+#
+#
+# def elseif_open(text):
+#     """(new text, count): each 'elseif' that opens a conditional chain (no 'if' still open at that nesting
+#     level) becomes 'if'. A chain that is never closed is left as it is. Indent, the rest of the line and the
+#     line ending are kept."""
+#     nl = "\r\n" if "\r\n" in text else "\n"
+#     lines = text.split(nl)
+#     out, n, stack, opened = [], 0, [], set()
+#     for ln in lines:
+#         kw = _kw(split_comment(ln)[0])
+#         if kw == "if":
+#             stack.append("if")
+#         elif kw == "while":
+#             stack.append("while")
+#         elif kw == "elseif":
+#             if not stack or stack[-1] != "if":
+#                 out.append(ELSEIF_RE.sub(r"\1if", ln, count=1))
+#                 n += 1
+#                 opened.add(len(stack))
+#                 stack.append("if")
+#                 continue
+#         elif kw == "endif":
+#             if stack and stack[-1] == "if":
+#                 opened.discard(len(stack) - 1)
+#                 stack.pop()
+#         elif kw == "endwhile":
+#             if stack and stack[-1] == "while":
+#                 stack.pop()
+#         out.append(ln)
+#     if opened:
+#         return text, 0
+#     return nl.join(out), n
+#
 
 def script_owners(plugins):
     """{script id lower: {object ids lower}}: each object's last SCRI in load order, our patch left out. A script
@@ -615,9 +617,10 @@ def build(args, plugins, bsas, exe):
             new, n = self_target(new, next(iter(own)))
             if n:
                 selfref[sid] = n
-        new, n_el = elseif_open(new)
-        if n_el:
-            elseif_fixed[sid] = n_el
+        # elseif_open is disabled pending in-game testing; uncomment the next three lines to re-enable it.
+        # new, n_el = elseif_open(new)
+        # if n_el:
+        #     elseif_fixed[sid] = n_el
         if groups or selfref.get(sid) or elseif_fixed.get(sid):
             plans[sid] = (owner, raw, new, groups)
     if not plans:

@@ -1,7 +1,10 @@
 """A scriptfix chain that opens with elseif becomes if (mwdialog_scriptfix.elseif_open). The Construction Set
 and MWRecompile compile an unmatched elseif as a statement that still uses the elseif opcode, so the first
 branch never runs. Bytecode below is synthetic (captured from MWRecompile on a tiny plugin), not game data."""
+import pytest
 import mwdialog_scriptfix as SF
+
+pytestmark = pytest.mark.skip(reason="elseif_open is disabled pending in-game testing")
 
 OPEN = (
     "Begin ArranLike\r\n"
