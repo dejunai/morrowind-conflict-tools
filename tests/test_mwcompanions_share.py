@@ -37,17 +37,17 @@ local cuirass = { objectType = "armo", worn = true,
   calculateArmorRating = function(_, mob) return 41 * mob.skill / 30 end }
 local spare = { objectType = "armo", worn = false, calculateArmorRating = cuirass.calculateArmorRating }
 local ring = { objectType = "clot", worn = true, enchantment = {} }
-assert(tile(cuirass).contentPath == "MWSE\\mods\\mwsuite\\mwcompanions\\textures\\menu_icon_equip_gold.dds", "worn cuirass framed")
+assert(tile(cuirass).contentPath == "Textures\\mwsuite\\menu_icon_equip_gold.dds", "worn cuirass framed")
 helpAfter()
 assert(label.text == "Armor Rating: 20", label.text)
 assert(tile(spare).contentPath == "Textures\\menu_icon_none.tga", "spare cuirass not framed")
-assert(tile(ring).contentPath == "MWSE\\mods\\mwsuite\\mwcompanions\\textures\\menu_icon_magic_equip_gold.dds", "enchanted and worn")
+assert(tile(ring).contentPath == "Textures\\mwsuite\\menu_icon_magic_equip_gold.dds", "enchanted and worn")
 pick = 1
 assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.tga", "pickpocketing: nothing")
 pick = 0 jiub.mobile.isDead = true
 assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.tga", "a corpse: nothing")
 jiub.mobile.isDead = nil viaActor = true
-assert(tile(cuirass).contentPath == "MWSE\\mods\\mwsuite\\mwcompanions\\textures\\menu_icon_equip_gold.dds", "owner found through MenuContents_Actor")
+assert(tile(cuirass).contentPath == "Textures\\mwsuite\\menu_icon_equip_gold.dds", "owner found through MenuContents_Actor")
 viaActor = false cfg.shareEquipped = false
 assert(tile(cuirass).contentPath == "Textures\\menu_icon_none.tga", "off")
 print("ok")
@@ -61,11 +61,13 @@ def test_share_frames_worn_items_and_rates_armor_by_the_companion():
 
 def test_share_does_not_load_the_vanilla_equip_texture_name():
     text = open(os.path.join(MOD, "share.lua"), encoding="utf-8").read()
-    # Lua source would write the game path as Textures\\name (two backslashes); the comment may mention it once
-    assert 'local EQUIP = "Textures\\' not in text
-    assert 'local MAGIC_EQUIP = "Textures\\' not in text
-    assert "menu_icon_equip_gold.dds" in text
-    gold = os.path.join(MOD, "textures", "menu_icon_equip_gold.dds")
-    magic = os.path.join(MOD, "textures", "menu_icon_magic_equip_gold.dds")
+    # Lua source writes game paths as Textures\\name (two backslashes); the comment may mention the old name once
+    assert r"Textures\\menu_icon_equip." not in text
+    assert r"Textures\\menu_icon_magic_equip." not in text
+    assert r"MWSE\\mods\\mwsuite\\mwcompanions\\textures\\" not in text
+    assert r"Textures\\mwsuite\\menu_icon_equip_gold.dds" in text
+    tex = os.path.join(ROOT, "lua tools", "Textures", "mwsuite")
+    gold = os.path.join(tex, "menu_icon_equip_gold.dds")
+    magic = os.path.join(tex, "menu_icon_magic_equip_gold.dds")
     assert os.path.isfile(gold) and os.path.getsize(gold) == 2176
     assert os.path.isfile(magic) and os.path.getsize(magic) == 4224

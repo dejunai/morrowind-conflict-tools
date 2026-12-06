@@ -191,6 +191,7 @@ Tests: 3.15 2677 passed, 44 skipped; 3.9 2714 passed, 7 skipped; 3.14 2714 passe
   anything else outside it, or a second notes file.
 
 ### Fixed
+- mwcompanions share: the gold frames are loaded from `Textures\\mwsuite\\` (the path the engine uses for UI images), not from under `MWSE\\mods`. `--play` already copied the files there, but `contentPath` would not load them, so companion tiles stayed on the grey frame.
 - mwcompanions share: worn items use unique copies of the vanilla gold frames (`menu_icon_equip_gold.dds`), not the game path `Textures\\menu_icon_equip.tga`. That name still resolved to Kezyma's UI Remastered grey `.dds` and replaced the player's gold BSA frame in the shared texture cache.
 - mwcompanions: a companion collapses only on a hit that would kill it. A magic hit used to collapse any companion under half health, however small: Jiub, saved at 23.7/48, was knocked out by the first tick of an effect after a load, and getting up at 40% health put him under half again, so he never stayed up. mwsuite.log now has a line for each collapse (hit, attacker, health) and each recovery.
 - mwcompanions share: the companion is also found through the menu's actor (`MenuContents_Actor`); with debug logging on, each opening logs the owner found and the first tile's frame.

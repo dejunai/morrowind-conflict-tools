@@ -8,10 +8,12 @@ local config = require("mwcompanions.config")
 
 local this = {}
 
--- unique names: Textures\menu_icon_equip.tga still resolves to Kezyma's loose grey .dds and
--- replaces the player's gold BSA frame in the shared texture cache
-local EQUIP = "MWSE\\mods\\mwsuite\\mwcompanions\\textures\\menu_icon_equip_gold.dds"
-local MAGIC_EQUIP = "MWSE\\mods\\mwsuite\\mwcompanions\\textures\\menu_icon_magic_equip_gold.dds"
+-- unique names under Textures\mwsuite, the path the engine uses for UI images (MWSE's own
+-- MCM icons live in Textures\mwse). A file under MWSE\mods is deployed, but contentPath
+-- does not load it. Textures\menu_icon_equip.tga still resolves to Kezyma's loose grey .dds
+-- and replaces the player's gold BSA frame in the shared texture cache.
+local EQUIP = "Textures\\mwsuite\\menu_icon_equip_gold.dds"
+local MAGIC_EQUIP = "Textures\\mwsuite\\menu_icon_magic_equip_gold.dds"
 
 -- the share's owner objects are looked up once per opening, not once per tile (a bag has hundreds): the menu and the
 -- NPC found for it. Only a found owner is kept, so a menu whose properties are not set yet is asked again, and
