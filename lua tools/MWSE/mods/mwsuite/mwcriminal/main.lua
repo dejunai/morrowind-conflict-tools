@@ -321,6 +321,7 @@ local function onActivate(e)
     if config.sneakToSteal and not core.meansToSteal() and core.isOwned(ref) then return false end
 end
 
+-- Take tint restored as before 0.97.1 (acea1de).
 local function onBookMenu(e)
     if not ownedBookOpen then return end
     ownedBookOpen = false
