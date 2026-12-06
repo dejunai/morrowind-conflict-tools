@@ -409,7 +409,7 @@ def test_list_pages_are_added_by_their_mods():
                              ("mwcollide", "mwcollide_data", "Doubled Objects List"),
                              ("mwperformers", "mwperformers_data", "Listed Performers"),
                              ("mwstranded", "mwstranded_data", "Listed Objects"),
-                             ("mwconditionals", "mwconditionals_data", "Conditionals")):
+                             ("mwscriptfix", "mwconditionals_data", "Conditionals")):
         with open(os.path.join(SUITE, leaf, "main.lua"), encoding="utf-8") as f:
             src = f.read()
         assert 'pcall(require, "suitelistpages")' in src, leaf

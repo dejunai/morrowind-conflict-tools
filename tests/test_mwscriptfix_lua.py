@@ -2,7 +2,8 @@
 becomes active again (skipping a reference with no script context yet), and stays idle without the patch.
 A player-targeted loop (a repair that says "on player") keeps its flag if that loop is already playing, and on
 load a playing player-targeted loop is stopped before the epoch bump.
-Its MCM lists repaired scripts 100 per page, with Previous/Next and a Page X of Y label.
+Its MCM lists repaired scripts 100 per page, with Previous/Next and a Page X of Y label, and a
+Conditionals tab for the --scriptfix conditionals report.
 Plugin names are MCM Category headers (headerColor + font 1); sound lines are Info text indented by a left border,
 with an ASCII bullet (no UTF-8 no-break spaces: the game's fonts draw their lead byte as a letter)."""
 import os
@@ -16,9 +17,15 @@ MAIN = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite", "mwscriptfix",
 pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
 
 PAGING = r"""
+package.path = "SUITE/?.lua;" .. package.path
 event = { register = function() end }
-mwse = { log = function() end, mcm = { createTemplate = function() return { createPage = function() end, register = function() end } end },
-         loadConfig = function() return nil end }
+mwse = { log = function() end, Logger = { new = function() return false end },
+  mcm = { createTemplate = function() return {
+    createPage = function()
+      return { createInfo = function() end, createButton = function() end,
+        createCategory = function() return {} end }
+    end, register = function() end } end },
+  loadConfig = function() return nil end }
 tes3 = { event = setmetatable({}, { __index = function(_, k) return k end }), findGlobal = function() return nil end }
 local m = assert(loadfile("MAIN"))()
 assert(m.PAGE_SIZE == 100)
@@ -43,9 +50,15 @@ print("ok")
 
 # formatPageText / pageGroups: headers, ASCII bullet (the indent is a label border), blank line between mods, (cont.)
 FORMATTING = r"""
+package.path = "SUITE/?.lua;" .. package.path
 event = { register = function() end }
-mwse = { log = function() end, mcm = { createTemplate = function() return { createPage = function() end, register = function() end } end },
-         loadConfig = function() return nil end }
+mwse = { log = function() end, Logger = { new = function() return false end },
+  mcm = { createTemplate = function() return {
+    createPage = function()
+      return { createInfo = function() end, createButton = function() end,
+        createCategory = function() return {} end }
+    end, register = function() end } end },
+  loadConfig = function() return nil end }
 tes3 = { event = setmetatable({}, { __index = function(_, k) return k end }), findGlobal = function() return nil end }
 local m = assert(loadfile("MAIN"))()
 local data = { scripts = {
@@ -97,6 +110,7 @@ print("ok")
 """
 
 HELPER = r"""
+package.path = "SUITE/?.lua;" .. package.path
 local handlers, logs = {}, {}
 event = { register = function(name, fn) handlers[name] = fn end }
 local infos, buttons, hosts = {}, {}, {}
@@ -174,7 +188,8 @@ local page = {
 mwse = { log = function(f, ...) logs[#logs + 1] = string.format(f, ...) end,
   Logger = { new = function() return { outputFile = true, info = function(_, ...) mwse.log(...) end } end },
          mcm = { createTemplate = function() return { createPage = function() return page end, register = function() end } end },
-         loadConfig = function()
+         loadConfig = function(name)
+           if name == "mwconditionals_data" then return nil end
            local scripts = SCRIPTS
            if not scripts then
              scripts = { loopscript = { owner = "B.esp", loopFlags = { "mwsfOn1" }, repairs = { "loop: hum" } },
@@ -211,7 +226,8 @@ end
 
 def run_lua(body, tmp_path, extras=""):
     f = tmp_path / "t.lua"
-    f.write_text(extras + "\n" + body.replace("MAIN", MAIN), encoding="utf-8")
+    suite = os.path.dirname(os.path.dirname(MAIN)).replace("\\", "/")
+    f.write_text(extras + "\n" + body.replace("MAIN", MAIN).replace("SUITE", suite), encoding="utf-8")
     r = subprocess.run([LUAJIT, str(f)], capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.strip().endswith("ok"), r.stderr + r.stdout
     return r.stdout

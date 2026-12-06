@@ -1,7 +1,8 @@
-"""mwsuite's Conditionals MCM page: the report --scriptfix (and --fix) writes to mwconditionals_data.json.
-A Conditionals page with Fixed, Reported and Left as is sections, 100 scripts to a page (headers do not count),
-each row 'ScriptId (Plugin.esp)  -  line N: why' (or 'lines 12, 40'), listed by entry and not grouped by plugin.
-The file is read only when the page is opened. If it is missing, the page says to run conflict-tools --fix.
+"""mwscriptfix's Conditionals tab: the report --scriptfix (and --fix) writes to mwconditionals_data.json.
+The third tab in Script Fixes (after Sound Fix and Recursion Loop: Add/Remove Item), with Fixed, Reported
+and Left as is sections, 100 scripts to a page (headers do not count), each row
+'ScriptId (Plugin.esp)  -  line N: why' (or 'lines 12, 40'), listed by entry and not grouped by plugin.
+The file is read only when the tab is opened. If it is missing, the tab says to run conflict-tools --fix.
 An older file with no reported list is treated as an empty Reported section.
 Every string is ASCII: no no-break spaces. test_mwsuite_ui_strings_are_ascii covers the whole suite."""
 import os
@@ -12,7 +13,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LUAJIT = os.environ.get("MWMANAGER_LUAJIT", os.path.join(ROOT, "tools", "luajit", "luajit.exe"))
 SUITE = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite")
-MAIN = os.path.join(SUITE, "mwconditionals", "main.lua")
+MAIN = os.path.join(SUITE, "mwscriptfix", "main.lua")
 need_lua = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
 
 # why texts as --scriptfix writes them (mwdialog_scriptfix.COND_WHY)
@@ -141,15 +142,19 @@ mwse = { log = function() end,
     function t:register() registered = self.name or true; _register(self) end
     return t
   end } }
-tes3 = { event = setmetatable({}, { __index = function(_, k) return k end }), palette = { headerColor = "hc" } }
+tes3 = { event = setmetatable({}, { __index = function(_, k) return k end }), palette = { headerColor = "hc" },
+  findGlobal = function() return nil end }
 tes3ui = { getPalette = function(p) return p end }
 assert(loadfile("MAIN"))()
 local readsAtLoad = reads
 handlers.modConfigReady()
-assert(registered == "Conditionals", tostring(registered))
+assert(registered == "mwscriptfix", tostring(registered))
 assert(reads == readsAtLoad, "building the menu does not read the file")
-local p = pages[1]
+local p
+for _, q in ipairs(pages) do if q.label == "Conditionals" then p = q end end
+assert(p, "no Conditionals tab")
 assert(p.label == "Conditionals", p.label)
+assert(#pages >= 3 and pages[3] == p, "Conditionals is the third tab")
 """
 
 
@@ -171,16 +176,16 @@ event = { register = function() end }
 tes3 = { event = { modConfigReady = "modConfigReady" } }
 mwse = {}
 local M = assert(loadfile("MAIN"))()
-assert(M.formatLines({ 32 }) == "line 32")
-assert(M.formatLines({ 12, 40 }) == "lines 12, 40")
-assert(M.formatLines({ 189, 191, 193, 195, 197, 199, 201, 203, 205, 207 })
+assert(M.formatConditionalLines({ 32 }) == "line 32")
+assert(M.formatConditionalLines({ 12, 40 }) == "lines 12, 40")
+assert(M.formatConditionalLines({ 189, 191, 193, 195, 197, 199, 201, 203, 205, 207 })
   == "lines 189, 191, 193, 195, 197, 199, 201, 203, 205, 207")
-assert(M.formatLines({}) == "line ?")
-local row = M.formatRow({ script = "ArranVoScript", plugin = "MCA_voiceovers.ESP", lines = { 32 },
+assert(M.formatConditionalLines({}) == "line ?")
+local row = M.formatConditionalRow({ script = "ArranVoScript", plugin = "MCA_voiceovers.ESP", lines = { 32 },
   why = "an elseif opens the conditional (no if before it): made if" })
 assert(row == "ArranVoScript (MCA_voiceovers.ESP)  -  line 32: an elseif opens the conditional (no if before it): made if", row)
 assert(row:find("  -  ", 1, true) and not row:find("[\128-\255]"), "two ASCII spaces around the dash")
-local multi = M.formatRow({ script = "HentusTravel", plugin = "Morrowind.esm", lines = { 47, 53 }, why = "left as is" })
+local multi = M.formatConditionalRow({ script = "HentusTravel", plugin = "Morrowind.esm", lines = { 47, 53 }, why = "left as is" })
 assert(multi == "HentusTravel (Morrowind.esm)  -  lines 47, 53: left as is", multi)
 -- same plugin twice stays in file order; sections are Fixed, Reported, Left as is, not grouped by plugin
 local data = { fixed = { { script = "Zebra", plugin = "Bards of Bardenfell.esp", lines = { 1 }, why = "made if" } },
@@ -190,14 +195,14 @@ local data = { fixed = { { script = "Zebra", plugin = "Bards of Bardenfell.esp",
     { script = "VD_TappiusBard_script", plugin = "Bards of Bardenfell.esp", lines = { 117 }, why = "reported only" },
   },
   left = { { script = "OddScript", plugin = "Other.esp", lines = { 10 }, why = "did not recompile" } } }
-local e = M.collectEntries(data)
+local e = M.collectConditionalEntries(data)
 assert(#e == 5 and e[1].group == "Fixed" and e[2].group == "Reported" and e[5].group == "Left as is")
 assert(e[1].line:find("Zebra %(Bards of Bardenfell%.esp%)", 1))
 assert(e[2].line:find("VD_SoldBard_script", 1, true) and e[3].line:find("Alpha %(Other%.esp%)", 1)
   and e[4].line:find("VD_TappiusBard_script", 1, true), "not grouped by plugin")
 assert(e[5].line:find("OddScript %(Other%.esp%)", 1))
 -- an older file with no reported key: empty Reported, left stays under Left as is
-local old = M.collectEntries({ fixed = { { script = "A", plugin = "A.esp", lines = { 1 }, why = "x" } },
+local old = M.collectConditionalEntries({ fixed = { { script = "A", plugin = "A.esp", lines = { 1 }, why = "x" } },
   left = { { script = "B", plugin = "B.esp", lines = { 2 }, why = "y" } } })
 assert(#old == 2 and old[1].group == "Fixed" and old[2].group == "Left as is")
 print("ok")
@@ -290,7 +295,7 @@ DATA = { version = 1, generated = "now", counts = { fixed = 0, reported = 0, lef
   fixed = {}, reported = {}, left = {} }
 STAMP = 2
 p.cats[1]:postCreate()
-assert(p.infos[1].elements.info.text == "mwconditionals_data.json lists no scripts: nothing was fixed or left as is.",
+assert(p.infos[1].elements.info.text == "mwconditionals_data.json lists no scripts: nothing was fixed, reported or left as is.",
   p.infos[1].elements.info.text)
 assert(p.infos[2].elements.info.text == "" and #p.cats[1].components == 0)
 print("ok")
@@ -346,10 +351,12 @@ def test_page_is_registered_with_suitelistpages():
     assert 'pcall(require, "suitelistpages")' in src
     assert 'configName = "mwconditionals_data"' in src
     assert 'label = "Conditionals"' in src
-    assert 'name = "Conditionals"' in src
+    assert 'name = "mwscriptfix"' in src
     assert src.index("createListPage") < src.rindex("template:register()")
-    assert "entries = collectEntries" in src
+    assert "entries = collectConditionalEntries" in src
     assert 'add("Reported", data.reported)' in src
+    assert src.index('label = "Sound Fix"') < src.index('label = "Conditionals"')
+    assert "addConditionalsPage(template)" in src
     raw = open(MAIN, "rb").read()
     assert not raw.startswith(b"\xef\xbb\xbf") and b"\r\n" not in raw
     raw.decode("utf-8")

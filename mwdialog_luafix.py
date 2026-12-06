@@ -153,7 +153,7 @@ MARK = "localpatch"            # what is written into a mod never carries this t
 # missing or unreadable, and a warning is printed.
 OWN_MODS_REL = "mods/mwsuite/ownmods.json"          # under Data Files\\MWSE
 OWN_MODS_FALLBACK = frozenset({
-    "mwcollide", "mwcompanions", "mwconditionals", "mwconsole", "mwcriminal", "mwcustomclasspersistence", "mwdialogtrace",
+    "mwcollide", "mwcompanions", "mwconsole", "mwcriminal", "mwcustomclasspersistence", "mwdialogtrace",
     "mwexitguard", "mwfloatfix", "mwguard", "mwhangwatch", "mwinfoloop",
     "mwmouseguard", "mwperformers", "mwpersonaleffects", "mwplainpaperfix", "mwpluginpatches",
     "mwquicktoggle", "mwsaveguard", "mwscriptfix", "mwsoundguard", "mwstranded", "mwteleportguard",

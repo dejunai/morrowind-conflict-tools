@@ -6,8 +6,8 @@
             - Cell name (objects)                <- bulleted, indented
                   object id  -  why  [x, y, z]   <- indented further, no bullet
     or, with byCell (mwperformers), the cell as the header and each object bulleted under it.
-    mwconditionals passes entries(): Fixed, Reported and Left as is as the headers, one script row under them
-        (not grouped by plugin).
+    mwscriptfix's Conditionals tab passes entries(): Fixed, Reported and Left as is as the headers, one
+        script row under them (not grouped by plugin).
     Indents are label borders and every string is ASCII (the game's fonts can't draw a no-break space).
     100 objects to a page (headers don't count), Previous / Next and "Page X of Y", as on mwscriptfix's page.
     A group or cell that runs on from the page before repeats its line as "Name (cont.)".
