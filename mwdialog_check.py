@@ -166,6 +166,7 @@ from mwdialog_footing import (  # noqa: E402,F401
     ref_history)
 import mwdialog_crosscell as XC  # noqa: E402
 import mwdialog_seams as SEAMS  # noqa: E402
+import mwdialog_sortcheck as SORTCHECK  # noqa: E402
 from mwdialog_anthology_override import (  # noqa: E402
     absolute_script_positions, find_moves, incompatible_land_plugins)
 from mwdialog_pathgrid import (PATHGRID_CACHE_FILE, PATHGRID_FIXES_FILE, load_pathgrid_cache,  # noqa: E402
@@ -10800,10 +10801,26 @@ def run_sort(args, plugins):
             print(f"    {x}")
     write_sort_snapshot(game_dir, args.data_dir, order)      # what --play compares the mods with (mod updates)
     sync_ini_order(args, order)
-    # only a different order calls for --fix and --multipatch again; new dates on the same order don't
+    # only a different order calls for --fix and --multipatch again; new dates on the same order don't, nor does an
+    # order that only swaps plugins with nothing (or only identical copies) in common: the same versions win
     args.sort_changed = bool(moved)
     if not moved:
         print("  The order itself is the same (only dates changed), so --fix and --multipatch aren't needed.")
+    else:
+        found = SORTCHECK.clashes(current, order, paths)
+        if found is None:
+            print("  A plugin that moved couldn't be read, so --fix and --multipatch run to be safe.")
+        elif not found:
+            args.sort_changed = False
+            print("  No two plugins that change the same thing swapped places: the same versions win, so --fix and "
+                  "--multipatch aren't needed.")
+        else:
+            print(f"  {len(found)} pair(s) of plugins that change the same thing swapped places, so --fix and "
+                  f"--multipatch run:")
+            for a, b, keys in found[:10]:
+                print(f"    {b} now before {a}: {SORTCHECK.describe(keys)}")
+            if len(found) > 10:
+                print(f"    ... and {len(found) - 10} more")
 
 
 # --------------------------------------------------------------------------

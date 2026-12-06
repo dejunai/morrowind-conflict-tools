@@ -69,6 +69,7 @@ The remaining modules, not drawn above, are:
 - `mwdialog_media.py` - DDS, NIF, and sound file formats: reading, reducing, placeholders, and silent stand-ins.
 - `mwdialog_ownership.py` - ownership checks shared by the scanner and the Cell Fixes patch builder.
 - `mwdialog_pathgrid.py` - for `--fix` (Cell Fixes): pathgrids that walk people into what a later mod built.
+- `mwdialog_sortcheck.py` - for `--sort`: tells whether a new load order changes which version of any record wins, so `--fix --multipatch` can be skipped when it doesn't.
 - `mwdialog_seams.py` - for `--fix` (Cell Fixes): closes terrain seams between neighbouring cells' land; objects, door arrivals and pathgrid points on changed land follow it.
 - `mwdialog_paths.py` - shared path helpers (no hardcoded absolute paths) and the run lock (`mwdialog.lock`).
 - `mwdialog_state.py` - the small record files the tools keep beside themselves (merged plugins, disabled plugins, cell winners, and so on).

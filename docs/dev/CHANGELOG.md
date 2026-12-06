@@ -49,6 +49,11 @@ this rule were tested after release and are marked post-release.
   findings: docs/dev/READ_BOOKS_PLAN.md.
 
 ### Changed
+- `--sort` runs `--fix --multipatch` after a reorder only when it changes a winner: two plugins that swapped places
+  both change the same record (an object, a dialogue line, a cell's settings, one placed reference, land, a pathgrid)
+  differently. Swaps of plugins with nothing in common, or with identical copies, keep the patches as they are, and
+  the sort says so; otherwise it lists the pairs (up to 10) and what they share. A plugin it can't read counts as a
+  change. Steam load order: a 300-place move is checked in under 2 s.
 - mwpluginpatches `plantLights`: a hidden cluster light counts when a lighting mod widened it. The 256 radius cap
   skipped most Bitter Coast mushroom lights once TLAD Lights raised them to 300, so picks dimmed nothing; any meshless
   light under 512 (the coast lights) counts now. The pairing line in the log is written once a session, not on every
