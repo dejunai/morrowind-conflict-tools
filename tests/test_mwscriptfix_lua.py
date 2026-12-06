@@ -1,5 +1,7 @@
 """mwsuite.mwscriptfix: bumps MWSF_Epoch on every load, zeroes a patched script's loop flags when its reference
 becomes active again (skipping a reference with no script context yet), and stays idle without the patch.
+A player-targeted loop (a repair that says "on player") keeps its flag if that loop is already playing, and on
+load a playing player-targeted loop is stopped before the epoch bump.
 Its MCM lists repaired scripts 100 per page, with Previous/Next and a Page X of Y label.
 Plugin names are MCM Category headers (headerColor + font 1); sound lines are Info text indented by a left border,
 with an ASCII bullet (no UTF-8 no-break spaces: the game's fonts draw their lead byte as a letter)."""
@@ -262,6 +264,78 @@ assert(#logs == 1, "no errors logged: " .. table.concat(logs, " | "))
 print("ok")
 """
     run_lua(body, tmp_path, extras=f"PATCHED = {'true' if patched else 'false'}\n")
+
+
+
+def test_player_targeted_loop_rearm(tmp_path):
+    body = HELPER + r"""
+handlers.initialized()
+local map = mod.playerSoundsByScript()
+assert(map["sound_tavern_ambient"] and map["sound_tavern_ambient"].mwsfOn1 == "tawernambient01",
+       "on-player repair is mapped to its flag")
+assert(map["loopscript"] == nil, "a loop that is not on the player is not mapped")
+
+local player = { id = "PlayerSaveGame" }
+tes3.player = player
+local playing = {}
+local removed = {}
+tes3.getSound = function(id) return id end
+tes3.getSoundPlaying = function(p)
+  local id = p.sound
+  if type(id) == "string" then id = id:lower() end
+  return playing[id] == true and p.reference == player
+end
+tes3.removeSound = function(p)
+  local id = p.sound
+  if type(id) == "string" then id = id:lower() end
+  removed[#removed + 1] = id
+  playing[id] = false
+end
+
+local ctx = { mwsfOn1 = 1 }
+local ref = { object = { script = { id = "sound_tavern_ambient" } }, context = ctx }
+handlers.referenceActivated({ reference = ref })
+assert(ctx.mwsfOn1 == 0 and ref.modified == true, "not playing: flag zeroed")
+
+playing.tawernambient01 = true
+ctx = { mwsfOn1 = 0 }
+ref = { object = { script = { id = "sound_tavern_ambient" } }, context = ctx }
+handlers.referenceActivated({ reference = ref })
+assert(ctx.mwsfOn1 == 1 and ref.modified == true, "already playing: flag set back to 1")
+
+ctx = { mwsfOn1 = 1 }
+ref = { object = { script = { id = "sound_tavern_ambient" } }, context = ctx }
+handlers.referenceActivated({ reference = ref })
+assert(ctx.mwsfOn1 == 1 and ref.modified == nil, "already 1 and playing: left alone")
+
+local hum = { mwsfOn1 = 1 }
+handlers.referenceActivated({ reference = { object = { script = { id = "LoopScript" } }, context = hum } })
+assert(hum.mwsfOn1 == 0, "an object loop is still zeroed")
+
+playing.tawernambient01 = true
+removed = {}
+local before = epoch.value
+handlers.loaded({})
+assert(removed[1] == "tawernambient01", "the playing player loop is stopped before the epoch bump")
+assert(playing.tawernambient01 == false)
+assert(epoch.value == (before % 32000) + 1)
+
+removed = {}
+handlers.loaded({})
+assert(#removed == 0, "nothing is stopped when no player loop is playing")
+print("ok")
+"""
+    scripts = (
+        "PATCHED = true\n"
+        "SCRIPTS = {\n"
+        '  loopscript = { owner = "B.esp", loopFlags = { "mwsfOn1" }, repairs = { "loop: hum" } },\n'
+        '  shotscript = { owner = "A.esp", loopFlags = {}, repairs = { "one-shot: bell" } },\n'
+        '  another = { owner = "B.esp", loopFlags = {}, repairs = { "one-shot: drip" } },\n'
+        '  sound_tavern_ambient = { owner = "YABS.esp", loopFlags = { "mwsfOn1" },\n'
+        '                           repairs = { "loop: tawernambient01 (on player)" } },\n'
+        "}\n"
+    )
+    run_lua(body, tmp_path, extras=scripts)
 
 
 def test_mcm_pages_one_hundred_and_one_entries(tmp_path):

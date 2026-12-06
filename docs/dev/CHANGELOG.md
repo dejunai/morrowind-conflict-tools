@@ -49,6 +49,12 @@ this rule were tested after release and are marked post-release.
   findings: docs/dev/READ_BOOKS_PLAN.md.
 
 ### Changed
+- mwscriptfix and mwsoundguard: after a load in an inn, a player-targeted environmental loop (YABS TawernAmbient01
+  and other loops mwscriptfix lists as "on player") no longer starts a second copy on the player. mwscriptfix
+  stops a player-targeted loop that is already playing before it bumps MWSF_Epoch, and keeps that flag set on
+  activation if the loop is still playing. mwsoundguard blocks a second start of those same loops on the player;
+  voices, footsteps and combat are left alone.
+
 - Suite Lua metadata authors (MWSE *-metadata.toml package authors, MCM bylines for the suite mods, header Author/By/Credit lines, and the mwcompanionsneak and mweffectinspector credit authors) are set to MW Conflict Tools Team.
 - GUI: shows only current switch names (aliases hidden); switches graded easy / advanced / dev-only, sorted by grade, with Advanced and a nested Dev-only fold collapsed by default (--add-all-esp is easy); previews run in the window with a plain summary, next step, Show details and a Stop button; a toolbar of dry-run one-click jobs (Check Game, Plan Tidy, Preview Fixes and Patches, Preview Undo) plus a Make changes menu that asks first. (d8bbb00, e6e7168)
 - `--sort` runs `--fix --multipatch` after a reorder only when it changes a winner: two plugins that swapped places
