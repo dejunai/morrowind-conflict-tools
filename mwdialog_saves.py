@@ -9,7 +9,7 @@ the author's, so a save short of locals for a script it rewrote can be padded wi
 Repaired here: a renamed patch's name in the header, plugin sizes, plugins no longer loaded (taken out of the
 header with their references, the later keys renumbered), the save's changes to references Cell Fixes now deletes,
 and scriptfix's new locals. Every save is backed up first; --update-saves-undo puts
-the last run back. See docs/dev/UPDATE_SAVES_PLAN.md.
+the last run back. See docs/dev/No-Pack/UPDATE_SAVES_PLAN.md.
 """
 import hashlib
 import json

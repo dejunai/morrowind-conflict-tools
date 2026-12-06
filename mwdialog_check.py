@@ -7776,7 +7776,7 @@ def fix_cell_winners(args, plugins, report=None):
     if moves:
         print("  Moved land: automatic relocation is disabled; use --cell-conflicts to resolve incompatible plugins.")
 
-    # ---- terrain seams (mwdialog_seams, docs/dev/SEAMS_PLAN.md): where neighbouring cells' land in use doesn't
+    # ---- terrain seams (mwdialog_seams, docs/dev/No-Pack/SEAMS_PLAN.md): where neighbouring cells' land in use doesn't
     # meet, the later plugin's side is reshaped to meet the other (or an earlier land that meets is given back).
     # The new land goes into the patch; world._land_of reads it from here on, so the reshaped-land step below
     # moves what stands on it, and float drops and pathgrids see it.

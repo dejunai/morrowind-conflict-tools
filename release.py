@@ -20,8 +20,8 @@ import deploy
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
 
-# Paths deploy.py may ship that stay out of the release zip until tested.
-RELEASE_EXCLUDE = ("gui/**",)
+# Paths that stay out of the release zip: the checkbox GUI until tested, and planning docs.
+RELEASE_EXCLUDE = ("gui/**", "docs/dev/No-Pack/**")
 
 # "Release Notes v0.97 Beta.md" or "Release Notes v0.97.1 Beta.md" at the zip root only.
 NOTES_NAME = re.compile(r"^Release Notes v\d+\.\d+(?:\.\d+)? Beta\.md$")
@@ -44,6 +44,12 @@ def release_notes_name(version):
     return f"Release Notes v{got} Beta.md"
 
 
+def _is_nopack_path(name):
+    """True when a zip entry is under docs/dev/No-Pack (any prefix, any slash style)."""
+    parts = name.replace("\\", "/").lower().strip("/").split("/")
+    return any(parts[i:i + 3] == ["docs", "dev", "no-pack"] for i in range(len(parts) - 2))
+
+
 def zip_problems(path):
     """Why a zip isn't one conflict-tools/ tree plus one root Release Notes file; [] when it is."""
     names = [n.replace("\\", "/") for n in zipfile.ZipFile(path).namelist()]
@@ -59,6 +65,9 @@ def zip_problems(path):
     checkers = [n for n in names if n.rsplit("/", 1)[-1] == "mwdialog_check.py"]
     if checkers != ["conflict-tools/mwdialog_check.py"]:
         out.append(f"mwdialog_check.py should be once, at conflict-tools/: {checkers}")
+    nopack = [n for n in names if _is_nopack_path(n)]
+    if nopack:
+        out.append("docs/dev/No-Pack should not be in the zip: " + ", ".join(nopack[:5]))
     return out
 
 

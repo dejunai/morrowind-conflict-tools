@@ -53,6 +53,15 @@ def test_check_rejects_other_root_files(tmp_path):
     assert release.main(["--check", str(z)]) == 1
 
 
+def test_check_rejects_a_no_pack_path(tmp_path):
+    z = tmp_path / "nopack.zip"
+    _zip(z, "conflict-tools/mwdialog_check.py", "Release Notes v0.97.1 Beta.md",
+         "conflict-tools/docs/dev/No-Pack/SEAMS_PLAN.md")
+    problems = release.zip_problems(str(z))
+    assert any("docs/dev/No-Pack should not be in the zip" in p for p in problems)
+    assert release.main(["--check", str(z)]) == 1
+
+
 def test_missing_notes_file_fails_the_build(tmp_path, monkeypatch):
     monkeypatch.setattr(release, "DIST", str(tmp_path))
     ver = "v" + mwdialog_version.__version__
@@ -75,5 +84,7 @@ def test_build_puts_notes_at_the_root(tmp_path, monkeypatch):
         assert zf.read(name) == body
         assert "conflict-tools/mwdialog_check.py" in zf.namelist()
         assert not any(n.replace("\\", "/").startswith("conflict-tools/gui/") for n in zf.namelist())
+        names = [n.replace("\\", "/") for n in zf.namelist()]
+        assert not any(release._is_nopack_path(n) for n in names)
     assert release.zip_problems(str(zpath)) == []
     assert release.main(["--check", str(zpath)]) == 0

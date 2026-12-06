@@ -85,7 +85,7 @@ def rel(root, path):
 def py_files(root):
     """CLI modules beside the script (or DIR). This checker is not one of the tools it checks."""
     # gather_steam_lua.py and sync.py: private, untracked helpers (.gitignore) that are not documented on purpose;
-    # lua_fingerprint.py: a dev tool, documented in docs/dev/LUA_FINGERPRINT.md (docs/dev/ is not scanned)
+    # lua_fingerprint.py: a dev tool, documented in docs/dev/No-Pack/LUA_FINGERPRINT.md (docs/dev/ is not scanned)
     skip = {"doc_scan.py", "gather_steam_lua.py", "sync.py", "lua_fingerprint.py"}
     for name in sorted(os.listdir(root)):
         if name.endswith(".py") and name not in skip and not name.startswith("."):

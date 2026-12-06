@@ -17,7 +17,8 @@ DEPLOY = os.path.join(SRC, "deploy.py")
 pytestmark = pytest.mark.skipif(not os.path.isfile(DEPLOY) or shutil.which("git") is None,
                                 reason="deploy.py is not vendored here (MWManager), or git is missing")
 DEV = ("tests/", "diag/", ".git", ".github/", "deploy.py", "deploy.ini", "deploy_manifest.txt", "doc_scan.py", "sync.py",
-       "tes3diff.py", "generated/", "dummy", "agents.md", "_backup/", "backups/", "docs/changes.md")
+       "tes3diff.py", "generated/", "dummy", "agents.md", "_backup/", "backups/", "docs/changes.md",
+       "docs/dev/no-pack/")
 
 
 def load():
@@ -51,7 +52,8 @@ def proj(tmp_path):
     for rel, data in {"vortex_tidy.py": "print(1)\n", "mwdialog_x.py": "x = 1\n", "tidy.bat": "@echo off\n",
                       "Play Morrowind.bat": "@echo off\n", "README.md": "# readme\n", "LICENSE": "mit\n", "docs/MORE_INFO.md": "more\n",
                       "docs/CHANGES.md": "c\n", "docs/dev/LUA_MOD_BUGS.md": "bugs\n", "LUA_EDIT_AUDIT.md": "audit\n", "AGENTS.md": "a\n", "sync.py": "s\n",
-                      "docs/dev/OFF-LAYOUT.md": "off\n", "tests/test_a.py": "def test(): pass\n",
+                      "docs/dev/OFF-LAYOUT.md": "off\n", "docs/dev/No-Pack/SEAMS_PLAN.md": "plan\n",
+                      "tests/test_a.py": "def test(): pass\n",
                       "tests/fixtures/f.lua": "--\n", "diag/d.py": "d\n", ".gitignore": "deploy.ini\n",
                       ".github/workflows/ci.yml": "on: push\n",
                       "lua tools/MWSE/mods/mwsuite/mwguard/main.lua": "return 1\n",
@@ -93,6 +95,7 @@ def test_the_real_manifest_ships_no_test_or_dev_file():
     assert not any(d.lower().startswith("gui/tests/") for d in dests)
     assert "docs/CHANGES.md" not in dests and "docs/OFF-LAYOUT.md" not in dests and "docs/LUA-DEBUGGING.md" not in dests
     assert {"docs/dev/OFF-LAYOUT.md", "docs/dev/LUA-DEBUGGING.md", "docs/dev/LUA_MOD_BUGS.md"} <= dests
+    assert not any(d.replace("\\", "/").lower().startswith("docs/dev/no-pack/") for d in dests)
     assert "vortex_tidy_blacklist.txt" not in dests
     assert "mwdialog_auto-merge.blacklist.txt" not in dests
 
@@ -108,13 +111,17 @@ def test_release_zip_excludes_the_untested_gui():
     assert files and "mwdialog_check.py" in files
     assert not any(f.replace("\\", "/").startswith("gui/") for f in files)
     assert "gui/**" in release.RELEASE_EXCLUDE
+    assert "docs/dev/No-Pack/**" in release.RELEASE_EXCLUDE
+    assert not any("docs/dev/No-Pack/" in f.replace("\\", "/") for f in files)
+    assert not any(d.replace("\\", "/").lower().startswith("docs/dev/no-pack/") for d in dests)
 
 
 def test_rules_in_the_manifest_cannot_ship_a_never_file(tmp_path):
     dep = load()
     rules = [("include", "**", None)]
     tracked = ["tests/test_x.py", "a/tests/b.py", ".gitignore", ".github/x.yml", "deploy.py", "sync.py",
-               "CODEX_AUDIT-1.MD", "_backup/n.txt", "backups/b.zip", "docs/CHANGES.md", "mwdialog_x.py",
+               "CODEX_AUDIT-1.MD", "_backup/n.txt", "backups/b.zip", "docs/CHANGES.md",
+               "docs/dev/No-Pack/SEAMS_PLAN.md", "mwdialog_x.py",
                "tes3diff.py", "dummy assets/mwdialog_dummy.nif", "generated/dummy/mwdialog_dummy.nif", "x/dummy/y.nif",
                "generated/mwdialog_play_hashes.json", "release.py", "dist/conflict-tools-v1.zip"]
     assert [d for _r, d in dep.ship_list(tracked, rules)] == ["mwdialog_x.py"]

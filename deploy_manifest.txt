@@ -30,5 +30,6 @@ include tools/**                        # includes tools/tes3conv/**
 # Docs keep the paths they have in the repository, so a relative link that works here works in the install.
 include docs/**                         # includes docs/dev (Lua guide, off-layout spec, Lua repair log)
 exclude docs/CHANGES.md                 # local changelog, not part of the package
+exclude docs/dev/No-Pack/**             # planning docs, not part of the package or an install
 include README.md                       # stays at the root, as on GitHub
 include LICENSE

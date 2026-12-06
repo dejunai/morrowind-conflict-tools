@@ -5,7 +5,7 @@ the game shows a gap or a cliff along the cell border. Cell Fixes closes them:
   2. any seam left: the side from the plugin that loads later (either side, when one plugin made both) takes the
      neighbour's edge heights, blended back into the cell over enough vertices for the height format.
 Objects standing on changed land move with it (Cell Fixes' reshaped-land step). Heights are 65 x 65 lists,
-row by row from the south, in game units. See docs/dev/SEAMS_PLAN.md."""
+row by row from the south, in game units. See docs/dev/No-Pack/SEAMS_PLAN.md."""
 import math
 import struct
 
