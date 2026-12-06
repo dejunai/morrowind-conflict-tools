@@ -78,6 +78,14 @@ Tests: pending the release-prep suites.
   or `left`), plugin, script id, lines and a plain reason, for mwsuite's Conditionals MCM page. An `elseif` after an
   `endif` is status `reported` (report-only).
 
+- mwpluginpatches: the **New Patches** heading on the first Patches page is removed. The patches that
+  were listed there now sit in their own categories: **Friends & Frens: Every Cliff Racer Counts** and
+  **Clean Tales of Seyda Neen: Dazagh** on Quests; **Visible Alchemy: Refresh Chance** and **Book Worm:
+  Read Books Go Straight to the Inventory** on Interface; **Stuck Creatures: Out of the Ceiling**,
+  **ST Alchemy: Moss and Webs Always Become Ingredients**, **QuickLoot: Empty Ingredient Corpses**, and
+  **Abot's Water Life: Fishing Rod** on Gameplay. Each patch's switch, default and detection gating are
+  unchanged.
+
 ## [0.98-beta] - 2026-12-06
 
 Tests: 3.15 2852 passed, 50 skipped; 3.9 2889 passed, 13 skipped (also in mwdialog_version.TESTED).

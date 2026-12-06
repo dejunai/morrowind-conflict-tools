@@ -78,6 +78,23 @@ fnfLoreCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "friendsAndFrensLoreEnabled", table = config }),
 })
 
+-- Friends & Frens: every cliff racer counts for Jiub
+local fnfCliffCategory = quests:createCategory(string.format("Friends & Frens: Every Cliff Racer Counts%s",
+    getStatusText(config.isFriendsAndFrensActive())))
+
+fnfCliffCategory:createYesNoButton({
+    label = string.format("Friends & Frens: every cliff racer counts for Jiub%s",
+        getStatusText(config.isFriendsAndFrensActive())),
+    description = "Jiub's quest waits until twenty cliff racers are dead, but the game only counts the plain "
+        .. "\"cliff racer\" id. With this on, while his quest is not finished, a cliff racer you or Jiub kill that is "
+        .. "another kind (diseased, blighted, or added by a mod: any creature that uses the cliff racer model or has "
+        .. "cliff racer in its id or name) is added to the count his own dialogue reads, so the twenty are reached "
+        .. "the way they are without this patch. The plain cliff racer is not counted twice. Kills from before are "
+        .. "added once per save. Friends & Frens' files are not edited. Off unless Friends & Frens is installed. "
+        .. "Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "jiubCliffRacersEnabled", table = config }),
+})
+
 -- SECTION 2: THE LOST HEIR
 local lostHeirCategory = quests:createCategory(string.format("The Lost Heir: Delayer%s", getStatusText(config.isLostHeirActive())))
 
@@ -115,6 +132,15 @@ diseasesRestoredCategory:createOnOffButton({
         .. "brought back. No mod's files are edited. "
         .. "Restart after changing this setting.",
     variable = mwse.mcm.createTableVariable({ id = "diseasesRestoredStatsEnabled", table = config }),
+})
+
+-- Stuck creatures: out of the ceiling
+local stuckCreatureCategory = behavior:createCategory("Stuck Creatures: Out of the Ceiling")
+
+stuckCreatureCategory:createYesNoButton({
+    label = "Stuck creatures: out of the ceiling",
+    description = "A creature can drift into the ceiling or off the floor while the game runs (a kwama forager in Abaesen-Pulu Egg Mine did, and a companion kept trying to kill it). With this on, a creature with a ceiling less than about 60 units above its origin (less for a small creature), or no floor within about 100 units below, is moved to the nearest path grid point of its cell that is clear; flagged a second time, it is disabled (never deleted). Checked when a creature appears, when you change cell, and once a second while a creature is in combat; nothing runs every frame. Fliers, swimmers, levitating creatures, companions, creatures falling or in water, essential creatures (never disabled) and creatures placed that way by their plugin are left alone. Each move or disable is one line in mwsuite.log. No mod's files are edited. Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "stuckCreatureGuardEnabled", table = config }),
 })
 
 -- SECTION 5: MORROWIND COMES ALIVE (MCA)
@@ -340,118 +366,6 @@ commandHandOffCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "commandHandOffEnabled", table = config }),
 })
 
--- New Patches: a new patch starts here, on the first page, until it is tested in game; then it moves to its page
-local newPatches = page:createCategory("New Patches")
-
-newPatches:createYesNoButton({
-    label = string.format("Visible Alchemy: refresh the success chance while the menu is open%s",
-        getStatusText(config.isVisibleAlchemySuccessChanceInstalled())),
-    description = "Visible Alchemy Success Chance writes the success chance only when the Alchemy menu is first "
-        .. "created, so the figure stays the same if your Alchemy skill, Intelligence or Luck changes while the "
-        .. "menu is still open. With this on, that existing label is updated with the same formula and spacing "
-        .. '("Chance   " plus the rounded chance) after a skill-up, a brewed potion, a fortify, drain or absorb '
-        .. "effect on those stats, or when you equip or unequip something. A second label is never added. "
-        .. "Visible Alchemy Success Chance's files are not edited. Off unless that mod is installed. "
-        .. "Can be changed without a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "alchemyChanceRefreshEnabled", table = config }),
-})
-
-newPatches:createYesNoButton({
-    label = string.format("No QuickLoot menu on empty ingredient corpses (Water Life, birds, Creatures and Critters)%s",
-        getStatusText(config.isAbotFishQuickLootActive())),
-    description = "When Abot's Water Life and More QuickLoot are detected, a Water Life creature that turns into an "
-        .. "ingredient and carries nothing (fish, crabs, snails: Abot's script adds the ingredient only when you "
-        .. "activate the corpse) does not open More QuickLoot's empty menu, so a normal activation reaches Abot's "
-        .. "script. Creatures with loot still use QuickLoot, including slaughterfish and dreugh (they keep their "
-        .. "scales and wax), sharks, drowned corpses, the TR addon's sea life, and ducks or geese that already got "
-        .. "their feathers or meat when they died. When Abot's Where Are All Birds Going is detected, or when "
-        .. "Creatures and Critters (Danae et al.) is detected, those creatures keep QuickLoot too: they already "
-        .. "carry loot, or the script puts it on the corpse when they die. Neither mod's files are edited. Off "
-        .. "unless More QuickLoot and at least one of those plugins is installed. Can be changed without a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "abotFishQuickLootEnabled", table = config }),
-})
-
-newPatches:createYesNoButton({
-    label = string.format("Abot's Water Life: fishing poles you pick up become Abot's fishing rod%s",
-        getStatusText(config.isAbotFishingRodPresent())),
-    description = "Abot's Water Life fish only react to its own fishing rod (ab01wlFishingRod), so the plain "
-        .. "fishing pole (the vanilla one, and the one at the Gnisis docks) catches nothing. When Abot's Water Life "
-        .. "is detected, a pole that comes into your inventory (picked up, bought, taken from a container or a "
-        .. "companion, or added by a script) becomes the rod, and a pole you were holding is held as the rod. You "
-        .. "carry one rod at most (Abot's own script refuses a second), so with a rod already in your pack the "
-        .. "poles stay poles. Poles from Cyr_Main.esm (Cyrodiil, where the Anvil quests ask for the plain pole), "
-        .. "the quest and mod poles AF_galyn_fishing_pole, TR_m4_q_grumpole, PC_m1_Anv_WorkOrc_Pole and "
-        .. "AM_FishingPole are never changed, and nothing is swapped while you are in a Cyr_Main.esm cell or "
-        .. "during character creation. Poles lying in the world and in NPC, container and leveled-list records are "
-        .. "left as they are, and merchants are not touched. A stolen pole makes a stolen rod. No mod's files are "
-        .. "edited. Off unless Abot's Water Life's rod is in the load order. Can be changed without a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "abotFishingRodEnabled", table = config }),
-})
-
-newPatches:createYesNoButton({
-    label = string.format("Friends & Frens: every cliff racer counts for Jiub%s",
-        getStatusText(config.isFriendsAndFrensActive())),
-    description = "Jiub's quest waits until twenty cliff racers are dead, but the game only counts the plain "
-        .. "\"cliff racer\" id. With this on, while his quest is not finished, a cliff racer you or Jiub kill that is "
-        .. "another kind (diseased, blighted, or added by a mod: any creature that uses the cliff racer model or has "
-        .. "cliff racer in its id or name) is added to the count his own dialogue reads, so the twenty are reached "
-        .. "the way they are without this patch. The plain cliff racer is not counted twice. Kills from before are "
-        .. "added once per save. Friends & Frens' files are not edited. Off unless Friends & Frens is installed. "
-        .. "Can be changed without a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "jiubCliffRacersEnabled", table = config }),
-})
-
-newPatches:createYesNoButton({
-    label = "Stuck creatures: out of the ceiling",
-    description = "A creature can drift into the ceiling or off the floor while the game runs (a kwama forager in Abaesen-Pulu Egg Mine did, and a companion kept trying to kill it). With this on, a creature with a ceiling less than about 60 units above its origin (less for a small creature), or no floor within about 100 units below, is moved to the nearest path grid point of its cell that is clear; flagged a second time, it is disabled (never deleted). Checked when a creature appears, when you change cell, and once a second while a creature is in combat; nothing runs every frame. Fliers, swimmers, levitating creatures, companions, creatures falling or in water, essential creatures (never disabled) and creatures placed that way by their plugin are left alone. Each move or disable is one line in mwsuite.log. No mod's files are edited. Can be changed without a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "stuckCreatureGuardEnabled", table = config }),
-})
-
-newPatches:createYesNoButton({
-    label = string.format("Clean Tales: Dazagh leaves after the russula quest%s",
-        getStatusText(config.isCleanTalesActive())),
-    description = "Clean Tales of Seyda Neen's den_dazagh stands on the Seyda Neen-Pelagiad road after you bring him "
-        .. "his mushrooms, and has nothing left to say. Once that quest is finished (den_russula 15), he is disabled "
-        .. "when he is out of your sight, or as soon as his cell is not loaded. He is not disabled while you are talking "
-        .. "to him or while he is in combat. The plugin is not edited. Off unless Clean Tales of Seyda Neen is installed. "
-        .. "Can be changed without a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "cleanTalesDazaghEnabled", table = config }),
-})
-
-
-newPatches:createYesNoButton({
-    label = "Read books go straight to the inventory",
-    description = "Activating a book you have read (on Book Worm's \"(Read)\" list, or a skill book abot's Tooltip marked "
-        .. "with *) takes it like plain paper, without opening it. Ownership counts: an owned book is taken as theft, "
-        .. "and where mwcriminal asks you to sneak to steal, it opens as usual instead. Books with a script always "
-        .. "open. Notes and letters you open are added to Book Worm's list too (magic scrolls are not). "
-        .. "Plain paper never gets the (Read) suffix and is not added to the list. Hold the key "
-        .. "below to open a read book anyway. Neither mod's files are edited. Off unless Book Worm is installed. "
-        .. "Needs a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "readBooksTakeEnabled", table = config }),
-})
-
-newPatches:createKeyBinder({
-    label = "Key to open a read book anyway",
-    description = "Hold it while activating a read book to open it instead of taking it. Default Left Shift. Alt doesn't "
-        .. "work (Windows takes it before the game sees it), and Ctrl is sneak, which mwcriminal uses for stealing. Run on "
-        .. "the same key is fine: you stand still to activate.",
-    variable = mwse.mcm.createTableVariable({ id = "readBooksOpenKey", table = config }),
-})
-
-newPatches:createYesNoButton({
-    label = string.format("ST Alchemy hanging moss and spider webs always become ingredients%s",
-        getStatusText(config.isStAlchemyDorInstalled())),
-    description = "ST Alchemy's Dynamic Object Replacer tables turn hanging moss and spider webs into ingredient "
-        .. "containers about a quarter of the time (or half or three quarters, if you installed that pack). "
-        .. "With this on, those mosses (flora_bc_moss_01 to flora_bc_moss_21) and webs (furn_web00, furn_web10) "
-        .. "always become containers. Kelp, coal piles and burnt ashtrees keep the pack's usual chance. "
-        .. "Moss and webs you have already walked past, and that were left as statics, get a fresh roll too. "
-        .. "ST Alchemy's and Dynamic Object Replacer's files are not edited. Off unless both are installed. "
-        .. "Needs a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "stAlchemyMossWebsEnabled", table = config }),
-})
-
 -- SECTION 12: TRAINER LOG
 local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
     getStatusText(config.isTrainerLogActive())))
@@ -502,6 +416,23 @@ plantLightsCategory:createOnOffButton({
         .. "near them. Replaces Harvest Lights: turn Harvest Lights off, or this stays off. "
         .. "Restart after changing this setting.",
     variable = mwse.mcm.createTableVariable({ id = "plantLightsEnabled", table = config }),
+})
+
+-- ST Alchemy hanging moss and spider webs always become ingredients
+local stAlchemyMossWebsCategory = behavior:createCategory(string.format("ST Alchemy: Moss and Webs Always Become Ingredients%s",
+    getStatusText(config.isStAlchemyDorInstalled())))
+
+stAlchemyMossWebsCategory:createYesNoButton({
+    label = string.format("ST Alchemy hanging moss and spider webs always become ingredients%s",
+        getStatusText(config.isStAlchemyDorInstalled())),
+    description = "ST Alchemy's Dynamic Object Replacer tables turn hanging moss and spider webs into ingredient "
+        .. "containers about a quarter of the time (or half or three quarters, if you installed that pack). "
+        .. "With this on, those mosses (flora_bc_moss_01 to flora_bc_moss_21) and webs (furn_web00, furn_web10) "
+        .. "always become containers. Kelp, coal piles and burnt ashtrees keep the pack's usual chance. "
+        .. "Moss and webs you have already walked past, and that were left as statics, get a fresh roll too. "
+        .. "ST Alchemy's and Dynamic Object Replacer's files are not edited. Off unless both are installed. "
+        .. "Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "stAlchemyMossWebsEnabled", table = config }),
 })
 
 -- Glow in the Dahrk: window lights
@@ -717,6 +648,46 @@ emptyBarterCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "emptyBarterHideEnabled", table = config }),
 })
 
+-- No QuickLoot menu on empty ingredient corpses
+local abotFishQuickLootCategory = behavior:createCategory(string.format("QuickLoot: Empty Ingredient Corpses%s",
+    getStatusText(config.isAbotFishQuickLootActive())))
+
+abotFishQuickLootCategory:createYesNoButton({
+    label = string.format("No QuickLoot menu on empty ingredient corpses (Water Life, birds, Creatures and Critters)%s",
+        getStatusText(config.isAbotFishQuickLootActive())),
+    description = "When Abot's Water Life and More QuickLoot are detected, a Water Life creature that turns into an "
+        .. "ingredient and carries nothing (fish, crabs, snails: Abot's script adds the ingredient only when you "
+        .. "activate the corpse) does not open More QuickLoot's empty menu, so a normal activation reaches Abot's "
+        .. "script. Creatures with loot still use QuickLoot, including slaughterfish and dreugh (they keep their "
+        .. "scales and wax), sharks, drowned corpses, the TR addon's sea life, and ducks or geese that already got "
+        .. "their feathers or meat when they died. When Abot's Where Are All Birds Going is detected, or when "
+        .. "Creatures and Critters (Danae et al.) is detected, those creatures keep QuickLoot too: they already "
+        .. "carry loot, or the script puts it on the corpse when they die. Neither mod's files are edited. Off "
+        .. "unless More QuickLoot and at least one of those plugins is installed. Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "abotFishQuickLootEnabled", table = config }),
+})
+
+-- Abot's Water Life: fishing poles you pick up become Abot's fishing rod
+local abotFishingRodCategory = behavior:createCategory(string.format("Abot's Water Life: Fishing Rod%s",
+    getStatusText(config.isAbotFishingRodPresent())))
+
+abotFishingRodCategory:createYesNoButton({
+    label = string.format("Abot's Water Life: fishing poles you pick up become Abot's fishing rod%s",
+        getStatusText(config.isAbotFishingRodPresent())),
+    description = "Abot's Water Life fish only react to its own fishing rod (ab01wlFishingRod), so the plain "
+        .. "fishing pole (the vanilla one, and the one at the Gnisis docks) catches nothing. When Abot's Water Life "
+        .. "is detected, a pole that comes into your inventory (picked up, bought, taken from a container or a "
+        .. "companion, or added by a script) becomes the rod, and a pole you were holding is held as the rod. You "
+        .. "carry one rod at most (Abot's own script refuses a second), so with a rod already in your pack the "
+        .. "poles stay poles. Poles from Cyr_Main.esm (Cyrodiil, where the Anvil quests ask for the plain pole), "
+        .. "the quest and mod poles AF_galyn_fishing_pole, TR_m4_q_grumpole, PC_m1_Anv_WorkOrc_Pole and "
+        .. "AM_FishingPole are never changed, and nothing is swapped while you are in a Cyr_Main.esm cell or "
+        .. "during character creation. Poles lying in the world and in NPC, container and leveled-list records are "
+        .. "left as they are, and merchants are not touched. A stolen pole makes a stolen rod. No mod's files are "
+        .. "edited. Off unless Abot's Water Life's rod is in the load order. Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "abotFishingRodEnabled", table = config }),
+})
+
 -- Intruder: keyholders are welcome
 local intruderKeyholderCategory = behavior:createCategory("Intruder: Keyholders Are Welcome")
 intruderKeyholderCategory:createOnOffButton({
@@ -787,6 +758,21 @@ cgCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "coastGuardTurnInVampireDust", table = config }),
 })
 
+-- Clean Tales: Dazagh leaves after the russula quest
+local cleanTalesCategory = quests:createCategory(string.format("Clean Tales of Seyda Neen: Dazagh%s",
+    getStatusText(config.isCleanTalesActive())))
+
+cleanTalesCategory:createYesNoButton({
+    label = string.format("Clean Tales: Dazagh leaves after the russula quest%s",
+        getStatusText(config.isCleanTalesActive())),
+    description = "Clean Tales of Seyda Neen's den_dazagh stands on the Seyda Neen-Pelagiad road after you bring him "
+        .. "his mushrooms, and has nothing left to say. Once that quest is finished (den_russula 15), he is disabled "
+        .. "when he is out of your sight, or as soon as his cell is not loaded. He is not disabled while you are talking "
+        .. "to him or while he is in combat. The plugin is not edited. Off unless Clean Tales of Seyda Neen is installed. "
+        .. "Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "cleanTalesDazaghEnabled", table = config }),
+})
+
 local topicsCategory = interface:createCategory(string.format("UI Expansion: Dialogue Topic Colours%s",
     getStatusText(config.isUIExpansionActive())))
 
@@ -819,6 +805,47 @@ statDamageCategory:createOnOffButton({
         .. "ends, so a red stat showed no reason. Any difference the listed spells don't explain is added as a "
         .. "Damaged line. UI Expansion's files are not edited. Restart after changing this setting.",
     variable = mwse.mcm.createTableVariable({ id = "uiExpansionStatDamageEnabled", table = config }),
+})
+
+-- Visible Alchemy: refresh the success chance while the menu is open
+local alchemyChanceCategory = interface:createCategory(string.format("Visible Alchemy: Refresh Chance%s",
+    getStatusText(config.isVisibleAlchemySuccessChanceInstalled())))
+
+alchemyChanceCategory:createYesNoButton({
+    label = string.format("Visible Alchemy: refresh the success chance while the menu is open%s",
+        getStatusText(config.isVisibleAlchemySuccessChanceInstalled())),
+    description = "Visible Alchemy Success Chance writes the success chance only when the Alchemy menu is first "
+        .. "created, so the figure stays the same if your Alchemy skill, Intelligence or Luck changes while the "
+        .. "menu is still open. With this on, that existing label is updated with the same formula and spacing "
+        .. '("Chance   " plus the rounded chance) after a skill-up, a brewed potion, a fortify, drain or absorb '
+        .. "effect on those stats, or when you equip or unequip something. A second label is never added. "
+        .. "Visible Alchemy Success Chance's files are not edited. Off unless that mod is installed. "
+        .. "Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "alchemyChanceRefreshEnabled", table = config }),
+})
+
+-- Read books go straight to the inventory
+local readBooksCategory = interface:createCategory(string.format("Book Worm: Read Books Go Straight to the Inventory%s",
+    getStatusText(config.isBookWormInstalled())))
+
+readBooksCategory:createYesNoButton({
+    label = "Read books go straight to the inventory",
+    description = "Activating a book you have read (on Book Worm's \"(Read)\" list, or a skill book abot's Tooltip marked "
+        .. "with *) takes it like plain paper, without opening it. Ownership counts: an owned book is taken as theft, "
+        .. "and where mwcriminal asks you to sneak to steal, it opens as usual instead. Books with a script always "
+        .. "open. Notes and letters you open are added to Book Worm's list too (magic scrolls are not). "
+        .. "Plain paper never gets the (Read) suffix and is not added to the list. Hold the key "
+        .. "below to open a read book anyway. Neither mod's files are edited. Off unless Book Worm is installed. "
+        .. "Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "readBooksTakeEnabled", table = config }),
+})
+
+readBooksCategory:createKeyBinder({
+    label = "Key to open a read book anyway",
+    description = "Hold it while activating a read book to open it instead of taking it. Default Left Shift. Alt doesn't "
+        .. "work (Windows takes it before the game sees it), and Ctrl is sneak, which mwcriminal uses for stealing. Run on "
+        .. "the same key is fine: you stand still to activate.",
+    variable = mwse.mcm.createTableVariable({ id = "readBooksOpenKey", table = config }),
 })
 
 local personalEffectsCategory = quests:createCategory(string.format("Personal Effects: Census and Excise%s",
