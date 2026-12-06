@@ -97,6 +97,10 @@ this rule were tested after release and are marked post-release.
   `sync.py` still uses it.
 
 ### Fixed
+- mwpluginpatches `shrineMenus`: the blessing box's Cancel button and spell tooltips were never applied
+  (every shrine left alone, for example Furn_shrineVelothcure_Elayne_U). The lookup used
+  `MenuMessage_button_0`, which Morrowind.exe does not have. It now finds the button row by the engine's
+  `MenuMessage_button_layout`, or the parent of `MenuMessage_button` if that is missing.
 - Multipatch NPC merge: when race, head and hair merge into a look no plugin has, and the head or hair belongs
   to another race or sex (read from the BODY records), the race and female flag from the last plugin that changed
   them are kept, and head and hair come from the last plugin whose parts fit that race and sex. Mendel Eves was a
