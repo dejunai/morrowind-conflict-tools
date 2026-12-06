@@ -471,6 +471,23 @@ local function giveOrderBack(ref, keep)
     if keep.escort and p.destination then tes3.setAIEscort(p) else tes3.setAIFollow(p) end
 end
 
+-- one recovery timer per collapsed actor: the pending one by reference id. A new request cancels the old one (a retry
+-- replaces its own timer; the re-arm on load or activation only adds one when none is pending, so it never cuts a
+-- collapse short). MWSE cancels timers on load, so the table starts empty then.
+local recoverTimers = {}
+
+local function recoverPending(id)
+    local old = recoverTimers[id]
+    return old ~= nil and old.state ~= timer.expired     -- active or paused; a cancelled timer is expired
+end
+
+local function scheduleRecover(id, seconds)
+    local old = recoverTimers[id]
+    if old and old.state ~= timer.expired then pcall(old.cancel, old) end
+    recoverTimers[id] = timer.start({ type = timer.simulate, duration = seconds, callback = "mwcompanions:recover",
+        data = { id = id } })
+end
+
 local function collapse(mob, attacker)
     local ref = mob.reference
     -- told to wait: not following, or an Attend Me companion it told to stay
@@ -500,8 +517,7 @@ local function collapse(mob, attacker)
         ref.data.mwcompanionsCollapsedOrder = keep
     end
     mob.fatigue.currentRaw = -16000
-    timer.start({ type = timer.simulate, duration = config.collapseSeconds, callback = "mwcompanions:recover",
-        data = { id = ref.id } })
+    scheduleRecover(ref.id, config.collapseSeconds)
 end
 
 -- the collapsed reference itself: tes3.getReference finds the first reference of an object, which is another
@@ -516,16 +532,18 @@ local function collapsedRef(id)
 end
 
 local function recover(e)
-    local ref = collapsedRef(e.timer.data.id)
+    local id = e.timer.data.id
+    recoverTimers[id] = nil                    -- it has fired: nothing is pending until a retry or a re-arm adds one
+    local ref = collapsedRef(id)
     if not ref or not (ref.data and ref.data.mwcompanionsCollapsed) then return end
     -- in a cell that isn't loaded: try again later; the player goes back for it, it is not warped (user, 2026-12-04)
     if not ref.mobile then
-        timer.start({ type = timer.simulate, duration = 10, callback = "mwcompanions:recover", data = e.timer.data })
+        scheduleRecover(id, 10)
         return
     end
     -- not in the middle of the fight that downed it (user, 2026-12-05: Jiub got up while the skeleton still fought)
     if tes3.mobilePlayer and tes3.mobilePlayer.inCombat then
-        timer.start({ type = timer.simulate, duration = 3, callback = "mwcompanions:recover", data = e.timer.data })
+        scheduleRecover(id, 3)
         return
     end
     local waiting, keep = ref.data.mwcompanionsCollapsedWaiting, ref.data.mwcompanionsCollapsedOrder
@@ -543,8 +561,8 @@ end
 -- the recovery timer is not always in the save (2026-12-01: Jiub's saves kept the collapsed mark but no timer, and
 -- he stood where he fell for good), so a collapsed actor gets it again whenever it is loaded into the world
 local function rearmRecovery(ref)
-    if ref and ref.data and ref.data.mwcompanionsCollapsed then
-        timer.start({ type = timer.simulate, duration = 3, callback = "mwcompanions:recover", data = { id = ref.id } })
+    if ref and ref.data and ref.data.mwcompanionsCollapsed and not recoverPending(ref.id) then
+        scheduleRecover(ref.id, 3)
     end
 end
 
@@ -819,6 +837,7 @@ event.register(tes3.event.initialized, function()
 end)
 event.register(tes3.event.loaded, function()
     tick = nil   -- MWSE cancels all non-persistent timers before loaded
+    recoverTimers = {}
     downedTimer = nil
     downed = {}
     muteUntil = 0

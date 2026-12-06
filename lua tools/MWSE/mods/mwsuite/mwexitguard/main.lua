@@ -137,7 +137,7 @@ local function onMenuMessage(e)
 end
 
 local function onKeyDown(e)
-    if config.enabled and config.enableAltF4 and e.keyCode == tes3.scanCode.f4 and e.isAltDown then
+    if config.enabled and config.enableAltF4 and e.keyCode == tes3.scanCode.F4 and e.isAltDown then
         promptExit()
         return false
     end
@@ -146,7 +146,7 @@ end
 local function onInitialized()
     event.register("uiActivated", onMenuOptionsActivated, { filter = "MenuOptions" })
     event.register("uiActivated", onMenuMessage, { filter = "MenuMessage" })
-    event.register("keyDown", onKeyDown, { filter = tes3.scanCode.f4 })   -- only F4 presses reach it
+    event.register("keyDown", onKeyDown, { filter = tes3.scanCode.F4 })   -- only F4 presses reach it
 
     local ok, err = pcall(function() require("mwexitguard.newgame").init() end)
     if not ok then mwse.log("[mwexitguard] New Game block did not start: %s", tostring(err)) end

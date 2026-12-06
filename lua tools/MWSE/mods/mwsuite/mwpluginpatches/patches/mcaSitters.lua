@@ -601,14 +601,25 @@ function this.onMobileDeactivated(e)
     this.posedDrinkers[ref] = nil
 end
 
+-- a callback for later that gets the reference back through a safe handle, and does nothing when it is gone
+-- (the reference itself is not kept across the wait); without handles in this build the reference is used as before
+local function whenValid(ref, fn)
+    if type(tes3.makeSafeObjectHandle) ~= "function" then return function() fn(ref) end end
+    local ok, handle = pcall(tes3.makeSafeObjectHandle, ref)
+    if not ok or not handle then return function() fn(ref) end end
+    return function()
+        if handle:valid() then fn(handle:getObject()) end
+    end
+end
+
 local function schedule(ref)
     if not ref then return end
     local drinker = this.isMcaDrinker(ref)
     if drinker and this.drinkerDone[ref] then return end
     if not drinker and this.seatDone[ref] then return end
-    local function run()
-        if drinker then this.fixDrinker(ref) else this.fixSeat(ref) end
-    end
+    local run = whenValid(ref, function(r)
+        if drinker then this.fixDrinker(r) else this.fixSeat(r) end
+    end)
     if timer and type(timer.delayOneFrame) == "function" then
         timer.delayOneFrame(function() pcall(run) end)
     else
@@ -624,7 +635,8 @@ end
 local function schedulePosed(ref)
     if this.poseDone[ref] or not posedCandidate(ref) then return end
     if timer and type(timer.start) == "function" then
-        timer.start({ duration = this.POSE_DELAY, callback = function() pcall(this.fixPosed, ref) end })
+        local run = whenValid(ref, function(r) this.fixPosed(r) end)
+        timer.start({ duration = this.POSE_DELAY, callback = function() pcall(run) end })
     end
 end
 

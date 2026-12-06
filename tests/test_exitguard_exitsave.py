@@ -24,7 +24,7 @@ event = { register = function(name, fn) handlers[name] = fn end }
 mwse = { log = function() end }
 tes3ui = { registerID = function(s) return s end }
 tes3 = {
-  scanCode = { f4 = 62 }, gmst = {},
+  scanCode = { F4 = 62 }, gmst = {},
   findGMST = function() return nil end,
   onMainMenu = function() return mainMenu end,
   messageBox = function(t) boxes[#boxes + 1] = t end,
