@@ -40,6 +40,13 @@ Tests: pending the release-prep suites.
   pole). An equipped pole's rod is equipped, a stolen pole makes a stolen rod, nothing happens during character
   creation, and a guard stops the swap from running itself. World placements, NPC, container and leveled-list
   records and merchants are not changed. Not yet tried in game.
+- The Conditionals page in the MWSE MCM lists the report `--scriptfix` (and `--fix`) writes to
+  `MWSE\config\mwconditionals_data.json`: scripts whose opening `elseif` was rewritten to `if` (Fixed), an
+  `elseif` that follows an `endif` (Reported; report-only, never rewritten), and scripts left as they are
+  (Left as is: unclosed, gate or compile), 100 to a page. Each row is `ScriptId (Plugin.esp)  -  line N: why`
+  (or `lines 12, 40` when a script has more than one). The file is read only when the page is opened. If the
+  file is missing, the page says to run conflict-tools `--fix`. An older file with no `reported` list is
+  listed with that section empty.
 ### Changed
 - The hardcoded `--fix` and Multipatch swap of fishing poles for Abot's Water Life fishing rod (`ab01wlFishingRod`)
   is removed; it is replaced by a Lua hook that swaps a pole only when it is added to the player's inventory (a pole
