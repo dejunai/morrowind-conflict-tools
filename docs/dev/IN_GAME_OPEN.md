@@ -35,11 +35,15 @@ confirmed in game.
 - Companion Share: worn items framed, armor rating from the companion's skill.
 
 ## Diagnosing
-- Plant lights (2026-12-05): the glow doesn't fade per pick nor go out when all are picked, and picked clusters
-  showed full glow again. Save: herbs correctly picked (GH_harvestDay 0-1, day 1); 46 `bc mushroom` lights are
-  disabled with Harvest Lights' leftover `harvestDisabled` data (Harvest Lights is not installed). Not found yet why
-  the dimmer has no visible effect. mwsuite.log now logs "Plant lights: N cluster light(s) ... paired" per cell
-  change and "Plant lights: picked <herb>: ... dimmer a -> b" (or "no cluster light within 160 units") per pick.
+- Plant lights (2026-12-05): the glow doesn't fade per pick nor go out when all are picked. Save: herbs correctly
+  picked (GH_harvestDay 0-1, day 1). In game: around Seyda Neen only 0-2 enabled cluster lights against 115-418
+  herbs, because 46 vanilla `bc mushroom` lights are still disabled by Harvest Lights' leftover `harvestDisabled`
+  data (test-bed damage, not recovered). The mushrooms picked had no enabled light near them, so nothing was dimmed
+  (and 890cb6b dropped the "no cluster light" line, so no pick was logged). The glow seen is the mushrooms' own.
+  Check in a clean install, or near one of the few enabled lights.
+- Game hung (not crashed) 2026-12-05 ~19:32 in Bitter Coast Region (-2, -8) after leaving the shipyard: mwhangwatch
+  shows normal fps until 333.9 s, then one frame in 6 s and one in 7 s, memory 1880 -> 1906 MB, then nothing. No
+  cell change, menu or suite log line at that time; cause not found.
 - Trainer Log: Jimbob (`jimbob 11`, The undergod cult v1.1.esp, autocalc Agent) trains through the vanilla menu but
   shows no "Training - <skill>" topics. Suspect: Sorry We're Closed.ESP's Agent-class night refusals (Random100) make
   the refusal check hide his topics. `mwsuite.log` now names the refusal; talk to him once and read it.
