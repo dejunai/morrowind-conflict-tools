@@ -1,10 +1,7 @@
 """A scriptfix chain that opens with elseif becomes if (mwdialog_scriptfix.elseif_open). The Construction Set
 and MWRecompile compile an unmatched elseif as a statement that still uses the elseif opcode, so the first
 branch never runs. Bytecode below is synthetic (captured from MWRecompile on a tiny plugin), not game data."""
-import pytest
 import mwdialog_scriptfix as SF
-
-pytestmark = pytest.mark.skip(reason="elseif_open is disabled pending in-game testing")
 
 OPEN = (
     "Begin ArranLike\r\n"
@@ -47,17 +44,56 @@ def test_a_normal_if_elseif_chain_is_left_alone():
     assert SF.elseif_open(src) == (src, 0)
 
 
-def test_a_chain_after_a_closed_if_is_rewritten_and_an_unclosed_one_is_not():
+def test_an_elseif_after_an_endif_that_closed_a_conditional_is_left_alone():
+    """The endif breaks the conditional: the elseif after it dangles, and fixing it would run branches that never ran."""
     src = (
         "Begin A\n"
         "if ( x == 1 )\nset x to 2\nendif\n"
         "elseif ( x == 2 ) ; next\nset x to 3\nendif\n"
         "End\n"
     )
-    new, n = SF.elseif_open(src)
-    assert n == 1 and "if ( x == 2 ) ; next" in new and "elseif ( x == 2 )" not in new
+    assert SF.elseif_open(src) == (src, 0)
+    new, fixed, left = SF.elseif_scan(src)
+    assert new == src and fixed == [] and left == [(5, "after_endif")]
+    # a stray endif before it breaks the conditional as well
+    stray = "Begin A\nendif\nelseif ( x == 2 )\nset x to 3\nendif\nEnd\n"
+    assert SF.elseif_scan(stray) == (stray, [], [(3, "after_endif")])
+
+
+def test_an_opening_elseif_is_fixed_and_a_dangling_one_in_the_same_script_is_not():
+    src = (
+        "Begin A\n"
+        "elseif ( x == 1 )\nset x to 2\nendif\n"
+        "elseif ( x == 2 )\nset x to 3\nendif\n"
+        "End\n"
+    )
+    new, fixed, left = SF.elseif_scan(src)
+    assert fixed == [(2, "opens")] and left == [(5, "after_endif")]
+    lines = new.split("\n")
+    assert lines[1] == "if ( x == 1 )" and lines[4] == "elseif ( x == 2 )"
+
+
+def test_an_elseif_after_a_closed_conditional_in_another_block_still_opens():
+    """The closed flag belongs to one block body: a while body's first conditional opens even after one outside it."""
+    src = (
+        "Begin A\n"
+        "if ( a == 0 )\nset a to 1\nendif\n"
+        "while ( a == 1 )\n"
+        "\telseif ( a == 1 )\n\tset a to 2\n\tendif\n"
+        "endwhile\n"
+        "End\n"
+    )
+    new, fixed, left = SF.elseif_scan(src)
+    assert fixed == [(6, "opens")] and left == [] and "\tif ( a == 1 )" in new
+    # but one that follows a closed conditional inside that body is left
+    again = src.replace("\tendif\nendwhile", "\tendif\n\telseif ( a == 2 )\n\tendif\nendwhile")
+    assert SF.elseif_scan(again)[1:] == ([(6, "opens")], [(9, "after_endif")])
+
+
+def test_an_opening_elseif_chain_that_is_never_closed_is_left_whole():
     dangling = "Begin A\nelseif ( x == 1 )\nset x to 2\nEnd\n"
     assert SF.elseif_open(dangling) == (dangling, 0)
+    assert SF.elseif_scan(dangling) == (dangling, [], [(2, "unclosed")])
 
 
 def test_two_open_chains_and_elseif_inside_a_while():

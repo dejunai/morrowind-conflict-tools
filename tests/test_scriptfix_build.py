@@ -31,6 +31,10 @@ OPEN = 'Begin OpenScript\r\nshort done\r\nelseif ( done == 0 )\r\n\tset done to 
 OKIF = 'Begin OkIfScript\r\nshort done\r\nif ( done == 0 )\r\n\tset done to 1\r\nelseif ( done == 1 )\r\n\tset done to 2\r\nendif\r\nEnd\r\n'
 
 
+# the endif broke this conditional: the elseif after it dangles and stays as it is (Dej: only an opening elseif is fixed)
+DANGLE = 'Begin DangleScript\r\nshort done\r\nif ( done == 0 )\r\n\tset done to 1\r\nendif\r\nelseif ( done == 1 )\r\n\tset done to 2\r\nendif\r\nEnd\r\n'
+
+
 def scpt(name, text):
     return rec("SCPT", sub("SCHD", z(name).ljust(32, b"\0")[:32] + struct.pack("<5I", 0, 0, 0, 0, 0)) + sub("SCTX", text.encode()))
 
@@ -54,7 +58,7 @@ def game(tmp_path):
     src = data / "src.esm"
     plugin(src, [], [soun("Hum", "fx\\hum.wav"), soun("Bell", "fx\\bell.wav"),
                      scpt("LoopScript", LOOP), scpt("ShotScript", SHOT), scpt("StaleScript", STALE),
-                     scpt("OpenScript", OPEN), scpt("OkIfScript", OKIF),
+                     scpt("OpenScript", OPEN), scpt("OkIfScript", OKIF), scpt("DangleScript", DANGLE),
                      rec("MISC", sub("NAME", z("bread")) + sub("MODL", z("b.nif"))),
                      scpt("CrateScript", CRATE), scpt("SharedScript", SHARED), cont("NV_Crate", "CrateScript"),
                      cont("Box_A", "SharedScript"), cont("Box_B", "SharedScript"),
@@ -107,8 +111,9 @@ def test_patch_built_gated_slotted_and_undone(game):
     assert not (data / SF.OLD_NAME).exists() and not (data / "MWSE" / "config" / SF.OLD_DATA).exists()
     patch = game / "Data Files" / SF.SCRIPTFIX_NAME
     got = scripts_in(patch)
-    assert set(got) == {"loopscript", "shotscript", "cratescript"}  # StaleScript failed the gate; OkIfScript needs no change
-    # OpenScript: elseif_open is disabled; the cases below are in test_open_elseif_chain_is_rewritten
+    assert set(got) == {"loopscript", "shotscript", "cratescript", "openscript"}  # StaleScript failed the gate; OkIfScript needs no change
+    assert got["openscript"].split("\r\n")[2] == "if ( done == 0 )"
+    assert "elseif ( done == 1 )" in got["openscript"]
     assert '\tAddItem "bread" 3 ; restock' in got["cratescript"] and '"NV_Crate"' not in got["cratescript"]
     assert "if ( mwsfOn1 == 0 )" in got["loopscript"]
     assert "set mwsfT1 to ( 2.0000 - GetSecondsPassed )" in got["shotscript"]
@@ -120,24 +125,35 @@ def test_patch_built_gated_slotted_and_undone(game):
     assert data["scripts"]["loopscript"]["repairs"] == ["loop: hum"]               # shown in its MCM page
     assert data["scripts"]["shotscript"]["repairs"] == ["one-shot: bell"]
     assert data["scripts"]["cratescript"]["repairs"] == ["AddItem/RemoveItem on its own object made implicit (1)"]
+    assert data["scripts"]["openscript"]["repairs"] == ["'elseif' opening a chain made 'if' (1)"]
+    assert "danglescript" not in got and "okifscript" not in got          # an endif broke it / a normal chain
+    cond = json.loads((game / "Data Files" / "MWSE" / "config" / SF.CONDITIONALS_DATA).read_text(encoding="utf-8"))
+    assert cond["version"] == 1 and cond["plugin"] == SF.SCRIPTFIX_NAME and cond["counts"] == {"fixed": 1, "left": 1}
+    assert cond["fixed"] == [{"script": "OpenScript", "plugin": "Morrowind.esm", "reason": "opens",
+                              "why": SF.COND_WHY["opens"], "lines": [3]}]
+    assert cond["left"] == [{"script": "DangleScript", "plugin": "Morrowind.esm", "reason": "after_endif",
+                             "why": SF.COND_WHY["after_endif"], "lines": [6]}]
+    assert all(ord(c) < 128 for c in json.dumps(cond))
+
     # a second build reads the originals, not its own patch, and gives the same scripts
     assert SF.run_scriptfix(args_for(game), plugins_of(game) + [(SF.SCRIPTFIX_NAME, str(patch))], []) == 0
     assert scripts_in(patch) == got
     SF.undo(args_for(game))
     assert not patch.exists() and m.read_load_order(args_for(game)) == ["Morrowind.esm", "mwdialog_check Multipatch.esp"]
+    assert not (game / "Data Files" / "MWSE" / "config" / SF.CONDITIONALS_DATA).exists()      # undo takes it out
 
 
-@pytest.mark.skip(reason="elseif_open is disabled pending in-game testing")
-def test_open_elseif_chain_is_rewritten(game):
-    """OpenScript is patched: the opening elseif becomes if; later elseifs stay; listed in the helper data."""
-    assert SF.run_scriptfix(args_for(game), plugins_of(game), []) == 0
-    patch = game / "Data Files" / SF.SCRIPTFIX_NAME
-    got = scripts_in(patch)
-    assert "openscript" in got
-    assert got["openscript"].split("\r\n")[2] == "if ( done == 0 )"
-    assert "elseif ( done == 1 )" in got["openscript"]
-    data = json.loads((game / "Data Files" / "MWSE" / "config" / SF.DATA_JSON).read_text(encoding="utf-8"))
-    assert data["scripts"]["openscript"]["repairs"] == ["'elseif' opening a chain made 'if' (1)"]
+def test_conditional_entries_turn_a_gate_failure_into_a_left_case():
+    found = {"A": {"owner": "x.esm", "fixed": [(3, "opens")], "left": [(9, "after_endif")]},
+             "B": {"owner": "y.esp", "fixed": [(2, "opens"), (7, "opens")], "left": []},
+             "C": {"owner": "y.esp", "fixed": [(2, "opens")], "left": []}}
+    patched = {"A": {}}
+    skipped = {"B": ("y.esp", "its source doesn't recompile to the bytecode it ships with"),
+               "C": ("y.esp", "the rewritten script didn't compile (ERROR): x")}
+    fixed, left = SF.conditional_entries(found, patched, skipped)
+    assert [(e["script"], e["lines"]) for e in fixed] == [("A", [3])]
+    assert [(e["script"], e["reason"], e["lines"]) for e in left] == [
+        ("A", "after_endif", [9]), ("B", "gate", [2, 7]), ("C", "compile", [2])]
 
 
 def test_dry_run_installs_nothing(game):

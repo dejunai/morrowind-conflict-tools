@@ -50,6 +50,19 @@ Tests: pending the release-prep suites.
 - When Abot's Water Life and More QuickLoot are detected, no dead Water Life creature opens More
   QuickLoot's empty menu (in v0.98 this covered only fish).
 
+- `--scriptfix` `elseif_open` is enabled again (it was disabled pending in-game testing in the 0.98-beta commits) and
+  narrowed. It rewrites an `elseif` to `if` only when that `elseif` opens the conditional: no `if` is open at its
+  nesting level and no conditional was closed before it in the same block body (the first conditional of the script,
+  of a `while` body or of an `if` body). An `elseif` that follows an `endif` which closed a chain, or a stray `endif`,
+  is left as it is: the `endif` breaks the conditional, and fixing the `elseif` would make branches run that never
+  ran. A chain the rule opens that is never closed leaves the script as it is, and the exact-recompile gate still
+  applies. Steam load order (read-only check): 18 scripts have such an `elseif`; 1 is fixed (`ArranVoScript`,
+  `MCA_voiceovers.ESP`) and 17 are left (every one follows an `endif`), among them `HentusTravel` (`Morrowind.esm`)
+  and the Bloodmoon werewolf scripts, which 0.98-beta would have fixed. Not yet checked in game.
+- `--scriptfix` writes `MWSE\config\mwconditionals_data.json` (also removed by `--scriptfix-undo`): every script with
+  an `elseif` that is not part of an open chain, as fixed or left, with plugin, script id, lines and a plain reason,
+  for mwsuite's Conditionals MCM page.
+
 ## [0.98-beta] - 2026-12-06
 
 Tests: 3.15 2852 passed, 50 skipped; 3.9 2889 passed, 13 skipped (also in mwdialog_version.TESTED).
