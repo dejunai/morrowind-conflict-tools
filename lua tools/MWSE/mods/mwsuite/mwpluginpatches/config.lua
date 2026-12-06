@@ -480,8 +480,6 @@ local function getDynamicDefaults()
         diseasesRestoredStatsEnabled = true,
         -- Shipyards of Vvardenfell: the kidnap quest's Thelas tomb door is taken away once the quest is done (90)
         shipyardsTombDoorEnabled = true,
-        -- Friends & Frens: a journal note on how Jiub's quest moves on, once he has joined
-        jiubJoinedNoteEnabled = fnf,
         -- Friends & Frens: every kind of cliff racer (other mods', diseased, blighted) counts toward Jiub's twenty
         jiubCliffRacersEnabled = fnf,
         -- UI Expansion: stat tooltips list damage no active spell accounts for

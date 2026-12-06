@@ -38,7 +38,6 @@ local hiddenRobeArmorParts = require("mwpluginpatches.patches.hiddenRobeArmorPar
 local diseasesRestoredStats = require("mwpluginpatches.patches.diseasesRestoredStats")
 local shipyardsTombDoor = require("mwpluginpatches.patches.shipyardsTombDoor")
 local commandHandOff = require("mwpluginpatches.patches.commandHandOff")
-local jiubJoinedNote = require("mwpluginpatches.patches.jiubJoinedNote")
 local uiExpansionStatDamage = require("mwpluginpatches.patches.uiExpansionStatDamage")
 local hudCompanionMirror = require("mwpluginpatches.patches.hudCompanionMirror")
 local keepThisSale = require("mwpluginpatches.patches.keepThisSale")
@@ -272,9 +271,6 @@ local function onInitialized()
     end
     if alchemyChanceRefresh.init() then
         logInfo("[mwpluginpatches] Visible Alchemy: the success chance updates while the Alchemy menu is open.")
-    end
-    if jiubJoinedNote.init() then
-        logInfo("[mwpluginpatches] Friends & Frens: a journal note on Jiub's cliff racer hunt once he joins.")
     end
     if config.uiExpansionStatDamageEnabled and config.isUIExpansionActive() then
         uiExpansionStatDamage.init()

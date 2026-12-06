@@ -27,13 +27,11 @@ local affreshQuest = {
   id = "af_notsogreatescape", type = 4, info = { affreshInfo },
   getJournalInfo = function(self, i) return i == 10 and affreshInfo or nil end,
 }
-local jiubQuest = { id = "aa_ff_jiub", type = 4, info = {} }
 tes3 = { dialogueType = { journal = 4 },
-  getModList = function() return { "Morrowind.esm", "AFFresh.esm", "Friends & Frens - base.esm" } end,
+  getModList = function() return { "Morrowind.esm", "AFFresh.esm" } end,
   findDialogue = function(p)
     local t = p.topic and p.topic:lower()
     if t == "af_notsogreatescape" then return affreshQuest end
-    if t == "aa_ff_jiub" then return jiubQuest end
     return { id = p.topic, type = 0 }
   end }
 local T = assert(loadfile("MOD/patches/textFixes.lua"))()
@@ -99,7 +97,7 @@ assert(#logged == 1 and logged[1]:find("left out", 1, true), "an unreadable line
 T.init()
 local saw
 for i = 1, #logged do
-  if logged[i]:find("%d for the journal book") and logged[i]:find(", 2 for the journal book", 1, true) then
+  if logged[i]:find("%d for the journal book") and logged[i]:find(", 1 for the journal book", 1, true) then
     saw = logged[i]
   end
 end
@@ -109,8 +107,6 @@ assert(T.fixJournalText("to find his friend, @Sky-Crest#, who") == nil, "already
 assert(T.fixJournalText("to find his fried,\nSky-Crest, who") == "to find his friend,\nSky-Crest, who", "wrap after the comma")
 assert(T.fixJournalText("to find his fried, Sky-\nCrest, who") == "to find his friend, Sky-\nCrest, who", "wrap in Sky-Crest")
 assert(T.fixJournalText("to find his friend,\n@Sky-Crest#, who") == nil, "already right, wrapped")
-assert(T.fixJournalText("and only the common kind counts; the sickly ones, he says, are beneath his notice. Once") ==
-  "and every kind counts, even the sickly ones. Once", "Jiub's joined note, from typos.txt")
 local layouts = 0
 local hyper = { id = "MenuBook_hypertext", text = "asked me to find his fried, @Sky-Crest#, who may" }
 local page = { children = { hyper }, updateLayout = function() layouts = layouts + 1 end }
@@ -159,10 +155,6 @@ local afterRight = tipLayouts
 tipLabel.text = "asked me to find his friend, Sky-Crest, who may"
 T.afterQuestHelp()
 assert(tipLayouts == afterRight)
--- another typos.txt journal line in the same hover
-tipLabel.text = "and only the common kind counts; the sickly ones, he says, are beneath his notice."
-T.afterQuestHelp()
-assert(tipLabel.text == "and every kind counts, even the sickly ones.", tipLabel.text)
 -- no HelpMenu: nothing is raised
 helpMenu = nil
 T.afterQuestHelp()

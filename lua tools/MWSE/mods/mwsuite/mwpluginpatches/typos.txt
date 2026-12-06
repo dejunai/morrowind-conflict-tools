@@ -13,7 +13,3 @@ AFFresh.esm | Sky-Crest | He is true friend of | He is a true friend of
 
 # Service Requirements: a refusal to non-members
 Service_Requirements.esp | Service Refusal | obligated to server you | obligated to serve you
-
-# Friends & Frens: Jiub's joined journal note (mwpluginpatches jiubJoinedNote). Older notes said only
-# the common kind counted; every kind of cliff racer counts toward his twenty now.
-Friends & Frens - base.esm | aa_FF_jiub | only the common kind counts; the sickly ones, he says, are beneath his notice | every kind counts, even the sickly ones

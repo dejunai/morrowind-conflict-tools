@@ -149,6 +149,7 @@ this rule were tested after release and are marked post-release.
   `sync.py` still uses it.
 
 ### Removed
+- mwpluginpatches: dropped `jiubJoinedNote` and the MCM option "Friends & Frens: Jiub's Journal Note" (`jiubJoinedNote.lua` and the `jiubJoinedNoteEnabled` setting). The patch wrote a hardcoded journal entry when Jiub joined, and typos.txt had a line for older wording of that note. The dated note, the typo line, and the stage-1 rewrite (already removed) are gone. `jiubCliffRacers` and the Jiub delayer are unchanged.
 - mwpluginpatches: dropped `unlockNoCrime` and the MCM option "Tooltip when unlocking a lock is not a crime" (`unlockNoCrime.lua` and the `unlockNoCrimeTooltipEnabled` setting). The tooltip called a lock unowned, and not a crime to unlock, when the door had no owner record, even when the tooltip already showed it belonged to someone.
 - mwcompanions: dropped Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" (share.lua, the gold copies under `lua tools/Textures/mwsuite`, and the shareEquipped setting). The frames stayed grey; the gold-frame work is given up.
 
@@ -160,11 +161,6 @@ this rule were tested after release and are marked post-release.
   around that cache. Smart Journal's files are not edited, and nothing is registered if it is absent or there are
   no journal typo fixes. Journal `infoGetText` matches a journal INFO by identity against `tes3.findDialogue{topic}`'s
   infos, and the first miss is logged, so a journal typo still applies when `info:findDialogue()` does not.
-- typos.txt and mwpluginpatches `jiubJoinedNote`: Jiub's joined journal note no longer rewrites stage 1 of
-  `aa_FF_jiub` (or the rumor line) with a hardcoded string. The dated note is still written once he follows at
-  stage 1. Older notes that said "only the common kind counts; the sickly ones, he says, are beneath his notice"
-  are corrected through typos.txt to "every kind counts, even the sickly ones", matching `jiubCliffRacers`. New
-  notes are written with that wording.
 - mwcompanions: a companion no longer shouts combat lines while nothing is fighting. Jiub (aa_comp_jiub) kept
   playing his Attack and Hit lines because `joinPlayersFight` restarted his fight against whatever was on
   the player's hostile list every second, and the engine plays the Attack line at each start. The log showed

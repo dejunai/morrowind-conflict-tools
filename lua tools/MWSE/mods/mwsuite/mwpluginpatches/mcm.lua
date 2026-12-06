@@ -78,17 +78,6 @@ fnfLoreCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "friendsAndFrensLoreEnabled", table = config }),
 })
 
-local jiubNoteCategory = quests:createCategory(string.format("Friends & Frens: Jiub's Journal Note%s",
-    getStatusText(config.isFriendsAndFrensActive())))
-jiubNoteCategory:createOnOffButton({
-    label = "Journal note when Jiub joins",
-    description = "Jiub's quest says to talk to him and then stays there until twenty cliff racers are dead and you "
-        .. "ask him about cliff racers, which nothing tells you. When he joins you, one journal entry says so. It is "
-        .. "an entry of its own, not a new stage of his quest. Friends & Frens' files are not edited. "
-        .. "Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "jiubJoinedNoteEnabled", table = config }),
-})
-
 -- SECTION 2: THE LOST HEIR
 local lostHeirCategory = quests:createCategory(string.format("The Lost Heir: Delayer%s", getStatusText(config.isLostHeirActive())))
 
