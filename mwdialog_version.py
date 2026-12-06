@@ -1,12 +1,12 @@
 """Single source of truth for the package version. Credit: dej (dejunai)."""
 
-__version__ = "0.97.1-beta"
+__version__ = "0.98-beta"
 
 # the test suite (python -X utf8 -m pytest tests -q) on the code this version was cut from; update with each bump
-TESTED = "2026-12-05: Python 3.15 2677 passed, 44 skipped; Python 3.9 2714 passed, 7 skipped; Python 3.14 2714 passed, 7 skipped"
+TESTED = "2026-12-06: Python 3.15 2858 passed, 43 skipped; Python 3.9 2895 passed, 6 skipped; Python 3.14 2895 passed, 6 skipped"
 
 
 def version_label(tool=None):
-    """'Morrowind Conflict Tools 0.97.1-beta', optionally with the tool name in parentheses."""
+    """'Morrowind Conflict Tools 0.98-beta', optionally with the tool name in parentheses."""
     base = f"Morrowind Conflict Tools {__version__}"
     return f"{base} ({tool})" if tool else base

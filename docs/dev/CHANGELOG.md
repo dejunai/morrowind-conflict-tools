@@ -19,10 +19,13 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.97.1-beta)
+## [Unreleased] (after v0.98-beta)
+
+## [0.98-beta] - 2026-12-06
+
+Tests: 3.15 2858 passed, 43 skipped; 3.9 2895 passed, 6 skipped; 3.14 2895 passed, 6 skipped (also in mwdialog_version.TESTED).
 
 ### Added
-- mwcompanions: the Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" are back, with the armor tooltips that use the companion's Armor skill. Frames use the game's own `menu_icon_equip` / `menu_icon_magic_equip` paths (grey under Kezyma's UI Remastered). The gold-frame copies are not brought back.
 - `--scriptfix` (and `--fix`) rewrites a conditional chain that opens with `elseif` (no `if` still open at that
   nesting level) into `if`, then recompiles it into `mwdialog_check - MWScriptFix.esp` (`elseif_open`). The Construction
   Set and MWRecompile compile an unmatched `elseif` as a statement that still uses the elseif opcode, so the first
@@ -190,8 +193,6 @@ this rule were tested after release and are marked post-release.
 
 ### Removed
 - mwpluginpatches: dropped `jiubJoinedNote` and the MCM option "Friends & Frens: Jiub's Journal Note" (`jiubJoinedNote.lua` and the `jiubJoinedNoteEnabled` setting). The patch wrote a hardcoded journal entry when Jiub joined, and typos.txt had a line for older wording of that note. The dated note, the typo line, and the stage-1 rewrite (already removed) are gone. `jiubCliffRacers` and the Jiub delayer are unchanged.
-- mwpluginpatches: dropped `unlockNoCrime` and the MCM option "Tooltip when unlocking a lock is not a crime" (`unlockNoCrime.lua` and the `unlockNoCrimeTooltipEnabled` setting). The tooltip called a lock unowned, and not a crime to unlock, when the door had no owner record, even when the tooltip already showed it belonged to someone.
-- mwcompanions: dropped Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" (share.lua, the gold copies under `lua tools/Textures/mwsuite`, and the shareEquipped setting). The frames stayed grey; the gold-frame work is given up.
 
 ### Fixed
 - mwpluginpatches `readBooksTake`: notes and letters are marked read even if the scroll window opens before
@@ -276,11 +277,6 @@ this rule were tested after release and are marked post-release.
   the line (a newline after "fried," or inside "Sky-Crest"), and the page is laid out after the text is
   changed so the new wording is drawn. Smart Journal's own handler still runs first. The start-up log names
   how many of those journal-book fixes were built.
-- mwpluginpatches `jiubJoinedNote`: once Jiub joins (quest still at 1), a dated journal note is always written,
-  and stage 1's "I should talk to him" text is rewritten to the same wording (the rumor line changes too).
-  Re-entering stage 1 did not add an entry, and the once-per-save flag was set anyway, so the quest stayed on
-  the old line. A new flag is set only after the note is added; a save that already has the old flag, or where
-  he is already following at stage 1, gets the note once on load.
 - mwpluginpatches `mcaSitters`: a seat counts as under a sitter when the pelvis is over it (or the seat is within
   24 units of the origin) and the seat's base is at the origin's height, not only when the model's top is just below the
   pelvis. A chair's model top is its back, so the Seyda Neen census office writer, placed squarely on his chair, was
@@ -291,9 +287,8 @@ this rule were tested after release and are marked post-release.
 - `--play` did not deploy a Lua file that was reverted in `lua tools\`: its hash was already in the manifest's
   `history`, so the deploy took it for an older version and left the newer live file (mwcriminal's reverted
   `main.lua` kept requiring the pruned `redtake.lua`). It now deploys anything that doesn't match what is live.
-- mwcriminal: the Take button of someone else's book is tinted with the palette's negative color again, as before
-  0.97.1; the image recolouring (redtake.lua, 111e7aa, 997211f, 9abdd00) is reverted. It drew a white button.
 - mwpluginpatches storeEntranceChimesExit: the exit chime now rings the way Store Entrance Chimes' own script does. R0_doorchime_scr runs `PlaySound3D` on the chime, a placed object with a 3D model, in the cell the player is in. Ours played through `tes3.playSound` on the destination door marker (no model), which was cut short at 0, 1 frame, 0.5 s and 0.75 s. It now runs the engine's own `PlaySound3D` (`tes3.runLegacyScript`) on the door the player just came out of in the arrival cell (nearest door whose destination is the shop, with a model, within 1024 units), or on the player if there is none; `tes3.playSound` on the same object only if the script will not run. One log line per ring names the sound, the object (door or player) and whether it started. Not tested in game.
+- mwpluginpatches Trainer Log (dad0438): a trainer's training topics are no longer hidden from strangers who would still train (Jimbob in The Undergod Cult). `tes3dialogue.getInfo` on Service Refusal matched vanilla Info Refusal, so the hook now uses the Training service check (`tes3.checkMerchantOffersService`) instead.
 
 ## [0.97.1-beta] - 2026-12-05
 
