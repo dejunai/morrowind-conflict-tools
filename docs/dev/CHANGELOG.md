@@ -52,6 +52,9 @@ Tests: pending the release-prep suites.
   Abot's Where Are All Birds Going or Creatures and Critters (Danae et al.) is detected, those creatures
   keep QuickLoot, because they already carry loot or put it on the corpse when they die.
 
+- `--capture-logs` (with `--play` only) archives the game's logs when Morrowind closes, so the next launch does
+  not overwrite them, not as capturing crashes. The folder name may still end in `-crash` when a crash is detected.
+
 - `--scriptfix` `elseif_open` is enabled again (it was disabled pending in-game testing in the 0.98-beta commits) and
   narrowed. It rewrites an `elseif` to `if` only when that `elseif` opens the conditional: no `if` is open at its
   nesting level and no conditional was closed before it in the same block body (the first conditional of the script,

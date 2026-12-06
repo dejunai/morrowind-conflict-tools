@@ -11711,9 +11711,9 @@ def check_parser():
                     help="with --play: start the game even when a core file (Morrowind/Tribunal/Bloodmoon .esm/.bsa) "
                          "or one of our patches no longer matches its recorded hash; the warning is still printed")
     gm.add_argument("--capture-logs", action="store_true",
-                    help="with --play: when the game exits, copy its logs (MWSE.log, MWSE\\logs, MGE XE, Warnings.txt, "
-                         "Morrowind.ini, Windows crash events) to reports\\log-captures, so a "
-                         "relaunch can't overwrite them. Keeps the newest 20")
+                    help="with --play: when Morrowind closes, archive its logs (MWSE.log, MWSE\\logs, MGE XE, Warnings.txt, "
+                         "Morrowind.ini, Windows Application Error events) to reports\\log-captures, so the "
+                         "next launch does not overwrite them. Keeps the newest 20")
     gm.add_argument("--rebaseline-hashes", action="store_true",
                     help="accept the core files and our patches as they are now: record their current hashes as the "
                          "baseline --play checks (then stops, or starts the game with --play). With --dry-run: "
