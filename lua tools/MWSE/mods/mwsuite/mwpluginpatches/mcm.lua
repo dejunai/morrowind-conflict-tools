@@ -355,6 +355,19 @@ commandHandOffCategory:createOnOffButton({
 local newPatches = page:createCategory("New Patches")
 
 newPatches:createYesNoButton({
+    label = string.format("Visible Alchemy: refresh the success chance while the menu is open%s",
+        getStatusText(config.isVisibleAlchemySuccessChanceInstalled())),
+    description = "Visible Alchemy Success Chance writes the success chance only when the Alchemy menu is first "
+        .. "created, so the figure stays the same if your Alchemy skill, Intelligence or Luck changes while the "
+        .. "menu is still open. With this on, that existing label is updated with the same formula and spacing "
+        .. '("Chance   " plus the rounded chance) after a skill-up, a brewed potion, a fortify, drain or absorb '
+        .. "effect on those stats, or when you equip or unequip something. A second label is never added. "
+        .. "Visible Alchemy Success Chance's files are not edited. Off unless that mod is installed. "
+        .. "Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "alchemyChanceRefreshEnabled", table = config }),
+})
+
+newPatches:createYesNoButton({
     label = string.format("Abot's Water Life: no QuickLoot menu on dead fish%s",
         getStatusText(config.isAbotFishQuickLootActive())),
     description = "A fish killed in Abot's Water Life is a corpse More QuickLoot can open, but its menu shows it empty "

@@ -22,6 +22,7 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.97.1-beta)
 
 ### Added
+- mwpluginpatches `alchemyChanceRefresh` (New Patches, off unless Visible Alchemy Success Chance is installed): the success chance shown in the Alchemy menu is refreshed when Alchemy, Intelligence or Luck changes while the menu is open. Visible Alchemy Success Chance writes the label only when the menu is first created (`"Chance   " .. math.round(alchemy.current + intelligence.current/10 + luck.current/10, 2)`), so a skill-up, a brewed potion, or a fortify, drain or absorb effect on those stats left the old figure. `refreshAlchemyChance()` finds the existing label whose text starts with `Chance`, writes the same formula and spacing, and updates the layout; it never creates a second label. Events: `uiActivated` MenuAlchemy at priority -10, `skillRaised` (alchemy), `potionBrewed`, `magicEffectAdded`/`magicEffectRemoved` (fortify, drain or absorb of alchemy, intelligence or luck on the player), and `equipped`/`unequipped` for the player. Nothing per frame, and nothing when the menu is closed or the label is missing. Visible Alchemy Success Chance's files are not edited.
 - `--fix` and the Multipatch give Abot's Water Life fishing rod (`ab01wlFishingRod`) in place of the plain fishing
   poles, only when the rod's WEAP record is in the load order (Water Life fishing only works with that id). The poles
   are found from the data, not a list: MISC records with the rod's icon or the pole's model (`misc_de_fishing_pole`,

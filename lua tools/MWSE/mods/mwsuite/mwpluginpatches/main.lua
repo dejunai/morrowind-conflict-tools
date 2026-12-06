@@ -65,6 +65,7 @@ local stAlchemyMossWebs = require("mwpluginpatches.patches.stAlchemyMossWebs")
 local cleanTalesDazagh = require("mwpluginpatches.patches.cleanTalesDazagh")
 local abotFishQuickLoot = require("mwpluginpatches.patches.abotFishQuickLoot")
 local jiubCliffRacers = require("mwpluginpatches.patches.jiubCliffRacers")
+local alchemyChanceRefresh = require("mwpluginpatches.patches.alchemyChanceRefresh")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -264,6 +265,9 @@ local function onInitialized()
     end
     if jiubCliffRacers.init() then
         logInfo("[mwpluginpatches] Friends & Frens: every kind of cliff racer counts toward Jiub's twenty.")
+    end
+    if alchemyChanceRefresh.init() then
+        logInfo("[mwpluginpatches] Visible Alchemy: the success chance updates while the Alchemy menu is open.")
     end
     if jiubJoinedNote.init() then
         logInfo("[mwpluginpatches] Friends & Frens: a journal note on Jiub's cliff racer hunt once he joins.")

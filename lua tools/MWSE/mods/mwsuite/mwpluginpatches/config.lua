@@ -229,6 +229,13 @@ function config.isAbotFishQuickLootActive()
     return config.isAbotWaterLifeActive() and config.isMoreQuickLootInstalled()
 end
 
+
+-- Visible Alchemy Success Chance (patches/alchemyChanceRefresh): the shown chance
+-- updates when Alchemy, Intelligence or Luck changes while the Alchemy menu is open
+function config.isVisibleAlchemySuccessChanceInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/Visible Alchemy Success Chance/main.lua")) or false
+end
+
 function config.isAnimatedDialogueActive()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/tauer/animated-dialogue/main.lua")) or false
 end
@@ -452,6 +459,8 @@ local function getDynamicDefaults()
         cleanTalesDazaghEnabled = config.isCleanTalesActive(),
         -- Abot's Water Life + More QuickLoot: no QuickLoot menu on a dead fish, so a normal activation reaches Abot's script
         abotFishQuickLootEnabled = config.isAbotFishQuickLootActive(),
+        -- Visible Alchemy Success Chance: the shown chance updates while the Alchemy menu is open
+        alchemyChanceRefreshEnabled = config.isVisibleAlchemySuccessChanceInstalled(),
         -- ST Alchemy: hanging moss and spider webs always become ingredient containers
         stAlchemyMossWebsEnabled = config.isStAlchemyDorInstalled(),
         -- Shrines from any mod: a Cancel on blessing boxes that lack one, spell tooltips on blessing buttons
