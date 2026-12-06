@@ -23,7 +23,7 @@ this rule were tested after release and are marked post-release.
 
 ## [0.98.1-beta] - 2026-12-06
 
-Tests: pending the release-prep suites.
+Tests: 3.15 2854 passed, 44 skipped; 3.9 2891 passed, 7 skipped (also in mwdialog_version.TESTED).
 
 ### Added
 - When Abot's Water Life is detected (its weapon `ab01wlFishingRod` exists), mwpluginpatches `abotFishingRod` (New
