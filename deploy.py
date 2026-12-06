@@ -173,8 +173,8 @@ def never(rel):
     return any(matches(p, rel) for p in NEVER)
 
 
-def ship_list(tracked, rules):
-    """[(project path, target path)] of the tracked files the rules ship, sorted; NEVER always wins."""
+def ship_map(tracked, rules):
+    """{project path: target path} of the tracked files the rules ship; NEVER always wins."""
     out = {}
     for rel in tracked:
         if never(rel) or any(k == "exclude" and matches(g, rel) for k, g, _d in rules):
@@ -183,6 +183,12 @@ def ship_list(tracked, rules):
             if k == "include" and matches(g, rel):
                 out[rel] = d or rel
                 break
+    return out
+
+
+def ship_list(tracked, rules):
+    """[(project path, target path)] of the tracked files the rules ship, sorted; NEVER always wins."""
+    out = ship_map(tracked, rules)
     dests = {}
     for rel, d in out.items():
         if d.lower() in dests:
@@ -207,15 +213,24 @@ def retire_plan(project, target, rules, tracked):
     """(retire, kept): files a past deploy shipped that the project no longer has, still in TARGET. A copy that
     matches a version git knows is ours untouched: retired (backed up, then removed). Anything else was changed
     in TARGET: kept, with a warning. Without this, a renamed module's old files stay and keep being used (the
-    renamed mwsoundfix MWSE helper, which --play deployed into Data Files again on every launch)."""
+    renamed mwsoundfix MWSE helper, which --play deployed into Data Files again on every launch). A case-only
+    rename, then a later move or delete, leaves two removed paths that would go to the same dest: that is one
+    file in TARGET, not a copy collision, so the names are folded and their git history is unioned."""
     retire, kept = [], []
-    for rel, dest in ship_list(removed_files(project, tracked), rules):
+    by_dest = {}
+    for rel, dest in ship_map(removed_files(project, tracked), rules).items():
+        by_dest.setdefault(dest.lower(), []).append((rel, dest))
+    for group in by_dest.values():
+        dest = group[0][1]
         dst = os.path.join(target, *dest.split("/"))
         if not os.path.isfile(dst):
             continue
         with open(dst, "rb") as f:
             ids = _blob_ids(f.read())
-        (retire if ids & set(_git_history(project, rel)) else kept).append((rel, dest))
+        history = set()
+        for rel, _d in group:
+            history.update(_git_history(project, rel))
+        (retire if ids & history else kept).append((group[0][0], dest))
     return retire, kept
 
 

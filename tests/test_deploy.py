@@ -216,6 +216,43 @@ def test_a_file_the_project_renamed_away_is_retired_from_the_target(proj, capsys
     assert f"  t/{old}" in sums and (backups / b / "t" / old).read_text() == "return 1\n"     # ROLLBACK restores it
 
 
+def test_a_case_only_rename_then_removal_is_retired_not_a_collision(proj, capsys):
+    """A lowercase-to-caps rename, then a move out of the ship set, leaves two deleted names that would go
+    to the same dest. That is one retire, not a copy collision."""
+    p, dep, tmp = proj
+    target, backups = tmp / "t", tmp / "bk"
+    lower, upper = "docs/dev/lua_fingerprint.md", "docs/dev/LUA_FINGERPRINT.md"
+    put(p / lower, "fp\n")
+    git(p, "add", lower)
+    git(p, "commit", "-q", "-m", "add fingerprint")
+    assert run(dep, p, str(target), "--backups", str(backups)) == 0
+    assert (target / lower).is_file() or (target / upper).is_file()
+    # two-step mv so a case-only rename works on a case-insensitive filesystem
+    git(p, "mv", lower, "docs/dev/lua_fingerprint_tmp.md")
+    git(p, "mv", "docs/dev/lua_fingerprint_tmp.md", upper)
+    git(p, "commit", "-q", "-m", "case rename")
+    git(p, "mv", upper, "docs/dev/No-Pack/LUA_FINGERPRINT.md")
+    git(p, "commit", "-q", "-m", "move to No-Pack")
+    capsys.readouterr()
+    assert run(dep, p, str(target), "--dry-run") == 0
+    dry = capsys.readouterr()
+    assert "two files would go to" not in dry.err and "two files would go to" not in dry.out
+    assert "lua_fingerprint.md" in dry.out.lower()
+    assert run(dep, p) == 0
+    assert not (target / lower).exists() and not (target / upper).exists()
+    (b,) = [x for x in sorted(os.listdir(str(backups))) if x.startswith("conflict-tools-deploy-")][-1:]
+    sums = (backups / b / "SHA256SUMS.txt").read_text().lower()
+    assert "lua_fingerprint.md" in sums
+
+
+def test_two_current_files_to_the_same_dest_are_still_a_collision():
+    """The retire fold must not weaken the check for files a deploy would actually copy."""
+    dep = load()
+    rules = [("include", "docs/one.md", "docs/same.md"), ("include", "docs/two.md", "docs/same.md")]
+    with pytest.raises(dep.DeployError, match="two files would go to"):
+        dep.ship_list(["docs/one.md", "docs/two.md"], rules)
+
+
 def test_backups_inside_the_target_or_its_game_are_refused(proj, capsys):
     p, dep, tmp = proj
     game = tmp / "Morrowind"
