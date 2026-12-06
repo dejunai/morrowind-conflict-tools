@@ -6,6 +6,7 @@
 
 local logInfo = require("suitelog").info
 local config = require("mwcriminal.config")
+local plainpaper = require("plainpaper")
 
 local core = {}
 
@@ -593,9 +594,7 @@ function core.knockChance(who, hour)
 end
 
 function core.isBlankSheet(book)
-    if book.type ~= tes3.bookType.scroll then return false end
-    local raw = book.text or ""
-    return #raw:gsub("<[^>]*>", ""):gsub("%s+", "") == 0 and not raw:lower():find("<img", 1, true)
+    return plainpaper.isBlankSheet(book)
 end
 
 --- a world book straight into the player's inventory, as theft when owned; false when owned and the player must

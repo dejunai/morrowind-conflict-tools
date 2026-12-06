@@ -49,6 +49,12 @@ this rule were tested after release and are marked post-release.
   findings: docs/dev/READ_BOOKS_PLAN.md.
 
 ### Changed
+- mwpluginpatches `readBooksTake`: plain paper, in every form the skip-to-inventory take already
+  recognizes (a scroll whose text is empty once tags and whitespace are stripped, and that has no
+  image), never gets Book Worm's "(Read)" suffix. It is not added to the read list; a sheet already
+  on the list, or whose name, tooltip or inventory tile still shows the suffix, is cleaned on load
+  and when it is shown. The test is shared as `plainpaper.isBlankSheet`, which mwcriminal also uses.
+  No other hardcoded id or name exception was added or removed.
 - mwscriptfix and mwsoundguard: after a load in an inn, a player-targeted environmental loop (YABS TawernAmbient01
   and other loops mwscriptfix lists as "on player") no longer starts a second copy on the player. mwscriptfix
   stops a player-targeted loop that is already playing before it bumps MWSF_Epoch, and keeps that flag set on
