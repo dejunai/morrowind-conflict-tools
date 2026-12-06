@@ -344,6 +344,23 @@ commandHandOffCategory:createOnOffButton({
 -- New Patches: a new patch starts here, on the first page, until it is tested in game; then it moves to its page
 local newPatches = page:createCategory("New Patches")
 
+newPatches:createYesNoButton({
+    label = "Read books go straight to the inventory",
+    description = "Activating a book you have read (on Book Worm's \"(Read)\" list, or a skill book abot's Tooltip marked "
+        .. "with *) takes it like plain paper, without opening it. Ownership counts: an owned book is taken as theft, "
+        .. "and where mwcriminal asks you to sneak to steal, it opens as usual instead. Books with a script always "
+        .. "open. Notes and letters you open are added to Book Worm's list too (magic scrolls are not). Hold the key "
+        .. "below to open a read book anyway. Neither mod's files are edited. Off unless Book Worm is installed. "
+        .. "Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "readBooksTakeEnabled", table = config }),
+})
+
+newPatches:createKeyBinder({
+    label = "Key to open a read book anyway",
+    description = "Hold it while activating a read book to open it instead of taking it. Default Left Alt.",
+    variable = mwse.mcm.createTableVariable({ id = "readBooksOpenKey", table = config }),
+})
+
 -- SECTION 12: TRAINER LOG
 local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
     getStatusText(config.isTrainerLogActive())))

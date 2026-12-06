@@ -47,4 +47,12 @@ function interop.getSuspicion(ref)
     return 0
 end
 
+--- take a world book into the inventory without its window (ownership and mwcriminal's steal rules kept);
+--- true when taken, false when the player may not take it now
+function interop.takeAsPaper(ref)
+    if not (ref and ref.object) then return false end
+    core.fixFactionRank(ref)
+    return core.takeAsPaper(ref, ref.object)
+end
+
 return interop

@@ -281,23 +281,6 @@ local function onDoor(door)
     end
 end
 
-local function takeSheet(ref, book)
-    local owned = core.isOwned(ref)
-    if owned and (config.plainPaperRequireSneak or config.sneakToSteal) and not core.meansToSteal() then return false end
-    local count = math.max(ref.stackSize or 1, 1)
-    local owner = owned and tes3.getOwner({ reference = ref }) or nil
-    -- the item data goes with the item: a world object left holding it is written twice by a save, which can crash it
-    local itemData = ref.itemData
-    ref.itemData = nil
-    tes3.addItem({ reference = tes3.player, item = book, count = count, itemData = itemData })
-    ref:delete()
-    if owner then
-        tes3.setItemIsStolen({ item = book, from = owner, stolen = true })
-        tes3.triggerCrime({ type = tes3.crimeType.theft, victim = owner, value = book.value * count })
-    end
-    return false
-end
-
 local function addToBlacklist(ref)
     if not core.lockable(ref.object) then return end      -- only what locks: anything else activates as usual
     local key = core.blacklistKey(ref)
@@ -329,7 +312,7 @@ local function onActivate(e)
         end
     end
     if t == tes3.objectType.book then
-        if config.plainPaper and core.isBlankSheet(obj) then return takeSheet(ref, obj) end
+        if config.plainPaper and core.isBlankSheet(obj) then core.takeAsPaper(ref, obj) return false end
         if config.readStanding and not sneaking and core.isOwned(ref) then
             ownedBookOpen = true
             return

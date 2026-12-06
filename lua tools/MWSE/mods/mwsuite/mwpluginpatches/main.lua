@@ -60,6 +60,7 @@ local textFixes = require("mwpluginpatches.patches.textFixes")
 local ssqnIcons = require("mwpluginpatches.patches.ssqnIcons")
 local animatedDialogueCamera = require("mwpluginpatches.patches.animatedDialogueCamera")
 local fakeGoldCoin = require("mwpluginpatches.patches.fakeGoldCoin")
+local readBooksTake = require("mwpluginpatches.patches.readBooksTake")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -256,6 +257,7 @@ local function onInitialized()
         logInfo("[mwpluginpatches] UI Expansion: stat tooltips list damage left after its spell ended.")
     end
     fakeGoldCoin.init()
+    readBooksTake.init()
     logInfo("[mwpluginpatches] Unified plugin compatibility patches initialized.")
 end
 

@@ -150,6 +150,11 @@ function config.isKeepThisInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/KeepThis/main.lua")) or false
 end
 
+-- Book Worm (patches/readBooksTake): a read book goes to the inventory without its window
+function config.isBookWormInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/mer/BookWorm/main.lua")) or false
+end
+
 -- Glow in the Dahrk (patches/gitdWindowLights): interior window lights are kept to one per window
 function config.isGlowInTheDahrkInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/GlowInTheDahrk/interop.lua")) or false
@@ -379,6 +384,10 @@ local function getDynamicDefaults()
 
         -- Keep This: marked items cannot be placed in a barter offer, and an offer that already has one is blocked
         keepThisSaleEnabled = config.isKeepThisInstalled(),
+
+        -- Book Worm: a book on its read list goes to the inventory without its window; notes join the list
+        readBooksTakeEnabled = config.isBookWormInstalled(),
+        readBooksOpenKey = { keyCode = 56, isShiftDown = false, isAltDown = false, isControlDown = false },  -- Left Alt
 
         -- Glow in the Dahrk: interior window lights are kept to one per window so they do not stack
         gitdWindowLightsEnabled = config.isGlowInTheDahrkInstalled(),

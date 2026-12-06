@@ -598,6 +598,26 @@ function core.isBlankSheet(book)
     return #raw:gsub("<[^>]*>", ""):gsub("%s+", "") == 0 and not raw:lower():find("<img", 1, true)
 end
 
+--- a world book straight into the player's inventory, as theft when owned; false when owned and the player must
+--- sneak to steal and isn't (nothing is moved)
+function core.takeAsPaper(ref, book)
+    local owned = core.isOwned(ref)
+    if owned and config.enabled and (config.plainPaperRequireSneak or config.sneakToSteal) and not core.meansToSteal()
+    then return false end
+    local count = math.max(ref.stackSize or 1, 1)
+    local owner = owned and tes3.getOwner({ reference = ref }) or nil
+    -- the item data goes with the item: a world object left holding it is written twice by a save, which can crash it
+    local itemData = ref.itemData
+    ref.itemData = nil
+    tes3.addItem({ reference = tes3.player, item = book, count = count, itemData = itemData })
+    ref:delete()
+    if owner then
+        tes3.setItemIsStolen({ item = book, from = owner, stolen = true })
+        tes3.triggerCrime({ type = tes3.crimeType.theft, victim = owner, value = book.value * count })
+    end
+    return true
+end
+
 -- doors and containers don't move, so one placed object is its cell, id and rounded spot
 -- shortcut: two identical doors within 64 units share a key, upgrade to sourceFormId if that ever bites
 function core.blacklistKey(ref)
