@@ -28,12 +28,12 @@ GRADES = {
     },
     "mwdialog_check": {
         EASY: (
-            "--all", "--asset-check", "--auto-merge", "--cell-conflicts", "--clean", "data_dir", "--dry-run",
+            "--add-all-esp", "--all", "--asset-check", "--auto-merge", "--cell-conflicts", "--clean", "data_dir", "--dry-run",
             "--fix", "--full", "--min-severity", "--multipatch", "--only", "--play", "--redundant",
             "--restore-dates", "--scriptfix", "--sort", "--undo-all", "--unmerge", "--yes",
         ),
         ADVANCED: (
-            "--add-all-esp", "--clean-up", "--clean-up-undo", "--cross-cell", "--cross-cell-moves", "--csv",
+            "--clean-up", "--clean-up-undo", "--cross-cell", "--cross-cell-moves", "--csv",
             "--disable-mismatched", "--header", "--longpaths-undo", "--merge-plan", "--no-doubled",
             "--no-follow-up", "--no-placeholders", "--no-reduce-splash", "--no-reduce-textures",
             "--no-redundant", "--no-scriptfix", "--no-sounds", "--no-vortex", "--preserve-saves",

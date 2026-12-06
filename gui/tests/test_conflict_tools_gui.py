@@ -171,7 +171,7 @@ class Grades(unittest.TestCase):
 
     def test_core_switches_are_easy_and_internals_are_dev_only(self):
         check = GR.GRADES["mwdialog_check"]
-        for k in ("--dry-run", "--fix", "--all", "--full", "--undo-all", "--play"):
+        for k in ("--add-all-esp", "--dry-run", "--fix", "--all", "--full", "--undo-all", "--play"):
             self.assertIn(k, check["easy"])
         for k in ("--trace", "--exe", "--steam-appid", "--plugins"):
             self.assertIn(k, check["dev-only"])
