@@ -66,6 +66,8 @@ PLAIN = {
                      "stop.",
         "--no-placeholders": "With Fix: don't add a stand-in gold coin for objects a script needs but no mod "
                              "provides.",
+        "--no-copy-dedupe": "With Fix: keep both a companion and a later mod's copy of it in the same cell, "
+                            "instead of removing the original in Cell Fixes.",
         "--restore-all": "Put every plugin back to its original, from its oldest backup, then stop.",
         "--undo-all": "Undo everything at once: original plugins back, the plugins the tools turned off turned "
                       "back on, stand-in files removed, reduced textures back to full size, and every Vortex tidy "
@@ -93,6 +95,8 @@ PLAIN = {
                               "creature, item or spell.",
         "--no-beast-skeleton": "With Multipatch: don't give Khajiit and Argonian NPCs that lack it the beast "
                                "body skeleton.",
+        "--no-voice-carry": "With Multipatch: don't put a voice add-on's lines back on dialogue a later mod "
+                            "saved without them.",
         "--all": "The usual repair pass: Clean, then Fix, then Multipatch.",
         "--full": "Rebuild everything from scratch: undoes earlier merges and switch-offs, then sorts, cleans, "
                   "fixes, merges and rebuilds all patches, asking you about conflicts along the way. It asks "
@@ -105,11 +109,16 @@ PLAIN = {
                                  "other (handled in the game, not asked about).",
         "--cell-conflicts": "Find mods that build in the same place or change the same objects, and ask you, one "
                             "conflict at a time, which should win or load first.",
+        "--defer-pathgrids": "With Fix or All: leave pathgrid repairs for a later Full run.",
         "--only-incompatible": "With Cell conflicts: ask only about mods that can't be used together.",
         "--only-new": "With Cell conflicts: reuse your earlier answers and ask only about new conflicts.",
         "--fresh-answers": "With Full: forget your earlier conflict answers and ask about every conflict again.",
+        "--discard-fix-answers": "Forget the keep or apply answers from earlier Fix runs, so changes you once "
+                                 "left alone are applied too.",
         "--use-answers": "With Cell conflicts: reuse all your earlier answers, ask only about conflicts that have "
                          "none, then sort and rebuild what they need.",
+        "--sync-master-sizes": "With Fix or Full: update the recorded sizes of compatible third-party plugins "
+                               "used as masters.",
         "--conflict-min": "With Cell conflicts: how many new objects a mod must add to a place to count. "
                           "Default 5.",
         "--conflict-top": "With Cell conflicts: how many of the worst conflicts the summary lists. Default 40.",
@@ -175,6 +184,11 @@ PLAIN = {
         "--merge-name": "With Auto-merge: the merged plugin's name.",
         "--merge-plan": "Suggest bigger merges Auto-merge doesn't make, as a plan to read. Changes nothing. "
                         "Merges that place objects in the world need a new game.",
+        "--update-saves": "Bring recent saved games up to date after the load order changed (renamed patches, "
+                          "plugin sizes, and the like). You can set how many, or all. Each save is backed up "
+                          "first. Try with Dry run first.",
+        "--update-saves-undo": "Put back the saves the last Update saves changed (not those you have saved over "
+                               "since).",
         "--plan-size": "With Merge plan: at most this many plugins per suggested merge.",
         "--no-follow-up": "Don't run the usual follow-up steps (fix and patch again) after a merge, unmerge or "
                            "sort that changed things.",
@@ -185,7 +199,10 @@ PLAIN = {
                         "patches are for.",
         "--play": "Start Morrowind when the other steps are done, without the Launcher.",
         "--steam-appid": "With Play: the Steam app ID (default 22320, Morrowind GOTY).",
-        "--play-anyway": "With Play: start the game even if a plugin's master is missing or loads after it.",
+        "--play-anyway": "With Play: start the game even if a plugin's master is missing or loads after it, "
+                         "or a newly added or updated mod would load among the tools' patches.",
+        "--capture-logs": "With Play: when Morrowind closes, save a copy of its logs so the next launch does "
+                          "not overwrite them. Keeps the newest 20.",
         "--exe": "With Play: the game program to start (default Morrowind.exe).",
         "--play-force": "With Play: start the game even if Morrowind's own files or the tools' patches have "
                         "changed since they were checked.",

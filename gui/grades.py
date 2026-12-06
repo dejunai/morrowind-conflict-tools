@@ -34,9 +34,10 @@ GRADES = {
         ),
         ADVANCED: (
             "--clean-up", "--clean-up-undo", "--cross-cell", "--cross-cell-moves", "--csv",
-            "--disable-mismatched", "--header", "--longpaths-undo", "--merge-plan", "--no-doubled",
-            "--no-follow-up", "--no-placeholders", "--no-reduce-splash", "--no-reduce-textures",
-            "--no-redundant", "--no-scriptfix", "--no-sounds", "--no-vortex", "--preserve-saves",
+            "--disable-mismatched", "--header", "--longpaths-undo", "--merge-plan", "--no-copy-dedupe",
+            "--no-doubled", "--no-follow-up", "--no-placeholders", "--no-reduce-splash", "--no-reduce-textures",
+            "--no-redundant", "--no-scriptfix", "--no-sounds", "--no-voice-carry", "--no-vortex",
+            "--preserve-saves",
             "--redundant-undo", "--reenable", "--remove-generated", "--repair-sounds", "--restore",
             "--restore-all", "--restore-textures", "--restore-unused", "--scriptfix-report", "--scriptfix-undo",
             "--update-saves", "--update-saves-undo", "--vortex-dir", "--vortex-downloads",

@@ -47,6 +47,7 @@ class ToolsGui(unittest.TestCase):
         for name, _script, parser, _inc, _start in self.tools:
             keys = {f["flag"] or f["dest"] for _t, rows in G.fields(parser) for f in rows}
             self.assertLessEqual(set(PLAIN[name]), keys, name)    # a renamed or hidden switch leaves a stale line
+            self.assertEqual(set(PLAIN[name]), keys, name)        # a new switch needs a plain help line
             for key, text in PLAIN[name].items():
                 self.assertTrue(text.strip() and len(text) < 300, key)
                 self.assertNotRegex(text, r"(?i)openmw|omw2mwse", key)     # the GUI doesn't mention conversion
@@ -173,6 +174,8 @@ class Grades(unittest.TestCase):
         check = GR.GRADES["mwdialog_check"]
         for k in ("--add-all-esp", "--dry-run", "--fix", "--all", "--full", "--undo-all", "--play"):
             self.assertIn(k, check["easy"])
+        for k in ("--no-copy-dedupe", "--no-voice-carry"):
+            self.assertIn(k, check["advanced"])
         for k in ("--trace", "--exe", "--steam-appid", "--plugins"):
             self.assertIn(k, check["dev-only"])
         self.assertIn("--apply", GR.GRADES["vortex_tidy"]["easy"])
