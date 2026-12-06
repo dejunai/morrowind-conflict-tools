@@ -4,9 +4,11 @@ local logInfo = require("suitelog").info
 -- Harvest Lights turns a light off only once every plant within 160 units of it is picked, so picking 1 of 3
 -- changes nothing, and a plant that can't be reached (inside a big tree) keeps it on for good.
 --
--- Here each such light is dimmed by the share of its plants still unpicked: 1 of 3 picked leaves it at 2/3, all
--- picked turns it off, and it comes back as GH regrows them. No light is added, so it costs no frame rate. Only the
--- light's dimmer is changed, in memory: nothing goes into the save.
+-- Here, in a cell with at most PLANT_LIMIT such plants, each unpicked plant gets its own small light (the colour of
+-- the designers' light over it, which is turned off); picking it puts that light out, regrowing brings it back.
+-- A busier cell (egg mines, crowded caves: hundreds of plants, too many lights) keeps the designers' lights, each
+-- dimmed by the share of its plants still unpicked: 1 of 3 picked leaves it at 2/3, all picked turns it off. Lights
+-- are attached and dimmed in memory only: nothing goes into the save.
 --
 -- Which lights belong to plants is worked out in the loaded cells, not from a list: a light with no mesh and a
 -- radius of at most 256 (the designers' kind; the big region lights are left alone) goes with the organic,
@@ -21,10 +23,14 @@ local this = {}
 this.RADIUS = 160
 this.MAX_LIGHT_RADIUS = 256
 this.ACTIVATE_PRIORITY = 300                         -- before GH's activate (200), which blocks the event
+this.PLANT_LIMIT = 40     -- most lit plants in a cell for one light each (84% of cells in an 833-plugin load order)
+this.MIN_PLANT_RADIUS = 48
 
 local lightsOf = setmetatable({}, { __mode = "k" }) -- plant ref -> { light ref, ... } in the loaded cells
 local plantsOf = setmetatable({}, { __mode = "k" }) -- light ref -> { plant ref, ... }
 local baseDimmer = setmetatable({}, { __mode = "k" }) -- light ref -> its dimmer before we touched it
+local perPlant = setmetatable({}, { __mode = "k" })   -- light ref -> true in a quiet cell: its plants carry lights
+local lit = setmetatable({}, { __mode = "k" })        -- plant ref -> true while it carries our light
 local active = false
 
 local function log(fmt, ...) logInfo("[mwpluginpatches] " .. fmt, ...) end
@@ -58,25 +64,54 @@ function this.dim(light, why)
     end
     if baseDimmer[light] == nil then baseDimmer[light] = node.dimmer end
     local before = node.dimmer
-    node.dimmer = baseDimmer[light] * left / #plants
+    if perPlant[light] then
+        node.dimmer = 0
+        for _, p in ipairs(plants) do this.plantLight(p, light, not picked(p)) end
+    else
+        node.dimmer = baseDimmer[light] * left / #plants
+    end
     if why then
         log("Plant lights: %s %s: %d of %d plants left, dimmer %.2f -> %.2f (radius %s)", why, tostring(light.id), left, #plants,
             before, node.dimmer, tostring(light.object.radius))
     end
 end
 
+-- a plant's own light: the designers' light's colour, a share of its reach
+function this.plantLight(plant, light, on)
+    if not on then
+        if lit[plant] then
+            if plant.sceneNode then plant:deleteDynamicLightAttachment(true) end   -- an unloaded one took it along
+            lit[plant] = nil
+        end
+        return
+    end
+    if lit[plant] or not plant.sceneNode then return end
+    local src = light.light
+    local node = niPointLight.new()
+    node.diffuse = src.diffuse
+    node.ambient = src.ambient
+    node:setRadius(math.max(this.MIN_PLANT_RADIUS, (light.object.radius or 128) / 2))
+    node.dimmer = baseDimmer[light] or 1
+    plant:getOrCreateAttachedDynamicLight(node)
+    lit[plant] = true
+end
+
 -- pair every cluster light in the loaded cells with the glowing plants near it, then dim each
 function this.rebuild()
+    for p in pairs(lit) do this.plantLight(p, nil, false) end       -- the quiet cells may have changed
     for k in pairs(lightsOf) do lightsOf[k] = nil end
     for k in pairs(plantsOf) do plantsOf[k] = nil end
-    local lights, herbs = {}, {}
+    for k in pairs(perPlant) do perPlant[k] = nil end
+    local lights, herbs, cellOf = {}, {}, {}
     for _, cell in ipairs(tes3.getActiveCells()) do
         for ref in cell:iterateReferences({ tes3.objectType.container, tes3.objectType.light }) do
             if not ref.deleted then
                 if isHerb(ref) then
                     herbs[#herbs + 1] = ref
+                    cellOf[ref] = cell
                 elseif this.isClusterLight(ref) and not ref.disabled then
                     lights[#lights + 1] = ref
+                    cellOf[ref] = cell
                 end
             end
         end
@@ -113,13 +148,20 @@ function this.rebuild()
             end
         end
     end
-    local paired, plants = 0, 0
+    -- lit plants per cell: a quiet cell's plants carry their own lights
+    local count = {}
+    for h in pairs(lightsOf) do count[cellOf[h]] = (count[cellOf[h]] or 0) + 1 end
+    local paired, plants, quiet = 0, 0, 0
     for l in pairs(plantsOf) do
+        if (count[cellOf[l]] or 0) <= this.PLANT_LIMIT then
+            perPlant[l] = true
+            quiet = quiet + 1
+        end
         this.dim(l)
         paired, plants = paired + 1, plants + #plantsOf[l]
     end
-    log("Plant lights: %d cluster light(s) and %d herb(s) in the loaded cells; %d light(s) paired with %d plant(s)",
-        #lights, #herbs, paired, plants)
+    log("Plant lights: %d cluster light(s) and %d herb(s) in the loaded cells; %d light(s) paired with %d plant(s); "
+        .. "%d in quiet cells give each plant its own light", #lights, #herbs, paired, plants, quiet)
 end
 
 -- a rest or wait: the pairing of the loaded cells has not changed (it is rebuilt when the cells do), only which

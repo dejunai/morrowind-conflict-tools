@@ -35,6 +35,9 @@ confirmed in game.
 - Companion Share: worn items framed, armor rating from the companion's skill.
 
 ## Diagnosing
+- Plant lights per plant (new game): in a cave with up to 40 glowing plants, each picked one should go dark on its
+  own; in an egg mine the group light dims instead. mwsuite.log: "... in quiet cells give each plant its own light".
+  Watch the frame rate in a cell just under 40.
 - Plant lights (2026-12-05): the glow doesn't fade per pick nor go out when all are picked. Save: herbs correctly
   picked (GH_harvestDay 0-1, day 1). In game: around Seyda Neen only 0-2 enabled cluster lights against 115-418
   herbs, because 46 vanilla `bc mushroom` lights are still disabled by Harvest Lights' leftover `harvestDisabled`

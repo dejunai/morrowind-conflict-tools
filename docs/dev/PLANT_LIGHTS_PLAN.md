@@ -101,3 +101,20 @@ reboot can clear; the rule is to be rebuilt in Lua for the patch anyway.
 - Whether to change a placed light's radius at runtime (to be checked: the radius and dimmer of its `niPointLight`,
   as Let There Be Darkness and Glow in the Dahrk change light colour) or to switch it for an attached light of the
   right size.
+
+## Are the crowded cells one kind of plant? (2026-12-05 rescan)
+
+Same rule, whole load order: 94 glowing herbs, 24,624 lit glowing plants in 1097 cells. Cells over 20 lit plants:
+372; over 40: 173; over 60: 91; over 100: 33.
+
+- Egg mines are mostly one kind: Shulk Queen's Lair 265 kwama eggs (only kind), Ralit 119, Puzur-Attin 112.
+- But most crowded cells are caves and tombs full of the ordinary bc mushrooms, 6 to 13 kinds each: Marvani
+  Ancestral Tomb 358 (8 kinds), Riharradroon 221, Kumarahaz 219, Salka Cave 197, Almassu 197, Hla Odai Sewers 234
+  (Mad DR caps, 11 kinds).
+- In cells over 40, the plants are kwama eggs 4220 and bc mushrooms 01-08 about 7700, the same mushrooms that are
+  the common case everywhere else.
+
+So a split by plant kind doesn't work: the bc mushrooms are both the everyday plant and the crowded-cell plant. A
+split by cell does: one light per plant in a cell with at most N lit plants, dimmed clusters in a busier one. With
+N = 40, 924 of 1097 cells (84%) get per-plant lights; the 173 others keep cluster dimming. N is counted at runtime
+from the loaded cell, so it needs no list.

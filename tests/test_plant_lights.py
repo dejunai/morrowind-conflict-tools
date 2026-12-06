@@ -25,11 +25,14 @@ local function vec(x, y) return { x = x, y = y, z = 0,
 local CONT, LIGHT = 1, 2
 function herb(id, x, y)
   local o = { id = id, objectType = CONT, organic = true }
-  return { object = o, baseObject = o, position = vec(x, y), data = {} }
+  local ref = { object = o, baseObject = o, position = vec(x, y), data = {}, sceneNode = {} }
+  ref.getOrCreateAttachedDynamicLight = function(self, node) self.own = node return { light = node } end
+  ref.deleteDynamicLightAttachment = function(self) self.own = nil end
+  return ref
 end
 function lamp(id, x, y, radius, mesh)
   local o = { id = id, objectType = LIGHT, radius = radius or 128, mesh = mesh or "" }
-  return { object = o, baseObject = o, position = vec(x, y), light = { dimmer = 1 } }
+  return { object = o, baseObject = o, position = vec(x, y), light = { dimmer = 1, diffuse = "green", ambient = 0 } }
 end
 function cellOf(refs) return { iterateReferences = function()
   local i = 0 return function() i = i + 1 return refs[i] end end } end
@@ -44,6 +47,7 @@ world = { cave }
 frames = {}
 timer = { delayOneFrame = function(f) frames[#frames + 1] = f end }
 function nextFrame() local f = frames frames = {} for _, g in ipairs(f) do g() end end
+niPointLight = { new = function() return { setRadius = function(self, r) self.radius = r end } end }
 tes3 = {
   event = setmetatable({}, { __index = function(_, k) return k end }),
   objectType = { container = CONT, light = LIGHT },
@@ -63,6 +67,7 @@ def run(script):
 
 def test_each_pick_dims_the_groups_light_and_regrowth_restores_it():
     run(r"""
+patch.PLANT_LIMIT = 0                                    -- a busy cell: the designers' light is dimmed
 assert(patch.init())
 world = { cellOf({}) }                                   -- at start no cell's herbs are loaded
 handlers.loaded()
@@ -90,5 +95,23 @@ def test_not_started_while_harvest_lights_is_on():
 hlOn = true
 assert(not patch.init())
 assert(handlers.containerClosed == nil)
+print("ok")
+""")
+
+
+def test_a_quiet_cells_plants_carry_their_own_lights():
+    run(r"""
+assert(patch.init())
+world = { cave }
+handlers.loaded()
+assert(glow.light.dimmer == 0, "the designers' light is off")
+assert(m1.own and m2.own and m3.own and not berry.own, "each glowing plant has its own light")
+assert(m1.own.diffuse == "green" and m1.own.radius == 64 and m1.own.dimmer == 1, "its colour, half its reach")
+handlers.activate({ target = m1 }) m1.data.GH = 1
+nextFrame()
+assert(not m1.own and m2.own, "picked: that plant's light is out, the others stay")
+m1.data.GH = nil
+handlers.cellChanged()
+assert(m1.own, "regrown: lit again")
 print("ok")
 """)

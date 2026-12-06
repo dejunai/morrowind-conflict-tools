@@ -86,6 +86,7 @@ def run_plants(script):
 
 def test_a_rest_only_dims_again_from_the_pairs_and_an_unpaired_pick_logs_nothing():
     run_plants(r"""
+patch.PLANT_LIMIT = 0                                    -- a busy cell: the designers' light is dimmed
 assert(patch.init())
 world = { cave }
 handlers.cellChanged()
@@ -109,6 +110,7 @@ print("ok")
 
 def test_pairing_by_grid_matches_the_plain_radius_test():
     run_plants(r"""
+patch.PLANT_LIMIT = 0                                    -- a busy cell: the designers' light is dimmed
 assert(patch.init())
 local L = lamp("bc mushroom 128", 0, 0)
 local near = { herb("h", 160, 0), herb("h", -100, -100), herb("h", 0, -160) }
