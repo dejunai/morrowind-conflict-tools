@@ -59,11 +59,7 @@ local logInfo = require("suitelog").info
 --    sitting on a chair (pelvis 20-65 units above its origin and a knee level
 --    with it, so not standing, kneeling or sitting on the floor) and with no
 --    seat under its pelvis is moved onto the nearest free seat as in 4., so its
---    pelvis lands over the seat. Someone already on a seat is left where they
---    sit. If a saved game has turned them (facing differs from
---    startingOrientation.z by more than 0.05 radians, wrapping around), their
---    facing is put back to the placed one and logged once. Sitters this patch
---    moves are not turned this way. The pose is read from its own bones a second
+--    pelvis lands over the seat. The pose is read from its own bones a second
 --    after it is loaded, so the animation is playing. Switched separately
 --    (posedSittersEnabled) and works without MCA.
 --
@@ -107,7 +103,6 @@ this.KNEE_LEVEL = 15       -- a knee this close to the pelvis height: thighs lev
 this.UNDER_RADIUS = 24     -- a seat whose centre is this close to the pelvis is under it
 this.SEATED_RADIUS = 24    -- a seat this close to the origin, its base at the origin's height, is the one it sits on
 this.SEAT_BASE_TOL = 32    -- how far the seat's base may be from the origin's height (a chair's model reaches far above its seat)
-this.FACE_RESTORE_TOL = 0.05  -- radians; a saved facing this far from the placed one is put back
 this.PRIORITY_SAVE = 10000
 this.PRIORITY_RESTORE = -10000
 
@@ -566,29 +561,6 @@ local function posedCandidate(ref)
     return isNpc(ref) and meshOf(ref) ~= "" and not this.isEater(ref) and not this.isMcaSitter(ref)
 end
 
--- Shortest angle between two facings, in [0, pi]. 0 and 2*pi are the same way.
-local function angleApart(a, b)
-    local twoPi = math.pi * 2
-    local d = (a - b) % twoPi
-    if d > math.pi then d = twoPi - d end
-    return d
-end
-
--- A posed sitter already on a seat keeps its place; a saved facing turned from
--- the placed one (an earlier latch, or anything else that wrote facing into the
--- save) is put back. Logged once per reference. Sitters this patch moves are
--- not restored here.
-local function restorePlacedFacing(ref)
-    local start = ref.startingOrientation
-    local want = start and tonumber(start.z)
-    local have = tonumber(ref.facing)
-    if want == nil or have == nil then return end
-    if angleApart(have, want) <= this.FACE_RESTORE_TOL then return end
-    ref.facing = want
-    logInfo("[mwpluginpatches] Sitters: %s was facing the wrong way on its seat; put back to its placed facing.",
-        tostring(ref.id))
-end
-
 -- An NPC with its own animation sitting on nothing goes onto the nearest free seat.
 function this.fixPosed(ref)
     if not posedOn() then return "off" end
@@ -599,10 +571,7 @@ function this.fixPosed(ref)
     if fwd == nil then return "not seated" end
     this.poseDone[ref] = true
     this.chairSitters[ref] = true
-    if seatUnder(ref, at) then
-        restorePlacedFacing(ref)
-        return "on a seat"
-    end
+    if seatUnder(ref, at) then return "on a seat" end
     return this.latch(ref, -fwd, false, true)       -- its own facing stays: it was placed that way
 end
 

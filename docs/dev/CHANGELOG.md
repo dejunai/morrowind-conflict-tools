@@ -66,11 +66,8 @@ this rule were tested after release and are marked post-release.
 - mwpluginpatches `mcaSitters`: a seat counts as under a sitter when the pelvis is over it (or the seat is within
   24 units of the origin) and the seat's base is at the origin's height, not only when the model's top is just below the
   pelvis. A chair's model top is its back, so the Seyda Neen census office writer, placed squarely on his chair, was
-  moved and turned to face the other way. A posed sitter that does need a seat keeps its own facing.
-- mwpluginpatches `mcaSitters`: a posed sitter already on a seat is left where they sit, but when a saved game has
-  turned them (the facing differs from the placed one by more than 0.05 radians, wrapping around) the placed facing
-  is put back and logged once. Sitters this patch moves, including MCA sitters, are not turned this way. The census
-  office writer, saved facing 180 after an earlier latch, is restored to the placed 360.
+  moved and turned to face the other way. A posed sitter that does need a seat keeps its own facing. Someone on a
+  seat is left exactly as they are (position, facing, animation); a facing an older version saved is not undone.
 
 ## [0.97.1-beta] - 2026-12-05
 
