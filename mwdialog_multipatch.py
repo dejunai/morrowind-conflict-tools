@@ -17,7 +17,7 @@ from mwdialog_footing import model_reader  # noqa: E402
 from mwdialog_loadorder import default_ini, read_ini_sections, read_load_order, set_game_files  # noqa: E402
 from mwdialog_media import nif_is_empty  # noqa: E402
 from mwdialog_patchfile import next_free_date, write_patch  # noqa: E402
-from mwdialog_records import merge_levlist, merge_object  # noqa: E402
+from mwdialog_records import equip_slot, merge_levlist, merge_object  # noqa: E402
 from mwdialog_redundant import OUR_PATCHES  # noqa: E402
 from mwdialog_state import read_generated_record, read_merge_record, write_generated_record  # noqa: E402
 from mwdialog_tes3 import (  # noqa: E402
@@ -101,7 +101,8 @@ def merge_file_check(args, world):
 def merged_objects(plugins, known=None, file_ok=None, merged_inputs=None, only=None):
     """Records of MERGE_TAGS that several plugins change in different ways, merged field by field: what each
     plugin changed (compared with the version it was made against: its masters' latest, or the original)
-    is kept; where two changed the same field, the later one wins. Returns ([record bytes], [notes]).
+    is kept; where two changed the same field, the later one wins (an NPC's race, head, hair and female flag
+    are one field, and a second wearable item for one slot is dropped; see merge_object). Returns ([record bytes], [notes]).
     merged_inputs: {merged plugin lower: [(input name, path)]} - see object_merges. only: a set of
     (tag, id lower) to look at, the rest is skipped."""
     out = object_merges(plugins, known, file_ok, merged_inputs, only)
@@ -162,6 +163,8 @@ def object_merges(plugins, known=None, file_ok=None, merged_inputs=None, only=No
     want = set(MERGE_TAGS)
     versions = defaultdict(list)                     # (tag, id) -> [(plugin index, digest, offset, deleted)]
     defined = set()                                  # every id an active plugin defines (scripts too)
+    slots = {}                                       # clothing/armor id -> the slot its last definition fills
+    parts = {}                                       # body part id -> (race lower, female) of its last definition
     for i, (n, p) in enumerate(order):
         try:
             data = read_plugin_bytes(p)
@@ -179,6 +182,14 @@ def object_merges(plugins, known=None, file_ok=None, merged_inputs=None, only=No
                     nm = first_sub(body, b"NAME")
                     if nm:
                         defined.add(cstr(nm).lower())
+                if tag == "BODY":
+                    nm, bd, rc = first_sub(body, b"NAME"), first_sub(body, b"BYDT"), first_sub(body, b"FNAM")
+                    if nm and bd and len(bd) >= 3 and rc:
+                        parts[cstr(nm).lower()] = (cstr(rc).lower(), bool(bd[2] & 1))
+                if tag in ("CLOT", "ARMO"):
+                    nm = first_sub(body, b"NAME")
+                    if nm:
+                        slots[cstr(nm).lower()] = None if (fl & 0x20) else equip_slot(tag, body)
                 if tag in want:
                     nm = first_sub(body, b"NAME")
                     if nm and (only is None or (tag, cstr(nm).lower()) in only):
@@ -186,6 +197,12 @@ def object_merges(plugins, known=None, file_ok=None, merged_inputs=None, only=No
                         versions[(tag, cstr(nm).lower())].append((i, hashlib.md5(body, usedforsecurity=False).digest(), pos, dele))
             except FormatError:
                 continue
+    def look_ok(race, head, hair, female):           # do the head and hair belong to this race and sex?
+        for part in (head, hair):
+            p = parts.get(part) if part else None
+            if p and (p[0] != race or (female is not None and p[1] != female)):
+                return False
+        return True
     cands = {k: v for k, v in versions.items() if len(v) >= 3 and not any(x[3] for x in v)
              and len({x[1] for x in v[1:]}) >= 2}
     need = defaultdict(set)
@@ -221,7 +238,7 @@ def object_merges(plugins, known=None, file_ok=None, merged_inputs=None, only=No
             seen = deps(names[vers[k][0]])
             return next((j for j in range(k - 1, -1, -1) if names[vers[j][0]] in seen), 0)
         try:
-            body = merge_object(tag, vers, parent_of, known, defined, file_ok)
+            body = merge_object(tag, vers, parent_of, known, defined, file_ok, slots.get, look_ok)
         except FormatError:
             continue
         if body is None:

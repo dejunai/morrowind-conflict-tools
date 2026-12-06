@@ -96,6 +96,22 @@ this rule were tested after release and are marked post-release.
   `sync.py` still uses it.
 
 ### Fixed
+- Multipatch NPC merge keeps an NPC's race, head, hair and female flag together. Merged one by one they could
+  give a look no plugin has: Baadargo was a Senche-Raht (New Khajiit Diversity) with a Khajiit head and hair
+  (Luce's FCOT-OAAB NPC Distribution and NOD), Adanja and Dahleena a Cathay (Diverse Khajiit) with a Khajiit
+  head, Mendel Eves a Dark Elf (Patch for Purists) with a Nord head (Original Faces). When the one-by-one result
+  is not any single plugin's look and its head or hair belongs to another race or sex (read from the BODY
+  records), the whole group now comes from the last plugin that changed any of it, as measured against the
+  version that plugin was made against. A look one plugin sets, even a deliberate cross-race head, stays, and so
+  does a mix of two plugins' changes that fits the race and sex (a new hair from one, a new head from another).
+- Multipatch merged inventories no longer carry two wearable items for one equipment slot when only the merge put
+  them together (Baadargo's two pairs of pants). The slot comes from the clothing (pants, shirt, shoes, belt,
+  robe, gloves, skirt, amulet) or armor type; the item a later plugin added stays and the earlier plugin's goes.
+  Items one plugin lists together stay (two outfits on purpose), and so do rings (two slots), anything not
+  wearable, and ids no plugin defines. New inventory entries are written in sorted order, so the Multipatch is the
+  same bytes on every run. Dry run on the Steam load order: 6 NPCs' looks and 87 NPCs' inventories (228 items)
+  would change, 2 merged records are no longer needed. The live Multipatch changes when it is next regenerated.
+  Not tested in game.
 - mwpluginpatches `textFixes`: typo fixes for a journal quest still reach the journal book when a page wraps
   the line (a newline after "fried," or inside "Sky-Crest"), and the page is laid out after the text is
   changed so the new wording is drawn. Smart Journal's own handler still runs first. The start-up log names
