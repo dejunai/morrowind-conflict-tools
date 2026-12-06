@@ -215,6 +215,20 @@ function config.isCleanTalesActive()
         or tes3.isModActive("Clean Tales of Seyda Neen.ESP")
 end
 
+-- Abot's Water Life with More QuickLoot (patches/abotFishQuickLoot): the QuickLoot menu stays off dead fish
+function config.isAbotWaterLifeActive()
+    return tes3.isModActive("abotWaterLife.esm")
+        or tes3.isModActive("abotWaterLife.ESM")
+end
+
+function config.isMoreQuickLootInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/herbert100/more quickloot/main.lua")) or false
+end
+
+function config.isAbotFishQuickLootActive()
+    return config.isAbotWaterLifeActive() and config.isMoreQuickLootInstalled()
+end
+
 function config.isAnimatedDialogueActive()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/tauer/animated-dialogue/main.lua")) or false
 end
@@ -435,6 +449,8 @@ local function getDynamicDefaults()
 
         -- Clean Tales of Seyda Neen: den_dazagh is disabled after the russula quest, once he is out of sight
         cleanTalesDazaghEnabled = config.isCleanTalesActive(),
+        -- Abot's Water Life + More QuickLoot: no QuickLoot menu on a dead fish, so a normal activation reaches Abot's script
+        abotFishQuickLootEnabled = config.isAbotFishQuickLootActive(),
         -- ST Alchemy: hanging moss and spider webs always become ingredient containers
         stAlchemyMossWebsEnabled = config.isStAlchemyDorInstalled(),
         -- Shrines from any mod: a Cancel on blessing boxes that lack one, spell tooltips on blessing buttons

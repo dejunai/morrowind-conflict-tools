@@ -345,6 +345,18 @@ commandHandOffCategory:createOnOffButton({
 local newPatches = page:createCategory("New Patches")
 
 newPatches:createYesNoButton({
+    label = string.format("Abot's Water Life: no QuickLoot menu on dead fish%s",
+        getStatusText(config.isAbotFishQuickLootActive())),
+    description = "A fish killed in Abot's Water Life is a corpse More QuickLoot can open, but its menu shows it empty "
+        .. "(the fish itself comes from Abot's script when you activate the corpse normally). With this on, More QuickLoot "
+        .. "builds no menu for a dead fish (the creatures Abot's fish scripts drive, slaughterfish included), so a "
+        .. "normal activation reaches Abot's script. Live creatures and every other corpse keep the QuickLoot menu. "
+        .. "Neither mod's files are edited. Off unless both Abot's Water Life and More QuickLoot are installed. "
+        .. "Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "abotFishQuickLootEnabled", table = config }),
+})
+
+newPatches:createYesNoButton({
     label = string.format("Clean Tales: Dazagh leaves after the russula quest%s",
         getStatusText(config.isCleanTalesActive())),
     description = "Clean Tales of Seyda Neen's den_dazagh stands on the Seyda Neen-Pelagiad road after you bring him "
