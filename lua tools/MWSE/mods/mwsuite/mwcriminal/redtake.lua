@@ -15,7 +15,7 @@ local byte, sub, lower, gsub, floor = string.byte, string.sub, string.lower, str
 local band, rshift, lshift = bit.band, bit.rshift, bit.lshift
 
 local cache = {}                                        -- file key -> red niSourceTexture, or false when unreadable
-local swapped = setmetatable({}, { __mode = "k" })      -- image element -> its own texture
+local swapped = setmetatable({}, { __mode = "k" })      -- image element -> { map, its own texture }
 local tinted = setmetatable({}, { __mode = "k" })       -- image element -> true when only the tint was set
 local built = 0
 
@@ -298,6 +298,19 @@ local function images(take)
     return list
 end
 
+-- the drawn material's base map. Not element.texture: its setter first clears the image's own path (the engine's
+-- setIcon("")), and the image then redraws as a blank white quad. This is the map that setter writes, reached
+-- directly, so the element keeps its path and its idle/over/pressed switching.
+local function baseMapOf(img)
+    local ok, map = pcall(function()
+        local node = img.sceneNode
+        local shape = node and node.children and node.children[1]
+        local prop = shape and shape.texturingProperty
+        return prop and prop.baseMap
+    end)
+    return ok and map or nil
+end
+
 local function sourcePath(img, original)
     local path = img.contentPath
     if (not path or path == "") and original then
@@ -311,9 +324,10 @@ end
 function this.restore(take)
     if not take then return end
     for _, img in ipairs(images(take)) do
-        if swapped[img] then
-            img.texture = swapped[img]
+        local saved = swapped[img]
+        if saved then
             swapped[img] = nil
+            if saved.map then pcall(function() saved.map.texture = saved.texture end) end
             img.color = { 1, 1, 1 }
         elseif tinted[img] then
             tinted[img] = nil
@@ -323,20 +337,21 @@ function this.restore(take)
     if tinted[take] then tinted[take] = nil take.color = { 1, 1, 1 } end
 end
 
---- the button red: each image swapped for its red copy, or tinted when its file can't be read
+--- the button red: each image's drawn texture swapped for its red copy, or tinted when that can't be done
 function this.apply(take, red)
     local plain = type(red) ~= "table"
     local all = true
     for _, img in ipairs(images(take)) do
         local done = false
-        if not plain then
-            local okT, original = pcall(function() return img.texture end)
-            original = okT and original or nil
+        local map = not plain and baseMapOf(img)
+        if map then
+            local saved = swapped[img]
+            local original = saved and saved.texture or map.texture
             local path = sourcePath(img, original)
             local tex = path and path ~= "" and original and redTexture(path, red)
             if tex then
-                swapped[img] = swapped[img] or original
-                img.texture = tex
+                swapped[img] = saved or { map = map, texture = original }
+                map.texture = tex
                 img.color = { 1, 1, 1 }
                 done = true
             end
@@ -349,5 +364,4 @@ function this.apply(take, red)
     end
     if not all then take.color = red tinted[take] = true end
 end
-
 return this

@@ -329,7 +329,10 @@ local function onBookMenu(e)
         or e.element:findChild("MenuScroll_Pickup")
     if not take then return end
     redTake.restore(take)                       -- a window kept from an owned book shows the next one as it is
-    if owned then redTake.apply(take, tes3ui.getPalette("negative_color")) end
+    if owned then
+        e.element:updateLayout()                -- the button's images get their scene nodes
+        redTake.apply(take, tes3ui.getPalette("negative_color"))
+    end
     e.element:updateLayout()
 end
 

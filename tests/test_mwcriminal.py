@@ -817,11 +817,18 @@ end
 tes3.getArchiveList = function() return { [[TMP\test.bsa]] } end
 local red = { 200 / 255, 60 / 255, 30 / 255 }
 local orig = { fileName = "textures\\take.tga" }
-local img = { contentPath = "Textures\\take.tga", texture = orig }
+-- an image as the UI builds it: the drawn texture is on its scene node's first shape
+local function image(path, tex)
+  local map = { texture = tex }
+  return { contentPath = path, texture = tex, sceneNode = { children = { { texturingProperty = { baseMap = map } } } } }, map
+end
+local img, imgMap = image("Textures\\take.tga", orig)
 local take = { children = { img } }
 local before = #logs
 rt.apply(take, red)
-check(img.texture and img.texture.red and img.texture.w == 4, "the image is swapped for a red copy")
+check(imgMap.texture and imgMap.texture.red and imgMap.texture.w == 4, "the drawn texture is swapped for a red copy")
+check(img.texture == orig and img.contentPath == "Textures\\take.tga",
+  "the element's own texture and path are left alone (its setter would blank the image white)")
 check(take.color == nil, "the button itself is not tinted when its image is red")
 check(pixels[4] == 0, "a clear pixel stays clear")
 check(pixels[5] == 255 and pixels[6] == 77 and pixels[7] == 38 and pixels[8] == 255,
@@ -830,7 +837,7 @@ check(pixels[33] == 115 and pixels[34] == 34 and pixels[35] == 17, "a black pixe
 check(#logs == before + 1, "one log line on the first build")
 check(order[1] == "texture" and order[2] == "pixels-dynamic" and #order == 2,
   "the texture is made and marked dynamic before its pixels are written: " .. table.concat(order, ","))
-check(img.texture.isStatic == false, "the red texture is dynamic")
+check(imgMap.texture.isStatic == false, "the red texture is dynamic")
 for i = 1, #pixels, 4 do
   if pixels[i + 3] > 0 then
     check(pixels[i] >= 100 and pixels[i + 1] <= pixels[i] * 0.4 and pixels[i + 2] <= pixels[i] * 0.4,
@@ -838,7 +845,7 @@ for i = 1, #pixels, 4 do
   end
 end
 rt.restore(take)
-check(img.texture == orig, "the original texture goes back")
+check(imgMap.texture == orig, "the original texture goes back")
 rt.apply(take, red)
 check(made == 1 and #logs == before + 1, "the red copy is cached, built once, logged once")
 rt.restore(take)
@@ -851,28 +858,33 @@ local w, h, px = rt.decode(tga)
 check(w == 2 and h == 2 and px[1] == 255 and px[3] == 0 and px[9] == 0 and px[11] == 255,
   "a bottom-up TGA is read top row first")
 
-local odd = { contentPath = "Textures\\missing.tga", texture = { fileName = "x" } }
+local odd = image("Textures\\missing.tga", { fileName = "x" })
 local oddTake = { children = { odd } }
 rt.apply(oddTake, red)
 check(odd.color == red and oddTake.color == red, "an unreadable image falls back to the tint")
 rt.restore(oddTake)
 check(odd.color[1] == 1 and oddTake.color[1] == 1, "and the tint is taken off for the next book")
+local bare = { contentPath = "Textures\\take.tga", texture = orig }
+local bareTake = { children = { bare } }
+rt.apply(bareTake, red)
+check(bare.color == red and bare.texture == orig, "an image with no scene node yet gets the tint, its texture untouched")
+rt.restore(bareTake)
 
 -- through the book window: an owned book makes it red, the next one gets its own image back
 tes3ui.getPalette = function() return red end
 local who = npc("owner2")
 local book = item(tes3.objectType.book, { owner = who.object, bookType = 0, text = "Words" })
-local own = { contentPath = "Textures\\take.tga", texture = orig }
+local own, ownMap = image("Textures\\take.tga", orig)
 local button = { children = { own } }
 local menu = { findChild = function(_, id) return id == "MenuBook_button_take" and button or nil end,
   updateLayout = function() end }
 check(activate(book) == nil, "owned book opens standing")
 handlers.uiActivatedMenuBook({ element = menu })
-check(own.texture.red, "the owned book's Take is red")
+check(ownMap.texture.red, "the owned book's Take is red")
 local free = item(tes3.objectType.book, { bookType = 0, text = "Words" })
 activate(free)
 handlers.uiActivatedMenuBook({ element = menu })
-check(own.texture == orig, "a book that isn't owned shows its own Take")
+check(ownMap.texture == orig, "a book that isn't owned shows its own Take")
 '''.replace("TMP", tmp))
 
 def test_blacklist_and_master_switch():

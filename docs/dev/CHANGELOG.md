@@ -83,6 +83,8 @@ this rule were tested after release and are marked post-release.
   the plain tint. One MWSE.log line on the first build.
 - mwcriminal: the red Take image no longer shows as a blank white button. Its texture is made first and marked
   dynamic, then the pixels are written, as MWSE's own colour picker does.
+- mwcriminal: the red Take image is put on the image's drawn texture directly instead of through element.texture,
+  whose setter clears the image's own path first and left a bright white button. The element keeps its path.
 
 ## [0.97.1-beta] - 2026-12-05
 
