@@ -1,5 +1,11 @@
 # Plant lights: replacing Harvest Lights (plan, 2026-12-04)
 
+**Status (2026-12-05):** built in `mwpluginpatches/patches/plantLights.lua` as A plus a capped B: one attached
+light per plant in a cell with at most `PLANT_LIMIT` (40) lit plants, dimmed cluster lights above that (see "Are the
+crowded cells one kind of plant?" below). Tests: `tests/test_plant_lights.py`, `tests/test_suite_review_fixes.py`.
+Not yet tested in game (a new game, without Harvest Lights' leftover `harvestDisabled` lights); the frame rate in a
+cell just under 40 is still to be measured.
+
 ## What Harvest Lights does (checked in its main.lua, v1.1 by Kynesifnar)
 
 - It adds no lights. It switches off the lights the level designers placed over a group of plants
