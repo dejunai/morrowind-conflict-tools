@@ -364,6 +364,19 @@ newPatches:createKeyBinder({
     variable = mwse.mcm.createTableVariable({ id = "readBooksOpenKey", table = config }),
 })
 
+newPatches:createYesNoButton({
+    label = string.format("ST Alchemy hanging moss and spider webs always become ingredients%s",
+        getStatusText(config.isStAlchemyDorInstalled())),
+    description = "ST Alchemy's Dynamic Object Replacer tables turn hanging moss and spider webs into ingredient "
+        .. "containers about a quarter of the time (or half or three quarters, if you installed that pack). "
+        .. "With this on, those mosses (flora_bc_moss_01 to flora_bc_moss_21) and webs (furn_web00, furn_web10) "
+        .. "always become containers. Kelp, coal piles and burnt ashtrees keep the pack's usual chance. "
+        .. "Moss and webs you have already walked past, and that were left as statics, get a fresh roll too. "
+        .. "ST Alchemy's and Dynamic Object Replacer's files are not edited. Off unless both are installed. "
+        .. "Needs a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "stAlchemyMossWebsEnabled", table = config }),
+})
+
 -- SECTION 12: TRAINER LOG
 local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
     getStatusText(config.isTrainerLogActive())))

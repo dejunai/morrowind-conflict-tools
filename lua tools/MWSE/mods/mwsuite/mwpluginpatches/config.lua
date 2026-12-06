@@ -155,6 +155,15 @@ function config.isBookWormInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/mer/BookWorm/main.lua")) or false
 end
 
+-- ST Alchemy + Dynamic Object Replacer (patches/stAlchemyMossWebs): hanging moss and spider webs always become ingredients
+function config.isStAlchemyDorInstalled()
+    if not (lfs and lfs.fileexists) then return false end
+    local dor = lfs.fileexists("Data Files/MWSE/lib/DOR/GPObjectReplacer.lua")
+        or lfs.fileexists("Data Files/MWSE/mods/GPObjectReplace/main.lua")
+    local sta = lfs.fileexists("Data Files/MWSE/mods/_OR_/_OR_STAlchemy.lua")
+    return (dor and sta) or false
+end
+
 -- Glow in the Dahrk (patches/gitdWindowLights): interior window lights are kept to one per window
 function config.isGlowInTheDahrkInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/GlowInTheDahrk/interop.lua")) or false
@@ -417,6 +426,9 @@ local function getDynamicDefaults()
         intruderKeyholderEnabled = true,
         -- Graphic Herbalism: a glowing plant group's light dims with each plant picked (replaces Harvest Lights)
         plantLightsEnabled = config.isGraphicHerbalismActive(),
+
+        -- ST Alchemy: hanging moss and spider webs always become ingredient containers
+        stAlchemyMossWebsEnabled = config.isStAlchemyDorInstalled(),
         -- Shrines from any mod: a Cancel on blessing boxes that lack one, spell tooltips on blessing buttons
         shrineMenusEnabled = true,
         -- UI Expansion: ingredient search matches only known effects and keeps its text between slots
