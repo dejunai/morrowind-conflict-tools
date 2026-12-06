@@ -427,9 +427,27 @@ local before = { writer.position.x, writer.position.y, writer.position.z, writer
 assert(patch.fixPosed(writer) == "on a seat", "seated on a chair, whatever its back reaches")
 assert(writer.position.x == before[1] and writer.position.y == before[2] and writer.position.z == before[3]
   and writer.facing == before[4], "left exactly as placed")
+-- a saved facing of 180 (from an earlier latch) is put back to the placed 360
+local turned = posed("am_writer", 35, 5, 36, { x = 181, y = -271 })
+turned.position.z, turned.facing = 190, math.pi
+turned.startingOrientation = { x = 0, y = 0, z = 2 * math.pi }
+turned.cell = cell({ chair, turned })
+local tx, ty, tz = turned.position.x, turned.position.y, turned.position.z
+assert(patch.fixPosed(turned) == "on a seat" and turned.facing == 2 * math.pi,
+  "saved 180 put back to placed 360: " .. tostring(turned.facing))
+assert(turned.position.x == tx and turned.position.y == ty and turned.position.z == tz, "still left on the chair")
+assert(logged("am_writer was facing the wrong way on its seat; put back to its placed facing"), "restore logged")
+assert(patch.fixPosed(turned) == "done" and turned.facing == 2 * math.pi, "restore once")
+-- wraparound: 359 deg and 1 deg are the same way, left alone
+local almost = posed("am_writer_wrap", 35, 5, 36, { x = 181, y = -271 })
+almost.position.z, almost.facing = 190, 2 * math.pi - 0.01
+almost.startingOrientation = { x = 0, y = 0, z = 0.01 }
+almost.cell = cell({ chair, almost })
+assert(patch.fixPosed(almost) == "on a seat" and almost.facing == 2 * math.pi - 0.01, "wraparound: not turned")
 -- a posed sitter that does need a seat keeps its own facing (the chair's is not taken)
 local lost2 = posed("am_lost", 45, -20, 47, { x = 0, y = 0 })
 lost2.facing = 1.0
+lost2.startingOrientation = { x = 0, y = 0, z = 0 }
 local chair2 = seat("furn_de_bench_01", 0, 150, 10, 20, -10, 2.5)
 lost2.cell = cell({ chair2, lost2 })
 assert(patch.fixPosed(lost2) == "latched" and lost2.facing == 1.0, "own facing kept: " .. tostring(lost2.facing))
