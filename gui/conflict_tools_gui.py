@@ -85,6 +85,17 @@ def new_plans(before, now):
     return sorted(p for p, t in now.items() if before.get(p) != t)
 
 
+
+def _field_flag(option_strings):
+    """The switch the GUI shows. Prefer the current --scriptfix names when an older --soundfix alias is also listed."""
+    if not option_strings:
+        return ""
+    for s in option_strings:
+        if s.startswith("--scriptfix") or s == "--no-scriptfix":
+            return s
+    return option_strings[-1]
+
+
 def fields(parser):
     """[(group title, [field])] in the parser's order. A field is a dict: flag ('' for a positional), dest,
     kind ('check', 'choice' or 'text'), help, choices, default, many (several values), group (mutually
@@ -98,7 +109,7 @@ def fields(parser):
         rows = []
         for a in group._group_actions:
             if isinstance(a, (argparse._HelpAction, argparse._VersionAction)) or a.help == argparse.SUPPRESS \
-                    or (a.option_strings and a.option_strings[-1] in HIDDEN):
+                    or (a.option_strings and _field_flag(a.option_strings) in HIDDEN):
                 continue
             if a.nargs == 0:
                 kind = "check"
@@ -109,7 +120,7 @@ def fields(parser):
             # only a plain value is a default to show; a sentinel such as object() means "not given"
             plain = isinstance(a.default, (str, int, float)) and not isinstance(a.default, bool)
             default = a.default if plain and a.default != argparse.SUPPRESS else ""
-            rows.append({"flag": a.option_strings[-1] if a.option_strings else "", "dest": a.dest, "kind": kind,
+            rows.append({"flag": _field_flag(a.option_strings), "dest": a.dest, "kind": kind,
                          "help": a.help or "",
                          # a blank first choice when there is no default: leaves the switch out
                          "choices": ([""] if default == "" else []) + [str(c) for c in a.choices or ()],

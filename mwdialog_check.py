@@ -11205,11 +11205,12 @@ def run_full(args):
         if ans.strip().lower() in ("y", "yes"):
             set_title("mwdialog_check --full - interactive --cell-conflicts")
             main([args.data_dir, "--cell-conflicts"] + (["--ini", args.ini] if args.ini else []))
+    if getattr(args, "capture_logs", False):
+        print("--capture-logs is only used with --play; --full does not capture logs.", file=sys.stderr)
     if args.play:
         print("\n--full: starting the game")
         return main([args.data_dir, "--play"] + (["--play-anyway"] if args.play_anyway else [])
                     + (["--play-force"] if getattr(args, "play_force", False) else [])
-                    + (["--capture-logs"] if getattr(args, "capture_logs", False) else [])
                     + (["--ini", args.ini] if args.ini else []))
     return 0
 
@@ -11701,7 +11702,7 @@ def _main(argv=None):
     if args.all:
         for flag in INCLUDES["--all"]:
             setattr(args, flag[2:].replace("-", "_"), True)
-    if args.play_anyway or getattr(args, "play_force", False) or getattr(args, "capture_logs", False):
+    if args.play_anyway or getattr(args, "play_force", False):
         args.play = True
     if getattr(args, "rebaseline_hashes", False):
         if not os.path.isdir(args.data_dir):

@@ -76,6 +76,7 @@ this rule were tested after release and are marked post-release.
   "Move clipping items aside" works on (the data file's `spread` part, by plugin and cell, each with the
   unrelated object it may clip). The Doubled Objects List leaves out any object that is also there
   (`mwcollide.spread.splitLists`), so the two lists never repeat each other.
+- `--defer-pathgrids`: with `--fix` or `--all`, keep the other checks but skip rebuilding pathgrids (the previous `mwdialog_pathgrid_fixes.txt` is left alone). A later `--full` rebuilds them on its last `--fix`.
 
 ### Changed
 - Exit Guard: **Save Before Exiting** now writes a new "Exit Save (date time)" file each time
@@ -184,6 +185,7 @@ this rule were tested after release and are marked post-release.
 - mwpluginpatches UI Expansion topics: Background stayed amber for good with Djangos Dialogue. Its responses run
   ClearInfoActor (to stay out of the journal), which also wipes the heard mark UI Expansion checks. Such a response is
   now remembered once heard (its id, in the save), and its row is grayed a frame after UI Expansion colors it.
+- `--capture-logs` only takes effect with `--play`. It no longer starts the game on its own, and `--full` never captures logs (even `--full --play --capture-logs` starts the game without a capture; run `--play --capture-logs` for that). The GUI lists the current `--scriptfix` names, not the old `--soundfix` aliases.
 
 ## [0.97-beta] - 2026-12-04
 

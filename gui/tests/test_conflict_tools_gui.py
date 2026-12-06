@@ -100,6 +100,8 @@ class ToolsGui(unittest.TestCase):
                      "--redundant-auto", "--add-all-esp", "--play", "--play-anyway", "--play-force", "--ini",
                      "--yes", "--preserve-saves", "--collide-radius", "--vortex-dir", "--fix-log", "--encoding"}
         self.assertEqual(steps - modifiers, set(C.INCLUDES["--full"]))
+        self.assertNotIn("--capture-logs", steps)
+        self.assertNotIn("--capture-logs", C.INCLUDES["--full"])
 
 
 if __name__ == "__main__":

@@ -64,7 +64,7 @@ def test_play_without_any_load_order_refuses(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(MC, "truncated_game_files", lambda args: None)
     monkeypatch.setattr(MC, "split_exact_groups", lambda args: [])
     assert MC.main([str(data), "--play"]) == 2
-    assert "load order is unknown" in capsys.readouterr().err
+    assert "load order is unknown" in " ".join(capsys.readouterr().err.split())
 
 
 @pytest.mark.parametrize("tail", [b"CELL\x05\0\0\0", rec("CELL", b"x" * 8)[:-3]])
