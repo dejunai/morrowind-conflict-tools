@@ -1,6 +1,7 @@
 
 local logInfo = require("suitelog").info
--- Dialogue and journal typo fixes, applied through infoGetText: no plugin is edited.
+-- Dialogue and journal typo fixes, applied through infoGetText (and, for a journal quest, to the journal's pages
+-- as they are shown): no plugin is edited.
 -- The fixes are plain text, one per line:   plugin | topic | wrong text | right text
 --   typos.txt beside this mod: the suite's own list (replaced when the suite is updated);
 --   MWSE\config\mwpluginpatches_typos.txt: yours, made with these notes the first time, never shipped or
@@ -105,10 +106,82 @@ function textFixes.onInfoGetText(e)
     if changed then e.text = text end
 end
 
+-- The journal book shows the journal text the game stored when each entry was added, not the info's text, so
+-- infoGetText never reaches it: fixes for a journal quest are also applied to the journal's pages as they are
+-- shown. Only the part that differs is replaced, and the topic links' marks (@ and #) may stand around words.
+local journalFixes = {}     -- { pattern with two position captures around the wrong part, right part }
+
+local function loose(s)     -- s as a pattern, letting a link's @ or # stand between any two characters
+    return (s:gsub(".", function(c) return (c:gsub("%p", "%%%0")) .. "[@#]*" end))
+end
+
+function textFixes.journalPattern(wrong, right)
+    local p = 0
+    while p < #wrong and p < #right and wrong:byte(p + 1) == right:byte(p + 1) do p = p + 1 end
+    local s = 0
+    while s < #wrong - p and s < #right - p and wrong:byte(#wrong - s) == right:byte(#right - s) do s = s + 1 end
+    local pat = loose(wrong:sub(1, p)) .. "()" .. (wrong:sub(p + 1, #wrong - s):gsub("%p", "%%%0")) .. "()"
+        .. loose(wrong:sub(#wrong - s + 1))
+    return { pat, right:sub(p + 1, #right - s) }
+end
+
+function textFixes.fixJournalText(text)
+    local changed = false
+    for _, jf in ipairs(journalFixes) do
+        local a, _b, p1, p2 = text:find(jf[1])
+        if a then
+            text = text:sub(1, p1 - 1) .. jf[2] .. text:sub(p2)
+            changed = true
+        end
+    end
+    return changed and text or nil
+end
+
+local idPages, idHypertext
+
+local function onJournalUpdate(e)
+    local menu = e.source:getTopLevelMenu()
+    for _, id in ipairs(idPages) do
+        local page = menu:findChild(id)
+        for _, el in ipairs(page and page.children or {}) do
+            if el.id == idHypertext and el.text then
+                local fixed = textFixes.fixJournalText(el.text)
+                if fixed then el.text = fixed end
+            end
+        end
+    end
+end
+
+local function onJournalMenu(e)
+    if e.newlyCreated then e.element:registerAfter("update", onJournalUpdate) end
+end
+
+local function buildJournalFixes()
+    journalFixes = {}
+    local active = {}
+    for _, m in ipairs(tes3.getModList()) do active[m:lower()] = true end
+    for plugin, list in pairs(byPlugin) do
+        if active[plugin] then
+            for _, fix in ipairs(list) do
+                local d = fix[1] ~= "*" and tes3.findDialogue({ topic = fix[1] })
+                if d and d.type == tes3.dialogueType.journal then
+                    journalFixes[#journalFixes + 1] = textFixes.journalPattern(fix[2], fix[3])
+                end
+            end
+        end
+    end
+    return #journalFixes
+end
+
 function textFixes.init()
     if config.textFixesEnabled == false then return false end
     local n = textFixes.load()
     event.register("infoGetText", textFixes.onInfoGetText)
+    idPages = { tes3ui.registerID("MenuBook_page_1"), tes3ui.registerID("MenuBook_page_2") }
+    idHypertext = tes3ui.registerID("MenuBook_hypertext")
+    if buildJournalFixes() > 0 then
+        event.register("uiActivated", onJournalMenu, { filter = "MenuJournal" })
+    end
     logInfo("[mwpluginpatches] typo fixes: %d loaded (typos.txt, and yours in MWSE\\config\\mwpluginpatches_typos.txt)", n)
     return true
 end

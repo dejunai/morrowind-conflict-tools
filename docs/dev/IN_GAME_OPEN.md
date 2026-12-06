@@ -53,7 +53,9 @@ confirmed in game.
 - Trainer Log: Jimbob (`jimbob 11`, The undergod cult v1.1.esp, autocalc Agent) trains through the vanilla menu but
   shows no "Training - <skill>" topics. Suspect: Sorry We're Closed.ESP's Agent-class night refusals (Random100) make
   the refusal check hide his topics. `mwsuite.log` now names the refusal; talk to him once and read it.
-- "fried" -> "friend" (AFFresh `AF_NotSoGreatEscape`): the fix is in the journal entry, not his dialogue.
+- "fried" -> "friend" (AFFresh `AF_NotSoGreatEscape`): not fixed in the journal (2026-12-05 screenshot). The
+  journal book shows the text stored when the entry was added, which never passes infoGetText. Typo fixes for a
+  journal quest are now applied to the journal's pages as shown (link marks kept). To check again.
 - Pelagiad "cell may be corrupt" on load: suspect references moved between Pelagiad cells (Dallara Pelagiad PFP);
   test a load with that plugin off.
 

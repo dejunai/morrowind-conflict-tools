@@ -15,6 +15,9 @@ local handlers, logged = {}, {}
 event = { register = function(n, f) handlers[n] = f end }
 mwse = { log = function(fmt, ...) logged[#logged + 1] = string.format(fmt, ...) end }
 package.loaded["mwpluginpatches.config"] = {}
+tes3ui = { registerID = function(n) return n end }
+tes3 = { dialogueType = { journal = 4 }, getModList = function() return { "Morrowind.esm", "AFFresh.esm" } end,
+  findDialogue = function(p) return { id = p.topic, type = p.topic == "af_notsogreatescape" and 4 or 0 } end }
 local T = assert(loadfile("MOD/patches/textFixes.lua"))()
 T.SHIPPED = "MOD/typos.txt"
 T.USER = "@USERFILE@"
@@ -50,6 +53,19 @@ logged = {}
 T.load()
 assert(get("My Mod.esp", "Greeting 5", "I saw teh guard.") == "I saw the guard.", "a user fix, any topic")
 assert(#logged == 1 and logged[1]:find("left out", 1, true), "an unreadable line is logged")
+
+-- the journal book shows the text stored when the entry was added: its pages are fixed as they are shown,
+-- with the topic link's marks kept
+T.init()
+assert(T.fixJournalText("to find his fried, @Sky-Crest#, who") == "to find his friend, @Sky-Crest#, who")
+assert(T.fixJournalText("to find his friend, @Sky-Crest#, who") == nil, "already right")
+local hyper = { id = "MenuBook_hypertext", text = "asked me to find his fried, @Sky-Crest#, who may" }
+local page = { children = { hyper } }
+local menu = { findChild = function(_, id) return id == "MenuBook_page_1" and page or nil end }
+local after
+handlers.uiActivated({ newlyCreated = true, element = { registerAfter = function(_, n, f) after = f end } })
+after({ source = { getTopLevelMenu = function() return menu end } })
+assert(hyper.text == "asked me to find his friend, @Sky-Crest#, who may", hyper.text)
 print("OK")
 """
 
