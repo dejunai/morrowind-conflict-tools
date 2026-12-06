@@ -10,7 +10,10 @@ local config = require("mwpluginpatches.config")
 
 local this = {}
 local idMessage = tes3ui.registerID("MenuMessage_message")
-local idButton0 = tes3ui.registerID("MenuMessage_button_0")
+-- the engine's ids (read from Morrowind.exe): the button row is MenuMessage_button_layout, each button is MenuMessage_button;
+-- there is no MenuMessage_button_0
+local idLayout = tes3ui.registerID("MenuMessage_button_layout")
+local idButton = tes3ui.registerID("MenuMessage_button")
 local idCancel = tes3ui.registerID("MenuMessage_CancelButton")   -- Right Click Menu Exit presses this one
 local lastActivated
 local spellsByName
@@ -44,9 +47,12 @@ function this.onMenuMessage(e)
     local menu = e.element
     local msg = menu:findChild(idMessage)
     if not (msg and msg.text and msg.text:lower():find("blessing")) then return end
-    local first = menu:findChild(idButton0)
-    if not first then return end
-    local row = first.parent
+    local row = menu:findChild(idLayout)
+    if not row then
+        local first = menu:findChild(idButton)
+        row = first and first.parent
+    end
+    if not row then return end
     local hasCancel = false
     for _, b in ipairs(row.children) do
         local text = b.text

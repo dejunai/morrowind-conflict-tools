@@ -27,11 +27,12 @@ function el(text) local e = { text = text, children = {}, ev = {} }
   function e:register(n, f) self.ev[n] = f end
   function e:createButton(p) local b = el(p.text) b.id = p.id table.insert(self.children, b) return b end
   return e end
-function box(msg, buttons)
+function box(msg, buttons, layoutless)
   local row = el() for _, t in ipairs(buttons) do table.insert(row.children, el(t)) row.children[#row.children].parent = row end
   local m = { destroyed = false }
   function m:findChild(id) if id == "MenuMessage_message" then return { text = msg } end
-    if id == "MenuMessage_button_0" then return row.children[1] end end
+    if id == "MenuMessage_button_layout" and not layoutless then return row end
+    if id == "MenuMessage_button" then return row.children[1] end end
   function m:destroy() self.destroyed = true end
   function m:updateLayout() end
   return m, row
@@ -75,5 +76,25 @@ handlers.activate({ activator = tes3.player, target = { context = {} } })
 local m3, row3 = box("What blessing do you ask for?", { "Cure Disease" })
 handlers.ui({ newlyCreated = true, element = m3 })
 assert(#row3.children == 1, "no QuestionState: no cancel")
+print("ok")
+""")
+
+
+def test_finds_buttons_by_the_engines_ids_not_a_nonexistent_button_0():
+    # Morrowind.exe has MenuMessage_button_layout and MenuMessage_button; MenuMessage_button_0 never exists, so a
+    # lookup by it left every shrine box alone (Furn_shrineVelothcure_Elayne_U, 2026-12-06)
+    run(r"""
+local shrine = { context = { QuestionState = 20 } }
+handlers.activate({ activator = tes3.player, target = shrine })
+local m, row = box("What blessing do you ask for?", { "Cure Disease", "Almsivi Restoration" })
+local ids = {}
+local find = m.findChild
+function m:findChild(id) ids[id] = true return find(self, id) end
+handlers.ui({ newlyCreated = true, element = m })
+assert(not ids["MenuMessage_button_0"], "does not look for MenuMessage_button_0")
+assert(#row.children == 3 and row.children[3].text == "Cancel", "cancel added via the layout")
+local m2, row2 = box("What blessing do you ask for?", { "Cure Disease", "Almsivi Restoration" }, true)
+handlers.ui({ newlyCreated = true, element = m2 })
+assert(#row2.children == 3 and row2.children[3].text == "Cancel", "cancel added via the button's parent")
 print("ok")
 """)
