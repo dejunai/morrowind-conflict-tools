@@ -118,6 +118,13 @@ this rule were tested after release and are marked post-release.
 - mwcompanions: dropped Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" (share.lua, the gold copies under `lua tools/Textures/mwsuite`, and the shareEquipped setting). The frames stayed grey; the gold-frame work is given up.
 
 ### Fixed
+- mwpluginpatches `plantLights`: a harvested plant in an exterior (Seyda Neen mushrooms) got its
+  glow back on returning to the cell, even though the mushroom was still gone. Graphic Herbalism
+  clears `ref.data.GH` when the engine restocks the container; plant lights rebuilt at priority -10
+  and lit the plant, then the respawn delay patch (priority -100) put the harvested mesh back.
+  Lights are memory-only and were never saved; they were attached again on the rebuild. A plant
+  still in the respawn cooldown (`GH_harvestDay`) is treated as picked, and the rebuild runs after
+  the respawn patch (priority -110).
 - mwpluginpatches `plantLights`: blighted kwama egg sacks in Abaesen-Pulu Egg Mine (`AbaPulu_egg_blight`,
   BitterAndBlightedRemastered.ESP) are organic containers with a script, so they were skipped, and the mine's
   `eggsack_glow_256` lights stayed at full brightness after Graphic Herbalism picked them. Graphic Herbalism

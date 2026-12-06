@@ -28,6 +28,7 @@ local this = {}
 this.RADIUS = 160
 this.MAX_LIGHT_RADIUS = 511   -- under the coast lights (512, 1024); lighting mods raise bc mushrooms' 256 to 300
 this.ACTIVATE_PRIORITY = 300                         -- before GH's activate (200), which blocks the event
+this.CELL_PRIORITY = -110    -- after GH (0) and the respawn delay patch (-100)
 this.PLANT_LIMIT = 40     -- most lit plants in an interior for one light each (84% of cells in an 833-plugin load order)
 this.MIN_PLANT_RADIUS = 65    -- was 72; 10% down from the 1.5x values
 
@@ -78,8 +79,24 @@ function this.isClusterLight(ref)
         and (obj.radius or 0) <= this.MAX_LIGHT_RADIUS and not obj.isNegative and not obj.canCarry
 end
 
+-- GH clears ref.data.GH when the engine restocks a plant (the next day, or the first
+-- time the cell is updated that day). The respawn delay patch puts GH back later
+-- (priority -100), so a rebuild at -10 would see the plant as unpicked and light it
+-- while the mesh is about to be (or already is) shown harvested. Until the cooldown
+-- ends, GH_harvestDay means it is still picked.
+local function stillOnCooldown(ref)
+    if not config.graphicHerbalismRespawnEnabled then return false end
+    local data = ref.data
+    local day = data and data.GH_harvestDay
+    if not day then return false end
+    local days = tonumber(config.herbRespawnDays) or 3
+    days = math.max(1, math.min(90, math.floor(days)))
+    local today = (tes3.getGlobal and tes3.getGlobal("DaysPassed")) or 0
+    return today - day < days
+end
+
 local function picked(ref)
-    return ref.disabled or ref.deleted or (ref.data and ref.data.GH ~= nil) or false
+    return ref.disabled or ref.deleted or (ref.data and ref.data.GH ~= nil) or stillOnCooldown(ref) or false
 end
 
 -- false when something wasn't there to light yet (the light's node, a plant's scene node)
@@ -290,10 +307,11 @@ function this.init()
         return false
     end
     active = true
-    -- after GH (priority 0) has set its picked and regrown state
-    event.register(tes3.event.cellChanged, this.rebuild, { priority = -10 })
-    event.register(tes3.event.loaded, this.rebuild, { priority = -10 })
-    event.register(tes3.event.calcRestInterrupt, this.redim, { priority = -10 })
+    -- after GH (priority 0) and the respawn delay patch (-100), which restores a
+    -- restocked plant that is still in its harvest cooldown
+    event.register(tes3.event.cellChanged, this.rebuild, { priority = this.CELL_PRIORITY })
+    event.register(tes3.event.loaded, this.rebuild, { priority = this.CELL_PRIORITY })
+    event.register(tes3.event.calcRestInterrupt, this.redim, { priority = this.CELL_PRIORITY })
     event.register(tes3.event.containerClosed, this.onPicked, { priority = -10 })
     event.register(tes3.event.activate, this.onActivate, { priority = this.ACTIVATE_PRIORITY })
     return true

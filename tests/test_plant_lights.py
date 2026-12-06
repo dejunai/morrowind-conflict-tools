@@ -13,10 +13,11 @@ MOD = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite", "mwpluginpatche
 pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
 
 BOOT = r"""
-handlers, saved, hlOn = {}, nil, false
+handlers, saved, hlOn, daysPassed = {}, nil, false, 0
 logCount = 0
 package.loaded["suitelog"] = { info = function() logCount = logCount + 1 end }
 package.loaded["mwpluginpatches.config"] = { enabled = true, plantLightsEnabled = true,
+  graphicHerbalismRespawnEnabled = true, herbRespawnDays = 30,
   isGraphicHerbalismActive = function() return true end }
 event = { register = function(n, f) handlers[n] = f end }
 lfs = { fileexists = function(p) return hlOn and p:find("HarvestLights", 1, true) ~= nil end }
@@ -65,6 +66,7 @@ tes3 = {
   getModList = function() return { "Morrowind.esm" } end,
   dataHandler = { nonDynamicData = { cells = world } },
   getActiveCells = function() return world end,
+  getGlobal = function(name) if name == "DaysPassed" then return daysPassed or 0 end end,
 }
 patch = assert(loadfile([[@@MOD@@/patches/plantLights.lua]]))()
 """
@@ -238,5 +240,30 @@ assert(glow2.light.dimmer == 1 and not blight.own, "a busy interior keeps the de
 handlers.activate({ target = blight }) blight.data.GH = 1
 nextFrame()
 assert(glow2.light.dimmer == 0, "picked: the group light is out")
+print("ok")
+""")
+
+
+def test_a_harvested_plant_is_not_relit_on_cell_reentry_while_on_cooldown():
+    # GH clears data.GH when the engine restocks a plant; the respawn patch puts the
+    # harvested mesh back afterward. On cell re-entry the plant must stay unlit until
+    # the cooldown ends (Seyda Neen: the glow came back where the mushrooms were gone).
+    run(r"""
+assert(patch.init())
+assert(patch.CELL_PRIORITY == -110, "rebuild after the respawn patch")
+world = { cellOf({ m1, m2, glow }, false) }
+handlers.loaded()
+assert(m1.own and m2.own)
+handlers.activate({ target = m1 }) m1.data.GH = 1 m1.data.GH_harvestDay = 0
+nextFrame()
+assert(not m1.own and m2.own, "just picked: that light is out")
+-- leave and come back: GH has cleared data.GH (restocked), cooldown still running
+m1.data.GH = nil
+daysPassed = 0
+handlers.cellChanged()
+assert(not m1.own and m2.own, "still on cooldown: not relit")
+daysPassed = 30
+handlers.cellChanged()
+assert(m1.own and m2.own, "cooldown over: lit again")
 print("ok")
 """)
