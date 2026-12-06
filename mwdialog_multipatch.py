@@ -101,8 +101,9 @@ def merge_file_check(args, world):
 def merged_objects(plugins, known=None, file_ok=None, merged_inputs=None, only=None):
     """Records of MERGE_TAGS that several plugins change in different ways, merged field by field: what each
     plugin changed (compared with the version it was made against: its masters' latest, or the original)
-    is kept; where two changed the same field, the later one wins (an NPC's race, head, hair and female flag
-    are one field, and a second wearable item for one slot is dropped; see merge_object). Returns ([record bytes], [notes]).
+    is kept; where two changed the same field, the later one wins (an NPC whose merged look fits no plugin
+    and whose head or hair belongs to another race or sex keeps the winning race, with head and hair from
+    the last plugin that fits it; a second wearable item for one slot is dropped; see merge_object). Returns ([record bytes], [notes]).
     merged_inputs: {merged plugin lower: [(input name, path)]} - see object_merges. only: a set of
     (tag, id lower) to look at, the rest is skipped."""
     out = object_merges(plugins, known, file_ok, merged_inputs, only)

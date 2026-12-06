@@ -1,5 +1,6 @@
-"""Multipatch NPC merge: race, head, hair and the female flag are one group (Baadargo: a Senche-Raht body with a
-Khajiit head), and a merged inventory doesn't carry two wearable items for one slot (two pairs of pants)."""
+"""Multipatch NPC merge: when race, head and hair merge into a look no plugin has, race wins (Baadargo stays
+a Senche-Raht, with a Senche head; Mendel Eves stays a Dark Elf, with a Dark Elf head), and a merged inventory
+doesn't carry two wearable items for one slot (two pairs of pants)."""
 import struct
 
 from conftest import m, sub, z, rec, plugin, _load
@@ -80,13 +81,14 @@ def merged(tmp_path, versions, extra=()):
     return out
 
 
-def test_baadargo_senche_body_with_a_khajiit_head_becomes_the_last_changers_group(tmp_path):
-    """Diverse-Khajiit-style plugin changes race, head and hair; a later one changes head and hair for the
-    original race. Merged one by one: Senche-Raht with a Khajiit head. As a group: the later plugin's."""
+def test_baadargo_senche_race_keeps_the_last_fitting_senche_head(tmp_path):
+    """A plugin changes race, head and hair to Senche-Raht; a later one changes head and hair for the
+    original Khajiit race, measured against Morrowind, so it does not undo the race. Merged one by one:
+    Senche-Raht with a Khajiit head. Race wins: Senche-Raht stays, with that plugin's head and hair."""
     got = merged(tmp_path, [("Morrowind.esm", npc()),
                             ("Senche.esp", npc("Senche-Raht", "se_head", "se_hair")),
                             ("Luce.esp", npc("Khajiit", "kh_head2", "kh_hair2"))])
-    assert (got["RNAM"], got["BNAM"], got["KNAM"]) == ("Khajiit", "kh_head2", "kh_hair2")
+    assert (got["RNAM"], got["BNAM"], got["KNAM"]) == ("Senche-Raht", "se_head", "se_hair")
 
 
 def test_the_group_comes_from_whoever_changed_it_last(tmp_path):
@@ -114,22 +116,34 @@ def test_an_intentional_cross_race_head_from_one_plugin_is_preserved(tmp_path):
     assert (got["RNAM"], got["BNAM"], got["KNAM"]) == ("Dark Elf", "nord_head", "de_hair")
 
 
-def test_a_look_nobody_has_and_that_does_not_fit_falls_back_to_the_group(tmp_path):
+def test_a_look_nobody_has_keeps_the_winning_race_and_a_fitting_head(tmp_path):
     """Mendel Eves-shaped: a race fix in one plugin and a Nord head and hair in another, made against the
-    original. A Dark Elf with a Nord head exists nowhere, so the later plugin's group (Nord) is used."""
+    original. A Dark Elf with a Nord head exists nowhere. The Dark Elf race stays, with the race plugin's
+    Dark Elf head and hair, not the later Nord head."""
     got = merged(tmp_path, [("Morrowind.esm", npc("Nord", "nord_head", "nord_hair")),
                             ("Purists.esp", npc("Dark Elf", "de_head", "de_hair")),
                             ("Faces.esp", npc("Nord", "nord_head2", "nord_hair2"))])
-    assert (got["RNAM"], got["BNAM"], got["KNAM"]) == ("Nord", "nord_head2", "nord_hair2")
+    assert (got["RNAM"], got["BNAM"], got["KNAM"]) == ("Dark Elf", "de_head", "de_hair")
 
 
-def test_the_female_flag_travels_with_the_group(tmp_path):
-    """A plugin makes the NPC a woman with a woman's head; a later one swaps in a man's head. The flag follows
-    the head that wins, and the other flag bits are untouched."""
+def test_fitting_head_comes_from_the_last_plugin_that_fits_the_winning_race(tmp_path):
+    """Two plugins set a Dark Elf race and matching head; a later one sets a Nord head against the original.
+    The later Dark Elf plugin's head and hair are used, not the first race fix and not the Nord head."""
+    got = merged(tmp_path, [("Morrowind.esm", npc("Nord", "nord_head", "nord_hair")),
+                            ("Purists.esp", npc("Dark Elf", "de_head", "de_hair")),
+                            ("NOD.esp", npc("Dark Elf", "de_head2", "de_hair2")),
+                            ("Faces.esp", npc("Nord", "nord_head2", "nord_hair2"))])
+    assert (got["RNAM"], got["BNAM"], got["KNAM"]) == ("Dark Elf", "de_head2", "de_hair2")
+
+
+def test_the_female_flag_stays_with_a_fitting_womans_head(tmp_path):
+    """A plugin makes the NPC a woman with a woman's head; a later one swaps in a man's head, measured against
+    the original, so it does not undo the female flag. Merged one by one: a female flag with a man's head.
+    The female flag stays, with the woman's head and hair, and the other flag bits are untouched."""
     got = merged(tmp_path, [("Morrowind.esm", npc("Khajiit", "kh_head", "kh_hair", flag=0x18)),
                             ("Her.esp", npc("Khajiit", "kh_fhead", "kh_fhair", flag=0x19)),
                             ("Him.esp", npc("Khajiit", "kh_head2", "kh_hair2", flag=0x18))])
-    assert got["BNAM"] == "kh_head2" and got["FLAG"] & 1 == 0 and got["FLAG"] & 0x18 == 0x18
+    assert got["BNAM"] == "kh_fhead" and got["FLAG"] & 1 == 1 and got["FLAG"] & 0x18 == 0x18
 
 
 def test_two_pants_from_different_plugins_become_the_later_ones(tmp_path):

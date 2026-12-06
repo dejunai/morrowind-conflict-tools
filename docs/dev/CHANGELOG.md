@@ -97,14 +97,15 @@ this rule were tested after release and are marked post-release.
   `sync.py` still uses it.
 
 ### Fixed
-- Multipatch NPC merge keeps an NPC's race, head, hair and female flag together. Merged one by one they could
-  give a look no plugin has: Baadargo was a Senche-Raht (New Khajiit Diversity) with a Khajiit head and hair
-  (Luce's FCOT-OAAB NPC Distribution and NOD), Adanja and Dahleena a Cathay (Diverse Khajiit) with a Khajiit
-  head, Mendel Eves a Dark Elf (Patch for Purists) with a Nord head (Original Faces). When the one-by-one result
-  is not any single plugin's look and its head or hair belongs to another race or sex (read from the BODY
-  records), the whole group now comes from the last plugin that changed any of it, as measured against the
-  version that plugin was made against. A look one plugin sets, even a deliberate cross-race head, stays, and so
-  does a mix of two plugins' changes that fits the race and sex (a new hair from one, a new head from another).
+- Multipatch NPC merge: when race, head and hair merge into a look no plugin has, and the head or hair belongs
+  to another race or sex (read from the BODY records), the race and female flag from the last plugin that changed
+  them are kept, and head and hair come from the last plugin whose parts fit that race and sex. Mendel Eves was a
+  Dark Elf (Patch for Purists and NOD) with a Nord head (Original Faces); he stays a Dark Elf, with NOD's Dark Elf
+  head and hair. Baadargo was a Senche-Raht (New Khajiit Diversity) with a Khajiit head (Luce's FCOT-OAAB NPC
+  Distribution and NOD); he stays a Senche-Raht, with that plugin's Senche head and hair. Adanja and Dahleena stay
+  Cathay (Diverse Khajiit), with that plugin's Cathay head and hair, not Luce's later Khajiit group. A look one
+  plugin sets, even a deliberate cross-race head, stays, and so does a mix of two plugins' changes that fits the
+  race and sex.
 - Multipatch merged inventories no longer carry two wearable items for one equipment slot when only the merge put
   them together (Baadargo's two pairs of pants). The slot comes from the clothing (pants, shirt, shoes, belt,
   robe, gloves, skirt, amulet) or armor type; the item a later plugin added stays and the earlier plugin's goes.

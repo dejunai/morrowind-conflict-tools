@@ -620,23 +620,36 @@ def _look_of(f):
     return tuple(name(k) for k in NPC_LOOK) + (female,)
 
 
-def _set_look(merged, src, defined, last):
-    """Put the appearance group of version `src` (a field dict) into `merged`. If it names a race, head or hair
-    no active plugin defines, the group is the last version's instead, whole: the game would have shown that."""
-    for pick in (src, last):
-        look = _look_of(pick)
-        if pick is last or defined is None or all(n is None or n == "" or n in defined for n in look[:3]):
-            break
-    for k in NPC_LOOK:
-        if pick.get(k) is None:
+def _head_hair_defined(look, defined):
+    """True if this version's head and hair are ids some active plugin defines (or defined is not in use)."""
+    return defined is None or all(n is None or n == "" or n in defined for n in look[1:3])
+
+
+def _set_head_hair(merged, src):
+    """Copy only head and hair from version `src` into `merged`. Race and the female flag stay as merged."""
+    for k in ("BNAM", "KNAM"):
+        if src.get(k) is None:
             merged.pop(k, None)
         else:
-            merged[k] = pick[k]
-    fl, pfl = merged.get("FLAG"), pick.get("FLAG")
-    if fl and pfl and len(fl[0][1]) >= 4 and len(pfl[0][1]) >= 4:
-        v = struct.unpack_from("<I", fl[0][1])[0]
-        v = (v & ~NPC_FEMALE) | (struct.unpack_from("<I", pfl[0][1])[0] & NPC_FEMALE)
-        merged["FLAG"] = [(fl[0][0], struct.pack("<I", v) + fl[0][1][4:])] + fl[1:]
+            merged[k] = src[k]
+
+
+def _fitting_look(fields, race, female, defined, look_ok):
+    """The last version whose head and hair fit `race` and `female`. With look_ok, that is the BODY-parts
+    check; without it, the version's own race and female flag have to match. Versions that name a head or
+    hair no active plugin defines are skipped. None if no version fits."""
+    src = None
+    for f in fields:
+        look = _look_of(f)
+        if not _head_hair_defined(look, defined):
+            continue
+        if look_ok is not None:
+            ok = look_ok(race, look[1], look[2], female)
+        else:
+            ok = look[0] == race and (female is None or look[3] == female)
+        if ok:
+            src = f
+    return src
 
 
 def dedupe_equipment(inv, origin, held, slot_of):
@@ -668,11 +681,13 @@ def dedupe_equipment(inv, origin, held, slot_of):
 def merge_object(tag, versions, parent_of, known, defined=None, file_ok=None, slot_of=None, look_ok=None):
     """versions: [(plugin index, body)] in load order. parent_of(k) -> the version index plugin k's changes
     are measured against (its masters' latest, else the first). Returns the merged body, or None if the
-    last version already has every change. An NPC's race, head, hair and female flag are one group: when
-    merging them one by one gives a look no plugin has (a race with another race's head), the whole group
-    comes from the last version that changed any of them. look_ok(race, head, hair, female) says whether a
-    look fits the body parts (None: always take the group that way). slot_of(item id) -> an equipment slot or
-    None lets the merged inventory drop a second item for a slot (dedupe_equipment)."""
+    last version already has every change. An NPC's race, head, hair and female flag are checked as a look:
+    when merging them one by one gives a look no plugin has, and the head or hair belongs to another race or
+    sex, the race (and female flag) from the last plugin that changed them is kept, and head and hair come
+    from the last version whose parts fit that race and sex. look_ok(race, head, hair, female) says whether
+    a look fits the body parts (None: a version fits when its own race and female flag match). slot_of(item
+    id) -> an equipment slot or None lets the merged inventory drop a second item for a slot
+    (dedupe_equipment)."""
     parsed = [merge_fields(tag, b) for _i, b in versions]
     fields = [dict(p) for p in parsed]
     orders = [[f for f, _v in p] for p in parsed]
@@ -701,10 +716,12 @@ def merge_object(tag, versions, parent_of, known, defined=None, file_ok=None, sl
                 else:
                     merged[f] = b
     last = fields[-1]
-    if look_from is not None:                        # race, head, hair, female flag: one group, one source
+    if look_from is not None:                        # incoherent look: race wins, fitting head and hair
         mine = _look_of(merged)
-        if look_ok is None or not (any(_look_of(f) == mine for f in fields) or look_ok(*mine)):
-            _set_look(merged, fields[look_from], defined, last)
+        if not any(_look_of(f) == mine for f in fields) and (look_ok is None or not look_ok(*mine)):
+            src = _fitting_look(fields, mine[0], mine[3], defined, look_ok)
+            if src is not None:
+                _set_head_hair(merged, src)
     if defined is not None:                          # a field naming something no active plugin has (a script, a
         for f, tags in MERGE_REF_FIELDS.items():     # race...): the last version's value, as the game had it
             if tags is not None and tag not in tags:
