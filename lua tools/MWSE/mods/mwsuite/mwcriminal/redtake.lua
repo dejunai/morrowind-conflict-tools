@@ -277,10 +277,12 @@ function this.build(path, red)
     local ok, tex = pcall(function()
         local w, h, px = this.decode(data)
         if not w or not isPow2(w) or not isPow2(h) or #px ~= w * h * 4 then return false end
-        local pd = niPixelData.new(w, h)
-        pd:setPixelsByte(this.recolour(px, red))
-        return pd:createSourceTexture()
-    end)
+        -- as MWSE's own colour picker does: the texture made first and marked dynamic, then its pixels written, so
+        -- the renderer uploads them (pixels written before the texture exists drew as a blank white button)
+        local tex = niPixelData.new(w, h):createSourceTexture()
+        tex.isStatic = false
+        tex.pixelData:setPixelsByte(this.recolour(px, red))
+        return tex    end)
     cache[key] = ok and tex or false
     if cache[key] then
         built = built + 1

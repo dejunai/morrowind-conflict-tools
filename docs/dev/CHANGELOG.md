@@ -81,6 +81,8 @@ this rule were tested after release and are marked post-release.
   palette's negative color with the brightest pixel full red. The copy is cached per file and only swapped in while
   the book is owned and the player is standing; the next book gets its own image back. An image it can't read keeps
   the plain tint. One MWSE.log line on the first build.
+- mwcriminal: the red Take image no longer shows as a blank white button. Its texture is made first and marked
+  dynamic, then the pixels are written, as MWSE's own colour picker does.
 
 ## [0.97.1-beta] - 2026-12-05
 

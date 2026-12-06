@@ -793,11 +793,22 @@ def test_take_button_is_red_whatever_its_image(tmp_path):
     tmp = str(tmp_path)
     run(r'''
 local rt = require("mwcriminal.redtake")
-local pixels, made = nil, 0
+local pixels, made, order = nil, 0, {}
 niPixelData = { new = function(w, h)
   made = made + 1
-  return { w = w, h = h, setPixelsByte = function(_, d) pixels = d end,
-    createSourceTexture = function(self) return { red = true, w = self.w } end }
+  local pd = { w = w, h = h, texture = nil }
+  pd.setPixelsByte = function(_, d)
+    check(#d == w * h * 4, "the pixel buffer is RGBA for the whole image")
+    order[#order + 1] = pd.texture and (pd.texture.isStatic == false and "pixels-dynamic" or "pixels-static")
+      or "pixels-before-texture"
+    pixels = d
+  end
+  pd.createSourceTexture = function(self)
+    order[#order + 1] = "texture"
+    self.texture = { red = true, w = self.w, pixelData = self, isStatic = true }
+    return self.texture
+  end
+  return pd
 end }
 tes3.getFileSource = function(p)
   if p == "textures\\take.dds" then return "file", [[TMP\take.dds]] end
@@ -817,6 +828,15 @@ check(pixels[5] == 255 and pixels[6] == 77 and pixels[7] == 38 and pixels[8] == 
   "the brightest pixel is full red: " .. pixels[5] .. "," .. pixels[6] .. "," .. pixels[7])
 check(pixels[33] == 115 and pixels[34] == 34 and pixels[35] == 17, "a black pixel is a darker red, still red")
 check(#logs == before + 1, "one log line on the first build")
+check(order[1] == "texture" and order[2] == "pixels-dynamic" and #order == 2,
+  "the texture is made and marked dynamic before its pixels are written: " .. table.concat(order, ","))
+check(img.texture.isStatic == false, "the red texture is dynamic")
+for i = 1, #pixels, 4 do
+  if pixels[i + 3] > 0 then
+    check(pixels[i] >= 100 and pixels[i + 1] <= pixels[i] * 0.4 and pixels[i + 2] <= pixels[i] * 0.4,
+      "every visible pixel is red, not white or grey: " .. pixels[i] .. "," .. pixels[i + 1] .. "," .. pixels[i + 2])
+  end
+end
 rt.restore(take)
 check(img.texture == orig, "the original texture goes back")
 rt.apply(take, red)
