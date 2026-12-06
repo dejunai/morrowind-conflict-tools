@@ -63,6 +63,7 @@ local animatedDialogueCamera = require("mwpluginpatches.patches.animatedDialogue
 local fakeGoldCoin = require("mwpluginpatches.patches.fakeGoldCoin")
 local readBooksTake = require("mwpluginpatches.patches.readBooksTake")
 local stAlchemyMossWebs = require("mwpluginpatches.patches.stAlchemyMossWebs")
+local cleanTalesDazagh = require("mwpluginpatches.patches.cleanTalesDazagh")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -256,6 +257,9 @@ local function onInitialized()
     end
     if unlockNoCrime.init() then
         logInfo("[mwpluginpatches] Locked doors and containers: a tooltip line when unlocking is not a crime.")
+    end
+    if cleanTalesDazagh.init() then
+        logInfo("[mwpluginpatches] Clean Tales: den_dazagh leaves after the russula quest, once he is out of sight.")
     end
     if jiubJoinedNote.init() then
         logInfo("[mwpluginpatches] Friends & Frens: a journal note on Jiub's cliff racer hunt once he joins.")

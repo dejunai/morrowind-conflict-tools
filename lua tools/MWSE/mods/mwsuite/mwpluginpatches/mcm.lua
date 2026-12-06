@@ -344,6 +344,18 @@ commandHandOffCategory:createOnOffButton({
 -- New Patches: a new patch starts here, on the first page, until it is tested in game; then it moves to its page
 local newPatches = page:createCategory("New Patches")
 
+newPatches:createYesNoButton({
+    label = string.format("Clean Tales: Dazagh leaves after the russula quest%s",
+        getStatusText(config.isCleanTalesActive())),
+    description = "Clean Tales of Seyda Neen's den_dazagh stands on the Seyda Neen-Pelagiad road after you bring him "
+        .. "his mushrooms, and has nothing left to say. Once that quest is finished (den_russula 15), he is disabled "
+        .. "when he is out of your sight, or as soon as his cell is not loaded. He is not disabled while you are talking "
+        .. "to him or while he is in combat. The plugin is not edited. Off unless Clean Tales of Seyda Neen is installed. "
+        .. "Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "cleanTalesDazaghEnabled", table = config }),
+})
+
+
 newPatches:createOnOffButton({
     label = "Tooltip when unlocking a lock is not a crime",
     description = "On a locked door or container that you may freely unlock (it has no owner, you own it, or "

@@ -209,6 +209,12 @@ function config.isQcvlActive()
     return tes3.isModActive("Quests for Clans and Vampire Legends.ESP")
 end
 
+-- Clean Tales of Seyda Neen (patches/cleanTalesDazagh): den_dazagh leaves once the russula quest is done and he is out of sight
+function config.isCleanTalesActive()
+    return tes3.isModActive("Clean Tales of Seyda Neen.esp")
+        or tes3.isModActive("Clean Tales of Seyda Neen.ESP")
+end
+
 function config.isAnimatedDialogueActive()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/tauer/animated-dialogue/main.lua")) or false
 end
@@ -427,6 +433,8 @@ local function getDynamicDefaults()
         -- Graphic Herbalism: a glowing plant group's light dims with each plant picked (replaces Harvest Lights)
         plantLightsEnabled = config.isGraphicHerbalismActive(),
 
+        -- Clean Tales of Seyda Neen: den_dazagh is disabled after the russula quest, once he is out of sight
+        cleanTalesDazaghEnabled = config.isCleanTalesActive(),
         -- ST Alchemy: hanging moss and spider webs always become ingredient containers
         stAlchemyMossWebsEnabled = config.isStAlchemyDorInstalled(),
         -- Shrines from any mod: a Cancel on blessing boxes that lack one, spell tooltips on blessing buttons

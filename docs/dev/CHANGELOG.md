@@ -22,6 +22,7 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.97.1-beta)
 
 ### Added
+- mwpluginpatches `cleanTalesDazagh` (New Patches, off unless Clean Tales of Seyda Neen is installed): after the russula quest is finished (`den_russula` 15), den_dazagh is disabled once he is out of sight (no line of sight and more than about 1024 units away, or more than about 4096 units away), or at once if his cell is not loaded. He is not disabled while you are talking to him or while he is in combat. A save already past that stage is caught on load. The plugin is not edited.
 - mwpluginpatches `unlockNoCrime`: a locked door or container the player may freely unlock (no owner, owned by the player,
   or access through a faction rank or a house-purchase global) gets a tooltip line, "Not owned: no crime to unlock" or
   "No crime to unlock". Owned locks are left alone. A trapped but unlocked object is left alone. A door is also left
