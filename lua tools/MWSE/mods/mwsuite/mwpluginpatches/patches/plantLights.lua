@@ -11,7 +11,7 @@ local logInfo = require("suitelog").info
 -- are attached and dimmed in memory only: nothing goes into the save.
 --
 -- Which lights belong to plants is worked out in the loaded cells, not from a list: a light with no mesh and a
--- radius of at most 256 (the designers' kind; the big region lights are left alone) goes with the organic,
+-- radius under 512 (the designers' kind; the big region lights, 512 and up, are left alone) goes with the organic,
 -- unscripted containers (GH herbs) within 160 units of it. (Judging plant kinds once over every cell found none:
 -- a cell's herbs aren't loaded until the cell is.) GH harvests on activate and blocks it, so no container opens:
 -- a light is dimmed again one frame after one of its plants is activated. Harvest Lights should be off: while it
@@ -21,7 +21,7 @@ local config = require("mwpluginpatches.config")
 
 local this = {}
 this.RADIUS = 160
-this.MAX_LIGHT_RADIUS = 256
+this.MAX_LIGHT_RADIUS = 511   -- under the coast lights (512, 1024); lighting mods raise bc mushrooms' 256 to 300
 this.ACTIVATE_PRIORITY = 300                         -- before GH's activate (200), which blocks the event
 this.PLANT_LIMIT = 40     -- most lit plants in a cell for one light each (84% of cells in an 833-plugin load order)
 this.MIN_PLANT_RADIUS = 48

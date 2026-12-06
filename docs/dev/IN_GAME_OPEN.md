@@ -44,6 +44,9 @@ confirmed in game.
   data (test-bed damage, not recovered). The mushrooms picked had no enabled light near them, so nothing was dimmed
   (and 890cb6b dropped the "no cluster light" line, so no pick was logged). The glow seen is the mushrooms' own.
   Check in a clean install, or near one of the few enabled lights.
+  New game, 2026-12-05: 3 picks near Seyda Neen, no dimming; the log paired only 3 lights with 11 of 406 herbs.
+  Cause: TLAD Lights widens `bc mushroom 256` to radius 300 at start, past the patch's 256 cap, so most Bitter
+  Coast lights were skipped. Cap now under 512 (the coast lights). To check again.
 - Game hung (not crashed) 2026-12-05 ~19:32 in Bitter Coast Region (-2, -8) after leaving the shipyard: mwhangwatch
   shows normal fps until 333.9 s, then one frame in 6 s and one in 7 s, memory 1880 -> 1906 MB, then nothing. No
   cell change, menu or suite log line at that time; cause not found.

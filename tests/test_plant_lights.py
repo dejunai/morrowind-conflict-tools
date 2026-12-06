@@ -1,4 +1,4 @@
-"""mwpluginpatches plant lights: each meshless light of radius <= 256 in the loaded cells is dimmed by the share of
+"""mwpluginpatches plant lights: each meshless light of radius under 512 in the loaded cells is dimmed by the share of
 the herbs within 160 still unpicked, back up as they regrow; a GH pick (activate, blocked) is seen one frame later;
 it does not start while Harvest Lights is on."""
 import os
@@ -113,5 +113,14 @@ assert(not m1.own and m2.own, "picked: that plant's light is out, the others sta
 m1.data.GH = nil
 handlers.cellChanged()
 assert(m1.own, "regrown: lit again")
+print("ok")
+""")
+
+
+def test_a_bc_mushroom_light_a_lighting_mod_widened_still_counts():
+    # TLAD Lights sets bc mushroom 256 to radius 300 at start; the coast lights (512 and up) still don't count
+    run(r"""
+assert(patch.isClusterLight({ object = { objectType = LIGHT, radius = 300, mesh = "" } }))
+assert(not patch.isClusterLight({ object = { objectType = LIGHT, radius = 512, mesh = "" } }))
 print("ok")
 """)
