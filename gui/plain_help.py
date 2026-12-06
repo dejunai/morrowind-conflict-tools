@@ -81,7 +81,7 @@ PLAIN = {
                                 "have installed.",
         "--mismatch-threshold": "How sure the check must be (0 to 1) before it treats a master as a different "
                                 "mod. Default 0.75.",
-        "--downloads": "Your Vortex downloads folder, used to look at a plugin as it was first downloaded. Leave "
+        "--vortex-downloads": "Your Vortex downloads folder, used to look at a plugin as it was first downloaded. Leave "
                        "blank to use Vortex's setting.",
         "--no-archive-lookup": "Don't open the downloaded mod archives for the master check.",
         "--no-master-guard": "Skip the check for plugins made for a different master version.",
@@ -118,7 +118,7 @@ PLAIN = {
                             "model must be for the earlier mod's copy to be hidden in the game. Default 8; 0 only "
                             "hides the very same object.",
         "--no-interactive": "With Cell conflicts: only report; don't ask about each conflict.",
-        "--staging": "Your Vortex staging folder, searched for files that were never deployed. Leave blank to "
+        "--vortex-dir": "Your Vortex staging folder, searched for files that were never deployed. Leave blank to "
                      "use Vortex's setting.",
         "--no-vortex": "Don't search the Vortex mod folders.",
         "--restore-textures": "Put back the full-size textures the asset check shrank to 2048 pixels.",
@@ -176,7 +176,7 @@ PLAIN = {
         "--merge-plan": "Suggest bigger merges Auto-merge doesn't make, as a plan to read. Changes nothing. "
                         "Merges that place objects in the world need a new game.",
         "--plan-size": "With Merge plan: at most this many plugins per suggested merge.",
-        "--no-follow-fix": "Don't run the usual follow-up steps (fix and patch again) after a merge, unmerge or "
+        "--no-follow-up": "Don't run the usual follow-up steps (fix and patch again) after a merge, unmerge or "
                            "sort that changed things.",
         "--unmerge": "Undo an Auto-merge: turn its plugins back on and remove the merged plugin (leave blank for "
                      "every merge).",

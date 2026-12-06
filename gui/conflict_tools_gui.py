@@ -1,22 +1,35 @@
 r"""conflict_tools_gui.py - a window of checkboxes for mwdialog_check, vortex_tidy and mwdialog_luafix.
 
-It builds the command line and runs it in a console window, where the tools' questions work as usual. The
-switches are read from each tool's own parser, so a new switch shows up here by itself. A layered switch
-(--all, --full) shows what it runs as ticked and locked, and only the layered switch is passed.
+The toolbar's one-click jobs and the Run button build the command line from the tools' own parsers, so a new
+switch shows up here by itself. Only a switch's current name is shown (the tools' older names for it work on a
+command line but are hidden here), and the switches of a tab are sorted easy to advanced (grades.py), with the
+advanced ones folded away. A layered switch (--all, --full) shows what it runs as ticked and locked, and only the
+layered switch is passed.
+
+A preview (--dry-run, or a tidy or Lua plan without --apply) runs inside this window: it shows a short plain
+summary and what to do next, and "Show details" opens the tool's full output. Anything that changes the game asks
+first, then runs in a console window, where the tools' own questions work as usual.
 
   gui\Conflict Tools GUI.bat     (or: py -3 gui\conflict_tools_gui.py)
 Everything for the GUI lives in this gui\ folder (its test in gui\tests\); the tools are one folder up.
 
 Credit: dej (dejunai)."""
 import argparse
+import codecs
 import os
+import re
 import shlex
 import subprocess
 import sys
+import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)                              # this folder sits in the tools' folder
-sys.path.insert(0, TOOLS)
+sys.path[:0] = [TOOLS, HERE]
+
+import grades                                              # noqa: E402
+import run_summary                                         # noqa: E402
 
 
 def game_dir():
@@ -39,28 +52,48 @@ def tools():
             ("mwdialog_luafix", "mwdialog_luafix.py", mwdialog_luafix.luafix_parser(), {}, set())]
 
 
-# The switches shown up front; every other one (and any a tool adds later) is under Advanced.
-BASIC = {
-    "vortex_tidy": {"--only", "--skip", "--apply", "--yes", "--undo", "--no-assets", "--no-lua", "--lua-only",
-                    "--pack-report"},
-    "mwdialog_check": {"data_dir", "--only", "--min-severity", "--fix", "--dry-run", "--yes", "--all", "--full",
-                       "--clean", "--multipatch", "--asset-check", "--cell-conflicts", "--redundant", "--auto-merge",
-                       "--unmerge", "--sort", "--restore-dates", "--undo-all", "--scriptfix", "--play"},
-    "mwdialog_luafix": {"paths", "--apply", "--yes", "--undo", "--diff", "--all"},
-}
-
-# The Common menu: (label, launcher beside the tools, its switches). The launchers run as a double-click does.
+# The toolbar's one-click jobs, also the Make changes menu: (label, launcher beside the tools, its switches). A job
+# that only previews runs at one click; one that changes anything asks first (see is_preview).
 COMMON = [
-    ("Build Report", "mwdialog_check.bat", []),
-    ("Build Tidy Plan", "vortex_tidy.bat", []),
-    ("Apply Tidy Plan", "vortex_tidy.bat", ["--apply"]),
+    ("Check Game", "mwdialog_check.bat", ["--dry-run"]),
+    ("Plan Tidy", "vortex_tidy.bat", []),
     ("Preview Fixes and Patches", "mwdialog_check.bat", ["--all", "--dry-run"]),
+    ("Preview Undo", "mwdialog_check.bat", ["--undo-all", "--dry-run"]),
+    ("Apply Tidy Plan", "vortex_tidy.bat", ["--apply"]),
     ("Fix and Patch", "mwdialog_check.bat", ["--all"]),
+    ("Undo Last Tidy", "vortex_tidy.bat", ["--undo"]),
+    ("Undo All Fixes", "mwdialog_check.bat", ["--undo-all"]),
 ]
 
+# What changes the game when a tool runs. A tool run without these changes nothing (tidy and luafix only build a
+# plan), except mwdialog_check, which changes things unless --dry-run says otherwise (and these never preview).
+CHANGES = {
+    "vortex_tidy": {"--apply", "--undo", "--after-mwse-update"},
+    "mwdialog_luafix": {"--apply", "--undo", "--core-only"},
+    "mwdialog_check": {"--play", "--set-author", "--set-description", "--rebaseline-hashes"},
+}
 
-def is_basic(tool, f):
-    return (f["flag"] or f["dest"]) in BASIC.get(tool, ())
+
+def is_preview(tool, args):
+    """True when these switches change nothing, so the run can happen inside the window without a question."""
+    names = {a.split("=", 1)[0] for a in args}
+    if tool == "mwdialog_check":
+        return "--dry-run" in names and not names & CHANGES[tool]
+    live = set(CHANGES.get(tool, ()))
+    if tool == "mwdialog_luafix" and "--dry-run" in names:
+        live.discard("--core-only")                        # --core-only --dry-run only checks
+    return not names & live
+
+
+def tool_of(launcher):
+    """'mwdialog_check.bat' -> 'mwdialog_check'."""
+    return os.path.splitext(launcher)[0]
+
+
+def graded_rows(tool, groups):
+    """Every field of a tab, easy first, then by name; the argparse groups don't matter to the user."""
+    rows = [f for _title, rs in groups for f in rs]
+    return sorted(rows, key=lambda f: grades.sort_key(tool, f["flag"] or f["dest"]))
 
 
 HIDDEN = {"--convert-omwscripts", "--no-convert-omwscripts", "--openmw-cfg", "--patch-esm"}        # not offered in the GUI
@@ -87,13 +120,29 @@ def new_plans(before, now):
 
 
 def _field_flag(option_strings):
-    """The switch the GUI shows. Prefer the current --scriptfix names when an older --soundfix alias is also listed."""
-    if not option_strings:
-        return ""
+    """The switch the GUI shows: the current name, which a tool lists first (--scriptfix, not --soundfix)."""
     for s in option_strings:
-        if s.startswith("--scriptfix") or s == "--no-scriptfix":
+        if s.startswith("--"):
             return s
-    return option_strings[-1]
+    return option_strings[0] if option_strings else ""
+
+
+def alias_map(parser):
+    """{older name: current name} for every switch of the parser with more than one name."""
+    out = {}
+    for a in parser._actions:
+        cur = _field_flag(a.option_strings)
+        out.update({s: cur for s in a.option_strings if s.startswith("--") and s != cur})
+    return out
+
+
+def plain_text(text, aliases):
+    """A tool's help text with older names left out: a "(was --old)" note goes, any other --old becomes the
+    current name."""
+    text = re.sub(r"^\(was [^)]*\)\s*", "", text or "")
+    for old in sorted(aliases, key=len, reverse=True):
+        text = re.sub(r"(?<![\w-])" + re.escape(old) + r"(?![\w-])", aliases[old], text)
+    return text
 
 
 def fields(parser):
@@ -105,6 +154,7 @@ def fields(parser):
         for a in g._group_actions:
             exclusive[a] = i
     out = []
+    aliases = alias_map(parser)
     for group in parser._action_groups:
         rows = []
         for a in group._group_actions:
@@ -121,7 +171,7 @@ def fields(parser):
             plain = isinstance(a.default, (str, int, float)) and not isinstance(a.default, bool)
             default = a.default if plain and a.default != argparse.SUPPRESS else ""
             rows.append({"flag": _field_flag(a.option_strings), "dest": a.dest, "kind": kind,
-                         "help": a.help or "",
+                         "help": plain_text(a.help, aliases),
                          # a blank first choice when there is no default: leaves the switch out
                          "choices": ([""] if default == "" else []) + [str(c) for c in a.choices or ()],
                          "default": str(default),
@@ -164,14 +214,57 @@ def argv_for(groups, values, includes):
     return pos + opt
 
 
-def run_in_console(script, args):
-    """Start `python script args` in its own console window, which stays open at the end."""
+def console_python():
+    """python.exe: under pythonw.exe a child would get no console."""
     exe = sys.executable
-    console = os.path.join(os.path.dirname(exe), "python.exe")   # under pythonw.exe a child would get no console
+    console = os.path.join(os.path.dirname(exe), "python.exe")
     if os.path.basename(exe).lower() == "pythonw.exe" and os.path.exists(console):
         exe = console
+    return exe
+
+
+class Job:
+    """A tool run inside the window: its output (stdout and stderr together) is kept for the summary and for
+    "Show details". It has no console, so it is only for runs that ask nothing (see is_preview)."""
+
+    def __init__(self, script, args):
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1")
+        self.argv = [console_python(), os.path.join(TOOLS, script)] + list(args)
+        self._chunks, self._lock, self.rc = [], threading.Lock(), None
+        self.proc = subprocess.Popen(self.argv, cwd=game_dir(), env=env, stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+    def _read(self):
+        decode = codecs.getincrementaldecoder("utf-8")("replace")
+        while True:
+            data = self.proc.stdout.read1(4096)
+            if not data:
+                break
+            with self._lock:
+                self._chunks.append(decode.decode(data))
+        self.rc = self.proc.wait()
+
+    def text(self):
+        with self._lock:
+            return "".join(self._chunks).replace("\r\n", "\n")
+
+    def finished(self):
+        return self.rc is not None
+
+    def stop(self):
+        try:
+            self.proc.terminate()
+        except OSError:
+            pass
+
+
+def run_in_console(script, args):
+    """Start `python script args` in its own console window, which stays open at the end."""
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-    return subprocess.Popen([exe, os.path.abspath(__file__), "--run", os.path.join(TOOLS, script)] + args,
+    return subprocess.Popen([console_python(), os.path.abspath(__file__), "--run", os.path.join(TOOLS, script)] + args,
                      cwd=game_dir(), creationflags=flags)
 
 
@@ -197,14 +290,14 @@ def run_and_pause(argv):
 
 def gui():
     import tkinter as tk
-    from tkinter import filedialog, ttk
+    from tkinter import filedialog, messagebox, ttk
 
     from mwmanager_theme import COLORS, apply_theme    # a copy of MWManager's, kept unchanged
     from plain_help import NO_DETAILS, PLAIN
 
     root = tk.Tk()
     root.title("Morrowind Conflict Tools")
-    root.geometry("980x760")
+    root.geometry("980x800")
     style = apply_theme(root)
     style.map("TEntry", fieldbackground=[("readonly", COLORS["surface"])])    # clam's readonly default is light
     # own tab bar, so the advanced luafix tab can sit apart on the right; the notebook's tabs are hidden
@@ -216,18 +309,166 @@ def gui():
     style.configure("TMenubutton", background=COLORS["surface_alt"], foreground=COLORS["text"],
                     arrowcolor=COLORS["gold"], padding=(12, 5))
     style.map("TMenubutton", background=[("active", COLORS["raised"])], foreground=[("active", COLORS["text_strong"])])
-    menus = ttk.Frame(root)
-    menus.pack(fill="x", padx=6, pady=(6, 0))
-    common = ttk.Menubutton(menus, text="Common")
-    common.pack(side="left")
-    drop = tk.Menu(common, tearoff=False)
-    for label, bat, switches in COMMON:
-        drop.add_command(label=label, command=lambda b=bat, s=switches: watch(run_launcher(b, s), plan_files(), {}))
-    common["menu"] = drop
+
+    # ---- the result of a run: a plain summary, with the tool's full output behind "Show details" ----------------
     tabbar = ttk.Frame(root)
+    book = ttk.Notebook(root, style="Bare.TNotebook")
+    results = ttk.LabelFrame(root, text="Result")
+    headline = ttk.Label(results, text="", wraplength=920, justify="left", font="TkHeadingFont")
+    summary = ttk.Label(results, text="", wraplength=920, justify="left")
+    buttons = ttk.Frame(results)
+    details_btn = ttk.Button(buttons, text="Show details")
+    plan_btn = ttk.Button(buttons, text="Read the plan")
+    stop_btn = ttk.Button(buttons, text="Stop")
+    details = ttk.Frame(results)
+    details_bar = ttk.Scrollbar(details, orient="vertical")
+    details_box = tk.Text(details, wrap="none", height=14, font="TkFixedFont", background=COLORS["field"],
+                          foreground=COLORS["text"], yscrollcommand=details_bar.set)
+    details_bar.configure(command=details_box.yview)
+    headline.pack(fill="x", padx=8, pady=(6, 0))
+    summary.pack(fill="x", padx=8, pady=(2, 4))
+    buttons.pack(fill="x", padx=8, pady=(0, 6))
+    details_btn.pack(side="left")
+    details_bar.pack(side="right", fill="y")
+    details_box.pack(fill="both", expand=True)
+    state = {"job": None, "text": "", "plans": [], "open": False, "noted": 0.0, "shown": 0}
+    level_color = {"ok": COLORS["teal"], "attention": COLORS["gold"], "problem": COLORS["red"]}
+
+    def set_details(text):
+        details_box.configure(state="normal")
+        details_box.delete("1.0", "end")
+        details_box.insert("1.0", text[-2_000_000:] if len(text) > 2_000_000 else text)
+        details_box.configure(state="disabled")
+        details_box.see("end")
+
+    def toggle_details():
+        state["open"] = not state["open"]
+        if state["open"]:
+            set_details(state["text"])
+            details.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        else:
+            details.pack_forget()
+        details_btn.configure(text="Hide details" if state["open"] else "Show details")
+
+    details_btn.configure(command=toggle_details)
+
+    def show_result(head, lines, level, text, plans=()):
+        state["text"], state["plans"] = text, list(plans)
+        stop_btn.pack_forget()
+        headline.configure(text=head, foreground=level_color[level])
+        summary.configure(text="\n".join(lines))
+        plan_btn.pack_forget()
+        if state["plans"]:
+            plan_btn.pack(side="left", padx=6)
+        details_btn.configure(state="normal")
+        if state["open"]:
+            set_details(text)
+        results.pack(fill="x", padx=6, pady=(0, 4), before=bottom)
+
+    def show_busy(text):
+        state["text"] = ""
+        headline.configure(text=text, foreground=COLORS["gold"])
+        summary.configure(text="")
+        plan_btn.pack_forget()
+        details_btn.configure(state="disabled")
+        stop_btn.pack(side="left", padx=6)
+        results.pack(fill="x", padx=6, pady=(0, 4), before=bottom)
+
+    def real_plans(before):
+        """The plans written since `before` that hold something to read."""
+        out = []
+        for p in new_plans(before, plan_files()):
+            try:
+                with open(p, encoding="utf-8", errors="replace") as fh:
+                    text = fh.read()
+            except OSError:
+                continue
+            if any(ln.strip() and not ln.lstrip().startswith("#") for ln in text.splitlines()):
+                out.append(p)
+        return out
+
+    def read_plan():
+        for p in state["plans"]:
+            show_plan(p)
+
+    plan_btn.configure(command=read_plan)
+
+    # ---- running: a preview inside the window, a change in a console after a question -----------------------------
+    def start_job(tool, script, args):
+        if state["job"] is not None and not state["job"].finished():
+            messagebox.showinfo("Still working", "Wait for the run in progress to finish, or press Stop.")
+            return
+        before = plan_files()
+        try:
+            job = Job(script, args)
+        except OSError as e:
+            show_result("This could not start.", [str(e)], "problem", str(e))
+            return
+        state["job"], state["noted"] = job, time.time()
+        stop_btn.configure(command=job.stop)
+        show_busy(run_summary.PATIENT)
+        poll(job, tool, before)
+
+    def poll(job, tool, before):
+        if job.finished():
+            text = job.text()
+            head, lines, level = run_summary.summarize(tool, True, job.rc, text)
+            show_result(head, lines, level, subprocess.list2cmdline(job.argv[1:]) + "\n\n" + text, real_plans(before))
+            state["job"] = None
+            return
+        now = time.time()
+        if now - state["noted"] >= 20:                    # every 20 s: how far along, when the tool says
+            state["noted"] = now
+            got = run_summary.find_progress(job.text())
+            if got:
+                headline.configure(text=f"Working... {got[0]:,} of {got[1]:,}")
+        if state["open"] and len(job.text()) != state["shown"]:
+            state["shown"] = len(job.text())
+            set_details(job.text())
+        root.after(300, poll, job, tool, before)
+
+    def console_done(tool, rc):
+        head, lines, level = run_summary.summarize(tool, False, rc, "")
+        lines = [ln for ln in lines if ln != run_summary.DETAILS_HINT]
+        show_result(head, lines + ["The full output was in the console window."], level,
+                    "The full output was in the console window, which has closed.")
+
+    def confirm(what):
+        return messagebox.askokcancel(
+            what, f"{what} will change your game files.\n\nThe tool shows what it is about to do and asks you "
+                  "again in a console window, and it keeps backups where it can.\n\nContinue?",
+            icon="warning", default="cancel")
+
+    def run_macro(label, bat, switches):
+        tool = tool_of(bat)
+        if is_preview(tool, switches):
+            start_job(tool, tool + ".py", list(switches))
+        elif confirm(label):
+            watch(run_launcher(bat, switches), plan_files(), {}, tool)
+
+    # ---- the toolbar: one-click jobs. Previews run at once; anything that changes the game asks first -----------
+    toolbar = ttk.Frame(root)
+    toolbar.pack(fill="x", padx=6, pady=(6, 0))
+    ttk.Label(toolbar, text="One click:").pack(side="left", padx=(0, 6))
+    changing = []
+    for label, bat, switches in COMMON:
+        if is_preview(tool_of(bat), switches):
+            ttk.Button(toolbar, text=label, style="Toolbar.TButton",
+                       command=lambda a=(label, bat, switches): run_macro(*a)).pack(side="left", padx=(0, 4))
+        else:
+            changing.append((label, bat, switches))
+    make = ttk.Menubutton(toolbar, text="Make changes")
+    make.pack(side="left", padx=(8, 0))
+    drop = tk.Menu(make, tearoff=False)
+    for label, bat, switches in changing:
+        drop.add_command(label=label + "...", command=lambda a=(label, bat, switches): run_macro(*a))
+    make["menu"] = drop
+    ttk.Label(root, text="The buttons check and preview only. Make changes always asks first. "
+                         "Or choose options below and press the button at the bottom.",
+              style="Muted.TLabel").pack(fill="x", padx=8, pady=(2, 0))
+
     tabbar.pack(fill="x", padx=6, pady=(6, 0))
     tab = tk.IntVar(value=0)
-    book = ttk.Notebook(root, style="Bare.TNotebook")
     book.pack(fill="both", expand=True, padx=6, pady=(0, 6))
     pages = []
 
@@ -240,7 +481,7 @@ def gui():
         groups = fields(parser)
         top = ttk.Frame(frame)
         top.pack(fill="x", padx=4, pady=4)
-        ttk.Label(top, text="Find a switch:").pack(side="left")
+        ttk.Label(top, text="Search options:").pack(side="left")
         find = tk.StringVar()
         ttk.Entry(top, textvariable=find, width=40).pack(side="left", padx=4)
         canvas = tk.Canvas(frame, highlightthickness=0)
@@ -257,61 +498,70 @@ def gui():
 
         vars_, widgets, rows_of, own = {}, {}, [], {}
         exclusive = {}
-        basic = ttk.Frame(inner)
+        basic = ttk.Frame(inner)                              # the easy switches: always shown
         basic.pack(fill="x")
-        n_adv = sum(1 for _t, rows in groups for f in rows if not is_basic(name, f))
-        open_adv = tk.BooleanVar(value=False)
-        toggle = ttk.Button(inner, text=f"▶ Advanced ({n_adv} switches)", style="Toolbar.TButton",
+        count = {g: sum(1 for _t, rows in groups for f in rows
+                        if grades.grade_of(name, f["flag"] or f["dest"]) == g) for g in grades.ORDER}
+        n_adv, n_dev = count[grades.ADVANCED] + count[grades.DEV], count[grades.DEV]
+        open_adv, open_dev = tk.BooleanVar(value=False), tk.BooleanVar(value=False)
+        toggle = ttk.Button(inner, style="Toolbar.TButton",
                             command=lambda: (open_adv.set(not open_adv.get()), filt()))
         if n_adv:
             toggle.pack(anchor="w", padx=4, pady=(8, 4))
-        adv = ttk.Frame(inner)
+        adv = ttk.Frame(inner)                                # the Advanced fold: shut until opened or searched
+        adv_rows = ttk.Frame(adv)
+        adv_rows.pack(fill="x")
+        dev_toggle = ttk.Button(adv, style="Toolbar.TButton",
+                                command=lambda: (open_dev.set(not open_dev.get()), filt()))
+        if n_dev:
+            dev_toggle.pack(anchor="w", padx=4, pady=(8, 4))
+        dev = ttk.Frame(adv)                                  # the Dev-only fold, inside the Advanced one
         boxes = {}
 
-        def box_for(area, title):
-            if (area, title) not in boxes:
-                boxes[area, title] = ttk.LabelFrame(area, text=title)
-                boxes[area, title].pack(fill="x", padx=4, pady=4, anchor="w")
-            return boxes[area, title]
+        def box_for(area, grade):
+            if (area, grade) not in boxes:
+                boxes[area, grade] = ttk.LabelFrame(area, text=grades.TITLES[grade])
+                boxes[area, grade].pack(fill="x", padx=4, pady=4, anchor="w")
+            return boxes[area, grade]
 
-        for title, rows in groups:
-            for f in rows:
-                box = box_for(basic if is_basic(name, f) else adv, title)
-                key = f["flag"] or f["dest"]
-                row = ttk.Frame(box)
-                row.pack(fill="x", padx=4, pady=1, anchor="w")
-                label = key if f["flag"] else f"{f['dest']} (folder or file)"
-                if f["kind"] == "check":
-                    v = tk.BooleanVar(value=key in start)
-                    w = ttk.Checkbutton(row, text=label, variable=v, command=lambda k=key: changed(k))
-                    w.pack(side="left")
+        for f in graded_rows(name, groups):
+            key = f["flag"] or f["dest"]
+            grade = grades.grade_of(name, key)
+            box = box_for({grades.EASY: basic, grades.ADVANCED: adv_rows, grades.DEV: dev}[grade], grade)
+            row = ttk.Frame(box)
+            row.pack(fill="x", padx=4, pady=1, anchor="w")
+            label = key if f["flag"] else f"{f['dest']} (folder or file)"
+            if f["kind"] == "check":
+                v = tk.BooleanVar(value=key in start)
+                w = ttk.Checkbutton(row, text=label, variable=v, command=lambda k=key: changed(k))
+                w.pack(side="left")
+            else:
+                ttk.Label(row, text=label, width=24).pack(side="left")
+                v = tk.StringVar(value=f["default"] if f["kind"] == "choice" else "")
+                if f["kind"] == "choice":
+                    w = ttk.Combobox(row, textvariable=v, values=f["choices"], state="readonly", width=20)
                 else:
-                    ttk.Label(row, text=label, width=24).pack(side="left")
-                    v = tk.StringVar(value=f["default"] if f["kind"] == "choice" else "")
-                    if f["kind"] == "choice":
-                        w = ttk.Combobox(row, textvariable=v, values=f["choices"], state="readonly", width=20)
-                    else:
-                        w = ttk.Entry(row, textvariable=v, width=50)
-                    w.pack(side="left")
-                    if not f["flag"]:
-                        ttk.Button(row, text="Browse...", command=lambda var=v: var.set(
-                            filedialog.askdirectory() or var.get())).pack(side="left", padx=4)
-                    v.trace_add("write", lambda *_: preview())
-                if key in NO_DETAILS.get(name, ()):
-                    f = dict(f, help=PLAIN[name][key])  # neither shown nor searched
-                plain = PLAIN.get(name, {}).get(key, f["help"])
-                short = plain + ("   ▸ details" if plain != f["help"] else "")
-                help_ = ttk.Label(box, text=short, style="Muted.TLabel", wraplength=880, justify="left")
-                help_.pack(fill="x", padx=28, anchor="w")
-                if plain != f["help"]:                # a click swaps in the tool's own full text, and back
-                    help_.configure(cursor="hand2")
-                    help_.bind("<Button-1>", lambda e, w=help_, a=short, b=f["help"] + "   ▴ less":
-                               w.configure(text=b if w.cget("text") == a else a))
-                f = dict(f, plain=plain)
-                vars_[key], widgets[key] = v, w
-                rows_of.append((f, row, help_, box))
-                if f["group"] is not None:
-                    exclusive.setdefault(f["group"], []).append(key)
+                    w = ttk.Entry(row, textvariable=v, width=50)
+                w.pack(side="left")
+                if not f["flag"]:
+                    ttk.Button(row, text="Browse...", command=lambda var=v: var.set(
+                        filedialog.askdirectory() or var.get())).pack(side="left", padx=4)
+                v.trace_add("write", lambda *_: preview())
+            if key in NO_DETAILS.get(name, ()):
+                f = dict(f, help=PLAIN[name][key])  # neither shown nor searched
+            plain = PLAIN.get(name, {}).get(key, f["help"])
+            short = plain + ("   ▸ details" if plain != f["help"] else "")
+            help_ = ttk.Label(box, text=short, style="Muted.TLabel", wraplength=880, justify="left")
+            help_.pack(fill="x", padx=28, anchor="w")
+            if plain != f["help"]:                # a click swaps in the tool's own full text, and back
+                help_.configure(cursor="hand2")
+                help_.bind("<Button-1>", lambda e, w=help_, a=short, b=f["help"] + "   ▴ less":
+                           w.configure(text=b if w.cget("text") == a else a))
+            f = dict(f, plain=plain)
+            vars_[key], widgets[key] = v, w
+            rows_of.append((f, row, help_, box))
+            if f["group"] is not None:
+                exclusive.setdefault(f["group"], []).append(key)
 
         def values():
             return {k: v.get() for k, v in vars_.items()}
@@ -345,20 +595,25 @@ def gui():
             for f, row, help_, box in rows_of:
                 row.pack_forget()
                 help_.pack_forget()
-            hits = 0
+            hits = {adv_rows: 0, dev: 0}
             for f, row, help_, box in rows_of:
                 if not text or text in " ".join((f["flag"], f["dest"], f["plain"], f["help"])).lower():
-                    if box.master is adv:
-                        if not (open_adv.get() or text):  # a search looks under Advanced too
-                            continue
-                        hits += 1
+                    if box.master in hits:
+                        if not (open_adv.get() or text) or (box.master is dev and not (open_dev.get() or text)):
+                            continue                      # inside a fold that is shut (a search looks inside)
+                        hits[box.master] += 1
                     if box not in shown:
                         box.pack(fill="x", padx=4, pady=4, anchor="w")
                         shown.add(box)
                     row.pack(fill="x", padx=4, pady=1, anchor="w")
                     help_.pack(fill="x", padx=28, anchor="w")
-            show = open_adv.get() or (text and hits)
+            show = bool(open_adv.get() or (text and (hits[adv_rows] or hits[dev])))
+            show_dev = bool(open_dev.get() or (text and hits[dev]))
             toggle.configure(text=("▼" if show else "▶") + f" Advanced ({n_adv} switches)")
+            dev_toggle.configure(text=("▼" if show_dev else "▶") + f" Dev-only ({n_dev} switches)")
+            dev.pack_forget()
+            if show_dev:
+                dev.pack(fill="x", after=dev_toggle)
             if show:
                 adv.pack(fill="x", after=toggle)
             else:
@@ -371,7 +626,7 @@ def gui():
         def args():
             return argv_for(groups, values(), includes)
 
-        pages.append((script, args, changed))
+        pages.append((script, args, changed, name))
 
     cmd = tk.StringVar()
 
@@ -380,12 +635,15 @@ def gui():
 
     def preview(*_):
         if pages:
-            script, args, _c = current()
-            cmd.set(subprocess.list2cmdline(["py", "-3", script] + args()))
+            script, args, _c, name = current()
+            a = args()
+            cmd.set(subprocess.list2cmdline(["py", "-3", script] + a))
+            if "go" in state:
+                state["go"].configure(text="Preview (changes nothing)" if is_preview(name, a) else "Make changes...")
 
     for t in tools():
         page(*t)
-    for _s, _a, changed in pages:
+    for _s, _a, changed, _n in pages:
         changed("")                                  # lock what the ticked-at-start switches include
     book.bind("<<NotebookTabChanged>>", preview)
 
@@ -417,23 +675,30 @@ def gui():
         box.insert("1.0", text)
         box.configure(state="disabled")
 
-    def watch(proc, before, last):
-        """Every 2 s while the console is open: open each plan written since Run, once its file stops changing."""
+    def watch(proc, before, last, tool=None):
+        """Every 2 s while the console is open: open each plan written since Run, once its file stops changing. When
+        the console has closed, say how it went."""
         now = plan_files()
         for p in new_plans(before, now):
             if last.get(p) == now[p]:            # unchanged since the last look: finished writing
                 before[p] = now[p]
                 show_plan(p)
         if proc.poll() is None or new_plans(before, now):
-            root.after(2000, watch, proc, before, now)
+            root.after(2000, watch, proc, before, now, tool)
+        elif tool:
+            console_done(tool, proc.returncode)
 
     def run():
-        script, args, _c = current()
-        before = plan_files()
-        watch(run_in_console(script, args()), before, {})
+        script, args, _c, name = current()
+        a = args()
+        if is_preview(name, a):
+            start_job(name, script, a)
+        elif confirm("This run"):
+            watch(run_in_console(script, a), plan_files(), {}, name)
 
     ttk.Button(bottom, text="Copy", command=copy).pack(side="left")
-    ttk.Button(bottom, text="Run in a console", command=run, style="Primary.TButton").pack(side="left", padx=4)
+    state["go"] = ttk.Button(bottom, text="Preview (changes nothing)", command=run, style="Primary.TButton")
+    state["go"].pack(side="left", padx=4)
     preview()
     root.mainloop()
     return 0
