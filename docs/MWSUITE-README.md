@@ -90,7 +90,7 @@ New patches land in **New Patches** on the first page until they have been teste
   - **Essential Indicators: Prophecy Warning:** shows the "thread of prophecy" warning only when the hit came from you (including a summon, arrow, bolt, thrown weapon or spell), not when guards or creatures hurt an essential character.
   - **Skyrim Style Quest Notifications: Missing Icons:** uses SSQN's normal fallback icon when a configured quest icon is missing. A second switch (off by default) can guess one of SSQN's generic icons for quests that have none, from plain words in the quest name; the button runs it again after you add quest mods.
   - **Keep This: Marked Sales:** a marked item cannot be put into a barter offer, and an offer that already includes one is blocked.
-  - **Shrines: Cancel and Blessing Tooltips:** every shrine's blessing box gets a Cancel button when it has none, and hovering a blessing named after a spell shows what that spell does.
+  - **Shrines: Cancel and Blessing Tooltips:** every shrine's blessing box gets a Cancel button when it has none, and hovering a blessing shows the spell it grants (read from the shrine script's Cast or AddSpell, or from the button's name).
   - **Mechanics Remastered: Map Fast Travel:** map fast travel is offered only to outdoor places you have actually visited, not places you only heard about or saw revealed on the map.
   - **Improved Global Map Markers: Fast Travel from Icons:** a click on a map icon (not a drag) is passed on to the map so a fast-travel mod can see it. A second switch can limit travel to places that have an icon.
   - **Voices of Vvardenfell: Console:** keeps that mod's "Playing Line" and "Missing Line" messages out of the console. Other console messages are untouched.

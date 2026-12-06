@@ -50,6 +50,10 @@ this rule were tested after release and are marked post-release.
   findings: docs/dev/READ_BOOKS_PLAN.md.
 
 ### Changed
+- mwpluginpatches `shrineMenus`: every blessing button gets a spell tooltip, including labels that do not match a spell name
+  (Cure Disease, Cure Blight, Cure Poison, and others). The spell is taken from the shrine script's Cast or AddSpell for that
+  choice; if the script cannot be read, from the button's name or id, then a small alias table. A choice that casts several
+  spells (Restore Attributes, Fortify Skills) lists them all. Yes, No, OK, Cancel and a choice that only opens another box get no tooltip.
 - mwpluginpatches `readBooksTake`: plain paper, in every form the skip-to-inventory take already
   recognizes (a scroll whose text is empty once tags and whitespace are stripped, and that has no
   image), never gets Book Worm's "(Read)" suffix. It is not added to the read list; a sheet already
