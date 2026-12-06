@@ -1,5 +1,6 @@
-"""Friends & Frens: once Jiub follows while his quest is at 1, stage 1 is entered again with rewritten text
-(a dated note if the journal refuses). Privileges & Services: the
+"""Friends & Frens: once Jiub follows while his quest is at 1, a dated journal note is written and
+stage 1 is rewritten to the same text (the rumor line too). A save that already has the old flag, or
+where he is already following at stage 1, gets the note once on load. Privileges & Services: the
 "scout's services" companion topic is hidden while companions warp to the player."""
 import os
 import subprocess
@@ -12,8 +13,8 @@ MOD = os.path.join(ROOT, "lua tools", "MWSE", "mods", "mwsuite", "mwpluginpatche
 pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
 
 BOOT = r"""
-handlers, entries, index = {}, {}, 1
-package.loaded["suitelog"] = { info = function() end }
+handlers, entries, index, updates, logs = {}, {}, 1, 0, {}
+package.loaded["suitelog"] = { info = function(fmt, ...) logs[#logs + 1] = fmt end }
 package.loaded["mwpluginpatches.config"] = { enabled = true, jiubJoinedNoteEnabled = true,
   isFriendsAndFrensActive = function() return true end }
 event = { register = function(n, f) handlers[n] = f end }
@@ -25,11 +26,7 @@ tes3 = {
   getReference = function(id) if id == "aa_comp_jiub" then return jiub end end,
   addJournalEntry = function(p) entries[#entries + 1] = "note:" .. p.text end,
   findDialogue = function(p) if p.topic == "aa_FF_jiub" then return quest end end,
-  updateJournal = function(p)                        -- the engine fetches the stage's text through infoGetText
-    if refuse then return false end
-    local e = { info = quest.stages[p.index], text = "rumor" } handlers.infoGetText(e)
-    entries[#entries + 1] = "stage:" .. e.text return true
-  end,
+  updateJournal = function(p) updates = updates + 1 return true end,
 }
 quest = { stages = { [1] = {} } }
 function quest:getJournalInfo(i) return self.stages[i] end
@@ -46,19 +43,41 @@ def test_one_note_once_jiub_follows_at_stage_one():
     run(r"""
 local note = assert(loadfile([[@@MOD@@/patches/jiubJoinedNote.lua]]))()
 assert(note.init())
+assert(note.FLAG == "mwpluginpatches_jiubJoinNoteWritten")
+assert(note.OLD_FLAG == "mwpluginpatches_jiubStage1Rejoined")
 handlers.menuExit()
 assert(#entries == 0, "not following yet")
+local e = { info = quest.stages[1], text = "rumor" } handlers.infoGetText(e)
+assert(e.text == "rumor", "the rumor entry itself is left alone before he joins")
 jiub.context.companion = 1
 handlers.menuExit() handlers.menuExit()
-assert(#entries == 1 and entries[1]:find("^stage:Jiub has thrown in"), "stage 1 entered again, rewritten")
-local e = { info = quest.stages[1], text = "rumor" } handlers.infoGetText(e)
-assert(e.text == "rumor", "the rumor entry itself is left alone")
-tes3.player.data = {} index = 10 entries = {}
+assert(#entries == 1 and entries[1]:find("^note:Jiub has thrown in"), "one dated note")
+assert(tes3.player.data[note.FLAG] == true, "flag set after the note")
+assert(updates == 0, "does not re-enter stage 1")
+assert(#logs == 1, "one log line when the note is written")
+e = { info = quest.stages[1], text = "rumor" } handlers.infoGetText(e)
+assert(e.text:find("^Jiub has thrown in"), "stage 1 rewritten after he joins")
+tes3.player.data = {} index = 10 entries = {} logs = {}
 handlers.menuExit()
 assert(#entries == 0, "quest already moved on")
-tes3.player.data = {} index = 1 refuse = true
+-- catch-up: a save that already set the old flag
+tes3.player.data = { [note.OLD_FLAG] = true } index = 1 entries = {} logs = {}
+jiub.context.companion = 0
+handlers.loaded()
+assert(#entries == 1 and entries[1]:find("^note:Jiub has thrown in"), "catch-up from the old flag")
+assert(tes3.player.data[note.FLAG] == true, "new flag after catch-up")
+handlers.loaded()
+assert(#entries == 1, "catch-up once")
+-- catch-up: already following at stage 1, no flags
+tes3.player.data = {} index = 1 entries = {} logs = {}
+jiub.context.companion = 1
+handlers.loaded()
+assert(#entries == 1 and tes3.player.data[note.FLAG] == true, "catch-up when already following")
+-- a failed write does not set the flag
+tes3.player.data = {} entries = {} logs = {}
+tes3.addJournalEntry = function() error("fail") end
 handlers.menuExit()
-assert(#entries == 1 and entries[1]:find("^note:"), "a dated note when the journal refuses")
+assert(#entries == 0 and not tes3.player.data[note.FLAG], "flag withheld when the note fails")
 print("ok")
 """)
 

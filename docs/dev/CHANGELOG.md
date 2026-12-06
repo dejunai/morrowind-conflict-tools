@@ -90,6 +90,11 @@ this rule were tested after release and are marked post-release.
   `sync.py` still uses it.
 
 ### Fixed
+- mwpluginpatches `jiubJoinedNote`: once Jiub joins (quest still at 1), a dated journal note is always written,
+  and stage 1's "I should talk to him" text is rewritten to the same wording (the rumor line changes too).
+  Re-entering stage 1 did not add an entry, and the once-per-save flag was set anyway, so the quest stayed on
+  the old line. A new flag is set only after the note is added; a save that already has the old flag, or where
+  he is already following at stage 1, gets the note once on load.
 - mwpluginpatches `mcaSitters`: a seat counts as under a sitter when the pelvis is over it (or the seat is within
   24 units of the origin) and the seat's base is at the origin's height, not only when the model's top is just below the
   pelvis. A chair's model top is its back, so the Seyda Neen census office writer, placed squarely on his chair, was
