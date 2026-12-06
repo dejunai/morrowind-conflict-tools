@@ -36,12 +36,9 @@ at the time of that scan.
   Argonian bottle seller starts the illegible handwriting quest, `Skooma Eater`, `T_Mw_Fisherman` as a copy of
   `T_Glb_Fisherman`); a generic class for Troxulgia's classless Xaraxos NPCs; dropping YARR's deleted
   `T_Arg_Mys_BloodMagic` from `T_Aid_CustomSpellsGuy`. The user approved generic classes.
-- Terrain seams: the report no longer lists seams of 8 units or less, or ones entirely under water (196 of 291
-  left). `mwdialog_seams.py` (not wired in yet) restores an earlier land version where one meets all neighbours
-  (10 cells) and slopes the later plugin's side to meet the neighbour; on the Steam load order three passes
-  close 85 and leave 111 (corners keep reopening). To finish: wire it into Cell Fixes (write the LAND records
-  after the cell's CELL head; pass the land in use to `shift()`, `Placements._land_of` and `find_float_drops`'
-  land list so objects move with it), then improve the corner handling. The user approved moving objects.
+- Terrain seams: the report no longer lists seams of 8 units or less, or ones entirely under water. `--fix`
+  (Cell Fixes) now closes them (docs/dev/SEAMS_PLAN.md): on the Steam load order 140 of 185 closed, 45 left
+  and listed (30 over 2048 units, such as `TR_Mainland.esm` (21, -2) / WoM's TR compatibility patch).
 
 Run `mwdialog_check.bat --dry-run` to list the current findings. Door destinations, NPC links and terrain
 seams are report-only and need an in-game check when an author supplies a repair.

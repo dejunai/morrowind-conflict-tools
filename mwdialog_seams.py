@@ -5,13 +5,14 @@ the game shows a gap or a cliff along the cell border. Cell Fixes closes them:
   2. any seam left: the side from the plugin that loads later (either side, when one plugin made both) takes the
      neighbour's edge heights, blended back into the cell over enough vertices for the height format.
 Objects standing on changed land move with it (Cell Fixes' reshaped-land step). Heights are 65 x 65 lists,
-row by row from the south, in game units."""
+row by row from the south, in game units. See docs/dev/SEAMS_PLAN.md."""
 import math
 import struct
 
 SEAM_INVISIBLE = 8           # one VHGT height step: rounding, not a seam
 STEP = 127 * 8               # the most one vertex may rise over the next (int8 deltas, 8 units each)
 MIN_BAND = 8                 # vertices the blend reaches into the cell at least (1024 units)
+MAX_SEAM = 2048              # wider than this, a plugin was made for other land: not a seam to blend
 SIDES = {"E": (1, 0, "W"), "W": (-1, 0, "E"), "N": (0, 1, "S"), "S": (0, -1, "N")}
 
 
@@ -62,44 +63,134 @@ def restorations(versions, now):
     return out
 
 
-def stitch(now, later):
-    """Blunt pass: {grid: new heights} so every visible seam between cells in `now` closes. later(a, b) -> True
-    when a's land should give way to b's (a's plugin loads later; a tie gives way north/east)."""
-    out = {}
-    corr = {}                                    # grid -> {side: [difference along the edge]}
+def seams(now):
+    """[(grid, side, neighbour, largest difference)] for every visible seam between two cells in `now` (E and N
+    sides only, so each shared edge is listed once)."""
+    out = []
     for g in sorted(now):
-        h = now[g]
         for side in ("E", "N"):
             n = (g[0] + 1, g[1]) if side == "E" else (g[0], g[1] + 1)
-            o = now.get(n)
-            if o is None:
+            if now.get(n) is None or now[g] is None:
                 continue
-            mine, theirs = edge(h, side), edge(o, SIDES[side][2])
-            if not visible(*gap(mine, theirs)):
-                continue
-            if later(g, n):
-                corr.setdefault(g, {})[side] = [t - m for m, t in zip(mine, theirs)]
-            else:
-                corr.setdefault(n, {})[SIDES[side][2]] = [m - t for m, t in zip(mine, theirs)]
-    for g, sides in corr.items():
-        keep = [s for s, n, _o in neighbours(g) if s not in sides and n in now]
-        new = blend(now[g], sides, keep)
-        if new is not None:
-            out[g] = new
+            d, top = gap(edge(now[g], side), edge(now[n], SIDES[side][2]))
+            if visible(d, top):
+                out.append((g, side, n, d))
     return out
 
 
-def blend(h, sides, keep=()):
-    """h moved by each side's edge differences, fading into the cell over a band wide enough for the slope the
-    height format allows; None if it can't be encoded."""
-    big = max(max(abs(v) for v in c) for c in sides.values())
+# a side's two ends, as the grid corner each is at: corner (x, y) is the south-west vertex of cell (x, y)
+_ENDS = {"S": ((0, 0), (1, 0)), "N": ((0, 1), (1, 1)), "W": ((0, 0), (0, 1)), "E": ((1, 0), (1, 1))}
+_AT = {(0, 0): 0, (1, 0): 64, (0, 1): 64 * 65, (1, 1): 64 * 65 + 64}     # corner offset -> vertex index
+
+
+def _ends(g, side):
+    return tuple((g[0] + dx, g[1] + dy) for dx, dy in _ENDS[side])
+
+
+def repair(now, rank, versions=None, max_seam=MAX_SEAM):
+    """One pass over every visible seam. now: grid -> heights in use; rank: grid -> load index of that land;
+    versions: grid -> [heights or None] in load order, for restorations(). Returns (new, restored, left):
+      new:      grid -> heights for every cell that changes (restored or reshaped)
+      restored: grids given an earlier plugin's land back
+      left:     [(grid, neighbour, difference, why)] seams not closed ("too big", "too steep")
+    Each seam is decided once: the later-loading side gives way to the other's edge. Each grid corner on such an
+    edge is decided once: the height of a cell there that gives way on neither of its edges at that corner (the
+    earliest-loading one; if every cell there gives way, the earliest-loading of all), and every cell around it
+    reaches that height. Each changed cell is then reshaped once toward all four of its final edges, which agree
+    with its neighbours' by construction, so no corner reopens."""
+    orig, now = now, dict(now)
+    restored = restorations(versions, now) if versions else {}
+    restored = {g: i for g, i in restored.items()     # an earlier land that far off undoes the plugin's own work
+                if max(abs(a - b) for a, b in zip(versions[g][i], now[g])) <= max_seam}
+    for g, i in restored.items():
+        now[g] = versions[g][i]
+    giving, left = {}, []                         # grid -> {side: the edge it must take}
+    for a, side, b, d in seams(now):
+        if d > max_seam:
+            left.append((a, b, d, "too big"))
+            continue
+        other = SIDES[side][2]
+        if rank[a] > rank[b]:
+            giving.setdefault(a, {})[side] = edge(now[b], other)
+        else:                                     # b loads later (or the same plugin: north/east gives way)
+            giving.setdefault(b, {})[other] = edge(now[a], side)
+    corner = {}
+    for g, sides in sorted(giving.items()):
+        for side in sides:
+            for k in _ends(g, side):
+                if k in corner:
+                    continue
+                around = [((k[0] - dx, k[1] - dy), _AT[(dx, dy)]) for dx, dy in _AT
+                          if now.get((k[0] - dx, k[1] - dy)) is not None]
+                givers = [now[c][i] for c, i in around if any(k in _ends(c, s) for s in giving.get(c, ()))]
+                near = [(c, i) for c, i in around if all(abs(now[c][i] - v) <= max_seam for v in givers)]
+                firm = [(c, i) for c, i in near if not any(k in _ends(c, s) for s in giving.get(c, ()))]
+                if near:                          # never a height from across a seam too big to blend
+                    c, i = min(firm or near, key=lambda ci: (rank[ci[0]], ci[0]))
+                    corner[k] = now[c][i]
+    touched = set(giving) | {(k[0] - dx, k[1] - dy) for k in corner for dx, dy in _AT}
+    new = {g: now[g] for g in restored}
+    for g in sorted(touched):
+        h = now.get(g)
+        if h is None:
+            continue
+        corr = {}
+        for side in SIDES:
+            mine = edge(h, side)
+            base = giving.get(g, {}).get(side, mine)
+            s, e = _ends(g, side)
+            ds = corner[s] - base[0] if s in corner else 0.0
+            de = corner[e] - base[64] if e in corner else 0.0
+            c = [b + ds + (de - ds) * i / 64.0 - m for i, (b, m) in enumerate(zip(base, mine))]
+            if any(abs(v) >= 0.5 for v in c):
+                corr[side] = c
+        if not corr:
+            continue
+        if max(abs(v) for c in corr.values() for v in c) > max_seam:
+            for side in giving.get(g, ()):
+                left.append((g, (g[0] + SIDES[side][0], g[1] + SIDES[side][1]), None, "too big"))
+            continue
+        out = blend(h, corr)
+        if out is None:
+            for side in giving.get(g, ()):
+                left.append((g, (g[0] + SIDES[side][0], g[1] + SIDES[side][1]), None, "too steep"))
+            continue
+        new[g] = out
+    # a cell left as it was (too steep, too big) may not take the corner its neighbours were shaped to: a change
+    # that opens a seam the land in use didn't have is dropped, until none does
+    was = {frozenset((a, b)) for a, _s, b, _d in seams(orig)}
+    while True:
+        after = dict(orig)
+        after.update(new)
+        opened = [(a, b, d) for a, _s, b, d in seams(after) if frozenset((a, b)) not in was]
+        if not opened:
+            break
+        for a, b, d in opened:
+            for g in (a, b):
+                if g in new:
+                    del new[g]
+                    restored.pop(g, None)
+                    left.append((g, b if g == a else a, d, "its neighbour can't change"))
+    listed = {frozenset((a, b)) for a, b, _d, _w in left if b is not None}
+    left += [(a, b, d, "a corner it shares can't change") for a, _s, b, d in seams(after)
+             if frozenset((a, b)) not in listed]
+    return new, set(restored), left
+
+
+def blend(h, corr):
+    """h moved by each side's edge corrections (side -> 65 values; a side not given stays as it is), fading into
+    the cell over a band wide enough for the slope the height format allows; None if it can't be encoded. The
+    corrections must agree where two sides meet (a corner)."""
+    big = max(abs(v) for c in corr.values() for v in c)
     band = max(MIN_BAND, math.ceil(big / (STEP * 0.75)) + 1)
-    while band <= 64:
-        new = _blend(h, sides, band, keep)
+    while True:
+        band = min(band, 64)
+        new = _blend(h, corr, band)
         if encodable(new):
             return new
+        if band == 64:
+            return None
         band *= 2
-    return None
 
 
 def encodable(h):
@@ -109,22 +200,19 @@ def encodable(h):
         all(abs(h[y * 65] - h[(y - 1) * 65]) <= lim for y in range(1, 65))
 
 
-def _blend(h, sides, band, keep):
-    """keep: sides whose edge must not change (a neighbour there already meets it): the blend fades out
-    toward them."""
+def _blend(h, corr, band):
+    """Boolean sum (Coons patch) of the four sides' corrections, each fading to nothing `band` vertices in:
+    on each side the result is exactly that side's correction, so pinned sides (none given) stay put."""
+    zero = [0.0] * 65
+    cs, cn, cw, ce = (corr.get(s, zero) for s in "SNWE")
+    f = [max(0.0, 1.0 - d / band) for d in range(65)]
     new = list(h)
     for y in range(65):
+        ws, wn = f[y], f[64 - y]
+        cy0, cy64 = ws * cs[0] + wn * cn[0], ws * cs[64] + wn * cn[64]
         for x in range(65):
-            dist = {"E": 64 - x, "W": x, "N": 64 - y, "S": y}
-            dz = 0.0
-            for side, c in sides.items():
-                d = dist[side]
-                if d < band:
-                    dz += c[y if side in "EW" else x] * (1.0 - d / band)
-            for side in keep:
-                if dist[side] < band:
-                    dz *= dist[side] / band
-            new[y * 65 + x] += dz
+            ww, we = f[x], f[64 - x]
+            new[y * 65 + x] += (ww * cw[y] + we * ce[y]) + (ws * cs[x] + wn * cn[x]) - (ww * cy0 + we * cy64)
     return new
 
 
@@ -160,9 +248,22 @@ def normals(h):
     return bytes(out)
 
 
-def rebuilt_land(record, h, subs_of, pack_sub):
-    """A LAND record (16-byte header + body) with new heights (and normals, when it has them); None when the
-    heights can't be encoded. subs_of(body) -> [(name, data)]; pack_sub(name, data) -> bytes."""
+def wnam(old_wnam, old_h, h):
+    """WNAM (the 9 x 9 world-map heights) moved by the land's change at each sample: the stored values don't
+    follow one formula of the heights (the CS's own map data), so only the difference is applied (16 units each)."""
+    v = list(struct.unpack_from("<81b", old_wnam))
+    for y in range(9):
+        for x in range(9):
+            i = y * 8 * 65 + x * 8
+            v[y * 9 + x] = max(-128, min(127, v[y * 9 + x] + int(round((h[i] - old_h[i]) / 16.0))))
+    return struct.pack("<81b", *v) + old_wnam[81:]
+
+
+def rebuilt_land(record, h, subs_of, pack_sub, old_h=None, tex=None):
+    """A LAND record (16-byte header + body) with new heights (and normals, when it has them; the world-map
+    heights moved with them when old_h, the heights it had, is given); None when the heights can't be encoded.
+    tex: the land's texture numbers (VTEX: 0 the default, else its plugin's LTEX index + 1) -> the new plugin's;
+    None when one of them has no entry. subs_of(body) -> [(name, data)]; pack_sub(name, data) -> bytes."""
     tag, size, unk, flags = struct.unpack_from("<4sIII", record)
     body = record[16:16 + size]
     subs = subs_of(body)
@@ -174,6 +275,13 @@ def rebuilt_land(record, h, subs_of, pack_sub):
                 return None
         elif name == "VNML" and len(data) >= 65 * 65 * 3:
             data = normals(h) + data[65 * 65 * 3:]
+        elif name == "WNAM" and old_h is not None and len(data) >= 81:
+            data = wnam(data, old_h, h)
+        elif name == "VTEX" and tex is not None and len(data) >= 512:
+            v = struct.unpack_from("<256H", data)
+            if any(t and t not in tex for t in v):
+                return None
+            data = struct.pack("<256H", *(tex[t] if t else 0 for t in v)) + data[512:]
         out.append(pack_sub(name, data))
     nb = b"".join(out)
     return tag + struct.pack("<III", len(nb), unk, flags) + nb

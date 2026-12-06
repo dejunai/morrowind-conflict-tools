@@ -21,6 +21,17 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.97.1-beta)
 
+### Added
+- `--fix` (Cell Fixes) closes terrain seams: where neighbouring exterior cells' land doesn't meet, the cell from
+  the later-loading plugin is reshaped to meet the other, or gets back an earlier plugin's land that meets every
+  neighbour. Each seam and each grid corner is decided once and each cell reshaped once, so corners don't reopen.
+  The new LAND records (with the LTEX textures they use, renumbered, and the world-map heights moved with them) go
+  into `mwdialog_check Cell Fixes.esp`. Objects, door arrivals and outdoor pathgrid points on changed land move
+  with it (the reshaped-land step's guards: under 16 units, over 400 above the land, or into the sea, they stay);
+  float drops and pathgrid repairs see the new land. Seams over 2048 units (a plugin made for other land), cells
+  too steep for the height format, and seams whose corner can't change are left and listed. Steam load order: 185
+  visible seams, 140 closed. Regenerate MGE XE's distant land after a run that changes land. Not tested in game.
+
 ## [0.97.1-beta] - 2026-12-05
 
 Tests: 3.15 2677 passed, 44 skipped; 3.9 2714 passed, 7 skipped; 3.14 2714 passed, 7 skipped (also in mwdialog_version.TESTED).

@@ -164,10 +164,11 @@ from mwdialog_footing import (  # noqa: E402,F401
     ADRIFT_GAP, find_adrift, find_float_drops, find_footing, ModelShapes, Placements, RESCUE_DATA, SUNK as ACTOR_SUNK, write_rescue_data,
     ref_history)
 import mwdialog_crosscell as XC  # noqa: E402
+import mwdialog_seams as SEAMS  # noqa: E402
 from mwdialog_anthology_override import (  # noqa: E402
     absolute_script_positions, find_moves, incompatible_land_plugins)
 from mwdialog_pathgrid import (PATHGRID_CACHE_FILE, PATHGRID_FIXES_FILE, load_pathgrid_cache,  # noqa: E402
-                               parse_pgrd, repair_pathgrids, save_pathgrid_cache)
+                               pack_pgrd, parse_pgrd, repair_pathgrids, save_pathgrid_cache)
 
 ENC = "cp1252"
 OFFICIAL_MASTERS = ("morrowind.esm", "tribunal.esm", "bloodmoon.esm")
@@ -7239,6 +7240,8 @@ def fix_cell_winners(args, plugins, report=None):
     item_ids = set()                             # things that get picked up and moved about: never anchors
     interiors = set()
     land_vers = defaultdict(list)                # (x, y) -> [(plugin index, VHGT digest, offset)] in load order
+    ltex_names = defaultdict(dict)               # plugin index -> {LTEX index: id}: its land's texture numbers
+    ltex_last = {}                               # LTEX id -> the body that wins (for land the patch writes)
     ext_recs = defaultdict(list)                 # (x, y) -> [(plugin index, offset)] of exterior CELL records
     print("  Reading every plugin's cells, doors and pathgrids...", file=sys.stderr)
     actor_ids, cont_ids, loser_text = set(), set(), defaultdict(list)
@@ -7272,6 +7275,11 @@ def fix_cell_winners(args, plugins, report=None):
             continue
         masters_of[low] = ms
         for off, tag, fl, body in recs:
+            if tag == "LTEX":
+                lid, liv = first_sub(body, b"NAME"), first_sub(body, b"INTV")
+                if lid and liv and len(liv) >= 4 and not has_sub(body, b"DELE"):
+                    ltex_names[pi][struct.unpack_from("<I", liv)[0]] = cstr(lid).lower()
+                    ltex_last[cstr(lid).lower()] = body
             if tag == "LAND":
                 iv, vh = first_sub(body, b"INTV"), first_sub(body, b"VHGT")
                 if iv and vh and len(iv) >= 8 and len(vh) >= 4 + 65 * 65:
@@ -7713,10 +7721,73 @@ def fix_cell_winners(args, plugins, report=None):
     if moves:
         print("  Moved land: automatic relocation is disabled; use --cell-conflicts to resolve incompatible plugins.")
 
+    # ---- terrain seams (mwdialog_seams, docs/dev/SEAMS_PLAN.md): where neighbouring cells' land in use doesn't
+    # meet, the later plugin's side is reshaped to meet the other (or an earlier land that meets is given back).
+    # The new land goes into the patch; world._land_of reads it from here on, so the reshaped-land step below
+    # moves what stands on it, and float drops and pathgrids see it.
+    land_now, ltex_new = {}, {}                  # grid -> heights in use; LTEX id -> the patch's own index
+    by_plugin = defaultdict(list)
+    for g, vs in land_vers.items():
+        if g not in old_moved_land:
+            by_plugin[vs[-1][0]].append((g, vs[-1][2]))
+    for pi, todo in by_plugin.items():
+        try:
+            data = open(order[pi][1], "rb").read()
+        except OSError:
+            continue
+        for g, off in todo:
+            size = struct.unpack_from("<I", data, off + 4)[0]
+            h = land_heights(first_sub(data[off + 16:off + 16 + size], b"VHGT"))
+            if h is not None and math.isfinite(h[0]):
+                land_now[g] = h
+    seam_list = SEAMS.seams(land_now)
+    near = {c for a, _s, b, _d in seam_list for g in (a, b) for c in [g] + [n for _x, n, _o in SEAMS.neighbours(g)]}
+    seam_versions = {g: [land_heights(first_sub(world._record(pi, off), b"VHGT")) for pi, _d, off in land_vers[g]]
+                     for g in near if len(land_vers.get(g, ())) >= 2}
+    seam_new, seam_restored, seam_left = SEAMS.repair(land_now, {g: land_vers[g][-1][0] for g in land_now},
+                                                      seam_versions)
+    seam_land = {}                               # grid -> the LAND record the patch writes
+    for g, h in sorted(seam_new.items()):
+        pi, _d, off = land_vers[g][-1]
+        body = world._record(pi, off)
+        vt = first_sub(body, b"VTEX")
+        tex = {}
+        for t in (set(struct.unpack_from("<256H", vt)) - {0}) if vt and len(vt) >= 512 else ():
+            lid = ltex_names[pi].get(t - 1)
+            if lid is not None:
+                tex[t] = ltex_new.setdefault(lid, len(ltex_new)) + 1
+        rec = SEAMS.rebuilt_land(b"LAND" + struct.pack("<III", len(body), 0, 0) + body, h,
+                                 lambda b: list(iter_subs(b)), pack_sub, old_h=land_now[g], tex=tex)
+        if rec is None:
+            seam_left.append((g, None, None, "its land textures or heights can't be written"))
+            continue
+        seam_land[g] = rec
+        out_heads.setdefault(("e",) + g, heads.get(("e",) + g)
+                             or [["NAME", b"\0"], ["DATA", struct.pack("<Iii", 0, *g)]])
+        vhgt = first_sub(rec[16:], b"VHGT")
+        world.repaired[g] = (land_heights(vhgt), vhgt)
+        used.add(world.names[pi])
+    if seam_list:
+        moved_by_seam = {g: max(abs(a - b) for a, b in zip(land_now[g], world.repaired[g][0])) for g in seam_land}
+        print(f"  Terrain seams: {len(seam_list)} visible; {len(seam_land)} cell(s) of land changed to close them "
+              f"({len(seam_restored & set(seam_land))} given an earlier plugin's land back), "
+              f"{len(seam_left)} left")
+        for g in sorted(seam_land):
+            print(f"      #{g[0]},{g[1]}: {order[land_vers[g][-1][0]][0]}'s land "
+                  f"{'restored' if g in seam_restored else 'reshaped'}, up to {moved_by_seam[g]:.0f} units")
+        for a, b, d, why in seam_left:
+            if b is None:
+                print(f"      left #{a[0]},{a[1]}: {why}")
+            else:
+                print(f"      left #{a[0]},{a[1]} / #{b[0]},{b[1]}: {why}" + (f" ({d:.0f} units)" if d else "")
+                      + f": {order[land_vers[a][-1][0]][0]} / {order[land_vers[b][-1][0]][0]}")
+        if seam_land:
+            print("  Terrain seams: land changed; regenerate MGE XE's distant land so the far terrain matches.")
+
     # ---- reshaped land: where two plugins change the same land's heights, the last one's land is used, and
     # objects put down on the land another plugin saw float or sink. They move up or down with the land.
     contested = {g for g, v in land_vers.items()
-                 if len({d for _i, d, _o in v}) >= 2 and g not in old_moved_land}
+                 if len({d for _i, d, _o in v}) >= 2 and g not in old_moved_land} | set(seam_land)
     tag_of, model_of, _scripted = object_info(order) if contested or npc_refs else ({}, {}, set())
     shapes = ModelShapes(data_dir, active_archives(args))
     kept_dry = set()                             # references the sea stopped from following the land down
@@ -7781,10 +7852,10 @@ def fix_cell_winners(args, plugins, report=None):
                 return None
             last = land_vers[g][-1][0]
             saw = seen_land(pl, g)
-            if land_digest[g][saw] == land_digest[g][last]:
+            if land_digest[g][saw] == land_digest[g][last] and g not in seam_land:
                 return None
             h_old = height_at(land_h.get((saw, g)), g, x, y)
-            h_new = height_at(land_h.get((last, g)), g, x, y)
+            h_new = height_at(world._land_of(g), g, x, y)       # the land in use: the patch's, where it has one
             if h_old is None or h_new is None:
                 return None
             dz = h_new - h_old
@@ -8194,6 +8265,31 @@ def fix_cell_winners(args, plugins, report=None):
         elif not args.dry_run and os.path.exists(pg_file):
             os.remove(pg_file)
 
+    # pathgrid points on land the seam step changed follow it, as objects do (with the reshaped-land step's guards)
+    pg_moved = 0
+    for g in sorted(seam_land):
+        src = ext_pathgrids.get(g)
+        if src is None:
+            continue
+        try:
+            subs, points, links = parse_pgrd(new_pgrds[g][16:] if g in new_pgrds else world._record(*src))
+        except FormatError:
+            continue
+        old = world._land_of(g, world.knows(world.names[src[0]]))
+        n = 0
+        for p in points:
+            x, y = p[0] + g[0] * 8192, p[1] + g[1] * 8192
+            h_old, h_new = height_at(old, g, x, y), height_at(world.repaired[g][0], g, x, y)
+            if h_old is not None and abs(h_new - h_old) >= 16 and abs(p[2] - h_old) <= 400:
+                p[2] = int(round(p[2] + h_new - h_old))
+                n += 1
+        if n:
+            new_pgrds[g] = pack_pgrd(subs, points, links)
+            out_heads.setdefault(("e",) + g, heads.get(("e",) + g))
+            pg_moved += n
+    if pg_moved:
+        print(f"  Terrain seams: {pg_moved} pathgrid point(s) moved up or down with the land")
+
     # door owners copied with a cloned door (door_owner_verdicts): only the two clear rules are applied
     set_title("mwdialog_check - Cell Fixes: door owners")
     doors, finals = [], {}
@@ -8300,7 +8396,7 @@ def fix_cell_winners(args, plugins, report=None):
             f.writelines(f"LEFT     {x}\n" for x in owners_left)
 
     set_title("mwdialog_check - Cell Fixes: writing the patch")
-    if not any(out.values()) and not pgrds and not new_pgrds:
+    if not any(out.values()) and not pgrds and not new_pgrds and not seam_land:
         print("  Nothing to change.")
         drop_patch()
         return 0
@@ -8318,6 +8414,11 @@ def fix_cell_winners(args, plugins, report=None):
         masters = masters[:250]
     midx = {m.lower(): i + 1 for i, m in enumerate(masters)}
     recs, count = b"", 0
+    for lid, idx in sorted(ltex_new.items(), key=lambda t: t[1]):   # the textures its own land (seams) uses
+        body = b"".join(pack_sub(n_, struct.pack("<I", idx) if n_ == "INTV" else d)
+                        for n_, d in iter_subs(ltex_last[lid]))
+        recs += b"LTEX" + struct.pack("<III", len(body), 0, 0) + body
+        count += 1
     for key, refs in out.items():
         if not refs:
             continue
@@ -8347,7 +8448,10 @@ def fix_cell_winners(args, plugins, report=None):
                 body += b"".join(pack_sub(s_, d) for s_, d in blk)
         recs += b"CELL" + struct.pack("<III", len(body), 0, 0) + body
         count += 1
-        if key[0] == "e" and key[1:] in new_pgrds:       # a cell's pathgrid follows it, as the CS writes them
+        if key[0] == "e" and key[1:] in seam_land:       # its land, then its pathgrid, as the CS writes them
+            recs += seam_land[key[1:]]
+            count += 1
+        if key[0] == "e" and key[1:] in new_pgrds:
             recs += new_pgrds[key[1:]]
             count += 1
     for key, head in out_heads.items():          # head only: the cell's settings without the loser
@@ -8355,6 +8459,9 @@ def fix_cell_winners(args, plugins, report=None):
             body = b"".join(pack_sub(s_, d) for s_, d in head)
             recs += b"CELL" + struct.pack("<III", len(body), 0, 0) + body
             count += 1
+            if key[0] == "e" and key[1:] in seam_land:
+                recs += seam_land[key[1:]]
+                count += 1
             if key[0] == "e" and key[1:] in new_pgrds:
                 recs += new_pgrds[key[1:]]
                 count += 1

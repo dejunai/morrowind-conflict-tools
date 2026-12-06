@@ -69,6 +69,7 @@ The remaining modules, not drawn above, are:
 - `mwdialog_media.py` - DDS, NIF, and sound file formats: reading, reducing, placeholders, and silent stand-ins.
 - `mwdialog_ownership.py` - ownership checks shared by the scanner and the Cell Fixes patch builder.
 - `mwdialog_pathgrid.py` - for `--fix` (Cell Fixes): pathgrids that walk people into what a later mod built.
+- `mwdialog_seams.py` - for `--fix` (Cell Fixes): closes terrain seams between neighbouring cells' land; objects, door arrivals and pathgrid points on changed land follow it.
 - `mwdialog_paths.py` - shared path helpers (no hardcoded absolute paths) and the run lock (`mwdialog.lock`).
 - `mwdialog_state.py` - the small record files the tools keep beside themselves (merged plugins, disabled plugins, cell winners, and so on).
 - `mwdialog_mgeghosts.py` - MGE XE distant-land overrides for the objects `mwcollide` hides as exterior cells load: `mge3\Conflict Tools Ghost Statics.toml` (by object ID) when `mgeXE.toml` is in the game folder (the G7 fork), else `mge3\Conflict Tools Ghost Statics.ovr` (by mesh); removed when nothing needs excluding. An object is excluded only when every exterior copy of it is hidden.
@@ -156,7 +157,7 @@ The conflict engine employs a sophisticated solution:
 
 | Function | Primary Switch | Subsystem / Module | Description & Mechanics | Real-World Empirical Fix Example |
 | :--- | :--- | :--- | :--- | :--- |
-| `fix_cell_winners` | `--fix` | `mwdialog_check.py` | Rebuilds `mwdialog_check Cell Fixes.esp`: doubled objects, footing moves, exterior float drops, and pathgrid repairs. | Rescued fishermen and harbor guards left over water after a Seyda Neen dock overhaul |
+| `fix_cell_winners` | `--fix` | `mwdialog_check.py` | Rebuilds `mwdialog_check Cell Fixes.esp`: doubled objects, footing moves, terrain seams (LAND, with the LTEX it uses), exterior float drops, and pathgrid repairs. | Rescued fishermen and harbor guards left over water after a Seyda Neen dock overhaul |
 | `find_footing` | `--fix` | `mwdialog_footing.py` | Raycasts 3D collision geometry to locate stable dry ground for NPCs left over water; returns updated positions. | `Footing: N people whose footing was taken away moved to footing beside it` |
 | `find_float_drops` | `--fix` | `mwdialog_footing.py` | Exterior-only z pass: loose items hanging over what a later mod took away are put down on what is under them now, into Cell Fixes. Interiors stay with in-game `mwfloatfix`. | A bucket on the Seyda Neen dock dropped from z 107.9 to 84.0 |
 | `find_adrift` | `--fix` | `mwdialog_footing.py` | Every outdoor cell: an object whose model's lowest point is more than a cell (8192 units) over the highest thing under it (the land, the sea, or another object's collision) is deleted in Cell Fixes and listed. 2048 to 8192 up is only listed ("check them in the game"): ropes under Baar Dau hang there on purpose. Left alone: markers, objects with a script or named by any script or dialogue, actors, objects moved between cells, and stashes (4 or more of one plugin's objects at one height). | A tree at z 19057 over the sea off the Ascadian Isles |
