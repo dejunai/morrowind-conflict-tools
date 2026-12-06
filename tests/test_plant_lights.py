@@ -20,13 +20,18 @@ package.loaded["mwpluginpatches.config"] = { enabled = true, plantLightsEnabled 
   isGraphicHerbalismActive = function() return true end }
 event = { register = function(n, f) handlers[n] = f end }
 lfs = { fileexists = function(p) return hlOn and p:find("HarvestLights", 1, true) ~= nil end }
-mwse = { loadConfig = function(name) if name == "HarvestLights" then return { enabled = true } end return saved end,
+ghLists = { whitelist = {}, blacklist = {} }
+mwse = { loadConfig = function(name)
+    if name == "HarvestLights" then return { enabled = true } end
+    if name == "graphicHerbalism" then return ghLists end
+    return saved
+  end,
   saveConfig = function(_, t) saved = t end }
 local function vec(x, y) return { x = x, y = y, z = 0,
   distance = function(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end } end
 local CONT, LIGHT = 1, 2
-function herb(id, x, y)
-  local o = { id = id, objectType = CONT, organic = true }
+function herb(id, x, y, script)
+  local o = { id = id, objectType = CONT, organic = true, script = script }
   local ref = { object = o, baseObject = o, position = vec(x, y), data = {}, sceneNode = {} }
   ref.getOrCreateAttachedDynamicLight = function(self, node) self.own = node return { light = node } end
   ref.deleteDynamicLightAttachment = function(self) self.own = nil end
@@ -206,5 +211,32 @@ m1.sceneNode = {}
 timers = { old }
 fireTimers()
 assert(not m1.own, "a stale retry is ignored")
+print("ok")
+""")
+
+
+def test_a_scripted_herb_on_the_gh_whitelist_is_lit_and_dims_when_picked():
+    # AbaPulu_egg_blight is organic with a script and is on Graphic Herbalism's whitelist, so GH harvests it.
+    # plantLights used to skip every scripted container, and the mine's eggsack_glow_256 lights stayed on.
+    run(r"""
+ghLists.whitelist = { abapulu_egg_blight = true }
+blight = herb("AbaPulu_egg_blight", 0, 0, "MW_BAB_Curedisable")
+crate = herb("AB_o_DeCrateEgg_Miners", 10, 0, "MW_BAB_MinersReturnScript")
+glow2 = lamp("eggsack_glow_256", 20, 20, 256)
+world = { cellOf({ blight, crate, glow2 }, true) }        -- a quiet interior: one light per plant
+assert(patch.init())
+handlers.loaded()
+assert(glow2.light.dimmer == 0, "the designers' light is off")
+assert(blight.own and not crate.own, "the whitelisted egg is lit, the scripted crate is not")
+handlers.activate({ target = blight }) blight.data.GH = 1
+nextFrame()
+assert(not blight.own, "picked: that plant's light is out")
+blight.data.GH = nil blight.own = nil
+patch.PLANT_LIMIT = 0                                     -- a busy interior: the group light is dimmed
+handlers.cellChanged()
+assert(glow2.light.dimmer == 1 and not blight.own, "a busy interior keeps the designers' light")
+handlers.activate({ target = blight }) blight.data.GH = 1
+nextFrame()
+assert(glow2.light.dimmer == 0, "picked: the group light is out")
 print("ok")
 """)

@@ -15,8 +15,9 @@ local logInfo = require("suitelog").info
 -- one, never pairs the new cells and leaves the designers' lights on (2026-12-06: the glow stayed in the Bitter Coast).
 --
 -- Which lights belong to plants is worked out in the loaded cells, not from a list: a light with no mesh and a
--- radius under 512 (the designers' kind; the big region lights, 512 and up, are left alone) goes with the organic,
--- unscripted containers (GH herbs) within 160 units of it. (Judging plant kinds once over every cell found none:
+-- radius under 512 (the designers' kind; the big region lights, 512 and up, are left alone) goes with the organic
+-- containers Graphic Herbalism treats as herbs (unscripted, or scripted and on GH's whitelist: AbaPulu_egg_blight)
+-- within 160 units of it. (Judging plant kinds once over every cell found none:
 -- a cell's herbs aren't loaded until the cell is.) GH harvests on activate and blocks it, so no container opens:
 -- a light is dimmed again one frame after one of its plants is activated. Harvest Lights should be off: while it
 -- is on, this patch doesn't start. No mod's files are edited. By MW Conflict Tools Team.
@@ -41,9 +42,34 @@ local active = false
 
 local function log(fmt, ...) logInfo("[mwpluginpatches] " .. fmt, ...) end
 
+-- Graphic Herbalism's rule (main.lua isHerb): organic, not on its blacklist, and either unscripted or on its
+-- whitelist. AbaPulu_egg_blight is scripted (a blight-disease chance) and whitelisted, so GH harvests it; a
+-- scripted egg crate is not. ref.data.GH means GH already treated it as a herb. The lists are read from GH's
+-- own config; its files are not edited.
+local ghLists
+
+local function graphicHerbalismLists()
+    if ghLists == nil then
+        local cfg = mwse.loadConfig and mwse.loadConfig("graphicHerbalism")
+        ghLists = {
+            blacklist = (cfg and cfg.blacklist) or {},
+            whitelist = (cfg and cfg.whitelist) or {},
+        }
+    end
+    return ghLists
+end
+
 local function isHerb(ref)
     local obj = ref.object
-    return obj.objectType == tes3.objectType.container and obj.organic == true and obj.script == nil
+    if not (obj.objectType == tes3.objectType.container and obj.organic == true) then
+        return false
+    end
+    if ref.data and ref.data.GH ~= nil then return true end
+    local id = ((ref.baseObject or obj).id or ""):lower()
+    local lists = graphicHerbalismLists()
+    if lists.blacklist[id] then return false end
+    if lists.whitelist[id] then return true end
+    return obj.script == nil
 end
 
 function this.isClusterLight(ref)

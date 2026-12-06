@@ -121,6 +121,12 @@ this rule were tested after release and are marked post-release.
 - mwcompanions: dropped Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" (share.lua, the gold copies under `lua tools/Textures/mwsuite`, and the shareEquipped setting). The frames stayed grey; the gold-frame work is given up.
 
 ### Fixed
+- mwpluginpatches `plantLights`: blighted kwama egg sacks in Abaesen-Pulu Egg Mine (`AbaPulu_egg_blight`,
+  BitterAndBlightedRemastered.ESP) are organic containers with a script, so they were skipped, and the mine's
+  `eggsack_glow_256` lights stayed at full brightness after Graphic Herbalism picked them. Graphic Herbalism
+  harvests them because they are on its whitelist; plant lights now uses the same rule (unscripted, or scripted
+  and on that whitelist, and not on its blacklist). The mesh has no light of its own: its blight aura sits under
+  the HerbalismSwitch NORMAL branch and is hidden when the plant is picked. The plugin's files are not edited.
 - mwpluginpatches `plantLights`: the glow in the Bitter Coast stayed on and never dimmed. A plant we had lit in a cell that
   then unloaded is a dead ref, and touching it raised an error on every cell change (MWSE.log: plantlights.lua:83, 'self'
   argument is lua_nil), so the rebuild stopped before pairing the new cells and their hidden lights kept shining. Every
