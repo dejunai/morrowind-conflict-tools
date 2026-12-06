@@ -55,6 +55,18 @@ this rule were tested after release and are marked post-release.
   findings: docs/dev/READ_BOOKS_PLAN.md.
 
 ### Changed
+- mwcriminal: the door and container Blacklist stops those objects being night-locked. It no longer skips crime
+  or lockpicking when they are used, so an ESP or script lock stays locked and is not made legal to pick. Adding
+  an entry removes a lock mwcriminal placed (`mwcriminalLocked`) and leaves any other lock in place; removing one
+  applies the evening rule again to the loaded cells.
+- mwcriminal: with Intruder installed and "Lock doors on Intruder's hours" on, a door is night-locked only when
+  entering its destination would be trespassing under Intruder's own check (its cell keywords, blacklist and hours,
+  read live from its detectSneak handler; Intruder's files are not edited). mwcriminal's own public-name and
+  SKIP_NAMES rules are not used in that mode. Blacklisted doors are never locked. A lock mwcriminal placed is
+  removed when the check says no, or when the door is blacklisted. The check runs on cell load, when Intruder's
+  hours start or end, and when the Blacklist changes, not each frame. Without Intruder, or with the switch off,
+  the previous evening-lock rules apply.
+
 - mwpluginpatches `shrineMenus`: every blessing button gets a spell tooltip, including labels that do not match a spell name
   (Cure Disease, Cure Blight, Cure Poison, and others). The spell is taken from the shrine script's Cast or AddSpell for that
   choice; if the script cannot be read, from the button's name or id, then a small alias table. A choice that casts several

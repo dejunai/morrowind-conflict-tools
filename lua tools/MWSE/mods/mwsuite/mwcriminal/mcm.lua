@@ -12,7 +12,8 @@ local page = template:createSideBarPage({
     label = "Settings",
     description = "Sneaking, theft and door locks in one mod. Before turning a switch on, turn off the original mod "
         .. "it replaces (named in each description). The Blacklist key (Shift+K) on a door or container under the "
-        .. "crosshair adds it to the Blacklist, and mwcriminal leaves it alone after that.",
+        .. "crosshair adds it to the Blacklist so it is not night-locked. That does not make opening it legal: an "
+        .. "ESP or script lock is left in place, and picking or entering still follows the usual crime rules.",
 })
 
 local function yesNo(parent, id, label, description)
@@ -25,8 +26,8 @@ page:createYesNoButton({ label = "Enable crime and lock changes", description = 
 
 page:createKeyBinder({
     label = "Blacklist key",
-    description = "Look at a door or container and press this to add it to the Blacklist (remove it on the Blacklist "
-        .. "tab). Default: Shift+K.",
+    description = "Look at a door or container and press this to add it to the Blacklist, so it is not night-locked "
+        .. "(remove it on the Blacklist tab). This does not make opening it legal. Default: Shift+K.",
     allowCombinations = true,
     variable = mwse.mcm.createTableVariable({ id = "blacklistKey", table = config }),
 })
@@ -122,9 +123,11 @@ yesNo(locks, "knocking", "Knock on locked doors",
     "Using a locked door without sneaking knocks on it and waits a few seconds. If someone willing inside answers, they open the door and you go in; they stand back from the doorway to let you through. If not, a brief message says there is no response. The chance is mainly their disposition toward you, plus a little for Speechcraft, Personality, reputation and a shared faction, and a little against lateness in the knock window and a bounty. It never goes above the cap or below the floor below. A second knock on the same door in the same hour gets the same answer. Replaces abot Door Locks knocking.")
 local hourSliders = {}
 locks:createYesNoButton({ label = "Lock doors on Intruder's hours",
-    description = "With Intruder installed: doors lock when Intruder starts calling entering trespassing and open the "
-        .. "hour after it stops (its hours, set in Intruder's own settings), so the two always agree. The two sliders "
-        .. "for when doors lock and open are greyed out while this is on. Greyed out without Intruder.",
+    description = "With Intruder installed: a door is night-locked exactly when going through it would be trespassing "
+        .. "under Intruder's own check (its cell keywords, blacklist and hours, set in Intruder's settings). "
+        .. "mwcriminal's own public-name and interior-type rules are not used while this is on. Doors open again when "
+        .. "that check says no. The two sliders for when doors lock and open are greyed out while this is on. Greyed "
+        .. "out without Intruder.",
     variable = mwse.mcm.createTableVariable({ id = "useIntruderHours", table = config }),
     checkDisabled = function() return core.intruderRule() == nil end,
     callback = function()
@@ -156,9 +159,9 @@ locks:createSlider({
 
 -- built each time the page opens, so entries added in game show up
 local blacklist = template:createPage({ label = "Blacklist" })
-blacklist:createInfo({ text = "Click Remove to take an entry off the list, so mwcriminal handles it again." })
+blacklist:createInfo({ text = "Click Remove to take an entry off the list, so it can be night-locked again if the evening rule says so." })
 blacklist:createCategory({
-    label = "Doors and containers mwcriminal ignores (the Blacklist key, Shift+K, adds one)",
+    label = "Doors and containers that are never night-locked (the Blacklist key, Shift+K, adds one)",
     postCreate = function(self)
         local box = self.elements.subcomponentsContainer
         local keys = {}
@@ -173,6 +176,7 @@ blacklist:createCategory({
             row:createButton({ text = "Remove" }):register("mouseClick", function()
                 config.blacklist[key] = nil
                 save()
+                if config.eveningLocks then core.refreshLoadedCellLocks() end
                 row:destroy()
                 box:getTopLevelMenu():updateLayout()
             end)

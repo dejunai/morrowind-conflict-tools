@@ -405,10 +405,16 @@ local rule = { blacklist = { ["Vivec, Guild Tower"] = true }, startTrespass = 23
 core.intruder = { match = function(id) return id:find("Tower", 1, true) ~= nil end, config = rule }
 
 local hallTower = door(cell("Vivec, Hall Tower", true, { npc("mage") }))   -- "hall": public to mwcriminal alone
+hour(23)
+check(activate(hallTower) == nil and not hallTower.locked,
+  "passthrough off: a public-named place stays open even if Intruder would call it private")
+
+config.useIntruderHours = true
 hour(21)
 check(activate(hallTower) == nil and not hallTower.locked, "before Intruder's hours a public-named place stays open")
 hour(23)
-check(activate(hallTower) == false and hallTower.locked, "in Intruder's hours a place it calls private is locked")
+check(activate(hallTower) == false and hallTower.locked,
+  "passthrough on: locked exactly when Intruder would call entering trespassing")
 hour(9)
 check(activate(hallTower) == nil and not hallTower.locked, "and opened again by day")
 
@@ -419,7 +425,10 @@ local inner = door(cell("Vivec, Mage Tower", true, { npc("m") }), { from = cell(
 check(activate(inner) == nil and not inner.locked, "never locks the player in a home, even where Intruder would")
 local owner = npc("ra'virr")
 local mine = door(cell("Vivec, Ra'Virr Tower", true, { owner }), { owner = owner.object, access = true })
-check(activate(mine) == nil and not mine.locked, "access still opens it")
+check(activate(mine) == false and mine.locked, "passthrough on: access does not override Intruder's trespass lock")
+config.useIntruderHours = false
+local accessOff = door(cell("Vivec, Ra'Virr Tower Two", true, { owner }), { owner = owner.object, access = true })
+check(activate(accessOff) == nil and not accessOff.locked, "passthrough off: access still opens it")
 
 -- "Lock doors on Intruder's hours": its trespass hours replace ours (23-6 locks 23:00 to 07:00)
 config.openHour, config.closeHour = 7, 19
@@ -441,6 +450,113 @@ local plain = door(cell("Vivec, Hall Tower Two", true, { npc("x") }))
 check(activate(plain) == nil and not plain.locked, "without Intruder a public-named place is left open")
 hour(9)
 ''')
+
+
+def test_lock_blacklist_refresh_and_intruder_passthrough():
+    run(r"""
+local core = require("mwcriminal.core")
+local function blacklistKey(ref)
+  tes3.getPlayerTarget = function() return ref end
+  handlers.keyDown({ keyCode = tes3.scanCode.k, isShiftDown = true })
+end
+config.knocking = false
+
+-- a blacklisted unowned shop door is not locked at night (it would lock without the blacklist)
+local shop = cell("Balmora, Unowned Shop", true, { npc("clerk") })
+local shopDoor = door(shop)
+hour(23)
+check(activate(shopDoor) == false and shopDoor.locked and shopDoor.data.mwcriminalLocked,
+  "fallback: an unowned occupied shop locks at night")
+blacklistKey(shopDoor)
+check(not shopDoor.locked and not shopDoor.data.mwcriminalLocked,
+  "adding to the blacklist unlocks a lock mwcriminal placed, at once")
+local refKey
+for k in pairs(config.blacklist) do if k:find("^ref:") then refKey = k end end
+check(refKey ~= nil, "the shop door was stored under a ref: key")
+
+-- already flagged, then listed under an obj: key: the cell-load path unlocks it
+local flagged = door(shop)
+flagged.object.id = "Ex_De_Shack_Door"
+flagged.locked = true
+flagged.data.mwcriminalLocked = true
+config.blacklist["obj:ex_de_shack_door"] = "Door"
+town.actors = { flagged }
+tes3.getActiveCells = function() return { town } end
+tes3.player.cell = town
+handlers.cellChanged({ cell = town })
+check(not flagged.locked and not flagged.data.mwcriminalLocked,
+  "cell-load path: a saved mwcriminalLocked blacklisted door unlocks and the flag clears")
+
+-- an ESP lock without the flag stays locked (and is not made legal to pick)
+local esp = door(shop, { locked = true })
+esp.object.id = "Ex_De_Shack_Door"
+check(core.isBlacklisted(esp), "the obj: key also matches this placed door")
+hour(23)
+activate(esp)
+check(esp.locked and not esp.data.mwcriminalLocked, "an ESP lock without the flag stays locked")
+check(activate(esp) == false, "a blacklisted ESP lock is not made legal to pick")
+sneak(true)
+check(activate(esp) == nil and esp.locked, "sneaking still reaches lockpicking on a blacklisted ESP lock")
+sneak(false)
+
+-- removing the entry relocks the shop door if the rule still says lock
+config.blacklist[refKey] = nil
+core.refreshLoadedCellLocks()
+-- shopDoor is not in town.actors; apply the door itself after the list change
+core.applyEveningDoor(shopDoor, tes3.worldController.hour.value)
+check(shopDoor.locked and shopDoor.data.mwcriminalLocked,
+  "removing the blacklist entry relocks the door if the evening rule still says lock")
+town.actors = { shopDoor }
+config.blacklist[refKey] = "shop"
+core.refreshLoadedCellLocks()
+check(not shopDoor.locked and not shopDoor.data.mwcriminalLocked,
+  "refresh on the loaded cells unlocks a blacklisted door we had locked")
+config.blacklist = {}
+tes3.getActiveCells = nil
+tes3.player.cell = town
+
+-- Intruder present, passthrough on: lock exactly when trespass is true
+local rule = { blacklist = {}, startTrespass = 23, endTrespass = 6 }
+core.intruder = { match = function(id) return id:find("Shack", 1, true) ~= nil end, config = rule }
+config.useIntruderHours = true
+local mineShack = cell("Abaesen-Pulu Egg Mine, Shack", true)
+local shackDoor = door(mineShack)
+shackDoor.object.id = "Ex_De_Shack_Door"
+hour(23)
+check(core.intruderTrespass(mineShack, 23) == true, "Intruder's check calls entering the mine shack trespassing")
+check(activate(shackDoor) == false and shackDoor.locked and shackDoor.data.mwcriminalLocked,
+  "passthrough on: trespassing true locks, even when SKIP_NAMES would have left a mine open")
+hour(12)
+check(core.intruderTrespass(mineShack, 12) == false, "by day Intruder does not call it trespassing")
+core.applyEveningDoor(shackDoor, 12)
+check(not shackDoor.locked and not shackDoor.data.mwcriminalLocked, "passthrough on: trespassing false unlocks our lock")
+hour(23)
+core.applyEveningDoor(shackDoor, 23)
+check(shackDoor.locked, "night again: trespassing true locks")
+blacklistKey(shackDoor)
+check(not shackDoor.locked and not shackDoor.data.mwcriminalLocked,
+  "a blacklisted door does not lock even if Intruder would call entering trespassing")
+
+-- passthrough off, Intruder still present: own SKIP_NAMES rule, no trespass overlay
+config.useIntruderHours = false
+config.blacklist = {}
+local mine2 = door(cell("Abaesen-Pulu Egg Mine, Shack Two", true))
+hour(23)
+check(activate(mine2) == nil and not mine2.locked,
+  "passthrough off: SKIP_NAMES mine is not locked, even if Intruder would match Shack")
+local home = door(cell("Balmora, Some House", true, { npc("owner") }))
+check(activate(home) == false and home.locked, "passthrough off: mwcriminal's own evening rule still locks a home")
+
+-- Intruder absent: same own-rule fallback
+core.intruder = false
+config.useIntruderHours = true   -- switch on but no rule to read
+check(core.usingIntruderHours() == false, "the switch does nothing without Intruder's rule")
+local home2 = door(cell("Balmora, Other House", true, { npc("owner2") }))
+check(activate(home2) == false and home2.locked, "Intruder absent: the previous evening-lock rules apply")
+config.useIntruderHours = false
+""")
+
+
 
 
 def test_evening_locks_interior_to_interior():

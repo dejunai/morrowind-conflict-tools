@@ -330,17 +330,26 @@ end
     "unlock" remove mwcriminal's own lock
     "lock"   lock it if it isn't
     nil      not a door mwcriminal manages
-    Where Intruder would call entering trespassing, the door is locked: its own rule, on top of this one. Access
-    (owner, faction, dead owner), quest scripts, ladders and never locking the player in still come first. ]]
+    A blacklisted door is never night-locked (nil), so only a lock mwcriminal placed is removed.
+    With Intruder installed and useIntruderHours on, the door is locked exactly when entering its
+    destination would be trespassing under Intruder's own check (core.intruderTrespass, which calls
+    isMatchingCell and reads the live config from Intruder's detectSneak handler). mwcriminal's
+    public-name and SKIP_NAMES rules are not used then. Quest scripts, ladders and never locking
+    the player in still come first. Without Intruder, or with that switch off, the previous
+    evening-lock rules apply. ]]
 function core.lockVerdict(door, hour)
+    if core.isBlacklisted(door) then return nil end
     local dest = door.destination and door.destination.cell
     local src = door.cell
     if not dest or not src or core.isOutside(dest) or dest == src then return nil end
     if door.object.script then return nil end             -- quest and lock-script doors keep their own logic
     if core.isLadderOrHatch(door) then return nil end     -- ladders and sewer hatches are never evening-locked
-    local trespass = core.intruderTrespass(dest, hour)
-    if core.isPublic(dest) and not trespass then return nil end   -- a door into a hall, plaza or tavern is not a shop front
     if not (core.isOutside(src) or core.isPublic(src)) then return nil end   -- never lock the player in a home
+    -- Intruder's hours switch: lock only when Intruder would call entering trespassing (not our name lists)
+    if core.usingIntruderHours() then
+        return core.intruderTrespass(dest, hour) and "lock" or nil
+    end
+    if core.isPublic(dest) then return nil end            -- a door into a hall, plaza or tavern is not a shop front
     local owner = tes3.getOwner({ reference = door })
     if owner and owner.objectType == tes3.objectType.faction then
         if core.hasAccess(door) then return "open" end
@@ -348,17 +357,17 @@ function core.lockVerdict(door, hour)
         if not core.npcAlive(owner) then return "open" end
         if core.hasAccess(door) then return "unlock" end
         if not inside(owner, dest) then return "lock" end  -- home empty, owner alive elsewhere
-        return (core.isEvening(hour) or trespass) and "lock" or "unlock"
+        return core.isEvening(hour) and "lock" or "unlock"
     end
     local here = place(src)
-    if not here or place(dest) ~= here or core.matchesAny(dest.id, SKIP_NAMES) then return trespass and "lock" or nil end
+    if not here or place(dest) ~= here or core.matchesAny(dest.id, SKIP_NAMES) then return nil end
     if core.householdDead(dest) then return "open" end   -- no one left alive to lock it
     if #core.livingNPCs(dest) == 0 then
         -- an empty room we can see stays open; a dest that is not loaded may still
         -- have people inside, so after hours it is locked (Vivec shops off a hall)
         if cellIsActive(dest) then return "unlock" end
     end
-    return (core.isEvening(hour) or trespass) and "lock" or "unlock"
+    return core.isEvening(hour) and "lock" or "unlock"
 end
 
 -- mwcriminal's own unlocks are marked: only those doors may lock again
@@ -433,6 +442,24 @@ function core.applyCellLocks(cell, hour)
             and not core.isKnockOpened(ref) then
             core.applyEveningDoor(ref, hour)
         end
+    end
+end
+
+-- the loaded cells (or the player's cell if the active set is unknown): used when the Blacklist changes
+function core.refreshLoadedCellLocks()
+    if not tes3.worldController then return end
+    local hour = tes3.worldController.hour.value
+    if tes3.getActiveCells then
+        local ok, active = pcall(tes3.getActiveCells)
+        if ok and type(active) == "table" then
+            for _, cell in ipairs(active) do
+                core.applyCellLocks(cell, hour)
+            end
+            return
+        end
+    end
+    if tes3.player and tes3.player.cell then
+        core.applyCellLocks(tes3.player.cell, hour)
     end
 end
 

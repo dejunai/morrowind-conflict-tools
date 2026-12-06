@@ -291,6 +291,10 @@ local function addToBlacklist(ref)
     config.blacklist[key] = string.format("%s (%s)", ref.object.name ~= "" and ref.object.name or ref.object.id,
         ref.cell.displayName or ref.cell.id)
     save()
+    -- take off a night lock we placed; an ESP or script lock is left alone
+    if tes3.worldController then
+        core.applyEveningDoor(ref, tes3.worldController.hour.value)
+    end
     tes3.messageBox("%s added to the mwcriminal blacklist (remove it in the mod's settings).", config.blacklist[key])
 end
 
@@ -299,7 +303,6 @@ local function onActivate(e)
     if not config.enabled or e.activator ~= tes3.player then return end
     local ref = e.target
     if config.factionOwnership then core.fixFactionRank(ref) end
-    if core.isBlacklisted(ref) then return end
     local obj = ref.object
     local t = obj.objectType
     if t == tes3.objectType.door then return onDoor(ref) end
@@ -457,7 +460,7 @@ local function onTargetChanged(e)
     local ref = e.current
     local t = ref and ref.object.objectType
     if config.enabled and config.lockedCrosshair and (t == tes3.objectType.door or t == tes3.objectType.container)
-        and tes3.getLocked({ reference = ref }) and not core.hasKey(ref) and not core.isBlacklisted(ref) then
+        and tes3.getLocked({ reference = ref }) and not core.hasKey(ref) then
         ei.registerColorOverride(1.0, 0.55, 0.1, 1.0, NAME, 900)
     else
         ei.deregisterColorOverride(NAME)
