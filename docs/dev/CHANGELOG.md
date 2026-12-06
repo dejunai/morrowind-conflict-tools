@@ -21,6 +21,12 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.98-beta)
 
+### Changed
+- The hardcoded `--fix` and Multipatch swap of fishing poles for Abot's Water Life fishing rod (`ab01wlFishingRod`)
+  is removed; it is replaced by a Lua hook that swaps a pole only when it is added to the player's inventory (a pole
+  the player would use), not as a placed object or in NPC, container or leveled-list inventories. A later `--fix`
+  (and `--multipatch`) simply rebuilds Cell Fixes and the Multipatch without those swapped records; there is no
+  upgrade step. `--no-pole-swap` and `mwdialog_itemswap.py` are gone. `item_swaps.txt` is no longer read or written.
 ## [0.98-beta] - 2026-12-06
 
 Tests: 3.15 2852 passed, 50 skipped; 3.9 2889 passed, 13 skipped (also in mwdialog_version.TESTED).

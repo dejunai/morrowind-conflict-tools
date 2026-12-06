@@ -24,7 +24,6 @@ from mwdialog_tes3 import (  # noqa: E402
     FormatError, cstr, first_sub, iter_records, iter_subs, pack_str, pack_sub,
     read_header_masters, read_plugin_bytes)
 import mwdialog_footing as NB  # noqa: E402
-import mwdialog_itemswap as IS  # noqa: E402
 import mwdialog_voicecarry as VC  # noqa: E402
 
 import mwdialog_paths as MPATH  # noqa: E402
@@ -641,25 +640,6 @@ def run_multipatch(args, plugins, world):
                           f"(was {repr(b['before']) if b['before'] is not None else 'no model'})")
     recs += mrecs
     notes += mnotes
-    # abot's Water Life: fishing poles in NPCs, containers and item leveled lists become his Fishing Rod
-    swap_notes, swap_left = [], []
-    if not getattr(args, "no_pole_swap", False):
-        plan = IS.plan_swaps([(n, p) for n, p in plugins if multipatch_source(n)],
-                             os.path.dirname(os.path.abspath(args.data_dir)), create=not args.dry_run)
-        if plan is not None:
-            recs, swap_notes, swap_left = IS.apply_inventory_swaps(
-                recs, [(n, p) for n, p in plugins if multipatch_source(n)], plan)
-            notes += swap_notes + [f"fishing pole left: {x}" for x in swap_left]
-            by_tag = Counter(n.split(" ", 1)[0] for n in swap_notes)
-            shy = sum(1 for n in swap_notes if "doesn't trade weapons" in n)
-            print(f"  Water Life fishing rod: poles become {plan.rod} in {by_tag['NPC_']} NPC(s), "
-                  f"{by_tag['CONT']} container(s), {by_tag['LEVI']} leveled list(s); {len(swap_left)} left alone"
-                  + (f"; {shy} merchant(s) that don't trade weapons now sell it but won't buy one back" if shy else ""))
-            for k, why in sorted(plan.skipped.items()):
-                print(f"      not swapped: {k} - {why}")
-            if args.dry_run:
-                for n in swap_notes + swap_left:
-                    print(f"      {n}")
     # voice add-ons: responses a later plugin re-saved, or copied for a copied companion, get the voice lines back
     voice = VC.VoiceCarry()
     if not getattr(args, "no_voice_carry", False):

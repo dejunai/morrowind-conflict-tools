@@ -180,7 +180,7 @@ def test_the_multipatch_writes_them(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "read_load_order", lambda *a, **k: [])
     monkeypatch.setattr(m, "merged_objects", lambda *a, **k: ([], []))
     args = argparse.Namespace(dry_run=False, data_dir=str(data), fix_log=str(tmp_path / "log.txt"),
-                              no_merge_objects=True, ini=None, no_pole_swap=True)
+                              no_merge_objects=True, ini=None)
     m.run_multipatch(args, plugins, m.World(m.Report()))
     assert {m.cstr(subs_of(r)["INAM"]) for _d, r in got["e"]} == {"100", "900"}
     assert "voice lines put back" in (tmp_path / "log.txt").read_text(encoding="utf-8")
@@ -198,7 +198,7 @@ def _placed(tmp_path, **kw):
     (tmp_path / "Morrowind.ini").write_text("[Game Files]\n" + "".join(f"GameFile{i}={n}\n" for i, n in enumerate(order)))
     m.write_load_order(str(tmp_path), order, "test")
     return data, plugins, types.SimpleNamespace(data_dir=str(data), dry_run=False, ini=str(tmp_path / "Morrowind.ini"),
-                                                fix_log="fix.log", fix=False, no_pole_swap=True)
+                                                fix_log="fix.log", fix=False)
 
 
 def _deleted(data):

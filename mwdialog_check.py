@@ -165,7 +165,6 @@ from mwdialog_footing import (  # noqa: E402,F401
     ADRIFT_GAP, find_adrift, find_float_drops, find_footing, ModelShapes, Placements, RESCUE_DATA, SUNK as ACTOR_SUNK, write_rescue_data,
     ref_history)
 import mwdialog_crosscell as XC  # noqa: E402
-import mwdialog_itemswap as IS  # noqa: E402
 import mwdialog_voicecarry as VC  # noqa: E402
 import mwdialog_seams as SEAMS  # noqa: E402
 import mwdialog_sortcheck as SORTCHECK  # noqa: E402
@@ -7242,52 +7241,6 @@ def moved_and_replaced(order, ctx, cells, out, heads, out_heads, put, edit_block
     return rows
 
 
-def swap_placed_poles(plan, pole_last, pole_moved, out, put, poses, dry_run=False):
-    """Cell Fixes: each placed fishing pole (the last version of it, as the patch would write it so far) becomes
-    abot's Fishing Rod, turned, moved and scaled to fill the pole's space (mwdialog_itemswap). Left as they are:
-    poles a skip-origin plugin placed, poles a mod moved into another cell, and every pole when the two models
-    can't be matched with confidence. Returns the lines for the fix log."""
-    swapped, left, log = [], Counter(), []
-    for bk, (pl, grp, blk, ck) in sorted(pole_last.items(), key=lambda t: (t[0][0], t[0][1])):
-        pid = next((cstr(d) for s_, d in blk if s_ == "NAME"), "").lower()
-        if pid not in plan.from_ids or any(s_ == "DELE" for s_, _d in blk):
-            continue
-        if bk[0] in plan.skip_origin:
-            left[f"placed by {bk[0]} (skip-origin)"] += 1
-            continue
-        if bk in pole_moved:
-            left["moved into another cell by a mod"] += 1
-            continue
-        fit, why = poses.fit(pid)
-        if fit is None:
-            left[why] += 1
-            continue
-        cur = out.get(ck, {}).get(bk)
-        if cur is not None and any(s_ == "DELE" for s_, _d in cur[1]):
-            continue                             # this patch deletes it
-        new, why = IS.swap_ref_block(cur[1] if cur is not None else blk, plan, fit)
-        if new is None:
-            left[why] += 1
-            continue
-        put(ck, cur[0] if cur is not None else grp, bk, new)
-        swapped.append((ck, bk, pl))
-    if swapped or left:
-        print(f"  Water Life fishing rod: {len(swapped)} placed fishing pole(s) become {plan.rod}"
-              + (f"; {sum(left.values())} left as they are" if left else ""))
-        for why, n in sorted(left.items()):
-            print(f"      left: {n} - {why}")
-        if dry_run:
-            for ck, bk, pl in swapped[:10]:
-                print(f"      {ck[1]}: {bk[0]} #{bk[1]} (last changed by {pl})")
-            if len(swapped) > 10:
-                print(f"      ... and {len(swapped) - 10} more")
-    for ck, bk, pl in swapped:
-        log.append(f"{ck[1]}: {bk[0]} #{bk[1]} -> {plan.rod}")
-    for why, n in sorted(left.items()):
-        log.append(f"{n} placed pole(s) left: {why}")
-    return log
-
-
 def fix_cell_winners(args, plugins, report=None):
     """--fix: for each interior in CELL_WINNERS_FILE, the winning plugin's version of the place is used as if
     the losing plugin had never touched it, through CELL_WINNER_PATCH (rebuilt each time; no plugin changed):
@@ -7362,10 +7315,6 @@ def fix_cell_winners(args, plugins, report=None):
     edit_blocks = defaultdict(list)              # ref key -> [(plugin, group, block, cell key)]: the same changes
     revive_hist = defaultdict(list)              # ref key -> [(plugin, group, deleted, NAME, cell key)] of
                                                  # the changes later plugins make to another plugin's object
-    # abot's Water Life: placed fishing poles become his Fishing Rod (mwdialog_itemswap)
-    pole_plan = None if getattr(args, "no_pole_swap", False) else \
-        IS.plan_swaps(order, game_dir, create=not args.dry_run)
-    pole_last, pole_moved = {}, set()            # ref key -> (plugin, group, block, cell key) of placed poles
     copy_index, start_scripts, npc_grp = VC.CopyIndex(), set(), {}   # copied companions (mwdialog_voicecarry)
     for pi, (n, p) in enumerate(order):
         low = n.lower()
@@ -7467,16 +7416,8 @@ def fix_cell_winners(args, plugins, report=None):
                 for grp, blks in (("p", pers), ("t", temp)):
                     for blk in blks:
                         bk = block_key(blk, ms, low)
-                        if pole_plan is not None and blk[0][0] == "MVRF" and len(blk[0][1]) >= 4:
-                            mv = struct.unpack_from("<I", blk[0][1])[0]
-                            mo = low if mv >> 24 == 0 else (ms[(mv >> 24) - 1] if mv >> 24 <= len(ms) else None)
-                            if mo:
-                                pole_moved.add((mo, mv & 0xFFFFFF))
                         if bk is None:
                             continue
-                        if pole_plan is not None and (bk in pole_last or next(
-                                (cstr(d) for s_, d in blk if s_ == "NAME"), "").lower() in pole_plan.from_ids):
-                            pole_last[bk] = (low, grp, blk, key)
                         if inx:
                             xver[(key[1], bk)].append((low, grp, blk))
                         if key[0] == "i":
@@ -8546,11 +8487,6 @@ def fix_cell_winners(args, plugins, report=None):
             f.writelines(f"CHANGED  {x}\n" for x in owners_fixed)
             f.writelines(f"LEFT     {x}\n" for x in owners_left)
 
-    pole_log = []
-    if pole_plan is not None:
-        pole_log = swap_placed_poles(pole_plan, pole_last, pole_moved, out, put, IS.PoseCache(shapes.read, pole_plan),
-                                     args.dry_run)
-
     set_title("mwdialog_check - Cell Fixes: writing the patch")
     if not any(out.values()) and not pgrds and not new_pgrds and not seam_land:
         print("  Nothing to change.")
@@ -8660,8 +8596,6 @@ def fix_cell_winners(args, plugins, report=None):
         for x in owners_fixed:
             lf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {CELL_WINNER_PATCH}: "
                      f"{'owner' if ': cell ' in x else 'door owner'}: {x}\n")
-        for x in pole_log:
-            lf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {CELL_WINNER_PATCH}: fishing rod: {x}\n")
     print(f"  Wrote {CELL_WINNER_PATCH} ({count} record(s)); it loads near the end, before the Multipatch.")
     return 0
 
@@ -11344,7 +11278,7 @@ def run_full(args):
     common = ["--fix-log", args.fix_log, "--encoding", args.encoding, "--no-interactive"] + (["--yes"] if args.yes else [])
     for flag in ("dry_run", "sync_master_sizes", "no_sounds", "no_mlox_rules", "no_content_order", "no_vortex",
                  "no_archive_lookup", "no_doubled",
-                 "no_placeholders", "no_merge_objects", "no_beast_skeleton", "no_pole_swap", "no_voice_carry",
+                 "no_placeholders", "no_merge_objects", "no_beast_skeleton", "no_voice_carry",
                  "no_copy_dedupe"):
 
         if getattr(args, flag, False):
@@ -11664,10 +11598,6 @@ def check_parser():
                     help="re-save sound files the active plugins play that the game can hang or crash on (24/32-bit "
                          "or odd-codec WAVs, MP3s with damaged or huge tags), same names, no plugin changed; needs "
                          "ffmpeg; originals go to <mod folder>\\Off\\<plugin>\\<reason>\\<path>")
-    tc.add_argument("--no-pole-swap", action="store_true",
-                    help="with --fix/--multipatch: with abot's Water Life active, don't turn the fishing poles mods "
-                         "place, sell and hand out into his Fishing Rod (by default they are; item_swaps.txt lists "
-                         "what is left alone)")
     tc.add_argument("--no-voice-carry", action="store_true",
                     help="with --multipatch: don't put a voice add-on's lines (StartScript of a voice script) back "
                          "on responses a later mod re-saved without them, or on a copied companion's responses with "
