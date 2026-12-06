@@ -68,12 +68,16 @@ this rule were tested after release and are marked post-release.
   and the speaker's base id, so Background greys only on an NPC it was heard from. They are stored as
   `mwpluginpatches_clearedHeardBy` in the save; the old flat table is ignored.
 - mwcompanions: the share diagnostic line is gone from the log.
+- `deploy.py` ships any tracked file that is missing from the target or whose working-tree content differs from
+  the target's copy (line endings alone still don't count). The no-downgrade check for `lua tools\` (git history
+  and file dates) is gone, so a reverted or restored file deploys like any other change. Backups, hash-checks and
+  retiring removed files are unchanged. `sync.py` is unchanged.
 - `--play` (and `mwdialog_paths.py --deploy-lua`) deploys `lua tools\` into Data Files by what is current only: a
   deployed file whose SHA-256 differs from its `lua tools` copy is replaced (the old one backed up), and
   `generated\mwdialog_lua_manifest.json` keeps just each file's current SHA-256 and size, no `history` list (an older
   manifest's `history` is ignored and dropped on the next write). Pruning of files that left `lua tools` still uses
-  the manifest's entries. The earlier no-downgrade rule (hash lineage, then file dates) is gone from this deploy:
-  `deploy.py` and `sync.py` still use it.
+  the manifest's entries. The earlier no-downgrade rule (hash lineage, then file dates) is gone from this deploy.
+  `sync.py` still uses it.
 
 ### Fixed
 - mwpluginpatches `mcaSitters`: a seat counts as under a sitter when the pelvis is over it (or the seat is within
@@ -81,6 +85,8 @@ this rule were tested after release and are marked post-release.
   pelvis. A chair's model top is its back, so the Seyda Neen census office writer, placed squarely on his chair, was
   moved and turned to face the other way. A posed sitter that does need a seat keeps its own facing. Someone on a
   seat is left exactly as they are (position, facing, animation); a facing an older version saved is not undone.
+- `deploy.py` skipped a `lua tools\` file when the target had a later committed version than an uncommitted or
+  older-looking restore in the working tree. It now deploys anything that doesn't match.
 - `--play` did not deploy a Lua file that was reverted in `lua tools\`: its hash was already in the manifest's
   `history`, so the deploy took it for an older version and left the newer live file (mwcriminal's reverted
   `main.lua` kept requiring the pruned `redtake.lua`). It now deploys anything that doesn't match what is live.

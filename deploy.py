@@ -25,7 +25,7 @@ Usage: python deploy.py [TARGET] [--backups DIR] [--dry-run]
                   deploy.py stops and changes nothing.
   --backups DIR   where the backup of the files a deploy overwrites goes (saved in deploy.ini too). Default: a
                   _deploy_backups folder beside this project. Never inside TARGET or inside a game install.
-  --dry-run       report what a real run would copy, skip and back up, and write nothing at all (not even
+  --dry-run       report what a real run would copy, retire and back up, and write nothing at all (not even
                   deploy.ini). Run this first.
   -h, --help      print this text and exit. Writes nothing.
 Any other switch is refused with exit code 2 and NOTHING is done.
@@ -43,10 +43,9 @@ SHA256SUMS.txt, NEW_FILES.txt (files the deploy adds) and ROLLBACK.ps1 (relative
 files, hash-checked, and removes the added ones), checks each backup's hash, copies, then checks the hash of
 every copied file.
 
-No-downgrade: a file under "lua tools\" is never put over a newer copy. If TARGET's copy is a version this
-project's git history knows and the project has moved past it, it is replaced; if TARGET's copy is a later
-committed version than the project's, or content no commit knows (an edit made in TARGET) that is newer than the
-project's file, it is skipped with one WARNING line saying what to do, and the rest goes on.
+A tracked file that is missing from TARGET, or whose working-tree content differs from TARGET's copy (line
+endings alone are not a change), is deployed: there is no no-downgrade check, so a reverted or restored
+file goes out like any other change.
 
 A real run into a Morrowind install (TARGET is, or is inside, a folder holding Morrowind.exe or Data Files)
 refuses while Morrowind or MWManager is running (their files may be in use; it never stops them). Any other
@@ -56,7 +55,6 @@ Line endings alone are not a change (git may check out CRLF)."""
 HERE = os.path.dirname(os.path.abspath(__file__))
 INI = os.path.join(HERE, "deploy.ini")
 MANIFEST = os.path.join(HERE, "deploy_manifest.txt")
-LUA = "lua tools/"
 BACKUP_PREFIX = "conflict-tools-deploy-"
 # Never shipped, whatever deploy_manifest.txt says (matched case-insensitively against the project path)
 NEVER = ("tests/**", "**/tests/**", ".git*", "**/.git*", ".github/**", ".gitlab-ci.yml", ".pytest_cache/**",
@@ -259,7 +257,7 @@ def busy():
     return ["a program (Windows could not list what is running)"] if names is None else names
 
 
-# ---------------------------------------------------------------- no-downgrade (lua tools)
+# ---------------------------------------------------------------- retire helpers (git history of a removed path)
 
 def _blob_ids(data):
     out = {hashlib.sha256(data).hexdigest()}
@@ -284,27 +282,6 @@ def _git_history(project, rel):
     return out
 
 
-def downgrade(project, rel, src, dst):
-    """Why copying src over dst (a "lua tools\\" file, different content) would put an older version over a
-    newer one, or None. Same rule as sync.py and --play (mwdialog_paths.downgrade_reason), with this project's
-    git history as the only record: "lineage" when dst is a later commit than src; "mtime" when dst holds
-    content no commit knows and is at least as new as src."""
-    with open(src, "rb") as f:
-        s = f.read()
-    with open(dst, "rb") as f:
-        d = f.read()
-    hist = _git_history(project, rel)
-    sid, did = _blob_ids(s), _blob_ids(d)
-
-    def rank(ids):
-        hits = [i for i, h in enumerate(hist) if h in ids]
-        return min(hits) if hits else None
-    rs, rd = rank(sid), rank(did)
-    if rd is not None:
-        return "lineage" if rs is not None and rs > rd else None
-    return "mtime" if os.path.getmtime(dst) >= os.path.getmtime(src) else None
-
-
 # ---------------------------------------------------------------- the deploy
 
 def _sha(path):
@@ -327,8 +304,8 @@ def _same(a, b):
 
 
 def plan(project, target, files):
-    """{"new": [...], "update": [...], "same": [...], "skip": [(dest, why)]} over [(project path, target path)]."""
-    out = {"new": [], "update": [], "same": [], "skip": []}
+    """{"new": [...], "update": [...], "same": [...]} over [(project path, target path)]."""
+    out = {"new": [], "update": [], "same": []}
     for rel, dest in files:
         src = os.path.join(project, *rel.split("/"))
         dst = os.path.join(target, *dest.split("/"))
@@ -338,8 +315,6 @@ def plan(project, target, files):
             out["new"].append((rel, dest))
         elif _same(src, dst):
             out["same"].append((rel, dest))
-        elif rel.lower().startswith(LUA) and downgrade(project, rel, src, dst):
-            out["skip"].append((dest, downgrade(project, rel, src, dst)))
         else:
             out["update"].append((rel, dest))
     return out
@@ -472,7 +447,7 @@ def main(argv=None, project=None, ini=None, probe=None):
         if os.path.exists(target) and not os.path.isdir(target):
             raise DeployError(f"{target} is not a folder")
         todo = plan(project, target, files) if os.path.isdir(target) else \
-            {"new": list(files), "update": [], "same": [], "skip": []}
+            {"new": list(files), "update": [], "same": []}
         todo["retire"], kept_old = retire_plan(project, target, rules, tracked) if os.path.isdir(target) else ([], [])
     except (DeployError, OSError) as e:
         print(f"deploy.py: {e}. Nothing was done.", file=sys.stderr)
@@ -486,11 +461,6 @@ def main(argv=None, project=None, ini=None, probe=None):
         print(f"WARNING: kept {dest}: the project no longer has it, but the target's copy was changed there; "
               f"delete it from the target if it is not wanted")
     print(f"unchanged: {len(todo['same'])}")
-    for dest, why in todo["skip"]:
-        how = ("the target has a later committed version than the project's" if why == "lineage"
-               else "the target's copy was changed there, after the project's")
-        print(f"WARNING: kept {dest}: newer than the project's copy ({how}); carry it into the project (or delete "
-              f"it from the target) and deploy again")
     if dry:
         if target_arg and target_arg != saved.get("target"):
             print(f"(--dry-run: {target} would be saved in {ini})")

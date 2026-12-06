@@ -1,6 +1,7 @@
 """deploy.py ships exactly what deploy_manifest.txt names (git-tracked files only), never tests, .git/CI, dev
 files, audits or backups; it saves the target in deploy.ini, backs up what it overwrites (SHA256SUMS.txt,
-NEW_FILES.txt, a relative ROLLBACK.ps1), hash-checks, never puts an older "lua tools" file over a newer one, and an
+NEW_FILES.txt, a relative ROLLBACK.ps1), hash-checks, deploys any tracked file that differs from or is missing
+in the target (a restored file included), and an
 unknown switch does nothing. Temporary folders only. Python 3.9+."""
 import importlib.util
 import os
@@ -219,10 +220,11 @@ def test_backups_inside_the_target_or_its_game_are_refused(proj, capsys):
     assert not target.exists()
 
 
-def test_a_newer_lua_tools_file_in_the_target_is_not_downgraded(proj, capsys):
+def test_a_changed_lua_tools_file_in_the_target_is_replaced(proj, capsys):
     p, dep, tmp = proj
     target = tmp / "t"
-    assert run(dep, p, str(target), "--backups", str(tmp / "bk")) == 0
+    backups = tmp / "bk"
+    assert run(dep, p, str(target), "--backups", str(backups)) == 0
     lua = target / "lua tools" / "MWSE" / "mods" / "mwsuite" / "mwguard" / "main.lua"
     lua.write_text("return 2 -- edited in the target\n")
     later = os.path.getmtime(str(p / "lua tools" / "MWSE" / "mods" / "mwsuite" / "mwguard" / "main.lua")) + 100
@@ -231,9 +233,12 @@ def test_a_newer_lua_tools_file_in_the_target_is_not_downgraded(proj, capsys):
     capsys.readouterr()
     assert run(dep, p) == 0
     out = capsys.readouterr().out
-    assert "WARNING: kept lua tools/MWSE/mods/mwsuite/mwguard/main.lua" in out
-    assert lua.read_text() == "return 2 -- edited in the target\n"
+    assert "WARNING: kept lua tools/MWSE/mods/mwsuite/mwguard/main.lua" not in out
+    assert lua.read_text() == "return 1\n"
     assert (target / "vortex_tidy.py").read_text() == "print(2)\n"        # the rest goes on
+    (b,) = [x for x in sorted(os.listdir(str(backups))) if x.startswith("conflict-tools-deploy-")][-1:]
+    rel = "lua tools/MWSE/mods/mwsuite/mwguard/main.lua"
+    assert (backups / b / "t" / rel).read_text() == "return 2 -- edited in the target\n"
 
 
 def test_an_older_committed_lua_tools_file_in_the_target_is_replaced(proj):
@@ -247,6 +252,24 @@ def test_an_older_committed_lua_tools_file_in_the_target_is_replaced(proj):
     os.utime(str(dst), (os.path.getmtime(str(src)) + 100,) * 2)          # newer mtime, but a known older version
     assert run(dep, p) == 0
     assert dst.read_text() == "return 3\n"
+
+
+def test_a_restored_lua_tools_file_is_deployed(proj):
+    """An uncommitted restore of an earlier version used to be skipped: git still ranked the target's later
+    committed copy as newer. It now deploys because the hashes differ, whatever the file dates."""
+    p, dep, tmp = proj
+    target = tmp / "t"
+    src = p / "lua tools" / "MWSE" / "mods" / "mwsuite" / "mwguard" / "main.lua"
+    assert run(dep, p, str(target), "--backups", str(tmp / "bk")) == 0
+    src.write_text("return 2\n")
+    git(p, "commit", "-q", "-am", "newer lua")
+    assert run(dep, p) == 0
+    dst = target / "lua tools" / "MWSE" / "mods" / "mwsuite" / "mwguard" / "main.lua"
+    assert dst.read_text() == "return 2\n"
+    src.write_text("return 1\n")                                    # uncommitted restore of the earlier content
+    os.utime(str(dst), (os.path.getmtime(str(src)) + 100,) * 2)
+    assert run(dep, p) == 0
+    assert dst.read_text() == "return 1\n"
 
 # Relative destinations of markdown links and images, ignoring fenced/inline code and URL schemes.
 _INLINE = re.compile(
