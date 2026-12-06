@@ -64,6 +64,7 @@ local readBooksTake = require("mwpluginpatches.patches.readBooksTake")
 local stAlchemyMossWebs = require("mwpluginpatches.patches.stAlchemyMossWebs")
 local cleanTalesDazagh = require("mwpluginpatches.patches.cleanTalesDazagh")
 local abotFishQuickLoot = require("mwpluginpatches.patches.abotFishQuickLoot")
+local stuckCreatureGuard = require("mwpluginpatches.patches.stuckCreatureGuard")
 local jiubCliffRacers = require("mwpluginpatches.patches.jiubCliffRacers")
 local alchemyChanceRefresh = require("mwpluginpatches.patches.alchemyChanceRefresh")
 
@@ -262,6 +263,9 @@ local function onInitialized()
     end
     if abotFishQuickLoot.init() then
         logInfo("[mwpluginpatches] More QuickLoot stays off dead Abot's Water Life fish, so a normal activation takes the fish.")
+    end
+    if stuckCreatureGuard.init() then
+        logInfo("[mwpluginpatches] Stuck creatures: one in the ceiling or off the floor is moved to the nearest path grid point, then disabled if it happens again.")
     end
     if jiubCliffRacers.init() then
         logInfo("[mwpluginpatches] Friends & Frens: every kind of cliff racer counts toward Jiub's twenty.")

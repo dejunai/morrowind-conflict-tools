@@ -393,6 +393,12 @@ newPatches:createYesNoButton({
 })
 
 newPatches:createYesNoButton({
+    label = "Stuck creatures: out of the ceiling",
+    description = "A creature can drift into the ceiling or off the floor while the game runs (a kwama forager in Abaesen-Pulu Egg Mine did, and a companion kept trying to kill it). With this on, a creature with a ceiling less than about 60 units above its origin (less for a small creature), or no floor within about 100 units below, is moved to the nearest path grid point of its cell that is clear; flagged a second time, it is disabled (never deleted). Checked when a creature appears, when you change cell, and once a second while a creature is in combat; nothing runs every frame. Fliers, swimmers, levitating creatures, companions, creatures falling or in water, essential creatures (never disabled) and creatures placed that way by their plugin are left alone. Each move or disable is one line in mwsuite.log. No mod's files are edited. Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "stuckCreatureGuardEnabled", table = config }),
+})
+
+newPatches:createYesNoButton({
     label = string.format("Clean Tales: Dazagh leaves after the russula quest%s",
         getStatusText(config.isCleanTalesActive())),
     description = "Clean Tales of Seyda Neen's den_dazagh stands on the Seyda Neen-Pelagiad road after you bring him "

@@ -459,6 +459,9 @@ local function getDynamicDefaults()
         cleanTalesDazaghEnabled = config.isCleanTalesActive(),
         -- Abot's Water Life + More QuickLoot: no QuickLoot menu on a dead fish, so a normal activation reaches Abot's script
         abotFishQuickLootEnabled = config.isAbotFishQuickLootActive(),
+        -- Any creature: one that drifted into the ceiling or off the floor goes to the nearest path grid point;
+        -- flagged a second time it is disabled
+        stuckCreatureGuardEnabled = true,
         -- Visible Alchemy Success Chance: the shown chance updates while the Alchemy menu is open
         alchemyChanceRefreshEnabled = config.isVisibleAlchemySuccessChanceInstalled(),
         -- ST Alchemy: hanging moss and spider webs always become ingredient containers
