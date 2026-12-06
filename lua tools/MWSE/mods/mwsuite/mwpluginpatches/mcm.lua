@@ -357,7 +357,9 @@ newPatches:createYesNoButton({
 
 newPatches:createKeyBinder({
     label = "Key to open a read book anyway",
-    description = "Hold it while activating a read book to open it instead of taking it. Default Left Alt.",
+    description = "Hold it while activating a read book to open it instead of taking it. Default Left Shift. Alt doesn't "
+        .. "work (Windows takes it before the game sees it), and Ctrl is sneak, which mwcriminal uses for stealing. Run on "
+        .. "the same key is fine: you stand still to activate.",
     variable = mwse.mcm.createTableVariable({ id = "readBooksOpenKey", table = config }),
 })
 

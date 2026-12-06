@@ -387,7 +387,8 @@ local function getDynamicDefaults()
 
         -- Book Worm: a book on its read list goes to the inventory without its window; notes join the list
         readBooksTakeEnabled = config.isBookWormInstalled(),
-        readBooksOpenKey = { keyCode = 56, isShiftDown = false, isAltDown = false, isControlDown = false },  -- Left Alt
+        -- Left Shift: Alt never reaches the game (Windows takes it); Ctrl is sneak, mwcriminal's steal mode
+        readBooksOpenKey = { keyCode = 42, isShiftDown = false, isAltDown = false, isControlDown = false },
 
         -- Glow in the Dahrk: interior window lights are kept to one per window so they do not stack
         gitdWindowLightsEnabled = config.isGlowInTheDahrkInstalled(),

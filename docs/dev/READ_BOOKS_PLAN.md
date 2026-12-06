@@ -54,7 +54,7 @@ from the owner and calls `tes3.triggerCrime` (theft, value × count). Steps:
 **Config / MCM** (`config.lua`, `mcm.lua`):
 - `readBooksTakeEnabled = config.isBookWormInstalled()` (new `lfs.fileexists("Data Files/MWSE/mods/mer/BookWorm/main.lua")`;
   abot's marker alone is only skill books, so Book Worm is the switch).
-- `readBooksOpenKey`: a `createKeyBinder` (default Left Alt), checked with `tes3.worldController.inputController:isKeyDown`.
+- `readBooksOpenKey`: a `createKeyBinder` (default Left Shift: Alt never reaches the game, Windows takes it; Ctrl is sneak, mwcriminal's steal mode; K is mwcriminal's), checked with `tes3.worldController.inputController:isKeyDown`.
 - MCM: on the first Patches page under **New Patches** (`newPatches`, currently empty), one Yes/No + the key binder.
 - `main.lua`: require it and start it in `onInitialized` like the other gameplay patches; needs a restart.
 
@@ -76,7 +76,7 @@ Both can be extended from our suite without touching their files:
   sheets keep mwcriminal's plain-paper path: they never open, so they never reach the list.
 
 ## Test (in game; nothing above is tested)
-1. Read a book to its last page, drop it, activate: goes to inventory, no window. Hold Alt: window opens.
+1. Read a book to its last page, drop it, activate: goes to inventory, no window. Hold Left Shift: window opens.
 2. Same with an owned book, not sneaking: window opens, Take red. Sneaking: taken, marked stolen, crime if seen.
 3. Open a note, close it: tooltip shows "(Read)"; activating it again takes it. A magic scroll: never marked.
 4. A scripted note (quest note): always opens.

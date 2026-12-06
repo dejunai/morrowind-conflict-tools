@@ -22,7 +22,7 @@ def test_read_book_is_taken_and_notes_are_recorded():
     run(r"""
 local handlers, taken, allow, keyDown = {}, {}, true, false
 package.loaded["suitelog"] = { info = function() end }
-package.loaded["mwpluginpatches.config"] = { enabled = true, readBooksTakeEnabled = true, readBooksOpenKey = { keyCode = 56 } }
+package.loaded["mwpluginpatches.config"] = { enabled = true, readBooksTakeEnabled = true, readBooksOpenKey = { keyCode = 42 } }
 package.loaded["mwcriminal.interop"] = { takeAsPaper = function(ref) if allow then taken[#taken + 1] = ref end return allow end }
 lfs = { fileexists = function() return true end }
 mwse = { log = function() end, loadConfig = function() return { prefixReadSkillBook = true } end }
@@ -30,7 +30,7 @@ event = { register = function(name, fn, opts) handlers[name .. (opts and opts.fi
 tes3 = {
     event = { activate = "activate", bookGetText = "bookGetText", uiActivated = "uiActivated" },
     objectType = { book = 1, miscItem = 2 }, bookType = { book = 0, scroll = 1 },
-    worldController = { inputController = { isKeyDown = function(_, k) return keyDown and k == 56 end } },
+    worldController = { inputController = { isKeyDown = function(_, k) return keyDown and k == 42 end } },
 }
 tes3.player = { data = { bookIndicator = { booksRead = { { id = "bk_read", name = "Read" } } } } }
 local patch = assert(loadfile([[PATCH]]))()
