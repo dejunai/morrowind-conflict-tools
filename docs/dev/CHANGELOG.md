@@ -65,6 +65,18 @@ this rule were tested after release and are marked post-release.
   findings: docs/dev/READ_BOOKS_PLAN.md.
 
 ### Changed
+- mwpluginpatches quest tidy: a started quest that only named people can finish is now left off the journal's
+  Active and All quest lists as soon as all of them are gone, instead of being closed for good after they had
+  been disabled for 72 game hours. Gone means dead, deleted, or disabled by another plugin; the quest is listed
+  again the moment one comes back. The quest and its journal entries are not changed (the old close is undone
+  in saves that had it). The list entries are removed when the journal opens and when Quests, Active or All is
+  picked, under vanilla, abot's Smart Journal (prefixed names, search box) and Better Questlist; nothing per
+  frame. A disabled person counts as gone when a script in the load order disables them by name and nothing
+  enables them (new `disables` list in `mwpluginpatches_quests.json`, written by `mwdialog_check --fix`), when
+  this save has already seen them in the world, or for Hrisskar Flat-Foot built in (Note to Hrisskar,
+  `NTH_Hrisskar`, after The Vanilla Quest Tweaks' warn-Fargoth ending or AFFargoth's bad-behaviour ending
+  disables him), so someone a quest switches on later does not hide their quest. New switch "Hide Quests Whose
+  People Are Gone From the Quest Lists" (Quests page); "Hide Finished Quests' Topics" keeps the topic rule.
 - mwcriminal: a door is not night-locked if its owner NPC is dead, disabled or deleted, if a faction
   owner has no living member in the loaded destination, or if an unowned door's destination household
   is all dead. The rule is applied before Intruder's trespass check and before the fallback evening
