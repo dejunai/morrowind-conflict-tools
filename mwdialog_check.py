@@ -3442,12 +3442,10 @@ def launch_game(args):
         print(f"--play: {len(dep['copied'])} file(s) of the suite's Lua mods weren't in Data Files; copied them in "
               f"from {MP.LUA_TOOLS_DIR}.")
     if dep and dep["updated"]:
-        print(f"--play: {len(dep['updated'])} deployed Lua file(s) were older than lua tools'; replaced them "
+        print(f"--play: {len(dep['updated'])} deployed Lua file(s) differed from lua tools'; replaced them "
               f"(the old ones are in {dep['backup']}):")
         for rel in dep["updated"]:
             print("    " + rel)
-    for rel in (dep or {}).get("newer", []):          # one line each: never deployed over, said what to do
-        print(MP.lua_newer_line(rel, dep.get("newer_why", {}).get(rel)), file=sys.stderr)
     if dep and dep["retired"]:
         print(f"--play: {len(dep['retired'])} file(s) in the suite's folder aren't in lua tools, and no --play run "
               f"recorded deploying them (left by an old install or put there by hand); the game still loads any "
