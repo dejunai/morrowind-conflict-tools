@@ -23,10 +23,6 @@ this rule were tested after release and are marked post-release.
 
 ### Added
 - mwpluginpatches `cleanTalesDazagh` (New Patches, off unless Clean Tales of Seyda Neen is installed): after the russula quest is finished (`den_russula` 15), den_dazagh is disabled once he is out of sight (no line of sight and more than about 1024 units away, or more than about 4096 units away), or at once if his cell is not loaded. He is not disabled while you are talking to him or while he is in combat. A save already past that stage is caught on load. The plugin is not edited.
-- mwpluginpatches `unlockNoCrime`: a locked door or container the player may freely unlock (no owner, owned by the player,
-  or access through a faction rank or a house-purchase global) gets a tooltip line, "Not owned: no crime to unlock" or
-  "No crime to unlock". Owned locks are left alone. A trapped but unlocked object is left alone. A door is also left
-  alone if the door on the other side belongs to someone the player does not have access to. No other mod's files are edited.
 - mwpluginpatches `stAlchemyMossWebs` (New Patches, off unless ST Alchemy's Dynamic Object Replacer table and Dynamic Object Replacer itself are installed): hanging moss (`flora_bc_moss_01` to `flora_bc_moss_21`) and spider webs (`furn_web00`, `furn_web10`) always become ST Alchemy ingredient containers. Kelp, coal piles and burnt ashtrees keep the pack's usual chance. Moss and webs already walked past and left as statics are rolled again. Neither mod's files are edited.
 - `--fix` (Cell Fixes) closes terrain seams: where neighbouring exterior cells' land doesn't meet, the cell from
   the later-loading plugin is reshaped to meet the other, or gets back an earlier plugin's land that meets every
@@ -118,6 +114,7 @@ this rule were tested after release and are marked post-release.
   `sync.py` still uses it.
 
 ### Removed
+- mwpluginpatches: dropped `unlockNoCrime` and the MCM option "Tooltip when unlocking a lock is not a crime" (`unlockNoCrime.lua` and the `unlockNoCrimeTooltipEnabled` setting). The tooltip called a lock unowned, and not a crime to unlock, when the door had no owner record, even when the tooltip already showed it belonged to someone.
 - mwcompanions: dropped Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" (share.lua, the gold copies under `lua tools/Textures/mwsuite`, and the shareEquipped setting). The frames stayed grey; the gold-frame work is given up.
 
 ### Fixed

@@ -439,8 +439,6 @@ local function getDynamicDefaults()
         stAlchemyMossWebsEnabled = config.isStAlchemyDorInstalled(),
         -- Shrines from any mod: a Cancel on blessing boxes that lack one, spell tooltips on blessing buttons
         shrineMenusEnabled = true,
-        -- Locked doors and containers the player may freely unlock get a tooltip line saying so
-        unlockNoCrimeTooltipEnabled = true,
         -- UI Expansion: ingredient search matches only known effects and keeps its text between slots
         alchemySearchEnabled = config.isUIExpansionActive(),
         -- Carried items whose script has no variables drop their empty item data, so they stack

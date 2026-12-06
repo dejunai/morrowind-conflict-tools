@@ -32,7 +32,6 @@ local qcvlSemperioHello = require("mwpluginpatches.patches.qcvlSemperioHello")
 local intruderKeyholder = require("mwpluginpatches.patches.intruderKeyholder")
 local plantLights = require("mwpluginpatches.patches.plantLights")
 local shrineMenus = require("mwpluginpatches.patches.shrineMenus")
-local unlockNoCrime = require("mwpluginpatches.patches.unlockNoCrime")
 local alchemySearch = require("mwpluginpatches.patches.alchemySearch")
 local scriptedItemStacks = require("mwpluginpatches.patches.scriptedItemStacks")
 local hiddenRobeArmorParts = require("mwpluginpatches.patches.hiddenRobeArmorParts")
@@ -254,9 +253,6 @@ local function onInitialized()
     end
     if shrineMenus.init() then
         logInfo("[mwpluginpatches] Shrines: blessing boxes get a Cancel and spell tooltips.")
-    end
-    if unlockNoCrime.init() then
-        logInfo("[mwpluginpatches] Locked doors and containers: a tooltip line when unlocking is not a crime.")
     end
     if cleanTalesDazagh.init() then
         logInfo("[mwpluginpatches] Clean Tales: den_dazagh leaves after the russula quest, once he is out of sight.")
