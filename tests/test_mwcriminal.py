@@ -763,6 +763,98 @@ check(opened == 2, "a separately bound inspector still works while standing")
 ''')
 
 
+def _dxt5_take():
+    import struct
+    head = bytearray(128)
+    head[0:4] = b"DDS "
+    struct.pack_into("<IIII", head, 4, 124, 0x1007, 4, 4)     # size, flags, height, width
+    struct.pack_into("<II", head, 76, 32, 4)                  # pixel format: size, FOURCC
+    head[84:88] = b"DXT5"
+    alpha = bytes([255, 0]) + (1).to_bytes(6, "little")       # pixel 0 clear, the rest opaque
+    grey = (16 << 11) | (32 << 5) | 16
+    colour = struct.pack("<HHI", grey, 0, 0x55550000)         # top two rows grey, bottom two black
+    return bytes(head) + alpha + colour
+
+
+def _bsa(name, data):
+    import struct
+    names = name.encode("ascii") + b"\0"
+    index = struct.pack("<II", len(data), 0) + struct.pack("<I", 0) + names
+    return struct.pack("<III", 0x100, len(index), 1) + index + b"\0" * 8 + data
+
+
+def test_take_button_is_red_whatever_its_image(tmp_path):
+    (tmp_path / "take.dds").write_bytes(_dxt5_take())
+    (tmp_path / "test.bsa").write_bytes(_bsa("textures\\inbsa.dds", _dxt5_take()))
+    # a 2x2 bottom-up 32-bit TGA: bottom row blue, top row red
+    tga = bytes([0, 0, 2] + [0] * 9) + (2).to_bytes(2, "little") + (2).to_bytes(2, "little") + bytes([32, 8])
+    tga += bytes([255, 0, 0, 255] * 2 + [0, 0, 255, 255] * 2)
+    (tmp_path / "take.tga").write_bytes(tga)
+    tmp = str(tmp_path)
+    run(r'''
+local rt = require("mwcriminal.redtake")
+local pixels, made = nil, 0
+niPixelData = { new = function(w, h)
+  made = made + 1
+  return { w = w, h = h, setPixelsByte = function(_, d) pixels = d end,
+    createSourceTexture = function(self) return { red = true, w = self.w } end }
+end }
+tes3.getFileSource = function(p)
+  if p == "textures\\take.dds" then return "file", [[TMP\take.dds]] end
+  if p == "textures\\inbsa.dds" then return "bsa", "textures\\inbsa.dds" end
+end
+tes3.getArchiveList = function() return { [[TMP\test.bsa]] } end
+local red = { 200 / 255, 60 / 255, 30 / 255 }
+local orig = { fileName = "textures\\take.tga" }
+local img = { contentPath = "Textures\\take.tga", texture = orig }
+local take = { children = { img } }
+local before = #logs
+rt.apply(take, red)
+check(img.texture and img.texture.red and img.texture.w == 4, "the image is swapped for a red copy")
+check(take.color == nil, "the button itself is not tinted when its image is red")
+check(pixels[4] == 0, "a clear pixel stays clear")
+check(pixels[5] == 255 and pixels[6] == 77 and pixels[7] == 38 and pixels[8] == 255,
+  "the brightest pixel is full red: " .. pixels[5] .. "," .. pixels[6] .. "," .. pixels[7])
+check(pixels[33] == 115 and pixels[34] == 34 and pixels[35] == 17, "a black pixel is a darker red, still red")
+check(#logs == before + 1, "one log line on the first build")
+rt.restore(take)
+check(img.texture == orig, "the original texture goes back")
+rt.apply(take, red)
+check(made == 1 and #logs == before + 1, "the red copy is cached, built once, logged once")
+rt.restore(take)
+
+local data = rt.readImage("textures\\inbsa.tga")
+check(data and data:sub(1, 4) == "DDS ", "a texture inside a BSA is read from the archive")
+
+local f = io.open([[TMP\take.tga]], "rb") local tga = f:read("*a") f:close()
+local w, h, px = rt.decode(tga)
+check(w == 2 and h == 2 and px[1] == 255 and px[3] == 0 and px[9] == 0 and px[11] == 255,
+  "a bottom-up TGA is read top row first")
+
+local odd = { contentPath = "Textures\\missing.tga", texture = { fileName = "x" } }
+local oddTake = { children = { odd } }
+rt.apply(oddTake, red)
+check(odd.color == red and oddTake.color == red, "an unreadable image falls back to the tint")
+rt.restore(oddTake)
+check(odd.color[1] == 1 and oddTake.color[1] == 1, "and the tint is taken off for the next book")
+
+-- through the book window: an owned book makes it red, the next one gets its own image back
+tes3ui.getPalette = function() return red end
+local who = npc("owner2")
+local book = item(tes3.objectType.book, { owner = who.object, bookType = 0, text = "Words" })
+local own = { contentPath = "Textures\\take.tga", texture = orig }
+local button = { children = { own } }
+local menu = { findChild = function(_, id) return id == "MenuBook_button_take" and button or nil end,
+  updateLayout = function() end }
+check(activate(book) == nil, "owned book opens standing")
+handlers.uiActivatedMenuBook({ element = menu })
+check(own.texture.red, "the owned book's Take is red")
+local free = item(tes3.objectType.book, { bookType = 0, text = "Words" })
+activate(free)
+handlers.uiActivatedMenuBook({ element = menu })
+check(own.texture == orig, "a book that isn't owned shows its own Take")
+'''.replace("TMP", tmp))
+
 def test_blacklist_and_master_switch():
     run(r'''
 local who = npc("owner")

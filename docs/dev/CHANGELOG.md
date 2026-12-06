@@ -73,6 +73,12 @@ this rule were tested after release and are marked post-release.
   pelvis. A chair's model top is its back, so the Seyda Neen census office writer, placed squarely on his chair, was
   moved and turned to face the other way. A posed sitter that does need a seat keeps its own facing. Someone on a
   seat is left exactly as they are (position, facing, animation); a facing an older version saved is not undone.
+- mwcriminal: the Take button of someone else's book or note reads red whatever image it uses (the vanilla outlined
+  "Take", Kezyma's UI Remastered hand, another mod's). Tinting can't brighten a dark image, so the image's own file
+  (loose or in a BSA; DDS DXT1/3/5 or uncompressed, TGA) is read once, its shape and alpha kept, and redrawn in the
+  palette's negative colour with the brightest pixel full red. The copy is cached per file and only swapped in while
+  the book is owned and the player is standing; the next book gets its own image back. An image it can't read keeps
+  the plain tint. One MWSE.log line on the first build.
 
 ## [0.97.1-beta] - 2026-12-05
 
