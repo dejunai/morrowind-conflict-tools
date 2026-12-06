@@ -280,13 +280,23 @@ mabrCategory:createYesNoButton({
 local questTidyCategory = quests:createCategory("Quest Tidy (all quest plugins)")
 
 questTidyCategory:createYesNoButton({
-    label = "Hide Finished Quests' Topics, Close Quests No One Can Finish",
+    label = "Hide Finished Quests' Topics",
     description = "A topic that only one quest teaches and talks about stops being offered once that quest is "
-        .. "finished. A started quest that only named people can finish is closed when all of them are dead, "
-        .. "or have been taken out of the world for three game days (another plugin removed them); it opens "
-        .. "again if one of them comes back. Both lists come from MWSE\\config\\mwpluginpatches_quests.json, "
-        .. "which mwdialog_check --fix writes from your load order. No plugin is edited. Needs a restart.",
+        .. "finished. The list comes from MWSE\\config\\mwpluginpatches_quests.json, which mwdialog_check --fix "
+        .. "writes from your load order. No plugin is edited. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "questTidyEnabled", table = config }),
+})
+
+questTidyCategory:createYesNoButton({
+    label = "Hide Quests Whose People Are Gone From the Quest Lists",
+    description = "A started quest that only named people can finish (the person who gave it, usually) is left "
+        .. "off the journal's Active and All quest lists while all of them are dead, deleted, or disabled by "
+        .. "another plugin (Note to Hrisskar while Hrisskar is gone, for example). It is listed again the moment "
+        .. "one of them is back. The quest itself and the journal pages are not changed. A person only counts as "
+        .. "disabled when a script in your load order disables them for good, or this save has already seen "
+        .. "them; someone a quest switches on later does not hide their quest. Works with abot's Smart Journal "
+        .. "and Better Questlist. Takes effect the next time the journal opens or a quest list is picked.",
+    variable = mwse.mcm.createTableVariable({ id = "questListHideEnabled", table = config }),
 })
 
 local typoCategory = quests:createCategory("Typo Fixes (all plugins)")
@@ -354,6 +364,19 @@ newPatches:createYesNoButton({
         .. "Neither mod's files are edited. Off unless both Abot's Water Life and More QuickLoot are installed. "
         .. "Can be changed without a restart.",
     variable = mwse.mcm.createTableVariable({ id = "abotFishQuickLootEnabled", table = config }),
+})
+
+newPatches:createYesNoButton({
+    label = string.format("Friends & Frens: every cliff racer counts for Jiub%s",
+        getStatusText(config.isFriendsAndFrensActive())),
+    description = "Jiub's quest waits until twenty cliff racers are dead, but the game only counts the plain "
+        .. "\"cliff racer\" id. With this on, while his quest is not finished, a cliff racer you or Jiub kill that is "
+        .. "another kind (diseased, blighted, or added by a mod: any creature that uses the cliff racer model or has "
+        .. "cliff racer in its id or name) is added to the count his own dialogue reads, so the twenty are reached "
+        .. "the way they are without this patch. The plain cliff racer is not counted twice. Kills from before are "
+        .. "added once per save. Friends & Frens' files are not edited. Off unless Friends & Frens is installed. "
+        .. "Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "jiubCliffRacersEnabled", table = config }),
 })
 
 newPatches:createYesNoButton({

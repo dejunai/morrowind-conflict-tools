@@ -332,8 +332,9 @@ local function getDynamicDefaults()
         pAndSFixesEnabled = ps,
         psGuardFixEnabled = ps,
 
-        -- Quest tidy: quest topics hidden after their quest, quests closed when no one can finish them
+        -- Quest tidy: quest topics hidden after their quest; quests off the journal's quest lists while no one can finish them
         questTidyEnabled = true,
+        questListHideEnabled = true,
         fakeGoldCoinEnabled = true,
         textFixesEnabled = true,
 
@@ -469,6 +470,8 @@ local function getDynamicDefaults()
         shipyardsTombDoorEnabled = true,
         -- Friends & Frens: a journal note on how Jiub's quest moves on, once he has joined
         jiubJoinedNoteEnabled = fnf,
+        -- Friends & Frens: every kind of cliff racer (other mods', diseased, blighted) counts toward Jiub's twenty
+        jiubCliffRacersEnabled = fnf,
         -- UI Expansion: stat tooltips list damage no active spell accounts for
         uiExpansionStatDamageEnabled = config.isUIExpansionActive(),
 

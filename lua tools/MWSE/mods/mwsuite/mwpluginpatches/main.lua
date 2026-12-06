@@ -64,6 +64,7 @@ local readBooksTake = require("mwpluginpatches.patches.readBooksTake")
 local stAlchemyMossWebs = require("mwpluginpatches.patches.stAlchemyMossWebs")
 local cleanTalesDazagh = require("mwpluginpatches.patches.cleanTalesDazagh")
 local abotFishQuickLoot = require("mwpluginpatches.patches.abotFishQuickLoot")
+local jiubCliffRacers = require("mwpluginpatches.patches.jiubCliffRacers")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -140,8 +141,8 @@ local function onInitialized()
     -- conflict-tools --scriptfix, which rewrites every GetSoundPlaying-guarded loop at its root.
 
     -- 10. Quest tidy (every quest plugin, from mwdialog_check's quest data)
-    if config.questTidyEnabled then
-        questTidy.init()
+    if config.questTidyEnabled or config.questListHideEnabled then
+        questTidy.init(config)
     end
 
     -- 11. Trainer Log: Auto-Unlock Training Topics
@@ -260,6 +261,9 @@ local function onInitialized()
     end
     if abotFishQuickLoot.init() then
         logInfo("[mwpluginpatches] More QuickLoot stays off dead Abot's Water Life fish, so a normal activation takes the fish.")
+    end
+    if jiubCliffRacers.init() then
+        logInfo("[mwpluginpatches] Friends & Frens: every kind of cliff racer counts toward Jiub's twenty.")
     end
     if jiubJoinedNote.init() then
         logInfo("[mwpluginpatches] Friends & Frens: a journal note on Jiub's cliff racer hunt once he joins.")
