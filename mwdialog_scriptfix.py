@@ -1,6 +1,8 @@
 """mwdialog_scriptfix.py - --scriptfix (was --soundfix, still accepted): scripts rewritten and recompiled with
 MWRecompile into 'mwdialog_check - MWScriptFix.esp' (was MWSoundFix.esp; the old file is removed on the next build).
-Two rules: sound loops (below), and AddItem/RemoveItem lines that name the script's own object (self_target).
+Three rules: sound loops (below); AddItem/RemoveItem lines that name the script's own object (self_target); and a
+conditional chain that opens with elseif, which becomes if (elseif_open). The Construction Set and MWRecompile
+compile an unmatched elseif as a statement that still uses the elseif opcode, so the first branch never runs.
 The MWSF_Epoch global and the mwsf* locals keep their names: saved games hold their values.
 
 Scripts that only start a sound while GetSoundPlaying says it isn't playing restart it every frame wherever the
@@ -373,6 +375,48 @@ def self_target(text, own):
     return nl.join(out), n
 
 
+ELSEIF_RE = re.compile(r"^(\s*)elseif\b", re.I)
+
+
+def _kw(code):
+    """The leading keyword of a script line (letters only: 'elseif(' and 'ElseIf' are 'elseif'), or ''."""
+    w = (code or "").strip().split(None, 1)
+    return re.match(r"[a-z]*", w[0].lower()).group(0) if w else ""
+
+
+def elseif_open(text):
+    """(new text, count): each 'elseif' that opens a conditional chain (no 'if' still open at that nesting
+    level) becomes 'if'. A chain that is never closed is left as it is. Indent, the rest of the line and the
+    line ending are kept."""
+    nl = "\r\n" if "\r\n" in text else "\n"
+    lines = text.split(nl)
+    out, n, stack, opened = [], 0, [], set()
+    for ln in lines:
+        kw = _kw(split_comment(ln)[0])
+        if kw == "if":
+            stack.append("if")
+        elif kw == "while":
+            stack.append("while")
+        elif kw == "elseif":
+            if not stack or stack[-1] != "if":
+                out.append(ELSEIF_RE.sub(r"\1if", ln, count=1))
+                n += 1
+                opened.add(len(stack))
+                stack.append("if")
+                continue
+        elif kw == "endif":
+            if stack and stack[-1] == "if":
+                opened.discard(len(stack) - 1)
+                stack.pop()
+        elif kw == "endwhile":
+            if stack and stack[-1] == "while":
+                stack.pop()
+        out.append(ln)
+    if opened:
+        return text, 0
+    return nl.join(out), n
+
+
 def script_owners(plugins):
     """{script id lower: {object ids lower}}: each object's last SCRI in load order, our patch left out. A script
     any script or dialogue result starts with StartScript is left out: it may run with no reference, or on
@@ -554,7 +598,7 @@ def build(args, plugins, bsas, exe):
     lengths = SoundLengths(data_dir, plugins, bsas)
     scripts = winning_scripts(plugins)
     owners = script_owners(plugins)
-    plans, skipped, selfref = {}, {}, {}
+    plans, skipped, selfref, elseif_fixed = {}, {}, {}, {}
     for sid, (owner, raw, text) in scripts.items():
         low = text.lower()
         new, groups = text, []
@@ -571,7 +615,10 @@ def build(args, plugins, bsas, exe):
             new, n = self_target(new, next(iter(own)))
             if n:
                 selfref[sid] = n
-        if groups or selfref.get(sid):
+        new, n_el = elseif_open(new)
+        if n_el:
+            elseif_fixed[sid] = n_el
+        if groups or selfref.get(sid) or elseif_fixed.get(sid):
             plans[sid] = (owner, raw, new, groups)
     if not plans:
         return [], [], {}, skipped
@@ -606,7 +653,8 @@ def build(args, plugins, bsas, exe):
                 skipped[sid] = (owner, f"the rewritten script didn't compile ({status}): {msg}".strip())
                 continue
             records.append(compiled[sid])
-            patched[sid] = {"owner": owner, "groups": groups, "selfTarget": selfref.get(sid, 0)}
+            patched[sid] = {"owner": owner, "groups": groups, "selfTarget": selfref.get(sid, 0),
+                            "elseifOpen": elseif_fixed.get(sid, 0)}
     return records, masters, patched, skipped
 
 
@@ -621,6 +669,8 @@ def write_report(game_dir, patched, skipped, mode, dry_run):
                          for g in info["groups"])
         if info.get("selfTarget"):
             what = "; ".join(filter(None, [what, f"{info['selfTarget']} AddItem/RemoveItem on its own object made implicit"]))
+        if info.get("elseifOpen"):
+            what = "; ".join(filter(None, [what, f"{info['elseifOpen']} 'elseif' opening a chain made 'if'"]))
         lines.append(f"  {info['owner']}\t{sid}\t{what}")
     lines += ["", "LEFT AS THEY ARE (class X)"]
     for sid, (owner, why) in sorted(skipped.items(), key=lambda kv: (kv[1][0].lower(), kv[0])):
@@ -698,7 +748,7 @@ def run_scriptfix(args, plugins, bsas, standalone=True):
         print(f"  {gone}: removed (renamed to {SCRIPTFIX_NAME if gone == OLD_NAME else DATA_JSON})")
     import mwdialog_backup as MB
     st = os.stat(path) if os.path.exists(path) else None
-    desc = f"MWScriptFix: {len(patched)} scripts rewritten (sound loops, own-object targets); generated, do not edit"
+    desc = f"MWScriptFix: {len(patched)} scripts rewritten (sound loops, own-object targets, open elseif); generated, do not edit"
     payload = plugin_bytes(masters, records, desc)
     if st is None or read_plugin_bytes(path) != payload:
         if st:
@@ -718,7 +768,9 @@ def run_scriptfix(args, plugins, bsas, standalone=True):
                               "repairs": [("loop: " if g["kind"] == "loop" else "one-shot: ") + ", ".join(g["sounds"])
                                           + (f" (on {g['ref']})" if g["ref"] else "") for g in i["groups"]]
                               + ([f"AddItem/RemoveItem on its own object made implicit ({i['selfTarget']})"]
-                                 if i.get("selfTarget") else [])}
+                                 if i.get("selfTarget") else [])
+                              + ([f"'elseif' opening a chain made 'if' ({i['elseifOpen']})"]
+                                 if i.get("elseifOpen") else [])}
                         for sid, i in sorted(patched.items())},       # repairs: shown in its MCM page
             # left as they are, with the reason: mwsoundguard quotes it when one of them runs away, so a log line
             # says why the recompile didn't take it (and a stale patch shows as "built by older code")

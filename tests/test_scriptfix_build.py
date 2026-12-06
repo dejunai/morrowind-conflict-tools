@@ -26,6 +26,9 @@ SHARED = 'Begin SharedScript\r\n"Box_A"->AddItem "bread" 1\r\nEnd\r\n'
 STARTED = 'Begin StartedScript\r\n"Box_C"->AddItem "bread" 1\r\nEnd\r\n'
 STARTER = 'Begin StarterScript\r\nStartScript StartedScript\r\nEnd\r\n'
 STALE = 'Begin StaleScript\r\nif ( GetSoundPlaying "Hum" == 0 )\r\n\tPlayLoopSound3DVP "Hum" 0.5, 1.0\r\nendif\r\nEnd\r\n'
+# a chain that opens with elseif: compiled as-is (opcode 0x08), then elseif_open turns the first into if
+OPEN = 'Begin OpenScript\r\nshort done\r\nelseif ( done == 0 )\r\n\tset done to 1\r\nelseif ( done == 1 )\r\n\tset done to 2\r\nendif\r\nEnd\r\n'
+OKIF = 'Begin OkIfScript\r\nshort done\r\nif ( done == 0 )\r\n\tset done to 1\r\nelseif ( done == 1 )\r\n\tset done to 2\r\nendif\r\nEnd\r\n'
 
 
 def scpt(name, text):
@@ -51,6 +54,7 @@ def game(tmp_path):
     src = data / "src.esm"
     plugin(src, [], [soun("Hum", "fx\\hum.wav"), soun("Bell", "fx\\bell.wav"),
                      scpt("LoopScript", LOOP), scpt("ShotScript", SHOT), scpt("StaleScript", STALE),
+                     scpt("OpenScript", OPEN), scpt("OkIfScript", OKIF),
                      rec("MISC", sub("NAME", z("bread")) + sub("MODL", z("b.nif"))),
                      scpt("CrateScript", CRATE), scpt("SharedScript", SHARED), cont("NV_Crate", "CrateScript"),
                      cont("Box_A", "SharedScript"), cont("Box_B", "SharedScript"),
@@ -103,7 +107,9 @@ def test_patch_built_gated_slotted_and_undone(game):
     assert not (data / SF.OLD_NAME).exists() and not (data / "MWSE" / "config" / SF.OLD_DATA).exists()
     patch = game / "Data Files" / SF.SCRIPTFIX_NAME
     got = scripts_in(patch)
-    assert set(got) == {"loopscript", "shotscript", "cratescript"}        # StaleScript failed the gate
+    assert set(got) == {"loopscript", "shotscript", "cratescript", "openscript"}  # StaleScript failed the gate; OkIfScript needs no change
+    assert got["openscript"].split("\r\n")[2] == "if ( done == 0 )"
+    assert "elseif ( done == 1 )" in got["openscript"]
     assert '\tAddItem "bread" 3 ; restock' in got["cratescript"] and '"NV_Crate"' not in got["cratescript"]
     assert "if ( mwsfOn1 == 0 )" in got["loopscript"]
     assert "set mwsfT1 to ( 2.0000 - GetSecondsPassed )" in got["shotscript"]
@@ -115,6 +121,7 @@ def test_patch_built_gated_slotted_and_undone(game):
     assert data["scripts"]["loopscript"]["repairs"] == ["loop: hum"]               # shown in its MCM page
     assert data["scripts"]["shotscript"]["repairs"] == ["one-shot: bell"]
     assert data["scripts"]["cratescript"]["repairs"] == ["AddItem/RemoveItem on its own object made implicit (1)"]
+    assert data["scripts"]["openscript"]["repairs"] == ["'elseif' opening a chain made 'if' (1)"]
     # a second build reads the originals, not its own patch, and gives the same scripts
     assert SF.run_scriptfix(args_for(game), plugins_of(game) + [(SF.SCRIPTFIX_NAME, str(patch))], []) == 0
     assert scripts_in(patch) == got

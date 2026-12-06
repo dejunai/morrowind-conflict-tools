@@ -22,6 +22,23 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.97.1-beta)
 
 ### Added
+- `--scriptfix` (and `--fix`) rewrites a conditional chain that opens with `elseif` (no `if` still open at that
+  nesting level) into `if`, then recompiles it into `mwdialog_check - MWScriptFix.esp` (`elseif_open`). The Construction
+  Set and MWRecompile compile an unmatched `elseif` as a statement that still uses the elseif opcode, so the first
+  branch never runs. Nothing is a list of script ids. The existing fidelity gate still applies: the unchanged source
+  must recompile to the bytecode it ships with (MWRecompile reports "unchanged", warnings allowed); only then is the
+  rewritten source compiled. A chain that is never closed is left as it is. Steam load order (read-only check of
+  winning script sources): 18 of 15467 scripts open a chain with `elseif`. 16 would be patched (source recompiled
+  unchanged, then the rewrite compiled): `ArranVoScript` (`MCA_voiceovers.ESP`), `HentusTravel` (`Morrowind.esm`),
+  `werewolf_connor` and `Werewolfwilderness` (`Bloodmoon.esm`), `VD_SoldBard_script` and `VD_TappiusBard_script`
+  (`Bards of Bardenfell.esp`), `_df_EborDwrecolourhelm` (`DA_Sobitur_Facility_Clean.ESP`), `_DA_doorjourn_01`
+  (`DA_Sobitur_Quest_Part_1 Clean.esp`), `cattleScript` (`Join All Vampire Clans.esp`), `KS_Jul_BMHuntscript`
+  (`KS_Julan_Ashlander Companion_3.0_beta.esp`), `ek_rm_ent_comedian_sc` (`OAAB Odai Plateau.esp`, 6 chains),
+  `MwG_PiP_07Trader` (`Pilgrims in Peril.esp`), `ABM_TargetCellTemple1` and `ABM_TargetMessTemple1`
+  (`Privileges&Services 1.1.esp`), `LLCS_bard_lute` (`Tel_Aruhn_Chronicles.ESP`), `Thaum_II_VonoraDeathCheck`
+  (`The Imperial Indoril.esp`, 6 chains). Two were left as they are: `aa_partnerStealth` (`Friends & Frens - base.esm`;
+  its source does not recompile to the shipped bytecode) and `BKU_CompleteVolsTR` (`UL_3.5_TR_26.08_Add-on.esp`;
+  compile error). Not yet checked in game.
 - mwpluginpatches `alchemyChanceRefresh` (New Patches, off unless Visible Alchemy Success Chance is installed): the success chance shown in the Alchemy menu is refreshed when Alchemy, Intelligence or Luck changes while the menu is open. Visible Alchemy Success Chance writes the label only when the menu is first created (`"Chance   " .. math.round(alchemy.current + intelligence.current/10 + luck.current/10, 2)`), so a skill-up, a brewed potion, or a fortify, drain or absorb effect on those stats left the old figure. `refreshAlchemyChance()` finds the existing label whose text starts with `Chance`, writes the same formula and spacing, and updates the layout; it never creates a second label. Events: `uiActivated` MenuAlchemy at priority -10, `skillRaised` (alchemy), `potionBrewed`, `magicEffectAdded`/`magicEffectRemoved` (fortify, drain or absorb of alchemy, intelligence or luck on the player), and `equipped`/`unequipped` for the player. Nothing per frame, and nothing when the menu is closed or the label is missing. Visible Alchemy Success Chance's files are not edited.
 - `--fix` and the Multipatch give Abot's Water Life fishing rod (`ab01wlFishingRod`) in place of the plain fishing
   poles, only when the rod's WEAP record is in the load order (Water Life fishing only works with that id). The poles
@@ -35,6 +52,28 @@ this rule were tested after release and are marked post-release.
   (`AF_galyn_fishing_pole`, `TR_m4_q_grumpole`, `PC_m1_Anv_WorkOrc_Pole`, `AM_FishingPole`) and the skipped plugins;
   `--no-pole-swap` turns it off. Steam load order (read-only check): 155 NPCs, 7 containers, 1 leveled list and 512
   placed poles; 14 NPCs and 47 placed poles from Cyr_Main left. Not yet checked in game.
+- The Multipatch carries a voice add-on's lines to the responses that lost them, and `--fix` (Cell Fixes) deletes
+  a companion standing beside a later mod's copy of it (`mwdialog_voicecarry.py`). Friends & Frens copies Morrowind
+  Comes Alive's companions under new ids (`aa_comp_arran` for `_MCA_companion_arran`) and re-saves some of their
+  responses under the same ids, so `MCA_voiceovers.ESP` (whose voiced responses run `set MCA_VoState to <n>` and
+  `StartScript ArranVoScript`) never played. Nothing is a list of mods or ids: a voice script is one that only plays
+  and stops sounds, sets numbers and stops itself, and a voice line is a `StartScript` of one or a `set` of a global it
+  reads. (a) A voiced response a later plugin re-saved without the lines (its speaker the original or a copy, its
+  text at least 0.80 alike) is written with the winner's speaker, text, conditions, result and place in the topic,
+  and the voice lines put in front of the result. (b) A copy's own response in the same topic with the voiced text
+  (the same once case, spacing and punctuation are set aside, else one clear best match at 0.90 or more) gets them
+  too. A copy is an NPC with the same name, race (by the race's name) and sex as the original, made by a later
+  plugin; no text is changed. In Cell Fixes, the original is deleted where it and its copy each stand once in the
+  same cell, the copy was made and placed by a plugin not built on the original's, and the copy took over at least one
+  of the original's responses (same response id); originals a start script names are left. Each deletion goes through
+  the fix review and is listed in `mwdialog_copies_removed.txt`. `companion_copies.txt` (beside
+  `mwdialog_load_order.txt`) takes `keep = <npc id>` and `no-voice = <npc id or plugin>`; `--no-voice-carry` and
+  `--no-copy-dedupe` turn the two off. Steam load order (read-only check): (a) 17 responses (Friends & Frens' 15 for
+  Arran, Erik and Pharakhor, and 2 Dagoth Ur greetings `WanderingIdiot.esp` re-saved without DN-GDR's voice lines),
+  (b) 3 (Erik's Background, near matches: Friends & Frens shortened the text), 10 voiced responses with no
+  counterpart left as they are (MCA's `travel together`, `Orders` and some of Arran's and Pharakhor's lines, which
+  Friends & Frens replaced with its own; Erik's `zombie` line, rewritten); 3 originals deleted (MCA's Arran in Bal
+  Fell, Erik in Samarys Ancestral Tomb, Zharna in Tel Branora, Tower Dungeon). Not yet checked in game.
 - mwpluginpatches `jiubCliffRacers` (New Patches, on with Friends & Frens): Jiub's quest (`aa_FF_jiub`, stage 1 to 10) is moved on by his own dialogue, which reads `GetDeadCount "cliff racer"` into the global `aacliffkilled` and answers the "cliff racer" topic at 20 or more; that count is the player's kill count of the one id `cliff racer`, so racers from other mods and the diseased and blighted ones never counted. While the quest is below 10, a racer the player or Jiub kills that is not the plain `cliff racer` adds one to that kill count (`tes3.incrementKillCount`), so the quest advances as it does without the patch; the plain id is left to the game, so nothing counts twice. After each racer death `aacliffkilled` is set from the same count, so the 20th kill answers the first time he is asked. A racer is any creature whose model is `r\CliffRacer.nif` (any case, slash or folder) or whose id or name has `cliff racer` or `cliffracer` in it; Dak (`aa_cm_cliff_racer`) and the quest's own racer (`aa_ff_jiub_cliffracer`) never count. Kills made before, of the matched kinds, are added once per save. Event driven (death, loaded), no logging while playing, no quest or journal text changed, Friends & Frens' files not edited. Matched in the Steam load order (winning records: 17 racer ids counted, the plain id left to the game, 2 ids never counted): TR, Creatures and Critters (`aa_racer1`-`5`), AFFresh, Forgotten Ways, Pilgrims in Peril, Cutting Room Floor TR, DN-GDR, the Multipatch's diseased and blighted; no Abot creature is a racer. Not yet checked in game.
 - mwpluginpatches `stuckCreatureGuard` (New Patches, on by default, MCM toggle, no restart needed): a creature that drifted into the ceiling at runtime (a Bitter and Blighted kwama forager in Abaesen-Pulu Egg Mine, which Jiub kept trying to kill) is caught by two rays from its origin: flagged when a ceiling is within 60 units above (0.8 of its height for a creature shorter than 75) or no floor is within 100 below. First flag: moved to the nearest path grid point of its cell that passes the same two rays (within 4096 units, the 8 nearest tried). Second flag (kept in the creature's own data): disabled, never deleted. Checked on `mobileActivated`, on `cellChanged` (every creature of the loaded cells, 6 a tick) and by a 1 second sweep that runs only while a creature is in combat (`combatStarted` / `combatStopped`); no timer runs otherwise and nothing runs every frame. Skipped: dead or disabled creatures, fliers, swimmers, creatures in water, levitating, falling or jumping, companions (follow or escort package), essential creatures (never disabled, logged once), and a creature whose plugin placement is itself flagged (a ceiling dweller). A handled creature is not checked again for 3 seconds. One `mwsuite.log` line per move or disable. No mod's files are edited. Not yet tried in game.
 - mwpluginpatches `abotFishQuickLoot` (New Patches, off unless Abot's Water Life and More QuickLoot are installed): a dead fish no longer opens More QuickLoot's (empty) menu, so a normal activation reaches Abot's script, which gives the fish ingredient. A dead creature is matched by its script (`ab01wlcrFishFreshScript`, `ab01wlcrFishSaltScript` or `ab01wlcrSlaughterFishScript`, which also covers Abot's slaughterfish), through a higher-priority handler on More QuickLoot's `herbert:MQL.pick_container` event that sets block and claim. Live creatures and other corpses are unaffected. Event driven only. Neither mod's files are edited.
