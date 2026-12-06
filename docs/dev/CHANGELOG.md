@@ -68,6 +68,8 @@ this rule were tested after release and are marked post-release.
   cell change.
 - mwpluginpatches `plantLights`: in a quiet cell, each plant's own light is 50% larger (three-quarters of the group
   light's reach, floor 72; was half, floor 48). Busy cells still use the dimmed group lights, unchanged.
+- mwpluginpatches `plantLights`: in a quiet cell, each plant's own light is 10% smaller than the 50% increase
+  (0.675 of the group light's reach, floor 65; was 0.75, floor 72). Busy cells still use the dimmed group lights, unchanged.
 - mwpluginpatches `textFixes`: typo fixes for a journal quest also reach the journal book. The journal shows the text
   the game stored when the entry was added, which never passes through `infoGetText`, so the fix is applied to the
   page text as it is shown (registered after MenuJournal's update, so Smart Journal's own handler still runs). Only the

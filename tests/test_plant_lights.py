@@ -107,7 +107,7 @@ world = { cave }
 handlers.loaded()
 assert(glow.light.dimmer == 0, "the designers' light is off")
 assert(m1.own and m2.own and m3.own and not berry.own, "each glowing plant has its own light")
-assert(m1.own.diffuse == "green" and m1.own.radius == 96 and m1.own.dimmer == 1, "its colour, three-quarters of its reach")
+assert(m1.own.diffuse == "green" and math.abs(m1.own.radius - 86.4) < 1e-6 and m1.own.dimmer == 1, "its colour, 0.675 of its reach")
 handlers.activate({ target = m1 }) m1.data.GH = 1
 nextFrame()
 assert(not m1.own and m2.own, "picked: that plant's light is out, the others stay")
