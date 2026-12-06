@@ -344,6 +344,17 @@ commandHandOffCategory:createOnOffButton({
 -- New Patches: a new patch starts here, on the first page, until it is tested in game; then it moves to its page
 local newPatches = page:createCategory("New Patches")
 
+newPatches:createOnOffButton({
+    label = "Tooltip when unlocking a lock is not a crime",
+    description = "On a locked door or container that you may freely unlock (it has no owner, you own it, or "
+        .. "you have access through a faction rank or a house-purchase global), the tooltip adds the line "
+        .. "\"Not owned: no crime to unlock\" or \"No crime to unlock\". Owned locks you may not open are "
+        .. "left alone. A trapped but unlocked object is left alone. A door is also left alone if the door "
+        .. "on the other side belongs to someone you do not have access to. No other mod's files are edited. "
+        .. "Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "unlockNoCrimeTooltipEnabled", table = config }),
+})
+
 newPatches:createYesNoButton({
     label = "Read books go straight to the inventory",
     description = "Activating a book you have read (on Book Worm's \"(Read)\" list, or a skill book abot's Tooltip marked "

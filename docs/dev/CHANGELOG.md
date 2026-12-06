@@ -22,6 +22,10 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.97.1-beta)
 
 ### Added
+- mwpluginpatches `unlockNoCrime`: a locked door or container the player may freely unlock (no owner, owned by the player,
+  or access through a faction rank or a house-purchase global) gets a tooltip line, "Not owned: no crime to unlock" or
+  "No crime to unlock". Owned locks are left alone. A trapped but unlocked object is left alone. A door is also left
+  alone if the door on the other side belongs to someone the player does not have access to. No other mod's files are edited.
 - mwpluginpatches `stAlchemyMossWebs` (New Patches, off unless ST Alchemy's Dynamic Object Replacer table and Dynamic Object Replacer itself are installed): hanging moss (`flora_bc_moss_01` to `flora_bc_moss_21`) and spider webs (`furn_web00`, `furn_web10`) always become ST Alchemy ingredient containers. Kelp, coal piles and burnt ashtrees keep the pack's usual chance. Moss and webs already walked past and left as statics are rolled again. Neither mod's files are edited.
 - `--fix` (Cell Fixes) closes terrain seams: where neighbouring exterior cells' land doesn't meet, the cell from
   the later-loading plugin is reshaped to meet the other, or gets back an earlier plugin's land that meets every
