@@ -9,7 +9,6 @@ local config = require("mwcriminal.config")
 local core = require("mwcriminal.core")
 local interop = require("mwcriminal.interop")
 local inspectorUI = require("mwcriminal.inspectorUI")
-local redTake = require("mwcriminal.redtake")
 
 local NAME = "mwcriminal"
 local function save() mwse.saveConfig(NAME, config) end
@@ -323,16 +322,14 @@ local function onActivate(e)
 end
 
 local function onBookMenu(e)
-    local owned = ownedBookOpen
+    if not ownedBookOpen then return end
     ownedBookOpen = false
     local take = e.element:findChild("MenuBook_button_take") or e.element:findChild("MenuBook_PickupButton")
         or e.element:findChild("MenuScroll_Pickup")
     if not take then return end
-    redTake.restore(take)                       -- a window kept from an owned book shows the next one as it is
-    if owned then
-        e.element:updateLayout()                -- the button's images get their scene nodes
-        redTake.apply(take, tes3ui.getPalette("negative_color"))
-    end
+    local red = tes3ui.getPalette("negative_color")
+    take.color = red
+    for _, child in ipairs(take.children) do child.color = red end
     e.element:updateLayout()
 end
 
