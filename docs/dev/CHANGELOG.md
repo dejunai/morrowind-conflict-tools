@@ -194,6 +194,13 @@ this rule were tested after release and are marked post-release.
 - mwcompanions: dropped Companion Share equipped-item frames and the MCM option "Show what companions wear in their inventory" (share.lua, the gold copies under `lua tools/Textures/mwsuite`, and the shareEquipped setting). The frames stayed grey; the gold-frame work is given up.
 
 ### Fixed
+- mwpluginpatches `readBooksTake`: notes and letters are marked read even if the scroll window opens before
+  `bookGetText`. Book Worm only watches `MenuBook`, so the hook adds a scroll to its list when `MenuScroll`
+  opens, using the book stored from `bookGetText`. When the menu activated first, that book was still empty
+  and the note was missed (vanilla scroll `bk_a1_1_elone_to_Balmora`, Elone's Directions to Balmora: the
+  window opened, Morrowind Achievements counted the read, and Book Worm's "(Read)" tag never appeared).
+  The note is now recorded when either event arrives, as long as the scroll window is open; plain paper
+  and magic scrolls stay off the list. Tests: `tests/test_read_books_take.py`.
 - mwpluginpatches `textFixes`: typo fixes for a journal quest now also reach abot's Smart Journal All Quests hover.
   The hover (`getHint`) reads `info.text` and caches the built string in `qd.hint`, so a typo could stick after the
   first look (AFFresh: "his fried" stayed in the tooltip). When there are journal typo fixes, quest-list rows are

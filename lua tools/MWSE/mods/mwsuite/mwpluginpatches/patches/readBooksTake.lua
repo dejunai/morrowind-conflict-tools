@@ -49,18 +49,34 @@ function this.onActivate(e)
     if interop.takeAsPaper(ref) then return false end           -- not allowed to take it now: it opens as usual
 end
 
-function this.onBookGetText(e)
-    currentBook = e.book
+local function scrollMenuOpen()
+    return tes3ui and tes3ui.findMenu and tes3ui.findMenu("MenuScroll") ~= nil
 end
 
-function this.onScrollMenu()
-    local book = currentBook
+-- Book Worm's own format; either bookGetText or MenuScroll can arrive first
+local function recordScroll(book)
     local list = readList()
     if not (book and list) or book.type ~= tes3.bookType.scroll or book.enchantment then return end
     if plainpaper.isBlankSheet(book) then return end            -- plain paper never joins the list
     if not onList(list, book.id) then
-        table.insert(list, { id = book.id, name = book.name })  -- Book Worm's own format
+        table.insert(list, { id = book.id, name = book.name })
     end
+end
+
+function this.onBookGetText(e)
+    currentBook = e.book
+    -- the scroll window can finish building before bookGetText, leaving currentBook empty in onScrollMenu
+    if scrollMenuOpen() then
+        recordScroll(e.book)
+    end
+end
+
+function this.onScrollMenu()
+    recordScroll(currentBook)
+    if currentBook or not (timer and timer.delayOneFrame) then return end
+    timer.delayOneFrame(function()
+        recordScroll(currentBook)
+    end)
 end
 
 -- drop trailing " (Read)" Book Worm appends; case and extra spaces allowed

@@ -28,7 +28,7 @@ package.loaded["mwcriminal.interop"] = { takeAsPaper = function(ref) if allow th
 lfs = { fileexists = function() return true end }
 mwse = { log = function() end, loadConfig = function() return { prefixReadSkillBook = true } end }
 event = { register = function(name, fn, opts) handlers[name .. (opts and opts.filter or "")] = fn end }
-tes3ui = { registerID = function(id) return id end }
+tes3ui = { registerID = function(id) return id end, findMenu = function() return nil end }
 tes3 = {
     event = { activate = "activate", bookGetText = "bookGetText", uiActivated = "uiActivated" },
     objectType = { book = 1, miscItem = 2 }, bookType = { book = 0, scroll = 1 },
@@ -82,6 +82,19 @@ handlers.uiActivatedMenuScroll({})
 handlers.bookGetText({ book = { id = "bk_long", name = "Long", type = 0 } })
 handlers.uiActivatedMenuScroll({})
 assert(#list == 2, "magic scrolls and books are not recorded from the scroll window")
+
+-- MenuScroll can activate before bookGetText; currentBook is still empty then
+function tes3ui.findMenu(name) return name == "MenuScroll" and { name = "MenuScroll" } or nil end
+handlers.uiActivatedMenuScroll({})
+assert(#list == 2, "opening the scroll window alone does not record a leftover book")
+local elone = { id = "bk_a1_1_elone_to_Balmora", name = "Elone's Directions to Balmora", type = 1,
+    text = "<DIV ALIGN=\"LEFT\"><FONT COLOR=\"000000\" SIZE=\"3\" FACE=\"Magic Cards\"><BR>\r\nFrom Seyda Neen to Balmora by Road<BR>\r\n" }
+handlers.bookGetText({ book = elone })
+assert(#list == 3 and list[3].id == "bk_a1_1_elone_to_Balmora" and list[3].name == "Elone's Directions to Balmora",
+    "a note is recorded when the scroll menu opens first")
+handlers.uiActivatedMenuScroll({})
+assert(#list == 3, "the same note is not added twice")
+function tes3ui.findMenu() return nil end
 print("ok")
 """).replace("[[PATCH]]", "[[" + PATCH.as_posix() + "]]").replace("[[SUITE]]", "[[" + SUITE.as_posix() + "]]"))
 
