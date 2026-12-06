@@ -13,7 +13,8 @@ pytestmark = pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not a
 
 BOOT = r"""
 handlers, saved, hlOn = {}, nil, false
-package.loaded["suitelog"] = { info = function() end }
+logCount = 0
+package.loaded["suitelog"] = { info = function() logCount = logCount + 1 end }
 package.loaded["mwpluginpatches.config"] = { enabled = true, plantLightsEnabled = true,
   isGraphicHerbalismActive = function() return true end }
 event = { register = function(n, f) handlers[n] = f end }
@@ -122,5 +123,15 @@ def test_a_bc_mushroom_light_a_lighting_mod_widened_still_counts():
     run(r"""
 assert(patch.isClusterLight({ object = { objectType = LIGHT, radius = 300, mesh = "" } }))
 assert(not patch.isClusterLight({ object = { objectType = LIGHT, radius = 512, mesh = "" } }))
+print("ok")
+""")
+
+
+def test_the_pairing_line_is_logged_once_a_session_not_on_every_cell_change():
+    run(r"""
+assert(patch.init())
+handlers.loaded()
+for _ = 1, 5 do handlers.cellChanged() end
+assert(logCount == 1, "one pairing line, not one per cell change: " .. logCount)
 print("ok")
 """)

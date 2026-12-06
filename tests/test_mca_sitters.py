@@ -416,6 +416,29 @@ assert(lateOne.position.y ~= 0, "mobileActivated schedules the pose check")
 cfg.posedSittersEnabled = false
 assert(patch.fixPosed(posed("am_x", 45, -20, 47, { x = 0, y = 0 })) == "off", "toggle off")
 
+-- 10c. someone placed squarely on a chair is left exactly as placed (Seyda Neen census office, AM_Writer): the
+-- chair's model top is its back, far above the pelvis; its base is at the sitter's origin height
+cfg.posedSittersEnabled = true
+local chair = seat("t_imp_furnr_chair_05", 184, -272, 238, 42, -48, math.pi)       -- base 190, back top 280
+local writer = posed("am_writer", 35, 5, 36, { x = 181, y = -271 })
+writer.position.z, writer.facing = 190, 0
+writer.cell = cell({ chair, writer })
+local before = { writer.position.x, writer.position.y, writer.position.z, writer.facing }
+assert(patch.fixPosed(writer) == "on a seat", "seated on a chair, whatever its back reaches")
+assert(writer.position.x == before[1] and writer.position.y == before[2] and writer.position.z == before[3]
+  and writer.facing == before[4], "left exactly as placed")
+-- a posed sitter that does need a seat keeps its own facing (the chair's is not taken)
+local lost2 = posed("am_lost", 45, -20, 47, { x = 0, y = 0 })
+lost2.facing = 1.0
+local chair2 = seat("furn_de_bench_01", 0, 150, 10, 20, -10, 2.5)
+lost2.cell = cell({ chair2, lost2 })
+assert(patch.fixPosed(lost2) == "latched" and lost2.facing == 1.0, "own facing kept: " .. tostring(lost2.facing))
+assert(logged("keeping its own facing"), "logged as keeping its facing")
+local eater4 = npc("_mca_sitbar_f", { mesh = "AM\\AM_Eater.nif", script = sitterScript, pkg = wander0, x = 0, y = 40, z = 20,
+                   facing = 0.5 })
+eater4.cell = cell({ chair2, eater4 })
+assert(patch.latch(eater4, 0, true) == "latched" and eater4.facing == 2.5, "MCA sitters still face the seat's way")
+
 -- 11. MCA not active: defaults off and init does nothing
 package.loaded["mwpluginpatches.config"] = nil
 package.loaded["mwpluginpatches.patches.mcaSitters"] = nil

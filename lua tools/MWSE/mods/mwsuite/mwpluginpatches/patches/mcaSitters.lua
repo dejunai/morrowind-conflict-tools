@@ -101,6 +101,8 @@ this.POSE_DELAY = 1        -- seconds after load before the pose is read
 this.POSE_MIN, this.POSE_MAX = 20, 65   -- chair-seated pelvis height above the origin
 this.KNEE_LEVEL = 15       -- a knee this close to the pelvis height: thighs level, as on a chair
 this.UNDER_RADIUS = 24     -- a seat whose centre is this close to the pelvis is under it
+this.SEATED_RADIUS = 24    -- a seat this close to the origin, its base at the origin's height, is the one it sits on
+this.SEAT_BASE_TOL = 32    -- how far the seat's base may be from the origin's height (a chair's model reaches far above its seat)
 this.PRIORITY_SAVE = 10000
 this.PRIORITY_RESTORE = -10000
 
@@ -434,7 +436,7 @@ end
 
 -- A sitter with no seat where it stands: onto the nearest free seat on its floor within LATCH_RADIUS,
 -- origin `offset` units in front of it along the seat's facing, at the seat's top (onTop) or floor.
-function this.latch(ref, offset, onTop)
+function this.latch(ref, offset, onTop, keepFacing)
     local cell, pos = ref.cell, ref.position
     if not cell or not pos or type(cell.iterateReferences) ~= "function" then return "no seat" end
     local best, bestD, bestZ
@@ -457,13 +459,15 @@ function this.latch(ref, offset, onTop)
         return "no seat"
     end
     local f = (best.orientation and tonumber(best.orientation.z)) or 0
+    if keepFacing then f = tonumber(ref.facing) or f end          -- the pose is placed along its own facing
     local x, y = best.position.x + offset * math.sin(f), best.position.y + offset * math.cos(f)
     local from = string.format("%.0f,%.0f,%.0f", pos.x, pos.y, pos.z)
     ref.position = tes3vector3.new(x, y, bestZ)
-    ref.facing = f
+    if not keepFacing then ref.facing = f end
     this.claimed[best] = ref
     logInfo("[mwpluginpatches] Sitters: %s had no seat where it was placed (%s); moved onto %s %.0f units "
-        .. "away, facing its way.", tostring(ref.id), from, tostring(best.id), bestD)
+        .. "away, %s.", tostring(ref.id), from, tostring(best.id), bestD,
+        keepFacing and "keeping its own facing" or "facing its way")
     return "latched"
 end
 
@@ -520,19 +524,32 @@ function this.chairPose(ref)
     return fwd, at
 end
 
+-- A seat is under the pelvis when its top is just below it (a stool), or when the pelvis is over it and the
+-- seat's base is at the origin's height (a chair: its model's top is the back, far above where anyone sits).
+-- A seat within SEATED_RADIUS of the origin counts the same, so someone placed squarely on a chair is left alone.
 local function seatUnder(ref, at)
-    local cell = ref.cell
-    if not cell or type(cell.iterateReferences) ~= "function" then return false end
+    local cell, o = ref.cell, ref.position
+    if not cell or not o or type(cell.iterateReferences) ~= "function" then return false end
     local found = false
+    local R, S = this.UNDER_RADIUS, this.SEATED_RADIUS
     pcall(function()
         for seat in cell:iterateReferences({ tes3.objectType.static, tes3.objectType.activator }) do
             if not seat.disabled and not seat.deleted and seat.position and isSeat(seat) then
-                local dx, dy = seat.position.x - at.x, seat.position.y - at.y
-                local top = seatTop(seat)
-                if top and dx * dx + dy * dy <= this.UNDER_RADIUS * this.UNDER_RADIUS
-                    and top <= at.z + 5 and top >= at.z - 40 then
-                    found = true
-                    return
+                local top, base = seatBox(seat)
+                if top then
+                    local dx, dy = seat.position.x - at.x, seat.position.y - at.y
+                    local ox, oy = seat.position.x - o.x, seat.position.y - o.y
+                    local overPelvis = dx * dx + dy * dy <= R * R
+                    local nearOrigin = ox * ox + oy * oy <= S * S
+                    if overPelvis and top <= at.z + 5 and top >= at.z - 40 then
+                        found = true
+                        return
+                    end
+                    if (overPelvis or nearOrigin) and math.abs(base - o.z) <= this.SEAT_BASE_TOL
+                        and at.z >= base and at.z <= top + 5 then
+                        found = true
+                        return
+                    end
                 end
             end
         end
@@ -555,7 +572,7 @@ function this.fixPosed(ref)
     this.poseDone[ref] = true
     this.chairSitters[ref] = true
     if seatUnder(ref, at) then return "on a seat" end
-    return this.latch(ref, -fwd, false)
+    return this.latch(ref, -fwd, false, true)       -- its own facing stays: it was placed that way
 end
 
 -- Once each time a drinker is loaded: the seated drink (Idle8) loops as its

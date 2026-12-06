@@ -155,9 +155,10 @@ local function row(info)
   return r
 end
 local bg = row({ id = "bg1" })                                -- Background: its result runs ClearInfoActor
+local function who(id) return { reference = { baseObject = { id = id } } } end
 local other = row({ id = "o1" })                              -- never asked
 local pane = { children = { bg, other } }
-local menu = { props = { PartHyperText_actor = {} } }
+local menu = { props = { PartHyperText_actor = who("Caius") } }
 function menu:getPropertyObject(k) return self.props[k] end
 function menu:findChild(id)
   if id == "MenuDialog_a_topic" then return bg end
@@ -165,9 +166,10 @@ function menu:findChild(id)
 end
 P.greyClearedRows({ source = menu })
 assert(bg.widget.state == 1, "not greyed before it is heard")
-registered.infoResponse({ info = { id = "o1" }, command = "Journal X 10" })
-registered.infoResponse({ info = { id = "bg1" }, command = "ClearInfoActor ; keeps it out of the journal" })
-assert(tes3.player.data.mwpluginpatches_clearedHeard.bg1 and not tes3.player.data.mwpluginpatches_clearedHeard.o1)
+registered.infoResponse({ info = { id = "o1" }, command = "Journal X 10", reference = who("Caius").reference })
+registered.infoResponse({ info = { id = "bg1" }, command = "ClearInfoActor ; keeps it out of the journal", reference = who("Caius").reference })
+local heard = tes3.player.data.mwpluginpatches_clearedHeardBy
+assert(heard.bg1.caius and not heard.o1, "kept by response and speaker")
 tes3ui = { findMenu = function(id) return id == "MenuDialog" and menu or nil end }
 local preUpdate
 function menu:registerAfter(ev, fn) preUpdate = fn end
@@ -178,6 +180,21 @@ assert(bg.widget.state == 1, "UI Expansion colours first")
 frame[1]()
 assert(bg.widget.state == 2 and bg.left == 1, "heard Background greys a frame later")
 assert(other.widget.state == 1, "a topic whose response keeps its heard mark is left to UI Expansion")
+-- the same response on an NPC it was never heard from stays amber, and greys once heard from that one
+bg.widget.state, bg.left = 1, 0
+menu.props.PartHyperText_actor = who("Fargoth")
+P.greyClearedRows({ source = menu })
+assert(bg.widget.state == 1 and bg.left == 0, "Background not heard from Fargoth stays amber")
+registered.infoResponse({ info = { id = "bg1" }, command = "clearinfoactor", reference = who("Fargoth").reference })
+P.greyClearedRows({ source = menu })
+assert(bg.widget.state == 2, "greyed once heard from him")
+bg.widget.state = 1
+menu.props.PartHyperText_actor = who("CAIUS")
+P.greyClearedRows({ source = menu })
+assert(bg.widget.state == 2, "speaker ids compare without case")
+tes3ui.getServiceActor = function() return { reference = who("Sellus").reference } end
+registered.infoResponse({ info = { id = "bg1" }, command = "ClearInfoActor" })
+assert(heard.bg1.sellus, "the service actor stands in when the event has no reference")
 print("OK")
 """
 

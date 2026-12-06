@@ -5,7 +5,6 @@ which cuirass of several it chose. An armor tooltip there gives the rating from 
 Pickpocketing is left alone.
 ]]
 local config = require("mwcompanions.config")
-local logInfo = require("suitelog").info
 
 local this = {}
 
@@ -62,16 +61,9 @@ function this.rateFor(tooltip, item, owner)
     return rating
 end
 
-local logged                                  -- the menu the debug line was written for (one line per opening)
-
 function this.onTileUpdated(e)
     local owner = this.owner(e.menu)
     local worn = owner and owner.object:hasItemEquipped(e.item, e.itemData)
-    if config.debugLog and logged ~= e.menu then
-        logged = e.menu
-        logInfo("[mwcompanions] share: owner %s; first tile %s, worn %s, frame %s", owner and owner.id or "none",
-            tostring(e.item.id), tostring(worn), tostring(e.element.contentPath))
-    end
     if not owner then return end
     if worn then
         e.element.contentPath = e.item.enchantment and MAGIC_EQUIP or EQUIP

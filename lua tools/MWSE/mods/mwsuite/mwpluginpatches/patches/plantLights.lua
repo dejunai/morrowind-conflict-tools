@@ -160,8 +160,12 @@ function this.rebuild()
         this.dim(l)
         paired, plants = paired + 1, plants + #plantsOf[l]
     end
-    log("Plant lights: %d cluster light(s) and %d herb(s) in the loaded cells; %d light(s) paired with %d plant(s); "
-        .. "%d in quiet cells give each plant its own light", #lights, #herbs, paired, plants, quiet)
+    if not this.pairingLogged then                 -- the same line on every cell change fills the log: once a session
+        this.pairingLogged = true
+        log("Plant lights: %d cluster light(s) and %d herb(s) in the loaded cells; %d light(s) paired with %d plant(s); "
+            .. "%d in quiet cells give each plant its own light (further pairings are not logged)",
+            #lights, #herbs, paired, plants, quiet)
+    end
 end
 
 -- a rest or wait: the pairing of the loaded cells has not changed (it is rebuilt when the cells do), only which

@@ -17,8 +17,10 @@ cleared on every preUpdate here, between clicks, so each refresh looks up the on
 
 A response whose result runs ClearInfoActor (Djangos Dialogue does it on Background, so the line stays out of the
 journal's topic list) wipes its own heard mark, firstHeardFrom, so UI Expansion kept its row amber for good. Such a
-response is remembered here once heard (its id, in the save: tes3.player.data.mwpluginpatches_clearedHeard; only
-these responses, so the list stays small), and its row is greyed a frame after UI Expansion colours it. ClearInfoActor still
+response is remembered here once heard (its id and the speaker's base id, in the save:
+tes3.player.data.mwpluginpatches_clearedHeardBy; only these responses, so the list stays small), and its row is
+greyed a frame after UI Expansion colours it, on the NPC it was heard from only: Background is one response for many
+speakers, and each tells it separately. ClearInfoActor still
 does its job: the journal is not changed.
 ]]
 
@@ -44,14 +46,30 @@ end
 local function clearedHeard()
     local data = tes3.player and tes3.player.data
     if not data then return {} end
-    data.mwpluginpatches_clearedHeard = data.mwpluginpatches_clearedHeard or {}
-    return data.mwpluginpatches_clearedHeard
+    data.mwpluginpatches_clearedHeardBy = data.mwpluginpatches_clearedHeardBy or {}
+    return data.mwpluginpatches_clearedHeardBy
+end
+
+-- the speaker's record id, lower case: every copy of an NPC tells the same things
+local function speakerOf(ref)
+    local base = ref and (ref.baseObject or ref.object)
+    local id = base and base.id
+    return type(id) == "string" and id:lower() or nil
 end
 
 -- a response heard that wipes its own heard mark
 function this.onInfoResponse(e)
     local command = e.command and e.command:lower()
-    if e.info and command and command:find("clearinfoactor", 1, true) then clearedHeard()[e.info.id] = true end
+    if not (e.info and command and command:find("clearinfoactor", 1, true)) then return end
+    local who = speakerOf(e.reference)
+    if not who then
+        local mobile = tes3ui and tes3ui.getServiceActor and tes3ui.getServiceActor()
+        who = speakerOf(mobile and mobile.reference)
+    end
+    if not who then return end
+    local heard = clearedHeard()
+    heard[e.info.id] = heard[e.info.id] or {}
+    heard[e.info.id][who] = true
 end
 
 -- grey the rows UI Expansion left new or unique whose response is one of those
@@ -61,12 +79,15 @@ function this.greyClearedRows(e)
     local mobile = e.source:getPropertyObject("PartHyperText_actor")
     if not (pane and mobile) then return end
     local heard = clearedHeard()
+    local who = speakerOf(mobile.reference)
+    if not who then return end
     for _, row in ipairs(pane.children) do
         local state = row.name == TOPIC and row.widget and row.widget.state
         if state == 1 or state == 4 then
             local dialogue = row:getPropertyObject("PartHyperText_dialog")
             local info = row:getPropertyObject(KEPT_INFO) or (dialogue and dialogue:getInfo({ actor = mobile }))
-            if info and info.firstHeardFrom == nil and heard[info.id] then
+            local by = info and heard[info.id]
+            if by and info.firstHeardFrom == nil and by[who] then
                 row.widget.state = 2
                 row:triggerEvent("mouseLeave")
             end
