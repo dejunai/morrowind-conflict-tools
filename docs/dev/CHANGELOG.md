@@ -55,7 +55,7 @@ this rule were tested after release and are marked post-release.
   scroll got the tag after 7d831e0. A real read now asks `loadOriginalText` (event off, nobody else sees it) and files
   nothing when the text can't be had. `readBooksTake` logs one line when a note is added to the list. Tests:
   `tests/test_read_books_take.py` (the stubs now give the event the real shape).
-- mwpluginpatches `readBooksTake`: notes and letters are marked read on the unclaimed `bookGetText`
+- When Book Worm is detected, mwpluginpatches `readBooksTake`: notes and letters are marked read on the unclaimed `bookGetText`
   itself, not only when it is paired with `MenuScroll`. The earlier fix still waited on the scroll
   window or a one-frame later check; `menuExit` (added in the 0.98.1 audit) could clear the book
   before that, and a later open can show stored text (`tes3ui.showScrollMenu`) without firing
@@ -63,6 +63,24 @@ this rule were tested after release and are marked post-release.
   counted by Morrowind Achievements, and still never joined Book Worm's list (save at 6:50 PM PT).
   Plain paper and magic scrolls stay off the list. Book Worm still applies the "(Read)" suffix on
   the tooltip, not the inventory name. Tests: `tests/test_read_books_take.py`.
+- When Seph's Enemy Bars or HUD Companion Health Bar is detected, mwpluginpatches `koCompanionBars`: the frame
+  handler that adjusts a knocked-out companion's bar now runs inside `pcall` and returns nothing, so an error or a
+  non-nil return cannot hide the event from later handlers or repeat every frame while a companion is down. A stored
+  handle that raises, or a handle factory that fails, is dropped instead of leaving the frame handlers registered.
+  Tests: `tests/test_ko_companion_bars.py`.
+
+### Added
+- When Etheral Ghosts is detected, mwpluginpatches `etheralGhostsSolid`: a ghost from the mod's list (it makes every
+  one ethereal on activation, so a ghost chases you through walls) becomes solid, `movementCollision = true`, once its
+  health is below a share of its base health (15% by default, an MCM slider from 0 to 50) and when it dies, so a
+  corpse no longer sinks through the wall or floor it died in; a ghost killed in one hit too. Above the share it stays
+  ethereal, in combat as well. It is ethereal again if it heals back above the share. A hurt ghost still alive that
+  is inside a wall (rays along the six axes whose first surface is a triangle's back) stays ethereal and is checked
+  again each second until it is in the open, so it is not trapped; a dead ghost turns solid at once. Event-driven
+  (`damaged`, `death`, `combatStarted`, and `mobileActivated` at a priority below Etheral Ghosts' own handler so it
+  cannot undo this on a cell re-entry or load); the only timer runs while a hurt ghost exists. It reads Etheral
+  Ghosts' own config (its ghost list and its on/off switch). New Gameplay > Etheral Ghosts tab, switch on when the
+  mod is installed. Etheral Ghosts' files are not edited.
 
 ## [0.98.2-beta] - 2026-12-06
 
@@ -101,17 +119,6 @@ Tests: 3.15 2963 passed, 44 skipped; 3.9 3000 passed, 7 skipped (also in mwdialo
   are unchanged.
 
 ### Added
-- When Etheral Ghosts is detected, mwpluginpatches `etheralGhostsSolid`: a ghost from the mod's list (it makes every
-  one ethereal on activation, so a ghost chases you through walls) becomes solid, `movementCollision = true`, once its
-  health is below a share of its base health (15% by default, an MCM slider from 0 to 50) and when it dies, so a
-  corpse no longer sinks through the wall or floor it died in; a ghost killed in one hit too. Above the share it stays
-  ethereal, in combat as well. It is ethereal again if it heals back above the share. A hurt ghost still alive that
-  is inside a wall (rays along the six axes whose first surface is a triangle's back) stays ethereal and is checked
-  again each second until it is in the open, so it is not trapped; a dead ghost turns solid at once. Event-driven
-  (`damaged`, `death`, `combatStarted`, and `mobileActivated` at a priority below Etheral Ghosts' own handler so it
-  cannot undo this on a cell re-entry or load); the only timer runs while a hurt ghost exists. It reads Etheral
-  Ghosts' own config (its ghost list and its on/off switch). New Gameplay > Etheral Ghosts tab, switch on when the
-  mod is installed. Etheral Ghosts' files are not edited.
 - When Seph's Enemy Bars or HUD Companion Health Bar is detected, mwpluginpatches `koCompanionBars`: the bar of a
   companion mwcompanions has knocked out shows 1 health instead of the 10000 it is held at while down (the 10000,
   which keeps splash damage that can't be blocked from killing the companion, is not changed). mwcompanions now fires
