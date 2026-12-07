@@ -287,6 +287,7 @@ end
 -- shortcut: the planner state is logged once per actor per session while the cause of the lost package is unknown
 -- (setAIFollow did not take on Jiub); drop it once that is fixed
 local reported, rebuilt, forced = {}, {}, {}
+local apart = {}   -- reference id -> sweeps in a row a known companion was in another cell than the player
 
 -- whether the engine runs this actor's AI now (its list of mobiles with running AI)
 local function aiRunning(mob)
@@ -476,6 +477,48 @@ local function refollowAll()
     end
 end
 
+-- a companion left behind in a cell the player went out of (a door taken while it was in a fight: the engine only
+-- takes a follower through that is not fighting, 2026-12-06 Jiub at the Thelas Ancestral Tomb door) is in no
+-- friendlyActors list and no loaded cell, so the sweep below never sees it. The ones kept in the save as following
+-- are brought behind the player once they have been apart for two sweeps, whether or not they were in a fight (it is
+-- frozen with their cell), and the fight they left is ended so the follow order can be given back. One knocked out
+-- (it gets up where it fell, the player goes back for it) or told to wait is not one of these.
+local function fetchLeftBehind(player, list)
+    local here = {}
+    for _, f in ipairs(list) do here[f.mobile.reference.id] = true end
+    local brought = {}
+    for id in pairs(known()) do
+        local ref = tes3.getReference(id)
+        local mob = ref and ref.mobile
+        if ref and not ref.disabled and not here[id] and not (mob and mob.isDead)
+            and not (ref.data and (ref.data.mwcompanionsCollapsed or ref.data.rfuzzo_invincible))
+            and not core.isAttendMeCompanion(ref) and core.cellsApart(ref, player) then
+            apart[id] = (apart[id] or 0) + 1
+            if apart[id] >= 2 then brought[#brought + 1] = ref end
+        else
+            apart[id] = nil
+        end
+    end
+    for i, ref in ipairs(brought) do
+        apart[ref.id] = nil
+        local from = ref.cell and ref.cell.id
+        local pos = core.warpSpot(i, #brought, player.position, player.facing)
+        local ok = pcall(tes3.positionCell, { reference = ref, cell = player.cell, position = pos,
+            orientation = player.orientation:copy() })
+        if not ok then ref.position = pos end
+        logInfo("[%s] %s was left behind in %s: brought behind the player", NAME, ref.id, tostring(from))
+        local handle = tes3.makeSafeObjectHandle(ref)
+        timer.delayOneFrame(function()
+            if not handle:valid() then return end
+            local r = handle:getObject()
+            local m = r.mobile
+            if not m or m.isDead then return end
+            if m.inCombat then m:stopCombat(true) end
+            refollow(m)
+        end)
+    end
+end
+
 local function sweep()
     if not config.enabled or not tes3.player or tes3.menuMode() then return end
     local list = followers()
@@ -488,6 +531,13 @@ local function sweep()
         local mob = f.mobile
         -- the engine can end a follower's fight with the weapon still out, and it then stays out
         if atEase and f.kind == 2 and mob.weaponReady and not mob.inCombat then mob.weaponReady = false end
+        -- a fight kept on with no AI package at all and nobody near the player is a stale one (the same left-behind
+        -- case, in a cell that loaded again): it is ended so the companion follows and may warp
+        if f.kind == 2 and mob.inCombat and not hasPackage(mob) and canWarp
+            and (core.cellsApart(mob.reference, tes3.player)
+                or mob.reference.position:distance(tes3.player.position) > config.warpDistance) then
+            mob:stopCombat(true)
+        end
         if f.kind == 2 then refollow(mob) end
         if config.followerTraits then setTraits(mob) end
         if config.levitateWater then
@@ -506,6 +556,7 @@ local function sweep()
             orientation = player.orientation:copy() })
         if not ok then ref.position = pos end
     end
+    if canWarp then fetchLeftBehind(player, list) end
 end
 
 -- Warp Now (Mod Config button): every companion known to follow the player, loaded or not, knocked out or not, that
@@ -959,7 +1010,7 @@ event.register(tes3.event.loaded, function()
     ordering = false
     engage, barkMute, backOffLogs = setmetatable({}, WEAK), setmetatable({}, WEAK), 0
     lastLog, logCount = {}, 0
-    reported, rebuilt, forced = {}, {}, {}
+    reported, rebuilt, forced, apart = {}, {}, {}, {}
     watched, history = {}, {}
     restartTick()
     for _, cell in ipairs(tes3.getActiveCells()) do      -- actors already in the world when the save loaded

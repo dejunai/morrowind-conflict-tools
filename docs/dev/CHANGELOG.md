@@ -37,6 +37,16 @@ this rule were tested after release and are marked post-release.
   through a temp file and `os.replace`, drops the cached copy so the next read is never stale.
 
 ### Fixed
+- mwcompanions: a companion left behind when the player takes a door while it is in a fight is brought back. The
+  engine only takes a follower through a door when it is not fighting, so one that was (Jiub, at the Thelas Ancestral
+  Tomb door, 2026-12-06 7:13 PM PT, with the Warp switch on) stayed in the exterior; its cell unloaded, so it was in no
+  friendlyActors list and no loaded cell, and the 1-second sweep never saw it. Even loaded, a companion in a fight is
+  never warped. The sweep now also looks at the companions kept in the save as following: one in another cell than the
+  player (one of the two an interior) for two sweeps in a row is warped behind the player, whether or not it was in a
+  fight, and the frozen fight is ended so its follow order is given back. A companion knocked out (the player goes
+  back for it), told to wait, or an Attend Me companion is left alone. A companion with no AI package at all that
+  still counts as in a fight, far from the player (the same state in a cell that loaded again), has that fight ended
+  so it follows and warps. Needs the Warp switch. Tests: `tests/test_mwcompanions.py`.
 - `plainpaper`: reading a note or letter no longer files it as plain paper. A real `bookGetText` carries only `book`
   and `loadOriginalText`; `text` is nil unless a handler sets one, and the cache filled on the player's own read took
   that nil as empty text, so every scroll the player opened (Elone's Directions to Balmora,
