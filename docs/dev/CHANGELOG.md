@@ -19,7 +19,11 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.98.2-beta)
+## [Unreleased] (after v0.98.3-beta)
+
+## [0.98.3-beta] - 2026-12-06
+
+Tests: 3.15 3018 passed, 44 skipped; 3.9 3055 passed, 7 skipped (also in mwdialog_version.TESTED); the luafix and lupa suites also pass on 3.14.
 
 ### Changed
 - mwperformers: when Bards of Bardenfell is detected, a bard in the interior you load into or enter no longer
