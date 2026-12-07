@@ -3475,6 +3475,7 @@ def launch_game(args):
         print(line, file=sys.stderr if to_err else sys.stdout)
     if MH.failed(res) and not force:
         return MH.REFUSED
+    started = time.time()                             # the capture's "game started" and its Windows events window
     try:
         proc = subprocess.Popen([exe], **kwargs)
     except OSError as e:
@@ -3483,7 +3484,9 @@ def launch_game(args):
     print(f"Started {args.exe} in {game_dir} (SteamAppId {args.steam_appid}, no Launcher).")
     if getattr(args, "capture_logs", False):          # after the start: the capture never holds the game up
         try:
-            out = LC.start_watcher(game_dir, proc.pid, args.exe)
+            out = LC.start_watcher(game_dir, proc.pid, args.exe, started=started,
+                                   staging=[getattr(args, "vortex_dir", None)],
+                                   downloads=[getattr(args, "vortex_downloads", None)])
             print(f"--play: the game's logs will be saved to {os.path.join(out, '<date-time>')} when it exits.")
         except OSError as e:
             print(f"--play: could not start the log capture ({e}); the game runs without it.", file=sys.stderr)
@@ -11422,12 +11425,14 @@ def run_full(args):
         if ans.strip().lower() in ("y", "yes"):
             set_title("mwdialog_check --full - interactive --cell-conflicts")
             main([args.data_dir, "--cell-conflicts"] + (["--ini", args.ini] if args.ini else []))
-    if getattr(args, "capture_logs", False):
-        print("--capture-logs is only used with --play; --full does not capture logs.", file=sys.stderr)
+    if getattr(args, "capture_logs", False) and not args.play:
+        print("--capture-logs is only used with --play; --full on its own does not capture logs.", file=sys.stderr)
     if args.play:
         print("\n--full: starting the game")
+        # --capture-logs is never one of --full's steps: only this explicit --play carries it
         return main([args.data_dir, "--play"] + (["--play-anyway"] if args.play_anyway else [])
                     + (["--play-force"] if getattr(args, "play_force", False) else [])
+                    + (["--capture-logs"] if getattr(args, "capture_logs", False) else [])
                     + (["--ini", args.ini] if args.ini else []))
     return 0
 
@@ -11932,6 +11937,9 @@ def _main(argv=None):
             setattr(args, flag[2:].replace("-", "_"), True)
     if args.play_anyway or getattr(args, "play_force", False):
         args.play = True
+    if getattr(args, "capture_logs", False) and not args.play and not args.full:   # --full says so itself
+        print("--capture-logs: ignored: it is only used with --play (mwdialog_check.bat --play --capture-logs).",
+              file=sys.stderr)
     if getattr(args, "rebaseline_hashes", False):
         if not os.path.isdir(args.data_dir):
             print(f"--rebaseline-hashes: not a folder: {args.data_dir}", file=sys.stderr)
