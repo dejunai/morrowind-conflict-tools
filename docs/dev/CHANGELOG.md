@@ -21,6 +21,16 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.98.2-beta)
 
+### Changed
+- mwperformers: when Bards of Bardenfell is detected, a bard in the interior you load into or enter no longer
+  sings over a second song. A music mod that starts its own track on every load, cell change and track change
+  (MUSE: its Empire playlist matches every "Seyda Neen" cell, Arrille's Tradehouse included) played over the
+  bard, because it streamed past the silence track Bards of Bardenfell streams to keep the background music
+  quiet. The performers module now scans the cell once on load and cell change for a living, enabled bard
+  (a script named ...Bard_script), streams abot\10sec_silence.mp3 once about 0.5 s later, and answers
+  musicSelectTrack with the same silence, claimed, while he is there; combat music is left alone. Always
+  on, no setting, nothing per frame; no MUSE or Bards of Bardenfell file is edited. By dej (dejunai).
+
 ## [0.98.2-beta] - 2026-12-06
 
 Tests: 3.15 2963 passed, 44 skipped; 3.9 3000 passed, 7 skipped (also in mwdialog_version.TESTED); the luafix and lupa suites also pass on 3.14.
