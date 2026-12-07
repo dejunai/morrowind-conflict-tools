@@ -68,6 +68,50 @@ this rule were tested after release and are marked post-release.
 - CHANGELOG [0.98.1]: removed "an equipped pole's rod is equipped" (fishing poles are misc items and can't be
   equipped), and the mwcompanions entry now says what the code does: a back-off and short mutes, not an
   in-combat test.
+- When Abot's Water Life is detected, mwpluginpatches `abotFishingRod`: a Cyr_Main.esm fishing pole now stays a pole
+  after a save is reloaded too (the held-back count is kept in the save, `tes3.player.data.mwpp_cyrPoles`). A swap
+  whose rod add fails or throws puts the pole back with its item data, and a lone pole whose only copy carries item
+  data is removed by that data, so its owner goes on to the rod. The dead "an equipped pole's rod is equipped" branch
+  is gone (poles are misc items and cannot be equipped).
+- When Abot's Water Life and More QuickLoot are detected, a dead creature with a restocking (negative-count) or
+  unreadable inventory stack keeps its QuickLoot menu; only a truly empty one is skipped.
+- mwpluginpatches Stuck Creatures: the guard no longer stops for the rest of the session after a save is loaded
+  (MWSE cancels its pending timers at load; the flags are reset and the active cells queued again). A move or
+  disable the engine refuses no longer counts as a strike.
+- mwpluginpatches Empty Barter Hide: arrows and bolts count as stock (`tes3.objectType.ammunition`, not `ammo`), so a
+  merchant whose only stock is ammunition keeps Barter.
+- mwsaveguard: a save that is being asked for again is no longer given up when an unrelated save (an autosave)
+  goes through in between; only our own retry or the same save ends it. A save whose TES3 header size runs past the
+  end of the file is rejected instead of passing as valid.
+- When The Lost Heir is detected, its delayer enables only the actors it disabled itself; actors the plugin's own
+  scripts or dialogue disable stay disabled.
+- When Trainer Log is detected, its refusal log line names the refusal's info id and plugin and no longer reads the
+  info's text (reading it runs infoGetText, which Hide the Skooma acts on).
+- mwconsole: ordinary lua that starts with a command word (`killall = 0`, `max(a, b) + max(c, d)`, `gold.x = 1`)
+  is left to the lua console instead of running the command. Without UI Expansion the plain console follows
+  "Also accept them in mwscript mode" like UI Expansion's mwscript mode. An apostrophe inside a word
+  (`fargoth's_ring`) no longer opens a quote.
+- mwpluginpatches: every patch starts through a pcall, so one that throws while starting no longer stops the patches
+  after it. The unused `psGuardFixEnabled` setting is removed.
+- mwpluginpatches Scripted Item Stacks: a partly burned light and item data with temporary Lua data are kept.
+- mwexitguard: an empty sExitGame GMST no longer turns every message box's first button into Exit. The MCM now says
+  that a save you name like an exit save (exitsave_ plus a date and time) is counted and deleted with them.
+- When Clean Tales of Seyda Neen is detected, its Dazagh switch really works without a restart: off stops the poll at
+  once, on arms it for the current game.
+- When AFFresh is detected, a Warehouse Shipping Log is converted to `bk_Warehouse_log` only for Raflod's give-one and
+  give-two lines, no longer while the "Did you find it?" prompt is only being filtered.
+- mwcriminal: a faction-owned door whose members in the loaded destination are all dead, disabled or deleted counts
+  as unowned, as the notes said (disabled and deleted members were not counted). A blank sheet whose add to the
+  inventory fails stays in the world with its item data, and no theft is recorded.
+- mwteleportguard: a PositionCell inside quoted text (a MessageBox) is no longer taken for a teleport.
+- mwpluginpatches Read Books: a note is recorded only for the scroll window that showed it; a stale earlier book is
+  not.
+- mwwarnsuppression: "N - name" lines are pruned from Warnings.txt only inside the shutdown dump, and the file is
+  replaced through a temporary copy.
+- When Intruder is detected, the keyholder patch reads its MCM switch at each check. When HUD Companion Health Bar is
+  detected, the mirror writes its state file only when something changed, not on every menu close.
+- mwsoundguard: turning itself off after repeated errors also stops its once-a-minute summary.
+- mwguard: mwdialogtrace, mwscriptfix, mwmanagermenu and mwsuite are on the built-in exempt lists.
 
 ## [0.98.1-beta] - 2026-12-06
 
