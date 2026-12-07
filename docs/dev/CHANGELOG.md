@@ -30,6 +30,11 @@ this rule were tested after release and are marked post-release.
   (a script named ...Bard_script), streams abot\10sec_silence.mp3 once about 0.5 s later, and answers
   musicSelectTrack with the same silence, claimed, while he is there; combat music is left alone. Always
   on, no setting, nothing per frame; no MUSE or Bards of Bardenfell file is edited. By dej (dejunai).
+- The plugin-read cache (`read_plugin_bytes`) now keeps up to 640 MB of `.esm` (and `.omwgame`) files
+  in memory, keyed by path, size and date. ESPs are still read through the same function but are not
+  kept, so a late large master (TR_Mainland.esm) is not crowded out. `--clean`, Cell Fixes, merge,
+  `--redundant` and the other full-plugin readers share this cache. A write, including a merge written
+  through a temp file and `os.replace`, drops the cached copy so the next read is never stale.
 
 ## [0.98.2-beta] - 2026-12-06
 
