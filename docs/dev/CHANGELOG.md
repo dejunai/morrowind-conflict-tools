@@ -21,6 +21,15 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.98.1-beta)
 
+### Changed
+- mwpluginpatches: the Quests, Startup, Interface, Gameplay and Performance pages of the Patches MCM now have a
+  row of sub tabs, one per mod, sorted by name, each showing only that mod's patches (Friends & Frens, Immersive
+  Travel, UI Expansion and so on). A **General** tab comes first on a page that has patches not tied to one mod
+  (Quest Tidy, Typo Fixes, Stuck Creatures, Shrines, Scripted Items and similar). QuickLoot: Empty Ingredient
+  Corpses sits with Abot's Water Life. Only where a patch is shown changed: each switch, default, label and
+  detection gating is as before, and a tab for a mod that is not installed is still listed. If building the
+  tabs fails, every patch on the page is shown.
+
 ## [0.98.1-beta] - 2026-12-06
 
 Tests: 3.15 2854 passed, 44 skipped; 3.9 2891 passed, 7 skipped (also in mwdialog_version.TESTED).

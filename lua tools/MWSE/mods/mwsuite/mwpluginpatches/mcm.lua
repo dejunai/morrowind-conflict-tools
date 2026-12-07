@@ -20,7 +20,8 @@ end
 
 page.sidebar:createInfo({
     label = "Before changing patches",
-    text = "Each patch works with the mod named in its heading.\n\n"
+    text = "Each patch works with the mod named in its heading. On the Quests, Startup, Interface, Gameplay and "
+        .. "Performance pages, the tabs along the top pick the mod; General holds patches that are not tied to one mod.\n\n"
         .. "- Detected: the target mod was found.\n"
         .. "- Not detected: the target mod is missing or inactive.\n"
         .. "- Restart Morrowind after changing patch settings.",
@@ -36,8 +37,117 @@ local interface = patchPage("Interface", "Changes to topics, indicators, menus a
 local behavior = patchPage("Gameplay", "Harvesting, combat, followers and interactions. Restart after changing settings.")
 local performance = patchPage("Performance", "Reduces repeated work from other mods. Restart after changing settings.")
 
+-- SUB TABS
+-- Each patch page shows a row of tabs, one per mod its patches fix, so a patch is found under the mod it belongs to.
+-- "General" comes first and holds patches that serve no single mod. Only what is shown changes: every category keeps
+-- its own settings, and a mod that is not installed keeps its tab, just as its patches were always listed.
+local GENERAL_TAB = "General"
+local TAB_ROW_CHARACTERS = 40           -- tabs share a row until their names add up to this many characters
+local tabbedPages = {}                  -- page -> { order = { tab names }, groups = { tab name -> categories } }
+local pickedTab = {}                    -- page label -> the tab shown last, kept until the game closes
+
+local function subTab(page, tab, label)
+    local category = page:createCategory(label)
+    local info = tabbedPages[page]
+    if not info then
+        info = { order = {}, groups = {} }
+        tabbedPages[page] = info
+    end
+    if not info.groups[tab] then
+        info.groups[tab] = {}
+        info.order[#info.order + 1] = tab
+    end
+    table.insert(info.groups[tab], category)
+    return category
+end
+
+local function tabSortKey(name)
+    return (name:lower():gsub("^the ", ""))
+end
+
+local function showSubTabs(page)
+    local info = tabbedPages[page]
+    local container = page.elements and page.elements.subcomponentsContainer
+    if not (info and container) then return end
+
+    local names = {}
+    for _, name in ipairs(info.order) do names[#names + 1] = name end
+    table.sort(names, function(a, b)
+        if a == GENERAL_TAB or b == GENERAL_TAB then return a == GENERAL_TAB and b ~= GENERAL_TAB end
+        return tabSortKey(a) < tabSortKey(b)
+    end)
+
+    local function setShown(tab, shown)
+        for _, category in ipairs(info.groups[tab]) do
+            local outer = category.elements and category.elements.outerContainer
+            if outer then outer.visible = shown end
+        end
+    end
+
+    local ok, err = pcall(function()
+        local buttons = {}
+        local function show(name)
+            for _, tab in ipairs(names) do
+                setShown(tab, tab == name)
+                local button = buttons[tab]
+                if button then
+                    button.widget.state = (tab == name) and tes3.uiState.active or tes3.uiState.normal
+                end
+            end
+            pickedTab[page.label] = name
+            pcall(function()
+                container:getTopLevelMenu():updateLayout()
+                local node = container
+                while node do
+                    if node.widget and node.widget.contentsChanged then
+                        node.widget.positionY = 0
+                        node.widget:contentsChanged()
+                        break
+                    end
+                    node = node.parent
+                end
+            end)
+        end
+
+        local first = container.children[1]
+        local bar = container:createBlock({ id = tes3ui.registerID("mwpluginpatches_SubTabs") })
+        bar.flowDirection = tes3.flowDirection.topToBottom
+        bar.widthProportional = 1.0
+        bar.autoHeight = true
+        bar.borderBottom = 8
+        if first then bar:reorder({ before = first }) end
+
+        local row, used = nil, 0
+        for _, name in ipairs(names) do
+            if not row or used + #name + 4 > TAB_ROW_CHARACTERS then
+                row = bar:createBlock({})
+                row.flowDirection = tes3.flowDirection.leftToRight
+                row.widthProportional = 1.0
+                row.autoHeight = true
+                used = 0
+            end
+            used = used + #name + 4
+            local button = row:createButton({ text = name })
+            button.font = 1
+            button:register(tes3.uiEvent.mouseClick, function() show(name) end)
+            buttons[name] = button
+        end
+
+        local picked = pickedTab[page.label]
+        local valid = false
+        for _, name in ipairs(names) do
+            if name == picked then valid = true end
+        end
+        show(valid and picked or names[1])
+    end)
+    if not ok then
+        -- never leave a patch out of reach: on any failure every category is shown
+        mwse.log("[mwpluginpatches] Tabs on the %s page failed, showing every patch: %s", tostring(page.label), tostring(err))
+        for _, name in ipairs(names) do setShown(name, true) end
+    end
+end
 -- SECTION 1: FRIENDS & FRENS (JIUB COMPANION DELAY)
-local fnfCategory = quests:createCategory(string.format("Friends & Frens: Jiub Delayer%s", getStatusText(config.isFriendsAndFrensActive())))
+local fnfCategory = subTab(quests, "Friends & Frens", string.format("Friends & Frens: Jiub Delayer%s", getStatusText(config.isFriendsAndFrensActive())))
 
 fnfCategory:createYesNoButton({
     label = "Enable Jiub Companion Delayer",
@@ -67,7 +177,7 @@ fnfCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "jiubSyncAppearance", table = config }),
 })
 
-local fnfLoreCategory = quests:createCategory(string.format("Friends & Frens: Dialogue%s",
+local fnfLoreCategory = subTab(quests, "Friends & Frens", string.format("Friends & Frens: Dialogue%s",
     getStatusText(config.isFriendsAndFrensActive())))
 
 fnfLoreCategory:createYesNoButton({
@@ -79,7 +189,7 @@ fnfLoreCategory:createYesNoButton({
 })
 
 -- Friends & Frens: every cliff racer counts for Jiub
-local fnfCliffCategory = quests:createCategory(string.format("Friends & Frens: Every Cliff Racer Counts%s",
+local fnfCliffCategory = subTab(quests, "Friends & Frens", string.format("Friends & Frens: Every Cliff Racer Counts%s",
     getStatusText(config.isFriendsAndFrensActive())))
 
 fnfCliffCategory:createYesNoButton({
@@ -96,7 +206,7 @@ fnfCliffCategory:createYesNoButton({
 })
 
 -- SECTION 2: THE LOST HEIR
-local lostHeirCategory = quests:createCategory(string.format("The Lost Heir: Delayer%s", getStatusText(config.isLostHeirActive())))
+local lostHeirCategory = subTab(quests, "The Lost Heir", string.format("The Lost Heir: Delayer%s", getStatusText(config.isLostHeirActive())))
 
 lostHeirCategory:createYesNoButton({
     label = "Enable The Lost Heir Delayer",
@@ -105,7 +215,7 @@ lostHeirCategory:createYesNoButton({
 })
 
 -- SECTION 3: PRIVILEGES & SERVICES
-local psCategory = interface:createCategory(string.format("Privileges & Services: Guard & Topic Fixes%s", getStatusText(config.isPAndSActive())))
+local psCategory = subTab(interface, "Privileges & Services", string.format("Privileges & Services: Guard & Topic Fixes%s", getStatusText(config.isPAndSActive())))
 
 psCategory:createYesNoButton({
     label = "Enable Privileges & Services Fixes",
@@ -114,7 +224,7 @@ psCategory:createYesNoButton({
 })
 
 -- SECTION 4: YARR - YSMIR COMBAT SHIELD
-local ysmirCategory = behavior:createCategory(string.format("YARR: Ysmir Combat Shield Fix%s", getStatusText(config.isYsmirActive())))
+local ysmirCategory = subTab(behavior, "YARR", string.format("YARR: Ysmir Combat Shield Fix%s", getStatusText(config.isYsmirActive())))
 
 ysmirCategory:createYesNoButton({
     label = "Enable Dynamic Combat-Only Shield",
@@ -123,7 +233,7 @@ ysmirCategory:createYesNoButton({
 })
 
 -- Diseases Restored: creature bonus once
-local diseasesRestoredCategory = behavior:createCategory("Diseases Restored: Creature Bonus Once")
+local diseasesRestoredCategory = subTab(behavior, "Diseases Restored", "Diseases Restored: Creature Bonus Once")
 diseasesRestoredCategory:createOnOffButton({
     label = "Give a diseased creature its attribute bonus once",
     description = "Diseases Restored gives a diseased creature +15 or +20 to some attributes every time you change "
@@ -135,7 +245,7 @@ diseasesRestoredCategory:createOnOffButton({
 })
 
 -- Stuck creatures: out of the ceiling
-local stuckCreatureCategory = behavior:createCategory("Stuck Creatures: Out of the Ceiling")
+local stuckCreatureCategory = subTab(behavior, "General", "Stuck Creatures: Out of the Ceiling")
 
 stuckCreatureCategory:createYesNoButton({
     label = "Stuck creatures: out of the ceiling",
@@ -144,7 +254,7 @@ stuckCreatureCategory:createYesNoButton({
 })
 
 -- SECTION 5: MORROWIND COMES ALIVE (MCA)
-local mcaCategory = setups:createCategory(string.format("Morrowind Comes Alive: AutoStartup%s", getStatusText(config.isMcaActive())))
+local mcaCategory = subTab(setups, "Morrowind Comes Alive", string.format("Morrowind Comes Alive: AutoStartup%s", getStatusText(config.isMcaActive())))
 
 mcaCategory:createInfo({
     text = "These answers are used, instead of MCA's questions, the first time MCA starts in a save. Changing them "
@@ -218,7 +328,7 @@ mcaCategory:createDropdown({
 })
 
 -- Morrowind Comes Alive: bar sitters (patches/mcaSitters)
-local mcaSittersCategory = behavior:createCategory(string.format("Morrowind Comes Alive: Bar Sitters%s",
+local mcaSittersCategory = subTab(behavior, "Morrowind Comes Alive", string.format("Morrowind Comes Alive: Bar Sitters%s",
     getStatusText(config.isMcaActive())))
 
 mcaSittersCategory:createYesNoButton({
@@ -250,7 +360,7 @@ mcaSittersCategory:createYesNoButton({
 })
 
 -- Seated NPCs: onto a free seat
-local posedSittersCategory = behavior:createCategory("Seated NPCs: Onto a Free Seat")
+local posedSittersCategory = subTab(behavior, "General", "Seated NPCs: Onto a Free Seat")
 posedSittersCategory:createOnOffButton({
     label = "Move seated NPCs off thin air",
     description = "An NPC with its own animation (Animated Morrowind's hand-placed sitters, for example) whose pose "
@@ -262,7 +372,7 @@ posedSittersCategory:createOnOffButton({
 })
 
 -- SECTION 6: EBONHEART UNDERWORKS
-local euCategory = setups:createCategory(string.format("Ebonheart Underworks: AutoStartup%s", getStatusText(config.isEbonheartUnderworksActive())))
+local euCategory = subTab(setups, "Ebonheart Underworks", string.format("Ebonheart Underworks: AutoStartup%s", getStatusText(config.isEbonheartUnderworksActive())))
 
 euCategory:createYesNoButton({
     label = "Enable Silent AutoStartup for Ebonheart Underworks",
@@ -283,7 +393,7 @@ euCategory:createYesNoButton({
 })
 
 -- SECTION 7: MABRIGASH DISTRIBUTION
-local mabrCategory = setups:createCategory(string.format("Mabrigash Distribution: Popup Suppression%s", getStatusText(config.isMabrDistActive())))
+local mabrCategory = subTab(setups, "Mabrigash Distribution", string.format("Mabrigash Distribution: Popup Suppression%s", getStatusText(config.isMabrDistActive())))
 
 mabrCategory:createYesNoButton({
     label = "Suppress 'Distributing Mabrigash' Popup",
@@ -292,7 +402,7 @@ mabrCategory:createYesNoButton({
 })
 
 -- SECTION 11: QUEST TIDY
-local questTidyCategory = quests:createCategory("Quest Tidy (all quest plugins)")
+local questTidyCategory = subTab(quests, "General", "Quest Tidy (all quest plugins)")
 
 questTidyCategory:createYesNoButton({
     label = "Hide Finished Quests' Topics",
@@ -314,7 +424,7 @@ questTidyCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "questListHideEnabled", table = config }),
 })
 
-local typoCategory = quests:createCategory("Typo Fixes (all plugins)")
+local typoCategory = subTab(quests, "General", "Typo Fixes (all plugins)")
 
 typoCategory:createYesNoButton({
     label = "Fix Dialogue and Journal Typos",
@@ -327,7 +437,7 @@ typoCategory:createYesNoButton({
 })
 
 -- SECTION 11c: GUILD OF VAMPIRE HUNTERS
-local mertaCategory = quests:createCategory(string.format("Guild of Vampire Hunters: Kill Merta%s",
+local mertaCategory = subTab(quests, "Guild of Vampire Hunters", string.format("Guild of Vampire Hunters: Kill Merta%s",
     getStatusText(config.isGuildOfVampireHuntersActive())))
 
 mertaCategory:createYesNoButton({
@@ -344,7 +454,7 @@ mertaCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "killMertaFixEnabled", table = config }),
 })
 
-local shipyardsDoorCategory = quests:createCategory("Shipyards of Vvardenfell: Thelas Tomb Door")
+local shipyardsDoorCategory = subTab(quests, "Shipyards of Vvardenfell", "Shipyards of Vvardenfell: Thelas Tomb Door")
 shipyardsDoorCategory:createOnOffButton({
     label = "Take the quest's tomb door away once the kidnap quest is done",
     description = "Shipyards of Vvardenfell puts its own door over Thelas Ancestral Tomb's, leading to the quest's "
@@ -354,7 +464,7 @@ shipyardsDoorCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "shipyardsTombDoorEnabled", table = config }),
 })
 
-local commandHandOffCategory = quests:createCategory("Command Spells: Quest Hand-Off")
+local commandHandOffCategory = subTab(quests, "Command Spells", "Command Spells: Quest Hand-Off")
 commandHandOffCategory:createOnOffButton({
     label = "Keep a commanded actor a script took over where it is",
     description = "When Command Humanoid or Command Creature ends, the game sends the actor back to where the "
@@ -367,7 +477,7 @@ commandHandOffCategory:createOnOffButton({
 })
 
 -- SECTION 12: TRAINER LOG
-local trainerCategory = quests:createCategory(string.format("Trainer Log: Auto-Unlock Topics%s",
+local trainerCategory = subTab(quests, "Trainer Log", string.format("Trainer Log: Auto-Unlock Topics%s",
     getStatusText(config.isTrainerLogActive())))
 
 trainerCategory:createYesNoButton({
@@ -383,7 +493,7 @@ trainerCategory:createYesNoButton({
 })
 
 -- SECTION 13: GRAPHIC HERBALISM
-local graphicHerbalismCategory = behavior:createCategory(string.format("Graphic Herbalism: Respawn Delay%s",
+local graphicHerbalismCategory = subTab(behavior, "Graphic Herbalism", string.format("Graphic Herbalism: Respawn Delay%s",
     getStatusText(config.isGraphicHerbalismActive())))
 
 graphicHerbalismCategory:createYesNoButton({
@@ -404,7 +514,7 @@ graphicHerbalismCategory:createSlider({
 })
 
 -- Graphic Herbalism: plant lights dim as you pick
-local plantLightsCategory = behavior:createCategory(string.format("Graphic Herbalism: Plant Lights Dim as You Pick%s",
+local plantLightsCategory = subTab(behavior, "Graphic Herbalism", string.format("Graphic Herbalism: Plant Lights Dim as You Pick%s",
     getStatusText(config.isGraphicHerbalismActive())))
 plantLightsCategory:createOnOffButton({
     label = "Dim a glowing group's light with each pick",
@@ -419,7 +529,7 @@ plantLightsCategory:createOnOffButton({
 })
 
 -- ST Alchemy hanging moss and spider webs always become ingredients
-local stAlchemyMossWebsCategory = behavior:createCategory(string.format("ST Alchemy: Moss and Webs Always Become Ingredients%s",
+local stAlchemyMossWebsCategory = subTab(behavior, "ST Alchemy", string.format("ST Alchemy: Moss and Webs Always Become Ingredients%s",
     getStatusText(config.isStAlchemyDorInstalled())))
 
 stAlchemyMossWebsCategory:createYesNoButton({
@@ -436,7 +546,7 @@ stAlchemyMossWebsCategory:createYesNoButton({
 })
 
 -- Glow in the Dahrk: window lights
-local gitdLightsCategory = behavior:createCategory(string.format("Glow in the Dahrk: Window Lights%s",
+local gitdLightsCategory = subTab(behavior, "Glow in the Dahrk", string.format("Glow in the Dahrk: Window Lights%s",
     getStatusText(config.isGlowInTheDahrkInstalled())))
 
 gitdLightsCategory:createYesNoButton({
@@ -451,7 +561,7 @@ gitdLightsCategory:createYesNoButton({
 })
 
 -- Let There Be Darkness: rebuilt interiors (patches/ltbdRebuiltCells)
-local ltbdCategory = behavior:createCategory(string.format("Let There Be Darkness: Rebuilt Interiors%s",
+local ltbdCategory = subTab(behavior, "Let There Be Darkness", string.format("Let There Be Darkness: Rebuilt Interiors%s",
     getStatusText(config.isLetThereBeDarknessInstalled())))
 
 ltbdCategory:createYesNoButton({
@@ -467,7 +577,7 @@ ltbdCategory:createYesNoButton({
 })
 
 -- Store Entrance Chimes: ring on exit
-local chimesCategory = behavior:createCategory(string.format("Store Entrance Chimes: Exit Ring%s",
+local chimesCategory = subTab(behavior, "Store Entrance Chimes", string.format("Store Entrance Chimes: Exit Ring%s",
     getStatusText(config.isStoreEntranceChimesActive())))
 
 chimesCategory:createYesNoButton({
@@ -482,7 +592,7 @@ chimesCategory:createYesNoButton({
 })
 
 -- AFFresh: Warehouse Shipping Log aliases
-local affreshLogCategory = behavior:createCategory(string.format("AFFresh: Warehouse Shipping Log%s",
+local affreshLogCategory = subTab(behavior, "AFFresh", string.format("AFFresh: Warehouse Shipping Log%s",
     getStatusText(config.isAFFreshActive())))
 
 affreshLogCategory:createYesNoButton({
@@ -498,7 +608,7 @@ affreshLogCategory:createYesNoButton({
 })
 
 -- Immersive Travel: hide mid-travel save warning for autosaves
-local itSaveCategory = behavior:createCategory(string.format("Immersive Travel: Saving While Travelling%s",
+local itSaveCategory = subTab(behavior, "Immersive Travel", string.format("Immersive Travel: Saving While Travelling%s",
     getStatusText(config.isImmersiveTravelInstalled())))
 
 itSaveCategory:createYesNoButton({
@@ -513,7 +623,7 @@ itSaveCategory:createYesNoButton({
 })
 
 -- Immersive Travel: Take me to... refuses like vanilla Travel when a Service Refusal applies
-local itHoursCategory = behavior:createCategory(string.format("Immersive Travel: Service Refusal%s",
+local itHoursCategory = subTab(behavior, "Immersive Travel", string.format("Immersive Travel: Service Refusal%s",
     getStatusText(config.isImmersiveTravelInstalled())))
 
 itHoursCategory:createYesNoButton({
@@ -535,7 +645,7 @@ itHoursCategory:createYesNoButton({
 })
 
 -- Animated Dialogue: blocked close-up
-local animatedDialogueCategory = behavior:createCategory(string.format("Animated Dialogue: Blocked Close-Up%s",
+local animatedDialogueCategory = subTab(behavior, "Animated Dialogue", string.format("Animated Dialogue: Blocked Close-Up%s",
     getStatusText(config.isAnimatedDialogueActive())))
 animatedDialogueCategory:createOnOffButton({
     label = "Keep the camera out of the speaker",
@@ -546,7 +656,7 @@ animatedDialogueCategory:createOnOffButton({
 })
 
 -- Immersive Travel: no fights reach the player during a trip
-local fakeCoinCategory = behavior:createCategory("Quests for Clans and Vampire Legends")
+local fakeCoinCategory = subTab(behavior, "Quests for Clans and Vampire Legends", "Quests for Clans and Vampire Legends")
 fakeCoinCategory:createYesNoButton({
     label = "Prevent the Fake Gold Coin warning",
     description = "Gives the uncollected Fake Gold Coin a non-currency ID while preserving its appearance, "
@@ -554,7 +664,7 @@ fakeCoinCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "fakeGoldCoinEnabled", table = config }),
 })
 
-local erCategory = behavior:createCategory("Enchanting Realism: No Paralysis From Enchanters")
+local erCategory = subTab(behavior, "Enchanting Realism", "Enchanting Realism: No Paralysis From Enchanters")
 
 erCategory:createYesNoButton({
     label = "Take Back Spells That Act Just by Being Had",
@@ -566,7 +676,7 @@ erCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "enchantingRealismSpellsEnabled", table = config }),
 })
 
-local rnhCategory = behavior:createCategory("Robe-n-Hood: Keep Given Helmets")
+local rnhCategory = subTab(behavior, "Robe-n-Hood", "Robe-n-Hood: Keep Given Helmets")
 
 rnhCategory:createYesNoButton({
     label = "Never Remove a Helmet That Isn't Robe-n-Hood's",
@@ -578,7 +688,7 @@ rnhCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "robenHoodHelmetsEnabled", table = config }),
 })
 
-local hiddenRobeArmorCategory = behavior:createCategory("Hidden Robe Armor: All Pauldron Parts")
+local hiddenRobeArmorCategory = subTab(behavior, "Hidden Robe Armor", "Hidden Robe Armor: All Pauldron Parts")
 hiddenRobeArmorCategory:createOnOffButton({
     label = "Hide every part of a pauldron or bracer under a robe",
     description = "Hidden Robe Armor hides only the parts on the pauldron and wrist slots. Many pauldrons (Tamriel "
@@ -590,7 +700,7 @@ hiddenRobeArmorCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "hiddenRobeArmorPartsEnabled", table = config }),
 })
 
-local scriptedItemStacksCategory = behavior:createCategory("Scripted Items: Stack in Inventory")
+local scriptedItemStacksCategory = subTab(behavior, "General", "Scripted Items: Stack in Inventory")
 scriptedItemStacksCategory:createOnOffButton({
     label = "Stack carried items whose script keeps nothing",
     description = "An item with a script carries its own data, and items with data never stack (Bitter and "
@@ -600,7 +710,7 @@ scriptedItemStacksCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "scriptedItemStacksEnabled", table = config }),
 })
 
-local itBubbleCategory = behavior:createCategory(string.format("Immersive Travel: Safe Trips%s",
+local itBubbleCategory = subTab(behavior, "Immersive Travel", string.format("Immersive Travel: Safe Trips%s",
     getStatusText(config.isImmersiveTravelInstalled())))
 
 itBubbleCategory:createYesNoButton({
@@ -616,7 +726,7 @@ itBubbleCategory:createYesNoButton({
 
 -- Potion drinking sound: gulp samples, or the game's Drink sound
 local potionDrinkStatus = potionDrinkSound.hasGulpSamples() and " [Gulp samples detected]" or " [Vanilla Drink]"
-local potionDrinkCategory = behavior:createCategory("Potion Drinking Sound" .. potionDrinkStatus)
+local potionDrinkCategory = subTab(behavior, "General", "Potion Drinking Sound" .. potionDrinkStatus)
 
 potionDrinkCategory:createYesNoButton({
     label = "Play a Gulp When Drinking a Potion",
@@ -633,7 +743,7 @@ potionDrinkCategory:createYesNoButton({
 })
 
 -- Hide Barter when the speaker has no gold and nothing to sell
-local emptyBarterCategory = behavior:createCategory("Empty Merchant Barter")
+local emptyBarterCategory = subTab(behavior, "General", "Empty Merchant Barter")
 
 emptyBarterCategory:createYesNoButton({
     label = "Hide Barter When the Merchant Has Nothing to Trade",
@@ -649,7 +759,7 @@ emptyBarterCategory:createYesNoButton({
 })
 
 -- No QuickLoot menu on empty ingredient corpses
-local abotFishQuickLootCategory = behavior:createCategory(string.format("QuickLoot: Empty Ingredient Corpses%s",
+local abotFishQuickLootCategory = subTab(behavior, "Abot's Water Life", string.format("QuickLoot: Empty Ingredient Corpses%s",
     getStatusText(config.isAbotFishQuickLootActive())))
 
 abotFishQuickLootCategory:createYesNoButton({
@@ -668,7 +778,7 @@ abotFishQuickLootCategory:createYesNoButton({
 })
 
 -- Abot's Water Life: fishing poles you pick up become Abot's fishing rod
-local abotFishingRodCategory = behavior:createCategory(string.format("Abot's Water Life: Fishing Rod%s",
+local abotFishingRodCategory = subTab(behavior, "Abot's Water Life", string.format("Abot's Water Life: Fishing Rod%s",
     getStatusText(config.isAbotFishingRodPresent())))
 
 abotFishingRodCategory:createYesNoButton({
@@ -689,7 +799,7 @@ abotFishingRodCategory:createYesNoButton({
 })
 
 -- Intruder: keyholders are welcome
-local intruderKeyholderCategory = behavior:createCategory("Intruder: Keyholders Are Welcome")
+local intruderKeyholderCategory = subTab(behavior, "Intruder", "Intruder: Keyholders Are Welcome")
 intruderKeyholderCategory:createOnOffButton({
     label = "No trespassing where you hold a key",
     description = "Intruder makes anyone in a house, shop or quarters at night a trespasser, even with a key the "
@@ -700,7 +810,7 @@ intruderKeyholderCategory:createOnOffButton({
 })
 
 -- SECTION 14: SEYDA NEEN COAST GUARD: CONTRABAND
-local cgCategory = quests:createCategory(string.format("Seyda Neen Coast Guard: Contraband%s",
+local cgCategory = subTab(quests, "Seyda Neen Coast Guard", string.format("Seyda Neen Coast Guard: Contraband%s",
     getStatusText(config.isCoastGuardContrabandActive())))
 
 cgCategory:createYesNoButton({
@@ -759,7 +869,7 @@ cgCategory:createYesNoButton({
 })
 
 -- Clean Tales: Dazagh leaves after the russula quest
-local cleanTalesCategory = quests:createCategory(string.format("Clean Tales of Seyda Neen: Dazagh%s",
+local cleanTalesCategory = subTab(quests, "Clean Tales of Seyda Neen", string.format("Clean Tales of Seyda Neen: Dazagh%s",
     getStatusText(config.isCleanTalesActive())))
 
 cleanTalesCategory:createYesNoButton({
@@ -773,7 +883,7 @@ cleanTalesCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "cleanTalesDazaghEnabled", table = config }),
 })
 
-local topicsCategory = interface:createCategory(string.format("UI Expansion: Dialogue Topic Colours%s",
+local topicsCategory = subTab(interface, "UI Expansion", string.format("UI Expansion: Dialogue Topic Colours%s",
     getStatusText(config.isUIExpansionActive())))
 
 topicsCategory:createYesNoButton({
@@ -784,7 +894,7 @@ topicsCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "uiExpansionTopicsEnabled", table = config }),
 })
 
-local alchemySearchCategory = interface:createCategory(string.format("UI Expansion: Ingredient Search%s",
+local alchemySearchCategory = subTab(interface, "UI Expansion", string.format("UI Expansion: Ingredient Search%s",
     getStatusText(config.isUIExpansionActive())))
 alchemySearchCategory:createOnOffButton({
     label = "Search only known effects, keep the search",
@@ -796,7 +906,7 @@ alchemySearchCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "alchemySearchEnabled", table = config }),
 })
 
-local statDamageCategory = interface:createCategory(string.format("UI Expansion: Damaged Stats in Tooltips%s",
+local statDamageCategory = subTab(interface, "UI Expansion", string.format("UI Expansion: Damaged Stats in Tooltips%s",
     getStatusText(config.isUIExpansionActive())))
 statDamageCategory:createOnOffButton({
     label = "List damage in attribute and skill tooltips",
@@ -808,7 +918,7 @@ statDamageCategory:createOnOffButton({
 })
 
 -- Visible Alchemy: refresh the success chance while the menu is open
-local alchemyChanceCategory = interface:createCategory(string.format("Visible Alchemy: Refresh Chance%s",
+local alchemyChanceCategory = subTab(interface, "Visible Alchemy", string.format("Visible Alchemy: Refresh Chance%s",
     getStatusText(config.isVisibleAlchemySuccessChanceInstalled())))
 
 alchemyChanceCategory:createYesNoButton({
@@ -825,7 +935,7 @@ alchemyChanceCategory:createYesNoButton({
 })
 
 -- Read books go straight to the inventory
-local readBooksCategory = interface:createCategory(string.format("Book Worm: Read Books Go Straight to the Inventory%s",
+local readBooksCategory = subTab(interface, "Book Worm", string.format("Book Worm: Read Books Go Straight to the Inventory%s",
     getStatusText(config.isBookWormInstalled())))
 
 readBooksCategory:createYesNoButton({
@@ -848,7 +958,7 @@ readBooksCategory:createKeyBinder({
     variable = mwse.mcm.createTableVariable({ id = "readBooksOpenKey", table = config }),
 })
 
-local personalEffectsCategory = quests:createCategory(string.format("Personal Effects: Census and Excise%s",
+local personalEffectsCategory = subTab(quests, "Personal Effects", string.format("Personal Effects: Census and Excise%s",
     getStatusText(config.isPersonalEffectsActive())))
 
 personalEffectsCategory:createYesNoButton({
@@ -859,7 +969,7 @@ personalEffectsCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "personalEffectsEnabled", table = config }),
 })
 
-local mwcaCategory = behavior:createCategory(string.format("Animated Containers: MWCA Interop%s",
+local mwcaCategory = subTab(behavior, "Animated Containers", string.format("Animated Containers: MWCA Interop%s",
     getStatusText(config.isMwcaConsumerActive())))
 
 mwcaCategory:createYesNoButton({
@@ -871,7 +981,7 @@ mwcaCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "mwcaInteropEnabled", table = config }),
 })
 
-local wtsCategory = setups:createCategory(string.format("Watch the Skies: Missing Metadata%s",
+local wtsCategory = subTab(setups, "Watch the Skies", string.format("Watch the Skies: Missing Metadata%s",
     getStatusText(config.isWatchTheSkiesInstalled())))
 
 wtsCategory:createYesNoButton({
@@ -883,7 +993,7 @@ wtsCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "wtsMetadataLogEnabled", table = config }),
 })
 
-local partyAlchemyCategory = setups:createCategory(string.format("Party Alchemy: Module Message%s",
+local partyAlchemyCategory = subTab(setups, "Party Alchemy", string.format("Party Alchemy: Module Message%s",
     getStatusText(config.isPartyAlchemyInstalled())))
 
 partyAlchemyCategory:createYesNoButton({
@@ -894,7 +1004,7 @@ partyAlchemyCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "partyAlchemyModuleBoxEnabled", table = config }),
 })
 
-local kegDripCategory = performance:createCategory(string.format("Keg Drip: Refresh Cadence%s",
+local kegDripCategory = subTab(performance, "Keg Drip", string.format("Keg Drip: Refresh Cadence%s",
     getStatusText(config.isKegDripInstalled())))
 
 kegDripCategory:createYesNoButton({
@@ -915,7 +1025,7 @@ kegDripCategory:createSlider({
     variable = mwse.mcm.createTableVariable({ id = "kegDripIntervalSeconds", table = config }),
 })
 
-local essentialCategory = interface:createCategory(string.format("Essential Indicators: Prophecy Warning%s",
+local essentialCategory = subTab(interface, "Essential Indicators", string.format("Essential Indicators: Prophecy Warning%s",
     getStatusText(config.isEssentialIndicatorsInstalled())))
 
 essentialCategory:createYesNoButton({
@@ -927,7 +1037,7 @@ essentialCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "essentialAttackerFilterEnabled", table = config }),
 })
 
-local ssqnCategory = interface:createCategory(string.format("Skyrim Style Quest Notifications: Missing Icons%s",
+local ssqnCategory = subTab(interface, "Skyrim Style Quest Notifications", string.format("Skyrim Style Quest Notifications: Missing Icons%s",
     getStatusText(config.isSsqnActive())))
 ssqnCategory:createOnOffButton({
     label = "Skip missing SSQN quest icons",
@@ -961,7 +1071,7 @@ ssqnGuessButton = ssqnCategory:createButton({
     end,
 })
 
-local magicantCategory = performance:createCategory(string.format("Magican't: Menu Pause%s",
+local magicantCategory = subTab(performance, "Magican't", string.format("Magican't: Menu Pause%s",
     getStatusText(config.isMagicantInstalled())))
 
 magicantCategory:createYesNoButton({
@@ -973,7 +1083,7 @@ magicantCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "magicantMenuGuardEnabled", table = config }),
 })
 
-local aotcCategory = quests:createCategory(string.format("Ahead of the Classes: Starting Gear%s",
+local aotcCategory = subTab(quests, "Ahead of the Classes", string.format("Ahead of the Classes: Starting Gear%s",
     getStatusText(config.isAheadOfTheClassesInstalled())))
 
 aotcCategory:createYesNoButton({
@@ -986,7 +1096,7 @@ aotcCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "aotcEquipOnceEnabled", table = config }),
 })
 
-local attendMeCategory = performance:createCategory(string.format("Attend Me: Fewer Eye Rays%s",
+local attendMeCategory = subTab(performance, "Attend Me", string.format("Attend Me: Fewer Eye Rays%s",
     getStatusText(config.isAttendMeInstalled())))
 
 attendMeCategory:createYesNoButton({
@@ -1008,7 +1118,7 @@ attendMeCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "attendMeRecruitLabelEnabled", table = config }),
 })
 
-local g7Category = performance:createCategory(string.format("MWSE Containers Extended: Linked Containers%s",
+local g7Category = subTab(performance, "MWSE Containers Extended", string.format("MWSE Containers Extended: Linked Containers%s",
     getStatusText(config.isG7ContainersInstalled())))
 
 g7Category:createYesNoButton({
@@ -1020,7 +1130,7 @@ g7Category:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "g7ContainersLinkCacheEnabled", table = config }),
 })
 
-local ruinesCategory = quests:createCategory(string.format("Ruins'n'Relics: Old Journal%s",
+local ruinesCategory = subTab(quests, "Ruins'n'Relics", string.format("Ruins'n'Relics: Old Journal%s",
     getStatusText(config.isRuinesRelicsInstalled())))
 
 ruinesCategory:createYesNoButton({
@@ -1035,7 +1145,7 @@ ruinesCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "ruinesRelicsJournalEnabled", table = config }),
 })
 
-local qcvlCategory = quests:createCategory(string.format("Quests for Clans and Vampire Legends: Semperio's Hello%s",
+local qcvlCategory = subTab(quests, "Quests for Clans and Vampire Legends", string.format("Quests for Clans and Vampire Legends: Semperio's Hello%s",
     getStatusText(config.isQcvlActive())))
 qcvlCategory:createOnOffButton({
     label = "Semperio speaks when you come near",
@@ -1047,7 +1157,7 @@ qcvlCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "qcvlSemperioHelloEnabled", table = config }),
 })
 
-local hudCategory = behavior:createCategory(string.format("HUD Companion Health Bar: Same Blacklist as mwcompanions%s",
+local hudCategory = subTab(behavior, "HUD Companion Health Bar", string.format("HUD Companion Health Bar: Same Blacklist as mwcompanions%s",
     getStatusText(config.isHudCompanionInstalled())))
 
 hudCategory:createYesNoButton({
@@ -1061,7 +1171,7 @@ hudCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "hudCompanionMirrorEnabled", table = config }),
 })
 
-local keepThisCategory = interface:createCategory(string.format("Keep This: Marked Sales%s",
+local keepThisCategory = subTab(interface, "Keep This", string.format("Keep This: Marked Sales%s",
     getStatusText(config.isKeepThisInstalled())))
 
 keepThisCategory:createYesNoButton({
@@ -1075,7 +1185,7 @@ keepThisCategory:createYesNoButton({
 })
 
 -- Shrines: cancel and blessing tooltips
-local shrineMenusCategory = interface:createCategory("Shrines: Cancel and Blessing Tooltips")
+local shrineMenusCategory = subTab(interface, "General", "Shrines: Cancel and Blessing Tooltips")
 shrineMenusCategory:createOnOffButton({
     label = "Cancel and tooltips on every shrine's blessing box",
     description = "Any shrine's \"What blessing do you ask for?\" box (shrines added by mods too) gets a Cancel "
@@ -1086,7 +1196,7 @@ shrineMenusCategory:createOnOffButton({
 })
 
 -- Mechanics Remastered and Improved Global Map Markers: world-map fast travel
-local mrTravelCategory = interface:createCategory(string.format("Mechanics Remastered: Map Fast Travel%s",
+local mrTravelCategory = subTab(interface, "Mechanics Remastered", string.format("Mechanics Remastered: Map Fast Travel%s",
     getStatusText(config.isMechanicsRemasteredInstalled())))
 
 mrTravelCategory:createYesNoButton({
@@ -1100,7 +1210,7 @@ mrTravelCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "mrMapTravelVisitedEnabled", table = config }),
 })
 
-local igmmTravelCategory = interface:createCategory(string.format("Improved Global Map Markers: Fast Travel from Icons%s",
+local igmmTravelCategory = subTab(interface, "Improved Global Map Markers", string.format("Improved Global Map Markers: Fast Travel from Icons%s",
     getStatusText(config.isImprovedGlobalMapMarkersInstalled())))
 
 igmmTravelCategory:createYesNoButton({
@@ -1122,7 +1232,7 @@ igmmTravelCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "mapTravelIconOnlyEnabled", table = config }),
 })
 
-local voicesCategory = interface:createCategory(string.format("Voices of Vvardenfell: Console%s",
+local voicesCategory = subTab(interface, "Voices of Vvardenfell", string.format("Voices of Vvardenfell: Console%s",
     getStatusText(config.isAiVoicesActive())))
 
 voicesCategory:createYesNoButton({
@@ -1132,7 +1242,7 @@ voicesCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "aiVoicesConsoleEnabled", table = config }),
 })
 
-local instrumentCategory = behavior:createCategory(string.format("Bardic Inspiration: Musical Instruments%s",
+local instrumentCategory = subTab(behavior, "Bardic Inspiration", string.format("Bardic Inspiration: Musical Instruments%s",
     getStatusText(config.isBardicInspirationActive())))
 
 instrumentCategory:createYesNoButton({
@@ -1142,6 +1252,8 @@ instrumentCategory:createYesNoButton({
         .. "use it again to stop. The songs are Bardic Inspiration's own. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "musicalInstrumentsEnabled", table = config }),
 })
+
+for tabbedPage in pairs(tabbedPages) do tabbedPage.postCreate = showSubTabs end
 
 template:createExclusionsPage({
     label = "Musical Instruments",

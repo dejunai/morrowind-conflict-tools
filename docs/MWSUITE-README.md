@@ -56,7 +56,7 @@ Morrowind Conflict Tools started as a scripted dialogue repair utility. It now s
 
 ## Compatibility Patches
 
-Open **Patches** and use its master switch. Each patch heading names the mod it works with and tells you whether that mod was detected. Existing choices are saved. **Restart Morrowind after changing a patch setting.**
+Open **Patches** and use its master switch. Each patch heading names the mod it works with and tells you whether that mod was detected. Existing choices are saved. On the **Quests**, **Startup**, **Interface**, **Gameplay** and **Performance** pages, a row of tabs along the top has one tab per mod, in alphabetical order, and shows only that mod's patches. **General** comes first and holds patches that are not tied to one mod (Quest Tidy, Typo Fixes, Stuck Creatures and similar). A mod that is not installed keeps its tab. **Restart Morrowind after changing a patch setting.**
 
 - **Quests:** Dialogue, quest timing, rewards and starting equipment.
   - **Friends & Frens: Jiub Delayer:** people do not start talking about Jiub as a companion until you have finished making your character and spent some time exploring.
