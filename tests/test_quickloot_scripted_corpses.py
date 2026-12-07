@@ -259,7 +259,7 @@ def test_wired_into_main_mcm_config_and_docs():
     assert "OnActivate" in read(ROOT, "docs", "MORE_INFO.md")
     assert "More QuickLoot: Empty Scripted Corpses" in read(ROOT, "docs", "MWSUITE-README.md")
     chg = read(ROOT, "docs", "dev", "CHANGELOG.md")
-    unreleased = chg[chg.index("## [Unreleased]"):chg.index("## [0.98.1-beta]")]
+    unreleased = chg[chg.index("## [0.98.2-beta]"):chg.index("## [0.98.1-beta]")]
     assert "When More QuickLoot is detected, a dead creature that carries nothing and whose script has an OnActivate block" in unreleased.replace("\r\n", "\n").replace("\n  ", " ")
     toml = read(ROOT, "lua tools", "mwpluginpatches-metadata.toml")
     assert "When More QuickLoot is detected, a dead creature that carries nothing and whose script has an OnActivate block" in toml

@@ -19,7 +19,11 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.98.1-beta)
+## [Unreleased] (after v0.98.2-beta)
+
+## [0.98.2-beta] - 2026-12-06
+
+Tests: pending the release-prep suites.
 
 ### Changed
 - mwpluginpatches: Typo Fixes moved off the Quests page to its own **Typos** page of the Patches MCM, right after
