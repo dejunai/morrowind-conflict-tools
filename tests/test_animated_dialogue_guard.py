@@ -47,9 +47,15 @@ particles = { entries = {
 storms = { stormControllers = { { target = node({}, "Storm") } } }
 torchLight = { parent = guard.sceneNode }
 flicker = { lights = { { reference = guard, light = torchLight }, { reference = sconce, light = { parent = {} } } } }
-package.loaded["tauer.animated-dialogue.services.particles.particleController"] = particles
-package.loaded["tauer.animated-dialogue.services.weather.weatherStormController"] = storms
-package.loaded["tauer.animated-dialogue.services.lights.lightFlickerController"] = flicker
+-- MWSE's require stores modules under the lowercased name (core\initialize.lua convertModuleName)
+package.loaded["tauer.animated-dialogue.services.particles.particlecontroller"] = particles
+package.loaded["tauer.animated-dialogue.services.weather.weatherstormcontroller"] = storms
+package.loaded["tauer.animated-dialogue.services.lights.lightflickercontroller"] = flicker
+removed = 0
+fill = { light = { name = "AnimatedDialogue:FillLight" }, parentNode = guard.sceneNode }
+function fill.removeLight() removed = removed + 1 fill.light = nil fill.parentNode = nil end
+package.loaded["tauer.animated-dialogue.services.lights.lightfillcontroller"] = fill
+function hasLog(s) for _, l in ipairs(logs) do if l:find(s, 1, true) then return l end end return nil end
 patch = assert(loadfile(SUITE .. "/mwpluginpatches/patches/animatedDialogueGuard.lua"))()
 """
 
@@ -111,6 +117,7 @@ fire("render")
 local n = 0
 for _, l in ipairs(logs) do if l:find("were not found", 1, true) then n = n + 1 end end
 assert(n == 1, "one line, not one per frame: " .. n)
+assert(hasLog("(particleController.entries is not a table)"), "the line names what is missing")
 assert(count("render") == 0, "the render handler is gone")
 fire("uiActivated", { newlyCreated = true, element = menu() })
 assert(count("render") == 0, "and is not registered again")
@@ -141,5 +148,89 @@ for i = 1, 10 do
   fire("render")
 end
 assert(patch.dropped == 10 and #logs == 1 + 3, "three drop lines after the start line: " .. #logs)
+print("ok")
+""")
+
+
+def test_modules_under_the_lowercased_require_key_are_found_and_the_guard_keeps_running():
+    """In game the guard fail-safed on its first frame: it looked up the exact-case module name, but MWSE's
+    require stores every module lowercased, so none of the three was found."""
+    run(r"""
+assert(patch.init())
+fire("uiActivated", { newlyCreated = true, element = menu() })
+fire("render")
+assert(not hasLog("were not found"), "found under the lowercased key")
+assert(count("render") == 1, "still guarding")
+flame.parent = nil
+fire("render")
+assert(#particles.entries == 1 and patch.dropped == 1)
+print("ok")
+""")
+
+
+def test_nothing_under_either_key_is_reported_as_missing_modules():
+    run(r"""
+for k in pairs(package.loaded) do if k:find("tauer.animated-dialogue", 1, true) then package.loaded[k] = nil end end
+assert(patch.init())
+fire("uiActivated", { newlyCreated = true, element = menu() })
+fire("render")
+assert(hasLog("(none of its particle, storm or flicker modules is in package.loaded)"))
+assert(count("render") == 0)
+print("ok")
+""")
+
+
+def test_an_error_on_one_entry_skips_only_that_entry():
+    run(r"""
+assert(patch.init())
+fire("uiActivated", { newlyCreated = true, element = menu() })
+-- an entry that raises while it is checked (its node name is not a string, so the drop line can't be built)
+flame.name = {}
+flame.parent = nil
+torchLight.parent = nil
+fire("render")
+fire("render")
+assert(count("render") == 1, "not a missing table: still guarding")
+assert(#flicker.lights == 1 and flicker.lights[1].reference == sconce, "the other lists were still checked")
+local n = 0
+for _, l in ipairs(logs) do if l:find("skipped a", 1, true) then n = n + 1 end end
+assert(n == 1, "one skip line: " .. n)
+assert(not hasLog("were not found"))
+print("ok")
+""")
+
+
+def test_on_load_the_fill_light_is_taken_off_and_the_caches_are_emptied():
+    run(r"""
+assert(patch.init())
+assert(handlers.load[patch.onLoad].priority == 1000, "before the old cell is unloaded")
+fire("uiActivated", { newlyCreated = true, element = menu() })
+assert(count("render") == 1)
+fire("load")
+assert(removed == 1, "Animated Dialogue's own removeLight took the fill light off")
+assert(#particles.entries == 0 and #flicker.lights == 0 and #storms.stormControllers == 0, "caches emptied")
+assert(count("render") == 0, "our render handler is gone")
+local l = hasLog("on load: fill light attached (AnimatedDialogue:FillLight on KJS_tomb_guard00000000), taken off through its controller; flicker lights 2, particle entries 2, storm controllers 1 emptied.")
+assert(l, table.concat(logs, "\n"))
+fire("load")
+assert(removed == 1, "nothing to take off the second time")
+assert(hasLog("on load: fill light not attached (nil on nil), nothing to take off; flicker lights 0, particle entries 0, storm controllers 0 emptied."))
+fire("loaded")
+-- after the load the guard still works for the next dialogue
+particles.entries = { { reference = guard, sceneNode = guard.sceneNode, controllers = { { target = node(nil, "y") } } } }
+fire("uiActivated", { newlyCreated = true, element = menu() })
+fire("render")
+assert(#particles.entries == 0 and count("render") == 1)
+print("ok")
+""")
+
+
+def test_on_load_a_failing_teardown_is_logged_and_the_caches_are_still_emptied():
+    run(r"""
+function fill.removeLight() error("detach failed") end
+assert(patch.init())
+fire("load")
+assert(hasLog("could not be taken off:"), table.concat(logs, "\n"))
+assert(#particles.entries == 0 and #flicker.lights == 0)
 print("ok")
 """)

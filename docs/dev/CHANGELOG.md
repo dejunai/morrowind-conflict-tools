@@ -54,9 +54,15 @@ this rule were tested after release and are marked post-release.
   Animated Dialogue's drops each cached particle controller (particle and storm lists) whose target is gone or has no
   parent, each particle entry whose reference or scene node is no longer live, and each flicker light with no parent;
   the same pass runs once after its dialogueStarted. Property reads inside pcall only; nothing runs outside dialogue.
-  On by default (Patches, Animated Dialogue), one mwsuite.log line per item dropped (at most 50); if Animated
-  Dialogue's tables are not found, one log line and nothing else. Animated Dialogue's files are not edited.
-  Tests: `tests/test_animated_dialogue_guard.py`. By dej (dejunai).
+  On by default (Patches, Animated Dialogue), one mwsuite.log line per item dropped (at most 50). Animated
+  Dialogue's modules are looked up under the lowercased name MWSE's require stores them by (the first build
+  looked up the exact-case name, found nothing and switched itself off on the first frame, 2026-12-06 10:45 PM
+  PT). An entry that can't be read is skipped with one log line; only a truly missing table switches the guard
+  off, with one line naming what is missing. On load, before the old cell is unloaded, one mwsuite.log line
+  reports Animated Dialogue's fill light and cache sizes; a fill light still on a speaker is taken off through
+  its own controller (removeLight), and its flicker, particle and storm caches are emptied (a reload right after
+  a dialogue crashed in the engine's light detach at Morrowind.exe+0x2f37e8). Animated Dialogue's files are not
+  edited. Tests: `tests/test_animated_dialogue_guard.py`. By dej (dejunai).
 - mwpluginpatches `plantLights`: a plant's own light is no longer removed with `deleteDynamicLightAttachment(true)`.
   That call has MWSE dereference `light->parentNode` with no null check, which can leave a stale light in the
   engine's dynamic-light list and crash during a later draw (2026-12-06 10:02 PM PT, talking to a tomb guard:
