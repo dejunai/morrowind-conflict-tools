@@ -225,6 +225,16 @@ function config.isQuickLootScriptedCorpsesActive()
     return config.isMoreQuickLootInstalled()
 end
 
+-- Seph's Enemy Bars and HUD Companion Health Bar (patches/koCompanionBars): a knocked-out companion's bar shows 1
+-- health instead of mwcompanions' 10000. On when either bar mod is installed.
+function config.isSephEnemyBarsInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/Seph/EnemyBars/main.lua")) or false
+end
+
+function config.isKoCompanionBarsActive()
+    return config.isSephEnemyBarsInstalled() or config.isHudCompanionInstalled()
+end
+
 -- Abot's Water Life fishing rod (patches/abotFishingRod): detected by the weapon ab01wlFishingRod itself, not by a file name
 function config.isAbotFishingRodPresent()
     if not (tes3 and tes3.getObject) then return false end
@@ -462,6 +472,8 @@ local function getDynamicDefaults()
         cleanTalesDazaghEnabled = config.isCleanTalesActive(),
         -- More QuickLoot: no QuickLoot menu on an empty dead creature whose script has an OnActivate block
         quickLootScriptedCorpsesEnabled = config.isQuickLootScriptedCorpsesActive(),
+        -- Seph's Enemy Bars / HUD Companion Health Bar: a knocked-out companion's bar shows 1 health, not 10000
+        koCompanionBarsEnabled = config.isKoCompanionBarsActive(),
         -- Abot's Water Life: a fishing pole that comes into the player's inventory becomes ab01wlFishingRod (one rod only)
         abotFishingRodEnabled = config.isAbotFishingRodPresent(),
         -- Any creature: one that drifted into the ceiling or off the floor goes to the nearest path grid point;

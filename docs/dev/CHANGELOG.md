@@ -54,6 +54,13 @@ this rule were tested after release and are marked post-release.
   are unchanged.
 
 ### Added
+- When Seph's Enemy Bars or HUD Companion Health Bar is detected, mwpluginpatches `koCompanionBars`: the bar of a
+  companion mwcompanions has knocked out shows 1 health instead of the 10000 it is held at while down (the 10000,
+  which keeps splash damage that can't be blocked from killing the companion, is not changed). mwcompanions now fires
+  `mwcompanions:collapsed` and `mwcompanions:recovered`; only while someone is down, low-priority `enterFrame` and
+  `activationTargetChanged` handlers fix a bar that shows exactly that companion's health and base health, and the
+  health in Seph's name label. New Interface > Seph's Enemy Bars tab, switch on when either bar mod is installed.
+  Neither mod's files are edited.
 - luafix HK1 (new rule family HK, hotkey patches): a `keyDown`, `keyUp`, `mouseButtonDown`, `mouseButtonUp` or
   `mouseWheel` handler that does world work (a closest-reference search, a teleport, a spawn...) and never asks
   whether a menu is open now returns at once in menu mode (`tes3ui.menuMode()`). Pressing a key to bind it in

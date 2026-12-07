@@ -1229,6 +1229,21 @@ hudCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "hudCompanionMirrorEnabled", table = config }),
 })
 
+local sephBarsCategory = subTab(interface, "Seph's Enemy Bars", string.format("Seph's Enemy Bars: Knocked-Out Companions Show 1 Health%s",
+    getStatusText(config.isKoCompanionBarsActive())))
+
+sephBarsCategory:createYesNoButton({
+    label = "Show 1 Health on a Knocked-Out Companion's Bar",
+    description = "When Seph's Enemy Bars or HUD Companion Health Bar is detected, the bar of a companion that "
+        .. "mwcompanions has knocked out (Followers collapse instead of dying) shows 1 health instead of 10000. "
+        .. "mwcompanions keeps a knocked-out companion at 10000 health while it is down so a splash or lingering spell "
+        .. "that cannot be blocked does not kill it; that health is not changed, only what the bars draw. While a "
+        .. "companion is down, a small check after each frame fixes the bar if the bar mod just wrote 10000; nothing "
+        .. "runs when no one is knocked out. The bar mods' files are not edited. Off unless one of them is installed. "
+        .. "Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "koCompanionBarsEnabled", table = config }),
+})
+
 local keepThisCategory = subTab(interface, "Keep This", string.format("Keep This: Marked Sales%s",
     getStatusText(config.isKeepThisInstalled())))
 

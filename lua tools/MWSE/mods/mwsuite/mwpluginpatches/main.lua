@@ -67,6 +67,7 @@ local stuckCreatureGuard = require("mwpluginpatches.patches.stuckCreatureGuard")
 local jiubCliffRacers = require("mwpluginpatches.patches.jiubCliffRacers")
 local alchemyChanceRefresh = require("mwpluginpatches.patches.alchemyChanceRefresh")
 local abotFishingRod = require("mwpluginpatches.patches.abotFishingRod")
+local koCompanionBars = require("mwpluginpatches.patches.koCompanionBars")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -285,6 +286,9 @@ local function onInitialized()
     end
     if safeInit("abotFishingRod", function() return abotFishingRod.init() end) then
         logInfo("[mwpluginpatches] Abot's Water Life: a fishing pole that comes into your inventory becomes Abot's fishing rod (one rod only).")
+    end
+    if safeInit("koCompanionBars", function() return koCompanionBars.init() end) then
+        logInfo("[mwpluginpatches] Seph's Enemy Bars / HUD Companion Health Bar: a knocked-out companion's bar shows 1 health, not mwcompanions' 10000.")
     end
     if config.uiExpansionStatDamageEnabled and config.isUIExpansionActive() then
         safeInit("uiExpansionStatDamage", function() return uiExpansionStatDamage.init() end)
