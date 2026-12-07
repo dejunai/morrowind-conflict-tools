@@ -60,6 +60,7 @@ local function recordScroll(book)
     if plainpaper.isBlankSheet(book) then return end            -- plain paper never joins the list
     if not onList(list, book.id) then
         table.insert(list, { id = book.id, name = book.name })
+        logInfo("[mwpluginpatches] Read books: '%s' (%s) added to Book Worm's list.", tostring(book.name), tostring(book.id))
     end
 end
 

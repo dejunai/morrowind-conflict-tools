@@ -37,6 +37,14 @@ this rule were tested after release and are marked post-release.
   through a temp file and `os.replace`, drops the cached copy so the next read is never stale.
 
 ### Fixed
+- `plainpaper`: reading a note or letter no longer files it as plain paper. A real `bookGetText` carries only `book`
+  and `loadOriginalText`; `text` is nil unless a handler sets one, and the cache filled on the player's own read took
+  that nil as empty text, so every scroll the player opened (Elone's Directions to Balmora,
+  `bk_a1_1_elone_to_Balmora`) was cached as a blank sheet. `readBooksTake` then kept it off Book Worm's list ("plain
+  paper never joins"), and its tooltip, tile and load cleanup stripped Book Worm's "(Read)" from the name, so no
+  scroll got the tag after 7d831e0. A real read now asks `loadOriginalText` (event off, nobody else sees it) and files
+  nothing when the text can't be had. `readBooksTake` logs one line when a note is added to the list. Tests:
+  `tests/test_read_books_take.py` (the stubs now give the event the real shape).
 - mwpluginpatches `readBooksTake`: notes and letters are marked read on the unclaimed `bookGetText`
   itself, not only when it is paired with `MenuScroll`. The earlier fix still waited on the scroll
   window or a one-frame later check; `menuExit` (added in the 0.98.1 audit) could clear the book
