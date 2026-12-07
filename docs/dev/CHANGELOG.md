@@ -45,6 +45,14 @@ this rule were tested after release and are marked post-release.
   key is never a crime. Tests: `tests/test_mwcriminal.py`.
 
 ### Fixed
+- mwpluginpatches `plantLights`: a plant's own light is no longer removed with `deleteDynamicLightAttachment(true)`.
+  That call has MWSE dereference `light->parentNode` with no null check, which can leave a stale light in the
+  engine's dynamic-light list and crash during a later draw (2026-12-06 10:02 PM PT, talking to a tomb guard:
+  MWSE.dll wrapped a null-vtable access in Morrowind.exe+0x2bb7xx as 0xC0000409). The light is now unlinked from
+  the nodes it lights, taken off its parent, and removed with `deleteDynamicLightAttachment(false)`;
+  `updateEffects` is called after a light is attached or removed, the same rule as `gitdWindowLights`. A picked
+  or unloaded plant still loses its light, and a regrown one still gets it back. No third-party Lua is edited.
+  Tests: `tests/test_plant_lights.py`. By dej (dejunai).
 - mwcompanions: a companion is never in combat with the player, and a knocked-out one can no longer keep the player
   "in combat" so that he never gets up. Jiub, knocked out in a fight (2026-12-06, about 9:50 PM PT), stayed down for
   7 minutes and the player kept registering a hostile: Jiub himself. A knocked-out companion is put on a wander package,
