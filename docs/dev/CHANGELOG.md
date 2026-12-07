@@ -36,6 +36,16 @@ this rule were tested after release and are marked post-release.
   `--redundant` and the other full-plugin readers share this cache. A write, including a merge written
   through a temp file and `os.replace`, drops the cached copy so the next read is never stale.
 
+### Fixed
+- mwpluginpatches `readBooksTake`: notes and letters are marked read on the unclaimed `bookGetText`
+  itself, not only when it is paired with `MenuScroll`. The earlier fix still waited on the scroll
+  window or a one-frame later check; `menuExit` (added in the 0.98.1 audit) could clear the book
+  before that, and a later open can show stored text (`tes3ui.showScrollMenu`) without firing
+  `bookGetText` again. Elone's Directions to Balmora (`bk_a1_1_elone_to_Balmora`) was opened, was
+  counted by Morrowind Achievements, and still never joined Book Worm's list (save at 6:50 PM PT).
+  Plain paper and magic scrolls stay off the list. Book Worm still applies the "(Read)" suffix on
+  the tooltip, not the inventory name. Tests: `tests/test_read_books_take.py`.
+
 ## [0.98.2-beta] - 2026-12-06
 
 Tests: 3.15 2963 passed, 44 skipped; 3.9 3000 passed, 7 skipped (also in mwdialog_version.TESTED); the luafix and lupa suites also pass on 3.14.

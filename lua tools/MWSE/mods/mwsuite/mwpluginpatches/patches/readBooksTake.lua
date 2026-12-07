@@ -67,11 +67,11 @@ end
 -- so a scroll window opened for one note never records an earlier book
 function this.onBookGetText(e)
     currentBook = e.book
-    -- the scroll window can finish building before bookGetText, leaving currentBook empty in onScrollMenu
-    if scrollMenuOpen() then
-        recordScroll(e.book)
-        currentBook = nil
-    end
+    -- unclaimed bookGetText is a real read (plainpaper claims its scans), so record now.
+    -- waiting for MenuScroll misses notes: menuExit can clear currentBook first, and a later
+    -- open can show stored text (tes3ui.showScrollMenu) without firing bookGetText again
+    recordScroll(e.book)
+    currentBook = nil
 end
 
 function this.onScrollMenu()

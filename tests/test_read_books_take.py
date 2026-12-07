@@ -95,18 +95,15 @@ assert(#list == 3 and list[3].id == "bk_a1_1_elone_to_Balmora" and list[3].name 
 handlers.uiActivatedMenuScroll({})
 assert(#list == 3, "the same note is not added twice")
 function tes3ui.findMenu() return nil end
--- L20: a book whose text was read with no scroll window, then menu mode ended, is not recorded by the next window
-handlers.bookGetText({ book = { id = "note_stale", name = "Stale", type = 1, text = "Old news." } })
+-- an unclaimed bookGetText is a real read, even if MenuScroll never follows
+handlers.bookGetText({ book = { id = "note_solo", name = "A Letter", type = 1, text = "Meet me at the silt strider." } })
+assert(#list == 4 and list[4].id == "note_solo" and list[4].name == "A Letter",
+    "a note is recorded from bookGetText without a scroll menu")
 handlers.menuExit({})
 handlers.uiActivatedMenuScroll({})
-assert(#list == 3, "a stale book is not recorded")
--- and once recorded, the next window without its own book records nothing
-handlers.bookGetText({ book = { id = "note_b", name = "B", type = 1, text = "Dear B," } })
-handlers.uiActivatedMenuScroll({})
-assert(#list == 4 and list[4].id == "note_b")
-table.remove(list, 4)
-handlers.uiActivatedMenuScroll({})
-assert(#list == 3, "currentBook is cleared after it was recorded")
+assert(#list == 4, "a later scroll window does not add a second copy")
+handlers.bookGetText({ book = { id = "sc_blank_now", name = "Sheet", type = 1, text = "<BR>  " } })
+assert(#list == 4, "plain paper still stays off the list")
 print("ok")
 """).replace("[[PATCH]]", "[[" + PATCH.as_posix() + "]]").replace("[[SUITE]]", "[[" + SUITE.as_posix() + "]]"))
 
