@@ -1229,6 +1229,34 @@ hudCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "hudCompanionMirrorEnabled", table = config }),
 })
 
+local etheralGhostsCategory = subTab(behavior, "Etheral Ghosts", string.format("Etheral Ghosts: Ghosts Turn Solid at Low Health%s",
+    getStatusText(config.isEtheralGhostsActive())))
+
+etheralGhostsCategory:createYesNoButton({
+    label = "Make a Nearly Dead Ghost Solid",
+    description = "When Etheral Ghosts is detected, a ghost from its list that drops below the health share set "
+        .. "below, or dies, becomes solid, so its corpse does not sink through the wall or floor it died in. A "
+        .. "ghost above that share is left as Etheral Ghosts made it, and still passes through walls to chase you, "
+        .. "in combat too. A ghost that heals back above the share is ethereal again. A hurt ghost caught inside "
+        .. "a wall stays ethereal until it is in the open, so it is not trapped; a dead one turns solid at once. "
+        .. "It follows Etheral Ghosts' own list and switch. Nothing runs every frame: it checks when a ghost is "
+        .. "damaged, dies, loads into the world or starts a fight, and a once-a-second check runs only while a hurt "
+        .. "ghost exists. Etheral Ghosts' files are not edited. Off unless Etheral Ghosts is installed. Restart "
+        .. "after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "etheralGhostsSolidEnabled", table = config }),
+})
+
+etheralGhostsCategory:createSlider({
+    label = "Solid Below (% of Health)",
+    description = "A ghost turns solid once its current health is below this share of its full health. 15 is the "
+        .. "default; 0 means a ghost turns solid only when it dies.",
+    min = 0,
+    max = 50,
+    step = 1,
+    jump = 5,
+    variable = mwse.mcm.createTableVariable({ id = "etheralGhostsSolidPercent", table = config }),
+})
+
 local sephBarsCategory = subTab(interface, "Seph's Enemy Bars", string.format("Seph's Enemy Bars: Knocked-Out Companions Show 1 Health%s",
     getStatusText(config.isKoCompanionBarsActive())))
 

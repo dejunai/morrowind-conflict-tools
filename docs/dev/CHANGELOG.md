@@ -101,6 +101,17 @@ Tests: 3.15 2963 passed, 44 skipped; 3.9 3000 passed, 7 skipped (also in mwdialo
   are unchanged.
 
 ### Added
+- When Etheral Ghosts is detected, mwpluginpatches `etheralGhostsSolid`: a ghost from the mod's list (it makes every
+  one ethereal on activation, so a ghost chases you through walls) becomes solid, `movementCollision = true`, once its
+  health is below a share of its base health (15% by default, an MCM slider from 0 to 50) and when it dies, so a
+  corpse no longer sinks through the wall or floor it died in; a ghost killed in one hit too. Above the share it stays
+  ethereal, in combat as well. It is ethereal again if it heals back above the share. A hurt ghost still alive that
+  is inside a wall (rays along the six axes whose first surface is a triangle's back) stays ethereal and is checked
+  again each second until it is in the open, so it is not trapped; a dead ghost turns solid at once. Event-driven
+  (`damaged`, `death`, `combatStarted`, and `mobileActivated` at a priority below Etheral Ghosts' own handler so it
+  cannot undo this on a cell re-entry or load); the only timer runs while a hurt ghost exists. It reads Etheral
+  Ghosts' own config (its ghost list and its on/off switch). New Gameplay > Etheral Ghosts tab, switch on when the
+  mod is installed. Etheral Ghosts' files are not edited.
 - When Seph's Enemy Bars or HUD Companion Health Bar is detected, mwpluginpatches `koCompanionBars`: the bar of a
   companion mwcompanions has knocked out shows 1 health instead of the 10000 it is held at while down (the 10000,
   which keeps splash damage that can't be blocked from killing the companion, is not changed). mwcompanions now fires

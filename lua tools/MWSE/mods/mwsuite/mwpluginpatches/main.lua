@@ -68,6 +68,7 @@ local jiubCliffRacers = require("mwpluginpatches.patches.jiubCliffRacers")
 local alchemyChanceRefresh = require("mwpluginpatches.patches.alchemyChanceRefresh")
 local abotFishingRod = require("mwpluginpatches.patches.abotFishingRod")
 local koCompanionBars = require("mwpluginpatches.patches.koCompanionBars")
+local etheralGhostsSolid = require("mwpluginpatches.patches.etheralGhostsSolid")
 
 -- OAAB and Garden of Dreams call include("MWCA.interop") at file scope when their
 -- main.lua is loaded. That is after this file (load-priority 4500) and before
@@ -289,6 +290,9 @@ local function onInitialized()
     end
     if safeInit("koCompanionBars", function() return koCompanionBars.init() end) then
         logInfo("[mwpluginpatches] Seph's Enemy Bars / HUD Companion Health Bar: a knocked-out companion's bar shows 1 health, not mwcompanions' 10000.")
+    end
+    if safeInit("etheralGhostsSolid", function() return etheralGhostsSolid.init() end) then
+        logInfo("[mwpluginpatches] Etheral Ghosts: a ghost turns solid once its health is low or it dies, so its corpse stays inside the walls.")
     end
     if config.uiExpansionStatDamageEnabled and config.isUIExpansionActive() then
         safeInit("uiExpansionStatDamage", function() return uiExpansionStatDamage.init() end)

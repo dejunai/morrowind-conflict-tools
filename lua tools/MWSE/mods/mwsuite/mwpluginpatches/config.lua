@@ -235,6 +235,16 @@ function config.isKoCompanionBarsActive()
     return config.isSephEnemyBarsInstalled() or config.isHudCompanionInstalled()
 end
 
+-- Etheral Ghosts (patches/etheralGhostsSolid): a ghost from its list turns solid below a share of its health and when it
+-- dies, so its corpse does not sink through a wall. Detected by the mod's main.lua.
+function config.isEtheralGhostsInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/etheralGhosts/main.lua")) or false
+end
+
+function config.isEtheralGhostsActive()
+    return config.isEtheralGhostsInstalled()
+end
+
 -- Abot's Water Life fishing rod (patches/abotFishingRod): detected by the weapon ab01wlFishingRod itself, not by a file name
 function config.isAbotFishingRodPresent()
     if not (tes3 and tes3.getObject) then return false end
@@ -474,6 +484,10 @@ local function getDynamicDefaults()
         quickLootScriptedCorpsesEnabled = config.isQuickLootScriptedCorpsesActive(),
         -- Seph's Enemy Bars / HUD Companion Health Bar: a knocked-out companion's bar shows 1 health, not 10000
         koCompanionBarsEnabled = config.isKoCompanionBarsActive(),
+        -- Etheral Ghosts: a ghost turns solid once its health is below this share of its base health (0: only when
+        -- it dies), stays solid when it dies, and is ethereal again if it heals back above the share
+        etheralGhostsSolidEnabled = config.isEtheralGhostsActive(),
+        etheralGhostsSolidPercent = 15,
         -- Abot's Water Life: a fishing pole that comes into the player's inventory becomes ab01wlFishingRod (one rod only)
         abotFishingRodEnabled = config.isAbotFishingRodPresent(),
         -- Any creature: one that drifted into the ceiling or off the floor goes to the nearest path grid point;
