@@ -23,7 +23,7 @@ this rule were tested after release and are marked post-release.
 
 ## [0.98.2-beta] - 2026-12-06
 
-Tests: pending the release-prep suites.
+Tests: 3.15 2963 passed, 44 skipped; 3.9 3000 passed, 7 skipped (also in mwdialog_version.TESTED); the luafix and lupa suites also pass on 3.14.
 
 ### Changed
 - mwpluginpatches: Typo Fixes moved off the Quests page to its own **Typos** page of the Patches MCM, right after
