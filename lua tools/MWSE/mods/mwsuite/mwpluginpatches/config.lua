@@ -471,6 +471,8 @@ local function getDynamicDefaults()
         ssqnGuessEnabled = false,
         -- Animated Dialogue: a blocked close-up keeps the player's view instead of ending inside the speaker
         animatedDialogueCameraEnabled = config.isAnimatedDialogueActive(),
+        -- Animated Dialogue: cached particle controllers and flicker lights that left the scene are dropped
+        animatedDialogueGuardEnabled = config.isAnimatedDialogueActive(),
         -- Quests for Clans and Vampire Legends: Semperio Elayne says his Hello (which removes the fallen tree) on approach
         qcvlSemperioHelloEnabled = config.isQcvlActive(),
         -- Intruder: carrying a key to a door in a cell means you are not a trespasser there

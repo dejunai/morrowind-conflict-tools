@@ -709,6 +709,15 @@ animatedDialogueCategory:createOnOffButton({
         .. "Restart after changing this setting.",
     variable = mwse.mcm.createTableVariable({ id = "animatedDialogueCameraEnabled", table = config }),
 })
+animatedDialogueCategory:createOnOffButton({
+    label = "Guard its particles and flickering lights",
+    description = "When Animated Dialogue is detected: while the dialogue menu is open, a particle effect or a "
+        .. "flickering light that has left the scene since the dialogue started (a torch flame put away when the "
+        .. "speaker's greeting starts a fight) is dropped from Animated Dialogue's list before it is updated, "
+        .. "instead of crashing the game. Lets you keep its lighting and particle options on. One mwsuite.log line "
+        .. "per item dropped. Animated Dialogue's files are not edited. Restart after changing this setting.",
+    variable = mwse.mcm.createTableVariable({ id = "animatedDialogueGuardEnabled", table = config }),
+})
 
 -- Immersive Travel: no fights reach the player during a trip
 local fakeCoinCategory = subTab(behavior, "Quests for Clans and Vampire Legends", "Quests for Clans and Vampire Legends")

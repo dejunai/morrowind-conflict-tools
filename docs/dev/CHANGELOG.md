@@ -45,6 +45,18 @@ this rule were tested after release and are marked post-release.
   key is never a crime. Tests: `tests/test_mwcriminal.py`.
 
 ### Fixed
+- mwpluginpatches `animatedDialogueGuard`: when Animated Dialogue is detected, the game no longer crashes during
+  its opening camera move toward a speaker whose greeting starts a fight (Samarys Tomb Guard from Better Bounties,
+  2026-12-06 10:02 and 10:25 PM PT). Animated Dialogue gathers the particle controllers and flickering lights in range
+  when the dialogue menu opens and updates them on every render frame; the guard's greeting runs `StartCombat Player`,
+  the engine takes the torch flame in his hand (a `SuperSpray` particle node) out of the scene, and the next update
+  read its missing parent (Morrowind.exe+0x2e80ac). While MenuDialog is open, a render handler that runs before
+  Animated Dialogue's drops each cached particle controller (particle and storm lists) whose target is gone or has no
+  parent, each particle entry whose reference or scene node is no longer live, and each flicker light with no parent;
+  the same pass runs once after its dialogueStarted. Property reads inside pcall only; nothing runs outside dialogue.
+  On by default (Patches, Animated Dialogue), one mwsuite.log line per item dropped (at most 50); if Animated
+  Dialogue's tables are not found, one log line and nothing else. Animated Dialogue's files are not edited.
+  Tests: `tests/test_animated_dialogue_guard.py`. By dej (dejunai).
 - mwpluginpatches `plantLights`: a plant's own light is no longer removed with `deleteDynamicLightAttachment(true)`.
   That call has MWSE dereference `light->parentNode` with no null check, which can leave a stale light in the
   engine's dynamic-light list and crash during a later draw (2026-12-06 10:02 PM PT, talking to a tomb guard:
