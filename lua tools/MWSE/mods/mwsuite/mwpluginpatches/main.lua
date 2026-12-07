@@ -62,7 +62,7 @@ local fakeGoldCoin = require("mwpluginpatches.patches.fakeGoldCoin")
 local readBooksTake = require("mwpluginpatches.patches.readBooksTake")
 local stAlchemyMossWebs = require("mwpluginpatches.patches.stAlchemyMossWebs")
 local cleanTalesDazagh = require("mwpluginpatches.patches.cleanTalesDazagh")
-local abotFishQuickLoot = require("mwpluginpatches.patches.abotFishQuickLoot")
+local quickLootScriptedCorpses = require("mwpluginpatches.patches.quickLootScriptedCorpses")
 local stuckCreatureGuard = require("mwpluginpatches.patches.stuckCreatureGuard")
 local jiubCliffRacers = require("mwpluginpatches.patches.jiubCliffRacers")
 local alchemyChanceRefresh = require("mwpluginpatches.patches.alchemyChanceRefresh")
@@ -271,8 +271,8 @@ local function onInitialized()
     if safeInit("cleanTalesDazagh", function() return cleanTalesDazagh.init() end) then
         logInfo("[mwpluginpatches] Clean Tales: den_dazagh leaves after the russula quest, once he is out of sight.")
     end
-    if safeInit("abotFishQuickLoot", function() return abotFishQuickLoot.init() end) then
-        logInfo("[mwpluginpatches] More QuickLoot stays off dead Abot's Water Life fish, so a normal activation takes the fish.")
+    if safeInit("quickLootScriptedCorpses", function() return quickLootScriptedCorpses.init() end) then
+        logInfo("[mwpluginpatches] More QuickLoot stays off an empty dead creature whose script has an OnActivate block, so a normal activation reaches its script.")
     end
     if safeInit("stuckCreatureGuard", function() return stuckCreatureGuard.init() end) then
         logInfo("[mwpluginpatches] Stuck creatures: one in the ceiling or off the floor is moved to the nearest path grid point, then disabled if it happens again.")

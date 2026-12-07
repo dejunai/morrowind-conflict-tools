@@ -185,8 +185,8 @@ def test_each_category_sits_on_the_tab_of_the_mod_it_fixes():
     assert set(gameplay["General"]) >= {"Stuck Creatures: Out of the Ceiling", "Empty Merchant Barter"}
     assert len(gameplay["Immersive Travel"]) == 3
     assert len(gameplay["Graphic Herbalism"]) == 2
-    water = " ".join(gameplay["Abot's Water Life"])
-    assert "Fishing Rod" in water and "QuickLoot" in water
+    assert "Fishing Rod" in " ".join(gameplay["Abot's Water Life"]) and len(gameplay["Abot's Water Life"]) == 1
+    assert [h.split(" [")[0] for h in gameplay["More QuickLoot"]] == ["More QuickLoot: Empty Scripted Corpses"]
     assert len(flat["Startup"]) == 5 and "General" not in flat["Startup"]
     assert len(flat["Performance"]) == 4 and "General" not in flat["Performance"]
 

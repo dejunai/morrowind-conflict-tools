@@ -215,31 +215,14 @@ function config.isCleanTalesActive()
         or tes3.isModActive("Clean Tales of Seyda Neen.ESP")
 end
 
--- Abot's Water Life, Where Are All Birds Going, and Creatures and Critters with More QuickLoot
--- (patches/abotFishQuickLoot): the QuickLoot menu stays off ingredient-turning corpses that carry nothing
-function config.isAbotWaterLifeActive()
-    return tes3.isModActive("abotWaterLife.esm")
-        or tes3.isModActive("abotWaterLife.ESM")
-end
-
-function config.isAbotBirdsActive()
-    return tes3.isModActive("abotWhereAreAllBirdsGoing.esp")
-        or tes3.isModActive("abotWhereAreAllBirdsGoing.ESP")
-end
-
-function config.isCreaturesAndCrittersActive()
-    return tes3.isModActive("Creatures and Critters.ESP")
-        or tes3.isModActive("Creatures and Critters.esp")
-end
-
+-- More QuickLoot (patches/quickLootScriptedCorpses): the QuickLoot menu stays off a dead creature that carries
+-- nothing and whose script has an OnActivate block. Any plugin's creatures; only More QuickLoot is detected.
 function config.isMoreQuickLootInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/herbert100/more quickloot/main.lua")) or false
 end
 
-function config.isAbotFishQuickLootActive()
+function config.isQuickLootScriptedCorpsesActive()
     return config.isMoreQuickLootInstalled()
-        and (config.isAbotWaterLifeActive() or config.isAbotBirdsActive()
-            or config.isCreaturesAndCrittersActive())
 end
 
 -- Abot's Water Life fishing rod (patches/abotFishingRod): detected by the weapon ab01wlFishingRod itself, not by a file name
@@ -477,8 +460,8 @@ local function getDynamicDefaults()
 
         -- Clean Tales of Seyda Neen: den_dazagh is disabled after the russula quest, once he is out of sight
         cleanTalesDazaghEnabled = config.isCleanTalesActive(),
-        -- Water Life / birds / Creatures and Critters + More QuickLoot: no QuickLoot menu on an empty ingredient-turning corpse
-        abotFishQuickLootEnabled = config.isAbotFishQuickLootActive(),
+        -- More QuickLoot: no QuickLoot menu on an empty dead creature whose script has an OnActivate block
+        quickLootScriptedCorpsesEnabled = config.isQuickLootScriptedCorpsesActive(),
         -- Abot's Water Life: a fishing pole that comes into the player's inventory becomes ab01wlFishingRod (one rod only)
         abotFishingRodEnabled = config.isAbotFishingRodPresent(),
         -- Any creature: one that drifted into the ceiling or off the floor goes to the nearest path grid point;

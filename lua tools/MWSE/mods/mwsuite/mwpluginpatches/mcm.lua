@@ -758,23 +758,22 @@ emptyBarterCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "emptyBarterHideEnabled", table = config }),
 })
 
--- No QuickLoot menu on empty ingredient corpses
-local abotFishQuickLootCategory = subTab(behavior, "Abot's Water Life", string.format("QuickLoot: Empty Ingredient Corpses%s",
-    getStatusText(config.isAbotFishQuickLootActive())))
+-- No QuickLoot menu on an empty corpse whose script runs when it is activated
+local quickLootCorpsesCategory = subTab(behavior, "More QuickLoot", string.format("More QuickLoot: Empty Scripted Corpses%s",
+    getStatusText(config.isQuickLootScriptedCorpsesActive())))
 
-abotFishQuickLootCategory:createYesNoButton({
-    label = string.format("No QuickLoot menu on empty ingredient corpses (Water Life, birds, Creatures and Critters)%s",
-        getStatusText(config.isAbotFishQuickLootActive())),
-    description = "When Abot's Water Life and More QuickLoot are detected, a Water Life creature that turns into an "
-        .. "ingredient and carries nothing (fish, crabs, snails: Abot's script adds the ingredient only when you "
-        .. "activate the corpse) does not open More QuickLoot's empty menu, so a normal activation reaches Abot's "
-        .. "script. Creatures with loot still use QuickLoot, including slaughterfish and dreugh (they keep their "
-        .. "scales and wax), sharks, drowned corpses, the TR addon's sea life, and ducks or geese that already got "
-        .. "their feathers or meat when they died. When Abot's Where Are All Birds Going is detected, or when "
-        .. "Creatures and Critters (Danae et al.) is detected, those creatures keep QuickLoot too: they already "
-        .. "carry loot, or the script puts it on the corpse when they die. Neither mod's files are edited. Off "
-        .. "unless More QuickLoot and at least one of those plugins is installed. Can be changed without a restart.",
-    variable = mwse.mcm.createTableVariable({ id = "abotFishQuickLootEnabled", table = config }),
+quickLootCorpsesCategory:createYesNoButton({
+    label = string.format("No QuickLoot menu on empty corpses whose script runs on activation%s",
+        getStatusText(config.isQuickLootScriptedCorpsesActive())),
+    description = "When More QuickLoot is detected, a dead creature that carries nothing and whose script has an "
+        .. "OnActivate block does not open More QuickLoot's empty menu, so a normal activation reaches its script. "
+        .. "This covers any plugin's creatures, with nothing listed by name; Abot's Water Life fish, crabs and "
+        .. "snails are the common case (their script adds the ingredient only when you activate the corpse). "
+        .. "Whether a script has an OnActivate block is read once from its compiled code and remembered. A "
+        .. "creature with anything in its inventory, a restocking stack included, still uses QuickLoot, as do live "
+        .. "creatures and dead ones with no such script. No mod's files are edited. Off unless More QuickLoot is "
+        .. "installed. Can be changed without a restart.",
+    variable = mwse.mcm.createTableVariable({ id = "quickLootScriptedCorpsesEnabled", table = config }),
 })
 
 -- Abot's Water Life: fishing poles you pick up become Abot's fishing rod
