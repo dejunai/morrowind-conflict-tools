@@ -464,8 +464,10 @@ end
 
 -- Essential Indicators: a locked door or container that is a crime to open uses the same red as
 -- stealing (Essential Indicators' ownership color). A lock that is not a crime stays white. The
--- previous brownish-orange locked tint is not used. Crime is core.isOwned: no access, including a
--- faction thing left at rank -1 for a non-member. Having the key does not make an owned lock legal.
+-- previous brownish-orange locked tint is not used. Crime is core.isOwned (no access, including a
+-- faction thing left at rank -1 for a non-member) and the player does not have the key. In vanilla,
+-- using the key is never a crime, so a lock whose key is on the player (core.hasKey: lockNode.key
+-- in inventory or on a supported keyring) stays white even when the lock is owned.
 local ei
 local STEAL_RED = { 1.0, 0.1, 0.1, 1.0 }   -- Essential Indicators' default ownershipColor
 
@@ -484,7 +486,7 @@ local function onTargetChanged(e)
     local t = ref and ref.object.objectType
     if config.enabled and config.lockedCrosshair and (t == tes3.objectType.door or t == tes3.objectType.container)
         and tes3.getLocked({ reference = ref }) then
-        if core.isOwned(ref) then
+        if core.isOwned(ref) and not core.hasKey(ref) then
             local r, g, b, a = stealColor()
             ei.registerColorOverride(r, g, b, a, NAME, 900)
         else

@@ -40,8 +40,9 @@ this rule were tested after release and are marked post-release.
   crime to open (owned, and the player does not have access, including a faction thing left at rank -1
   for a non-member; the same rule as stealing) uses Essential Indicators' ownership red, the same color
   as stealing. A lock that is not a crime to open stays white, including an owned lock the player has
-  access to (Essential Indicators would otherwise leave those red because they have an NPC owner).
-  Having the key does not change either case. Tests: `tests/test_mwcriminal.py`.
+  access to (Essential Indicators would otherwise leave those red because they have an NPC owner) and
+  a lock whose key the player carries (in inventory or on a supported keyring): in vanilla, using the
+  key is never a crime. Tests: `tests/test_mwcriminal.py`.
 
 ### Fixed
 - mwcompanions: a companion left behind when the player takes a door while it is in a fight is brought back. The

@@ -1420,7 +1420,11 @@ legacyConfigs["Essential Indicators"] = nil
 local keyedOwned = door(cell("Balmora, Tomb", true), { locked = true, owner = npc("key_owner"), key = "k" })
 inventory.k = true
 handlers.activationTargetChanged({ current = keyedOwned })
-check(isStealRed(), "having the key does not drop the steal red on a crime-to-open lock")
+check(isWhite(), "an owned lock stays white when the player has the key")
+inventory.k = false
+handlers.activationTargetChanged({ current = keyedOwned })
+check(isStealRed(), "the same owned lock is steal red again without the key")
+inventory.k = true
 local keyedLegal = door(cell("Balmora, Tomb", true), { locked = true, key = "k" })
 handlers.activationTargetChanged({ current = keyedLegal })
 check(isWhite(), "a legal lock stays white even when the player has the key")
