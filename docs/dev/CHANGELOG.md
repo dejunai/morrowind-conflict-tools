@@ -34,6 +34,10 @@ this rule were tested after release and are marked post-release.
 - mwconsole: the Console tab's "Quick toggle keys" category and master switch are now **Console Macros**, so they
   are not confused with Morrowind's own quick keys (the 1-9 item and spell slots); the description says so. The
   keys and the saved setting are unchanged.
+- mwguard: **Timestamp MWSE.log Lines** and **MWSE.log Timestamp Style** moved from the Lua Profiler tab to
+  **Memory & Hang Log**, the first tab of Guard & Hang Watch, so they are not taken for profiler settings. They
+  still prefix every MWSE.log line written through `print` / `mwse.log`. The saved setting and its default (off)
+  are unchanged.
 
 ### Added
 - For wrappers such as MWManager: `companion_copies.txt` can live in a caller's folder
