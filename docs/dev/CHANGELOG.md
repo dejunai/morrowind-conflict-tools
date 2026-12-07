@@ -45,6 +45,20 @@ this rule were tested after release and are marked post-release.
   key is never a crime. Tests: `tests/test_mwcriminal.py`.
 
 ### Fixed
+- mwcompanions: a companion is never in combat with the player, and a knocked-out one can no longer keep the player
+  "in combat" so that he never gets up. Jiub, knocked out in a fight (2026-12-06, about 9:50 PM PT), stayed down for
+  7 minutes and the player kept registering a hostile: Jiub himself. A knocked-out companion is put on a wander package,
+  which the follower check reads as "told to wait", so while he was down the player's hits and splash on him were not
+  treated as friendly fire, the engine counted them, turned him on the player and listed him as a hostile, and the
+  recovery that waits for the player's fight to end waited for a fight that only he was in (it retried every 3 s, and
+  ended only when the fight was cleared from the console). A knocked-out companion now counts as the player's side
+  (core.isPartySide, core.isCollapsed). With Friendly Fire protection on, combatStart between the player, the
+  followers and the knocked-out companions is blocked, and a fight that still starts is ended on the next frame (the
+  others are not called to join it). Knocking out, and the recovery timer, end any fight he has with the player,
+  reset his friendly-fire count and take the player out of combat when only the player's own people kept them in it;
+  the recovery now asks whether a living enemy is still on the player's hostile list, so a real enemy still holds it
+  and nothing else does. The same check ends a downed escort's wait. No per-frame code; one mwsuite.log line per feud
+  ended or blocked (at most 50 per load). Tests: `tests/test_mwcompanions.py`. By dej (dejunai).
 - mwcompanions: a companion left behind when the player takes a door while it is in a fight is brought back. The
   engine only takes a follower through a door when it is not fighting, so one that was (Jiub, at the Thelas Ancestral
   Tomb door, 2026-12-06 7:13 PM PT, with the Warp switch on) stayed in the exterior; its cell unloaded, so it was in no

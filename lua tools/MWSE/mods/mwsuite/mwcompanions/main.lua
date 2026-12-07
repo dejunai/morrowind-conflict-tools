@@ -206,12 +206,75 @@ local function commandedElsewhere(mob)
     return core.isAttendMeCompanion(mob.reference) and not core.isAttendMeActivelyFollowing(mob)
 end
 
+-- no fight between the player and their own people (dej (dejunai), t305u: Jiub was knocked out, the player's hits and
+-- splash on him went uncounted as friendly fire because a knocked-out companion is on a wander package and reads as
+-- "not a follower", the engine made him hostile to the player, and the player stayed "in combat" with him, so the
+-- recovery that waits for the player's fight to end never ended: a deadlock). core.isPartySide counts a knocked-out
+-- companion as ours; combatStart between the player's side and itself is blocked (noFriendlyFire), one that still
+-- starts is ended, and the recovery asks whether a REAL enemy is left, not whether the player is "in combat".
+local FEUD_LOG_MAX = 50
+local feudLogs = 0
+
+local function inList(list, mob)
+    for _, a in ipairs(list or {}) do
+        if a == mob then return true end
+    end
+    return false
+end
+
+local function feudLog(fmt, ...)
+    if feudLogs >= FEUD_LOG_MAX then return end
+    feudLogs = feudLogs + 1
+    logInfo(fmt, ...)
+    if feudLogs == FEUD_LOG_MAX then logInfo("[%s] (no more feud lines this load)", NAME) end
+end
+
+--- a living actor in the player's hostile list that is not the player's own side (nor an escort); nil if none
+local function realFoe()
+    local me = tes3.mobilePlayer
+    for _, a in ipairs(me and me.hostileActors or {}) do
+        if a and not a.isDead and not core.isPartySide(a) and not core.isEscort(a) then return a end
+    end
+    return nil
+end
+
+--- whether the player is in a fight with someone who is not one of their own. With a list to read, only a real enemy
+--- in it counts; with nothing listed, the engine's own flag decides (as before).
+local function playerInRealFight()
+    local me = tes3.mobilePlayer
+    if not me or not me.inCombat then return false end
+    if realFoe() then return true end
+    return #(me.hostileActors or {}) == 0
+end
+
+--- `mob` (the player's side) is in a fight with the player: ended on both sides, the hit count reset, and the player
+--- taken out of combat when only the player's own people kept them in it. Returns true if there was a feud.
+local function endFeud(mob, why)
+    local me = tes3.mobilePlayer
+    if not me or not mob or mob == me then return false end
+    pcall(function() mob.friendlyFireHitCount = 0 end)
+    local ok, tangled = pcall(function()
+        return inList(me.hostileActors, mob) or inList(mob.hostileActors, me)
+            or (mob.actionData ~= nil and mob.actionData.target == me)
+    end)
+    if not (ok and tangled) then return false end
+    pcall(mob.stopCombat, mob, true)
+    local _, still = pcall(inList, me.hostileActors, mob)
+    local cleared = false
+    if still == true and not realFoe() then
+        cleared = pcall(me.stopCombat, me, true)
+    end
+    feudLog("[%s] %s was in a fight with the player (%s): ended%s", NAME, idOf(mob), why or "found",
+        cleared and ", the player taken out of combat" or "")
+    return true
+end
+
 -- with assist on, a companion kept out of the player's fight by the detection range joins once an enemy of the
 -- player's comes within it (checked each second)
 local function joinPlayersFight(list)
     local hostile = {}
     for _, a in ipairs(tes3.mobilePlayer.hostileActors or {}) do
-        if a and not a.isDead and not core.isFollower(a) then hostile[#hostile + 1] = a end
+        if a and not a.isDead and not core.isPartySide(a) then hostile[#hostile + 1] = a end
     end
     if #hostile == 0 then return end
     for _, f in ipairs(list) do
@@ -235,6 +298,12 @@ local function joinPlayersFight(list)
 end
 
 local function onCombatStart(e)
+    -- the player and their people never start a fight with each other (a knocked-out companion included)
+    if config.enabled and config.noFriendlyFire and e.actor and e.target and core.areFriends(e.actor, e.target) then
+        feudLog("[%s] %s will not fight %s: the same side, combat blocked", NAME, idOf(e.actor), idOf(e.target))
+        e.block = true
+        return false
+    end
     if ordering or not (controlsOn() or backOffOn()) then return end
     local mob, target, me = e.actor, e.target, tes3.mobilePlayer
     if not mob or not target or not me or mob == me or target == me then return end
@@ -667,6 +736,7 @@ local function collapse(mob, attacker)
     end
     mob.fatigue.currentRaw = -16000
     scheduleRecover(ref.id, config.collapseSeconds)
+    endFeud(mob, "knocked out")
     -- health bars that show 10000 for this actor are told (mwpluginpatches koCompanionBars)
     event.trigger("mwcompanions:collapsed", { reference = ref })
 end
@@ -693,9 +763,14 @@ local function recover(e)
         return
     end
     -- not in the middle of the fight that downed it (user, 2026-12-05: Jiub got up while the skeleton still fought)
+    -- the companion himself may be what keeps the player "in combat" (t305u): that fight is ended first, and only a
+    -- real enemy still on the player's list holds the recovery
     if tes3.mobilePlayer and tes3.mobilePlayer.inCombat then
-        scheduleRecover(id, 3)
-        return
+        endFeud(ref.mobile, "found before getting up")
+        if playerInRealFight() then
+            scheduleRecover(id, 3)
+            return
+        end
     end
     local waiting, keep = ref.data.mwcompanionsCollapsedWaiting, ref.data.mwcompanionsCollapsedOrder
     ref.data.mwcompanionsCollapsed, ref.data.mwcompanionsCollapsedWaiting = nil, nil
@@ -730,7 +805,7 @@ local downedTimer
 
 local function anyHostile(mob)
     for _, a in ipairs(mob.hostileActors or {}) do
-        if a and not a.isDead then return true end
+        if a and not a.isDead and a ~= tes3.mobilePlayer and not core.isPartySide(a) then return true end
     end
     return false
 end
@@ -742,12 +817,15 @@ local function holdDowned()
         local mob = ref and ref.mobile
         if not mob or ref.disabled or mob.isDead then
             downed[id] = nil
-        elseif tes3.mobilePlayer.inCombat or anyHostile(mob) then
-            mob.fatigue.currentRaw = 0
-            left = true
         else
-            downed[id] = nil
-            mob.fatigue.currentRaw = mob.fatigue.base
+            endFeud(mob, "downed escort")
+            if playerInRealFight() or anyHostile(mob) then
+                mob.fatigue.currentRaw = 0
+                left = true
+            else
+                downed[id] = nil
+                mob.fatigue.currentRaw = mob.fatigue.base
+            end
         end
     end
     if not left and downedTimer then
@@ -851,6 +929,17 @@ local function onCombatStarted(e)
     if not config.enabled then return end
     local actor, target = e.actor, e.target
     note(actor, "combat started against " .. idOf(target))
+    -- a fight inside the player's side that got past combatStart (another mod's startCombat, a spell): ended next
+    -- frame, and the others are not called to join it
+    if config.noFriendlyFire and actor and target and core.areFriends(actor, target) then
+        local ours = (actor == tes3.mobilePlayer) and target or actor
+        local handle = tes3.makeSafeObjectHandle(ours.reference)
+        timer.delayOneFrame(function()
+            local ref = handle:valid() and handle:getObject()
+            if ref and ref.mobile then endFeud(ref.mobile, "started anyway") end
+        end)
+        return
+    end
     if config.escortSelfDefense and target ~= tes3.mobilePlayer and core.isEscort(actor)
         and not core.isSelfDefense(actor, target) then
         local handle = tes3.makeSafeObjectHandle(actor.reference)
@@ -862,7 +951,7 @@ local function onCombatStarted(e)
     end
     if not config.assist then return end
     local enemy = (target == tes3.mobilePlayer and actor) or (actor == tes3.mobilePlayer and target) or nil
-    if not enemy or core.isFollower(enemy) then return end
+    if not enemy or core.isPartySide(enemy) then return end
     for _, f in ipairs(followers()) do
         if f.kind == 2 and not f.mobile.inCombat and not core.isEscort(f.mobile) and not commandedElsewhere(f.mobile)
             and not backedOff(f.mobile, enemy) and mayEngage(f.mobile, enemy, true) then
