@@ -6,3 +6,5 @@
 tools/tes3conv/** -text
 # The KB53 fixture is Animated Dialogue 2.4.0's file byte for byte (CRLF, its test checks the hash): no conversion
 tests/fixtures/mwse/animated_dialogue_particlecontroller_2_4_0.lua -text
+# The HK1 fixture is Abot's Smart Intervention main.lua byte for byte as deployed (CRLF) minus our log shim header: no conversion
+tests/fixtures/mwse/abot_smart_intervention_main.lua -text

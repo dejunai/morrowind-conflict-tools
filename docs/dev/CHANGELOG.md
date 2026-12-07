@@ -54,6 +54,14 @@ this rule were tested after release and are marked post-release.
   are unchanged.
 
 ### Added
+- luafix HK1 (new rule family HK, hotkey patches): a `keyDown`, `keyUp`, `mouseButtonDown`, `mouseButtonUp` or
+  `mouseWheel` handler that does world work (a closest-reference search, a teleport, a spawn...) and never asks
+  whether a menu is open now returns at once in menu mode (`tes3ui.menuMode()`). Pressing a key to bind it in
+  an MCM no longer fires other mods' hotkeys: it crashed the game on 2026-12-06 when Abot's Smart Intervention
+  (Shift+Z) ran `tes3.findClosestExteriorReferenceOfObject` while the QuickLoot MCM was waiting for a key. Left
+  alone: a handler that already checks the menu state, one that works with menus or key binding, one that
+  serves other events too, an MCM file, and one that only reads, logs or shows a message. Code luafix can't see
+  is a medium finding (`--level medium`). Run luafix to apply; `skipRules` can turn it off.
 - For wrappers such as MWManager: `companion_copies.txt` can live in a caller's folder
   (`mwdialog_voicecarry.RULES_DIR` or the `MWDIALOG_COMPANION_COPIES_DIR` environment variable), like the hash
   record and the stand-in folder. Plugins whose TES3 author is one of a caller's names count as ours
