@@ -53,6 +53,16 @@ this rule were tested after release and are marked post-release.
   `updateEffects` is called after a light is attached or removed, the same rule as `gitdWindowLights`. A picked
   or unloaded plant still loses its light, and a regrown one still gets it back. No third-party Lua is edited.
   Tests: `tests/test_plant_lights.py`. By dej (dejunai).
+- `--play` no longer refuses a plugin that still loads before the Multipatch (PLAY_REFUSED 6 sort_needed)
+  when only its file date changed. The ESM fixes patch loads early on purpose, right after the masters, but
+  the check took it for the start of the patch block, so every changed .esp counted as mixed in among the
+  patches. The block now starts at the first of the final patches (the Multipatch and the generated patches
+  that load with it); an .esp listed among them, or dated after them, is still refused. By dej (dejunai).
+- `--update-saves` takes the plugin list from `generated\mwdialog_load_order.txt`, not from Morrowind.ini.
+  The ini is only written from that list at `--play` or when a run changes it, so a list Vortex or the 32,767-
+  character section limit had cut off made it fit saves to a plugin list that left out a plugin still on
+  disk. The ini is read only when there is no load order file; one line says when the two lists differ.
+  By dej (dejunai).
 - mwcompanions: a companion is never in combat with the player, and a knocked-out one can no longer keep the player
   "in combat" so that he never gets up. Jiub, knocked out in a fight (2026-12-06, about 9:50 PM PT), stayed down for
   7 minutes and the player kept registering a hostile: Jiub himself. A knocked-out companion is put on a wander package,

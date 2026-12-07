@@ -107,7 +107,7 @@ from mwdialog_backup import (  # noqa: E402,F401
     index_dir)
 from mwdialog_loadorder import (  # noqa: E402,F401
     BAD_RULE_ENTRIES, changed_since_sort, DATE_BASE, default_ini, game_files_overflow, ini_game_files, INI_SECTION_LIMIT, LOAD_ORDER_FILE,
-    interleaved_in_patches, LOAD_ORDER_WRITTEN, name_matcher, parse_rules, PLUGIN_EXTS, read_ini_sections,
+    game_order_for_saves, interleaved_in_patches, LOAD_ORDER_WRITTEN, name_matcher, parse_rules, PLUGIN_EXTS, read_ini_sections,
     read_load_order, rule_entry_lines, set_game_files, sort_vanilla, truncated_game_files, write_ini_game_files,
     write_load_order, write_sort_snapshot
 )
@@ -12145,24 +12145,12 @@ def _main(argv=None):
             print(f"--update-saves: expected a number of saves or 'all', not {args.update_saves!r}")
             return 2
         data_dir = os.path.abspath(args.data_dir)
-        # the order the game loads, which a save's plugin list must match: Morrowind.ini says which plugins are on,
-        # their dates say the order (masters first); resolve() puts our generated patches in an order of its own
-        lookup = index_dir(data_dir)
-        listed = ini_game_files(default_ini(args))
-        missing = [n for n in listed if n.lower() not in lookup]
-        if not listed or missing:       # a guessed order, or a plugin's scripts and objects looking gone, harms saves
-            print(f"--update-saves: " + (f"Morrowind.ini lists plugins that aren't in Data Files: "
-                                         f"{', '.join(missing[:10])}{' ...' if len(missing) > 10 else ''} (a mod "
-                                         "manager's virtual folder, or removed mods still switched on)"
-                                         if missing else f"no plugin list in {default_ini(args)} (missing, "
-                                         "unreadable or empty)")
-                  + ", so the game's load order is unknown. Nothing was written.")
-            return 2
-        # shortcut: plugins with the same date are taken by name, as sort_vanilla does; the engine's tie order is unverified
-        game = [(os.path.basename(p), p) for p in sort_vanilla([lookup[n.lower()] for n in listed])]
-        if [n.lower() for n, _p in game] != [n.lower() for n in listed]:
-            print("--update-saves: Morrowind.ini lists the plugins in another order than their dates; the game "
-                  "loads by date (masters first), so saves are fitted to that order.")
+        # the order the game loads, which a save's plugin list must match: our load order file says which plugins
+        # are on (Morrowind.ini is only written from it at --play, so outside a run it may be cut off), their dates
+        # say the order (masters first); resolve() puts our generated patches in an order of its own
+        game, rc = game_order_for_saves(args, data_dir)
+        if game is None:
+            return rc
         return MS.update_saves(game, data_dir, os.path.dirname(data_dir), count, dry_run=args.dry_run,
                                archives=active_archives(args))
     if args.merge_plan:
