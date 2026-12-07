@@ -109,7 +109,7 @@ A full conflict and repair pass over the active load order. Everything below run
 - **And the long tail:** quest flags on responses that aren't journal entries (850 removed), conditions that can never be true (301 removed), items that don't exist taken out of inventories, and plugin headers with the wrong record count (63 corrected).
   - Example: `TheGardenOfDreams.esp: [Hello] sound file 'Sound\Vo\x32\deg\deg_proper.mp3' not found -> deleted voice response whose sound file doesn't exist`
 
-- **Typos (history).** Older `--fix` runs wrote 122 typo corrections into plugins. Typo fixing has since moved to the in-game suite (Patches → Typo Fixes), which corrects the text as it is shown and leaves plugins alone.
+- **Typos (history).** Older `--fix` runs wrote 122 typo corrections into plugins. Typo fixing has since moved to the in-game suite (Patches → Typos), which corrects the text as it is shown and leaves plugins alone.
 
 ---
 

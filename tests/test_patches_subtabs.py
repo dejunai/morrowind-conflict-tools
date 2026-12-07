@@ -13,6 +13,7 @@ pytestmark = pytest.mark.skipif(not LUAJIT.is_file(), reason="LuaJIT not availab
 # Builds every page with a recording stand-in for the Mod Config Menu, runs each page's postCreate against a fake
 # interface tree, and prints one line per tab: page | tab | category headings shown while that tab is picked.
 HARNESS = r'''
+package.path = [[MODS\?.lua;]] .. package.path
 local pages, order, settings, logs = {}, {}, {}, {}
 local noop = function() end
 local function node()
@@ -137,6 +138,7 @@ for _, label in ipairs(order) do
     end
 end
 assert(#logs == 0, table.concat(logs, "\n"))
+print("ORDER|" .. table.concat(order, ","))
 local count = 0
 for _ in pairs(settings) do count = count + 1 end
 print("SETTINGS|" .. count)
@@ -176,7 +178,7 @@ def test_each_category_sits_on_the_tab_of_the_mod_it_fixes():
     flat = {page: {name: shown for name, shown in tabs} for page, tabs in layout.items()}
     quests = flat["Quests"]
     assert [h.split(":")[0] for h in quests["Friends & Frens"]] == ["Friends & Frens"] * 3
-    assert quests["General"] == ["Quest Tidy (all quest plugins)", "Typo Fixes (all plugins)"]
+    assert quests["General"] == ["Quest Tidy (all quest plugins)"]
     assert len(quests["Quests for Clans and Vampire Legends"]) == 1
     interface = flat["Interface"]
     assert len(interface["UI Expansion"]) == 3
@@ -197,3 +199,11 @@ def test_no_setting_was_added_or_removed_by_the_tabs():
     assert count == len(set(__import__("re").findall(
         r'id = "(\w+)", table = config',
         (MODS / "mwpluginpatches" / "mcm.lua").read_text(encoding="utf-8"))))
+
+
+def test_typo_fixes_has_its_own_page_after_quests_with_no_tab_row():
+    lines = run_harness()
+    order = [l for l in lines if l.startswith("ORDER|")][0].split("|")[1].split(",")
+    assert order[order.index("Quests") + 1] == "Typos"
+    assert order == ["Patches", "Quests", "Typos", "Startup", "Interface", "Gameplay", "Performance"]
+    assert "Typos" not in parse(lines)

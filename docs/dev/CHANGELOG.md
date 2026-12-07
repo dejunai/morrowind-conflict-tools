@@ -22,10 +22,17 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.98.1-beta)
 
 ### Changed
+- mwpluginpatches: Typo Fixes moved off the Quests page to its own **Typos** page of the Patches MCM, right after
+  Quests (the switch, its setting and its label are unchanged). Under the switch the page now lists every known
+  typo fix by mod, then topic: the wrong text, then the corrected text, with (yours) after fixes from
+  `mwpluginpatches_typos.txt` and [Not detected] after a plugin that is not in the load order. It pages 100 to a
+  page with Previous and Next, reads `typos.txt` and the user's file only when the page is opened (and again only
+  if either file changes), and says so in one line when `typos.txt` is missing or lists nothing, or when the switch
+  is off. `suitelistpages` can now put a list on an existing page and read a source that is not a JSON file.
 - mwpluginpatches: the Quests, Startup, Interface, Gameplay and Performance pages of the Patches MCM now have a
   row of sub tabs, one per mod, sorted by name, each showing only that mod's patches (Friends & Frens, Immersive
   Travel, UI Expansion and so on). A **General** tab comes first on a page that has patches not tied to one mod
-  (Quest Tidy, Typo Fixes, Stuck Creatures, Shrines, Scripted Items and similar). QuickLoot: Empty Scripted
+  (Quest Tidy, Stuck Creatures, Shrines, Scripted Items and similar). QuickLoot: Empty Scripted
   Corpses has its own More QuickLoot tab. Only where a patch is shown changed: each switch, default, label and
   detection gating is as before, and a tab for a mod that is not installed is still listed. If building the
   tabs fails, every patch on the page is shown.

@@ -21,7 +21,8 @@ end
 page.sidebar:createInfo({
     label = "Before changing patches",
     text = "Each patch works with the mod named in its heading. On the Quests, Startup, Interface, Gameplay and "
-        .. "Performance pages, the tabs along the top pick the mod; General holds patches that are not tied to one mod.\n\n"
+        .. "Performance pages, the tabs along the top pick the mod; General holds patches that are not tied to one mod. "
+        .. "The Typos page has the typo switch and lists every known typo fix, by mod.\n\n"
         .. "- Detected: the target mod was found.\n"
         .. "- Not detected: the target mod is missing or inactive.\n"
         .. "- Restart Morrowind after changing patch settings.",
@@ -32,6 +33,8 @@ local function patchPage(label, description)
 end
 
 local quests = patchPage("Quests", "Dialogue, quest timing and starting equipment changes. Restart after changing settings.")
+local typos = patchPage("Typos", "Corrects misspelled dialogue and journal lines as the game shows them. The list "
+    .. "under the switch shows every known fix by mod, 100 to a page. Restart after changing settings.")
 local setups = patchPage("Startup", "Automatic answers and startup message fixes. Restart after changing settings.")
 local interface = patchPage("Interface", "Changes to topics, indicators, menus and console output. Restart after changing settings.")
 local behavior = patchPage("Gameplay", "Harvesting, combat, followers and interactions. Restart after changing settings.")
@@ -424,7 +427,8 @@ questTidyCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "questListHideEnabled", table = config }),
 })
 
-local typoCategory = subTab(quests, "General", "Typo Fixes (all plugins)")
+-- TYPOS: its own page (the setting is unchanged); the known fixes are listed under it
+local typoCategory = typos:createCategory("Typo Fixes (all plugins)")
 
 typoCategory:createYesNoButton({
     label = "Fix Dialogue and Journal Typos",
@@ -435,6 +439,57 @@ typoCategory:createYesNoButton({
         .. "changes a line that still comes from that plugin and still holds the wrong text. Needs a restart.",
     variable = mwse.mcm.createTableVariable({ id = "textFixesEnabled", table = config }),
 })
+
+-- The list under the switch: every fix in typos.txt and the user's file, grouped by plugin then topic, 100 to a
+-- page. Nothing is read until the page is opened (suitelistpages), and the parse is kept until a file changes.
+local function typoModule()
+    local ok, mod = pcall(require, "mwpluginpatches.patches.textFixes")
+    return ok and type(mod) == "table" and mod or nil
+end
+
+local function typoPluginActive(lowerName)
+    local ok, list = pcall(function() return tes3.getModList() end)
+    if not (ok and type(list) == "table") then return nil end
+    for _, name in ipairs(list) do
+        if tostring(name):lower() == lowerName then return true end
+    end
+    return false
+end
+
+local okTypoList, typoListPages = pcall(require, "suitelistpages")
+if okTypoList then
+    local okAdd, errAdd = pcall(typoListPages.createListPage, template, {
+        page = typos,
+        label = "Typos",
+        noun = "typo fixes",
+        note = "Known typo fixes, by mod: the suite's typos.txt and your own mwpluginpatches_typos.txt.",
+        read = function()
+            local mod = typoModule()
+            if not mod then return nil end
+            local rows, found = mod.listEntries()
+            return found and { rows = rows } or nil
+        end,
+        stamp = function()
+            local mod = typoModule()
+            return mod and mod.stamp() or "none"
+        end,
+        entries = function(data)
+            local mod = typoModule()
+            return mod and mod.pageRows(data.rows, typoPluginActive) or {}
+        end,
+        summary = function(data, total, nMods)
+            local off = config.textFixesEnabled == false
+            return string.format("%s%d typo fix(es) from %d plugin(s). Each line is the wrong text, then what it says "
+                .. "instead; (yours) marks your own, and [Not detected] a plugin that is not in your load order.",
+                off and "Fix Dialogue and Journal Typos is off, so none of these are applied. " or "", total, nMods)
+        end,
+        missing = "typos.txt was not found in Data Files\\MWSE\\mods\\mwsuite\\mwpluginpatches, so no typo fixes are listed.",
+        empty = "No typo fixes are listed in typos.txt or mwpluginpatches_typos.txt.",
+    })
+    if not okAdd then mwse.log("[mwpluginpatches] the typo list is unavailable: %s", tostring(errAdd)) end
+else
+    mwse.log("[mwpluginpatches] the typo list is unavailable: %s", tostring(typoListPages))
+end
 
 -- SECTION 11c: GUILD OF VAMPIRE HUNTERS
 local mertaCategory = subTab(quests, "Guild of Vampire Hunters", string.format("Guild of Vampire Hunters: Kill Merta%s",
