@@ -358,7 +358,6 @@ local function getDynamicDefaults()
 
         -- Privileges & Services Fixes
         pAndSFixesEnabled = ps,
-        psGuardFixEnabled = ps,
 
         -- Quest tidy: quest topics hidden after their quest; quests off the journal's quest lists while no one can finish them
         questTidyEnabled = true,

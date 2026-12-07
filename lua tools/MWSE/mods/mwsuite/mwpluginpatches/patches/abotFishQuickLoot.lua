@@ -86,7 +86,8 @@ function this.inventoryIsEmpty(ref)
             if #items == 0 then return true end
             for _, stack in ipairs(items) do
                 local count = get(stack, "count")
-                if type(count) == "number" and count > 0 then return false end
+                -- a negative count is a restocking stack, still loot; an unreadable count is not empty
+                if type(count) ~= "number" or count ~= 0 then return false end
             end
             return true
         end)
@@ -96,7 +97,7 @@ function this.inventoryIsEmpty(ref)
     local ok, empty = pcall(function()
         for _, stack in pairs(inv) do
             local count = stack and stack.count
-            if type(count) == "number" and count > 0 then return false end
+            if type(count) ~= "number" or count ~= 0 then return false end
         end
         return true
     end)

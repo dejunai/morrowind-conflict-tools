@@ -234,3 +234,17 @@ def test_files_are_utf8_lf_without_bom():
             data = f.read()
         assert not data.startswith(b"\xef\xbb\xbf") and b"\r\n" not in data
         data.decode("ascii")
+
+
+def test_restocking_and_unreadable_stacks_keep_the_quickloot_menu():
+    # L3: a negative count is a restocking stack (still loot); a non-number count is not "empty"
+    run(r"""
+assert(patch.init())
+local e = pick(ref("ab01wlcrFishFreshScript", true, false, { inventory = { { object = "ingred_scales_01", count = -1 } } }))
+assert(e.block == false and e.claim == false)
+e = pick(ref("ab01wlcrFishFreshScript", true, false, { inventory = { { object = "ingred_scales_01", count = "x" } } }))
+assert(e.block == false and e.claim == false)
+e = pick(ref("ab01wlcrFishFreshScript", true, false, { inventory = { { object = "ingred_scales_01", count = 0 } } }))
+assert(e.block == true and e.claim == true)
+print("ok")
+""")

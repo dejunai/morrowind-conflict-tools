@@ -881,6 +881,10 @@ cleanTalesCategory:createYesNoButton({
         .. "to him or while he is in combat. The plugin is not edited. Off unless Clean Tales of Seyda Neen is installed. "
         .. "Can be changed without a restart.",
     variable = mwse.mcm.createTableVariable({ id = "cleanTalesDazaghEnabled", table = config }),
+    callback = function()
+        local ok, patch = pcall(require, "mwpluginpatches.patches.cleanTalesDazagh")
+        if ok and type(patch) == "table" and patch.onToggle then pcall(patch.onToggle) end
+    end,
 })
 
 local topicsCategory = subTab(interface, "UI Expansion", string.format("UI Expansion: Dialogue Topic Colours%s",
