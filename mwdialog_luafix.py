@@ -4972,7 +4972,7 @@ def check_paths(paths, cfg, include_own=False, checker=None, level="high", data_
             try:
                 st = os.stat(p)
             except OSError as e:
-                ent["error"] = str(e)
+                ent["error"] = f"could not be read: {e}"
                 continue
             ckey = "luafix2:" + os.path.normcase(os.path.abspath(p))
             if cache is not None and (mroot, key) not in kb_only:     # a cached finding has no edits to patch with
@@ -4987,8 +4987,12 @@ def check_paths(paths, cfg, include_own=False, checker=None, level="high", data_
                                shim_state=hit["ss"],
                                findings=[Finding(f, edits=[], needs=set(f.get("needs", []))) for f in hit["f"]])
                     continue
-            with open(p, "rb") as f:
-                b = f.read()
+            try:
+                with open(p, "rb") as f:
+                    b = f.read()
+            except OSError as e:
+                ent["error"] = f"could not be read: {e}"
+                continue
             ent["sha"] = sha(b)
             try:
                 raw = b.decode("latin-1")
@@ -5000,10 +5004,12 @@ def check_paths(paths, cfg, include_own=False, checker=None, level="high", data_
                            shim_state=a.shim_state,
                            mcalls=a.module_calls(), mfields=a.module_fields(), tstart=tstart, treg=sorted(treg),
                            loads=a.load_refs(), etrig=a.event_triggers())
+            except UnicodeDecodeError as e:
+                ent["error"] = f"decode error: {e}"
             except L.LuaSyntaxError as e:
-                ent["error"] = f"can't be parsed ({e}); left alone"
+                ent["error"] = f"parse error: {e}"
             except RecursionError:
-                ent["error"] = "too deeply nested to analyse; left alone"
+                ent["error"] = "too deeply nested to analyse"
             if cache is not None:
                 cache.put(ckey, ah.stamp_of(st), {
                     "cfg": ch, "err": ent["error"], "logs": ent["logs"], "req": ent["requires"], "sha": ent["sha"],
@@ -5088,13 +5094,23 @@ def check_paths(paths, cfg, include_own=False, checker=None, level="high", data_
                 continue
             a = analyses.get(p)
             if a is None:                              # from the cache: read it again to build the patch
-                with open(p, "rb") as fh:
-                    b = fh.read()
+                try:
+                    with open(p, "rb") as fh:
+                        b = fh.read()
+                except OSError as e:
+                    ent["error"] = f"could not be read: {e}"
+                    continue
                 ent["sha"] = sha(b)
                 try:
                     a = _analyse(unbrand(b.decode("latin-1")), key, rel, cfg)
-                except (L.LuaSyntaxError, RecursionError) as e:
-                    ent["error"] = f"can't be parsed ({e}); left alone"
+                except UnicodeDecodeError as e:
+                    ent["error"] = f"decode error: {e}"
+                    continue
+                except L.LuaSyntaxError as e:
+                    ent["error"] = f"parse error: {e}"
+                    continue
+                except RecursionError:
+                    ent["error"] = "too deeply nested to analyse"
                     continue
                 # F1 is decided per mod above (shim or not, and the fix text naming the budgets, the log and why):
                 # the fresh analysis only has the analyser's defaults ("log shim"), so each F1 finding takes the
@@ -5544,11 +5560,9 @@ def format_report(rep, show_info=False, indent="  ", done=None, refused=None):
         for f in e["findings"]:
             counts[(f["rule"], f["conf"])] = counts.get((f["rule"], f["conf"]), 0) + 1
         fs = [f for f in e["findings"] if show_info or f["conf"] not in ("info",)]
-        if not fs and not e["error"] and not e.get("patch"):
+        if not fs and not e.get("patch"):
             continue
         lines.append(f"{indent}lua {e['rel']}")
-        if e["error"]:
-            lines.append(f"{indent}    ! {e['error']}")
         for f in sorted(fs, key=lambda f: (CONF_ORDER.get(f["conf"], 9), f["line"])):
             label = f"{known_label(f['rule'])} {f['rule']}:" if known_label(f["rule"]) else f"{f['rule']} {f['conf']:<11}"
             lines.append(f"{indent}    {label} line {f['line']}: {f['what']}"
@@ -5559,7 +5573,25 @@ def format_report(rep, show_info=False, indent="  ", done=None, refused=None):
                                                f"[{sha(pt['text'].encode('latin-1'))[:8]}]" if pt["ok"]
                                                else f"NOT patched: {pt['why']}"))
     lines += dead_lines(rep, indent)
+    lines += unparsed_lines(rep, indent)
     return lines, counts
+
+
+def unparsed_entries(rep):
+    """(rel, reason) for every Lua file that could not be read, decoded or parsed, in report order.
+    rel is the path relative to the MWSE mods (or core) root the file was found under."""
+    return [(e["rel"], e["error"]) for p, e in sorted(rep.files.items(),
+             key=lambda x: (x[1]["mod"].lower(), x[1]["rel"].lower())) if e.get("error")]
+
+
+def unparsed_lines(rep, indent="  "):
+    """A section after the findings (and after unreferenced files), or nothing when every file parsed."""
+    got = unparsed_entries(rep)
+    if not got:
+        return []
+    out = [f"{indent}could not be parsed ({len(got)}):"]
+    out += [f"{indent}  {rel}: {reason}" for rel, reason in got]
+    return out
 
 
 def dead_lines(rep, indent="  "):
@@ -5580,11 +5612,9 @@ def _format_applied(rep, show_info, indent, done, refused):
             counts[(f["rule"], f["conf"])] = counts.get((f["rule"], f["conf"]), 0) + 1
         fs = [f for f in e["findings"] if show_info or f["conf"] not in ("info",)]
         pt = e.get("patch")
-        if not fs and not e["error"] and not pt:
+        if not fs and not pt:
             continue
         lines.append(f"{indent}lua {e['rel']}")
-        if e["error"]:
-            lines.append(f"{indent}    ! {e['error']}")
         for f in sorted(fs, key=lambda f: (CONF_ORDER.get(f["conf"], 9), f["line"])):
             label = f"{known_label(f['rule'])} {f['rule']}:" if known_label(f["rule"]) else f"{f['rule']}"
             lines.append(f"{indent}    {finding_status(f, pt, p in done)}: {label} line {f['line']}: {f['what']}"
@@ -5594,6 +5624,7 @@ def _format_applied(rep, show_info, indent, done, refused):
             lines.append(f"{indent}    => " + (f"PATCHED ({', '.join(pt['rules'])}) [{sha(pt['text'].encode('latin-1'))[:8]}]"
                                                if p in done else f"NOT PATCHED: {why}"))
     lines += dead_lines(rep, indent)
+    lines += unparsed_lines(rep, indent)
     return lines, counts
 
 
@@ -6037,8 +6068,10 @@ def _main_staged(args, staged):
     write_known_bug_report(rep)
     lines, counts = format_report(rep, args.all)
     n_ok = sum(1 for e in rep.files.values() if e.get("patch") and e["patch"]["ok"])
+    n_err = sum(1 for e in rep.files.values() if e.get("error"))
     head = [f"mwdialog_luafix plan, {time.strftime('%Y-%m-%d %H:%M')}: {len(rep.files)} Lua file(s) checked, "
-            f"{n_ok} to patch, {len(rep.skipped)} left alone (MWSE's own code / your mods)"] + summary_lines(counts)
+            f"{n_ok} to patch, {len(rep.skipped)} left alone (MWSE's own code / your mods), "
+            f"{n_err} could not be parsed"] + summary_lines(counts)
     fresh = "\n".join(head + lines) + "\n"
     if args.apply:                                # enact only the plan that was reviewed
         added, removed = PF.compare(reviewed, fresh)
@@ -6101,11 +6134,16 @@ def diff_lines(rep):
 
 
 def report_json(rep):
-    return {p: {"rel": e["rel"], "mod": e["mod"], "error": e["error"],
-                "findings": [{k: (sorted(v) if isinstance(v, set) else v) for k, v in x.items() if k != "edits"}
-                             for x in e["findings"]],
-                "patch": ({k: v for k, v in e["patch"].items() if k != "text"} if e.get("patch") else None)}
-            for p, e in rep.files.items()}
+    """Findings by file path, plus the collected unparsed list (the same files, after the findings in the text)."""
+    return {
+        "files": {p: {"rel": e["rel"], "mod": e["mod"], "error": e["error"],
+                      "findings": [{k: (sorted(v) if isinstance(v, set) else v)
+                                    for k, v in x.items() if k != "edits"}
+                                   for x in e["findings"]],
+                      "patch": ({k: v for k, v in e["patch"].items() if k != "text"} if e.get("patch") else None)}
+                  for p, e in rep.files.items()},
+        "unparsed": [{"rel": rel, "reason": reason} for rel, reason in unparsed_entries(rep)],
+    }
 
 
 if __name__ == "__main__":

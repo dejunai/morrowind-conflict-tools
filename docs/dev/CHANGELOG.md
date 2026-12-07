@@ -69,6 +69,10 @@ this rule were tested after release and are marked post-release.
   alone: a handler that already checks the menu state, one that works with menus or key binding, one that
   serves other events too, an MCM file, and one that only reads, logs or shows a message. Code luafix can't see
   is a medium finding (`--level medium`). Run luafix to apply; `skipRules` can turn it off.
+- luafix lists every Lua file it could not read, decode or parse in a section after the findings
+  (and in the `--json` output), with the path relative to the scan root, a short reason (parse error,
+  decode error, could not be read, too deeply nested) and a count. The plan header counts them too.
+  A read or decode error no longer stops the rest of the run. A file that parses is not listed there.
 - For wrappers such as MWManager: `companion_copies.txt` can live in a caller's folder
   (`mwdialog_voicecarry.RULES_DIR` or the `MWDIALOG_COMPANION_COPIES_DIR` environment variable), like the hash
   record and the stand-in folder. Plugins whose TES3 author is one of a caller's names count as ours

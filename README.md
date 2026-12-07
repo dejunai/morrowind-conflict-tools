@@ -322,7 +322,7 @@ Vortex is optional: without it the tools scan `Data Files` only. Mod Organizer 2
 | Switch | Argument | Description |
 | :--- | :--- | :--- |
 | `--version` | *(flag)* | Print the package version and exit. |
-| *(default)* | `[PATHS ...]` | Analyzes the given staged mod folders or Lua files (default: every staged mod with an `MWSE` folder; a path in Data Files is refused, since nothing there is checked or patched before deploy: use `--core-only` at deploy for the core files) and writes `plans\mwdialog_luafix_plan.txt` and `generated\mwdialog_luafix_known_bugs.txt`. |
+| *(default)* | `[PATHS ...]` | Analyzes the given staged mod folders or Lua files (default: every staged mod with an `MWSE` folder; a path in Data Files is refused, since nothing there is checked or patched before deploy: use `--core-only` at deploy for the core files) and writes `plans\mwdialog_luafix_plan.txt` and `generated\mwdialog_luafix_known_bugs.txt`; a file that cannot be read, decoded or parsed is listed after the findings, with a count, and in the `--json` output. |
 | `--staging` | `<DIR>` | Vortex's Morrowind staging folder (default: Vortex's own setting). |
 | `--apply` | *(flag)* | Enacts reviewed AST patches from `plans\mwdialog_luafix_plan.txt`. |
 | `--yes` | *(flag)* | With `--apply`: don't ask first. |
