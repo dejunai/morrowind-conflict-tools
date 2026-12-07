@@ -681,7 +681,7 @@ When the tools are installed in `<game>\conflict-tools\`, the records, caches, j
 | `mwdialog_cell_winners.txt` | `--cell-conflicts` | Whose version of a rebuilt interior wins (built by `--fix` into `mwdialog_check Cell Fixes.esp`) |
 | `mwdialog_doubled_deleted.txt` | `--fix` | Doubled objects deleted in Cell Fixes |
 | `mwdialog_copies_removed.txt` | `--fix` | Originals Cell Fixes deleted because a later mod's copy of that companion stands in the same cell |
-| `companion_copies.txt` | you (made the first time a real run needs it, beside `mwdialog_load_order.txt`) | `keep = <npc id>` leaves an original in place; `no-voice = <npc id or plugin>` skips voice-line carry for that NPC or plugin |
+| `companion_copies.txt` | you (made the first time a real run needs it, beside `mwdialog_load_order.txt`; `mwdialog_voicecarry.RULES_DIR` or the `MWDIALOG_COMPANION_COPIES_DIR` environment variable chooses another folder) | `keep = <npc id>` leaves an original in place; `no-voice = <npc id or plugin>` skips voice-line carry for that NPC or plugin |
 | `mwdialog_cell_fixes.txt` | `--fix` | Objects Cell Fixes moves along with the piece they were placed by, which another mod moved |
 | `mwdialog_door_owners.txt` | `--fix` | Owners changed in Cell Fixes, and questionable ones left as they are |
 | `mwdialog_pathgrid_fixes.txt`, `mwdialog_pathgrid_cache.json` | `--fix` | Pathgrid repairs and their cache |
