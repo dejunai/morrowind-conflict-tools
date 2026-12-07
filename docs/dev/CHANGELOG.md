@@ -35,6 +35,13 @@ this rule were tested after release and are marked post-release.
   kept, so a late large master (TR_Mainland.esm) is not crowded out. `--clean`, Cell Fixes, merge,
   `--redundant` and the other full-plugin readers share this cache. A write, including a merge written
   through a temp file and `os.replace`, drops the cached copy so the next read is never stale.
+- mwcriminal: when Essential Indicators is detected, the locked-target crosshair tint no longer uses a
+  brownish orange. With "Tint the crosshair on locked things" on, a locked door or container that is a
+  crime to open (owned, and the player does not have access, including a faction thing left at rank -1
+  for a non-member; the same rule as stealing) uses Essential Indicators' ownership red, the same color
+  as stealing. A lock that is not a crime to open stays white, including an owned lock the player has
+  access to (Essential Indicators would otherwise leave those red because they have an NPC owner).
+  Having the key does not change either case. Tests: `tests/test_mwcriminal.py`.
 
 ### Fixed
 - mwcompanions: a companion left behind when the player takes a door while it is in a fight is brought back. The
