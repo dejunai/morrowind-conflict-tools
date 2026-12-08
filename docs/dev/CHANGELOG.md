@@ -87,6 +87,7 @@ this rule were tested after release and are marked post-release.
 
 ### Fixed
 - **`--play` never turns a plugin on.** The automatic re-enabling at the start of a run (a plugin `--redundant` or `--fix` turned off whose kept plugin or winner is gone) and the automatic repair of a cut-off Morrowind.ini (`--add-all-esp --sort`) are skipped when `--play` is on the command line; other runs are unchanged.
+- **The Multipatch now removes references to records that don't exist from a plugin the master-mismatch guard rates "made for a different master".** The guard dropped every item fix for such a plugin, including the dangling fixes that only become Multipatch override records, so e.g. the Sky weapons in Price Balance for Tamriel.ESP kept their missing enchantments and scripts and the game logged them in Warnings.txt. Those dangling fixes are kept now; in-place edits for such a plugin are still dropped.
 - **`--redundant` no longer turns a plugin back on while the plugin it was kept for is still installed, and a plugin turned back on never lands among the generated patches** (it goes in before them), so `--play` isn't refused with exit 6 (bad sort).
 - **`--full` no longer stops on errors the last passes repair:** an .esp that places an object a later plugin defines (defined early in the ESM fixes patch), and references to records that don't exist that the Multipatch removes with override records; a master that places such an object still stops it.
 - **Crash when Immersive Travel seats a passenger.** The Friends & Frens lore patch read a script variable from

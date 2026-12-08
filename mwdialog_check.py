@@ -2391,7 +2391,10 @@ class World:
             return
         self.mismatched_plugins = bad
         if bad:
-            self.item_fixes = [f for f in self.item_fixes if str(f.get("plugin", "")).lower() not in bad]
+            # dangling fixes are only Multipatch override records (the mod is not changed): keep them, so a
+            # plugin made for a different master still gets its references to records that don't exist removed
+            self.item_fixes = [f for f in self.item_fixes if f.get("dangling")
+                               or str(f.get("plugin", "")).lower() not in bad]
             self.r.fixes = [f for f in self.r.fixes if not (str(f[0]).lower() in bad
                                                              and f[2][0] in ("move_ref", "sync_master",
                                                                              "remap_ref", "rename_cell",
