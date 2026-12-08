@@ -547,6 +547,9 @@ local function getDynamicDefaults()
         -- Robe-n-Hood: a helmet that isn't one of its hoods or weather hats is never removed
         robenHoodHelmetsEnabled = true,
 
+        -- Robe-n-Hood: an NPC whose 'companion' is 1 is left alone (no hood put on, no helmet deleted)
+        robenHoodCompanionsEnabled = true,
+
         -- Enchanting Realism: diseases/abilities it hands out for the enchanting menu are taken back at once
         enchantingRealismSpellsEnabled = true,
 

@@ -14,11 +14,11 @@ X, Y = FD.X, FD.Y
 REST = FD.OLD_DOCK + FD.DECK                       # on the vanilla deck
 
 
-def run(tmp_path, oar_z=REST, half=40, new_dock=FD.NEW_DOCK):
+def run(tmp_path, oar_z=REST, half=40, new_dock=FD.NEW_DOCK, oar_text=None):
     data = tmp_path / "Data Files"
     (data / "Meshes").mkdir(parents=True)
     (data / "Meshes" / "dock.nif").write_bytes(deck(256, FD.DECK))
-    (data / "Meshes" / "oar.nif").write_bytes(deck(half, 0))
+    (data / "Meshes" / "oar.nif").write_bytes(deck(half, 0, extra_text=oar_text))
     size = len(plugin(data / "Master.esm", [], [
         rec("STAT", sub("NAME", z("ex_de_docks_center")) + sub("MODL", z("dock.nif"))),
         rec("STAT", sub("NAME", z("ex_de_docks_centerb")) + sub("MODL", z("dock.nif"))),
@@ -75,3 +75,9 @@ def test_a_big_static_is_left(tmp_path):
 def test_a_static_still_resting_or_too_far_down_is_left(tmp_path):
     assert run(tmp_path, new_dock=FD.OLD_DOCK + 1.0) is None
     assert run(tmp_path / "b", new_dock=FD.OLD_DOCK - 100) is None    # more than FIXTURE_MAX_DROP down
+
+
+def test_a_no_collision_oar_is_put_down_too(tmp_path):
+    # the real oar's mesh is marked NCO: nothing to stand on, but what is shown still rests on the dock
+    pos = run(tmp_path, oar_text=b"NCO")
+    assert pos[2] == pytest.approx(FD.NEW_DOCK + FD.DECK + 0.5, abs=0.01)

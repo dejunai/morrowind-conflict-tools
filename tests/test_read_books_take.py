@@ -323,7 +323,8 @@ local handlers, handlerList, textReads, quests, lastEvent = {}, {}, 0, {}, nil
 package.path = [[SUITE]] .. "/?.lua;" .. package.path
 event = {
     register = function(name, fn, opts)
-        local key = name .. (opts and opts.filter or "")
+        local f = opts and opts.filter
+        local key = name .. (type(f) == "table" and f.id or f or "")
         handlerList[key] = handlerList[key] or {}
         handlerList[key][#handlerList[key] + 1] = { fn = fn, priority = (opts and opts.priority) or 0 }
         table.sort(handlerList[key], function(a, b) return a.priority > b.priority end)
@@ -335,6 +336,11 @@ event = {
             end
             return result
         end
+    end,
+    unregister = function(name, fn, opts)
+        local f = opts and opts.filter
+        local list = handlerList[name .. (type(f) == "table" and f.id or f or "")] or {}
+        for i = #list, 1, -1 do if list[i].fn == fn then table.remove(list, i) end end
     end,
 }
 tes3 = {
@@ -361,6 +367,9 @@ local paper = require("plainpaper")
 event.register("bookGetText", function(e)
     quests[#quests + 1] = e.book and e.book.id
 end, { priority = 1000 })
+event.register("bookGetText", function(e)   -- a mod's handler for one note (Astral Pocket's Nelas note)
+    quests[#quests + 1] = "filtered:" .. e.book.id
+end, { filter = { id = "sc_scan" } })
 
 local function sheet(id, extra)
     local b = { objectType = tes3.objectType.book, type = tes3.bookType.scroll, id = id, name = id, text = "" }
@@ -376,7 +385,10 @@ local function arm(book, raw)
             if k == "text" then
                 textReads = textReads + 1
                 lastEvent = { book = t, loadOriginalText = function() return raw end }   -- the real event has no text
-                if handlers.bookGetText then handlers.bookGetText(lastEvent) end
+                -- MWSE runs handlers filtered on the book first, then unfiltered ones unless claimed
+                local own = handlers["bookGetText" .. t.id]
+                if own then own(lastEvent) end
+                if not lastEvent.claim and handlers.bookGetText then handlers.bookGetText(lastEvent) end
                 return lastEvent.text or raw
             end
         end,

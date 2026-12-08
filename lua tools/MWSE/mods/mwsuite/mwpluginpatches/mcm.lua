@@ -48,6 +48,15 @@ newPatches:createYesNoButton({
 })
 
 newPatches:createYesNoButton({
+    label = "Robe-n-Hood: leaves companions alone",
+    description = "Robe-n-Hood puts hoods and weather hats on NPCs and deletes a helmet it takes for one of its own. "
+        .. "It means to spare followers but misses one that isn't following right then, so a hood you gave a "
+        .. "companion disappeared. With this on, Robe-n-Hood skips every NPC whose 'companion' is 1; everyone else "
+        .. "is handled as before. Its files are not edited. Does nothing without Robe-n-Hood. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "robenHoodCompanionsEnabled", table = config }),
+})
+
+newPatches:createYesNoButton({
     label = string.format("NPC Birthsigns: no crash on an NPC whose script isn't attached%s",
         getStatusText(config.isNpcBirthsignsInstalled())),
     description = "NPC Birthsigns reads the 'companion' variable of an NPC you activate. When that NPC's script "

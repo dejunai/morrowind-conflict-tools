@@ -54,16 +54,17 @@ NODE_TYPES = frozenset((b"NiNode", SHAPE, COLLISION_ROOT, AVOID, b"NiBSAnimation
 NO_COLLISION = (b"\x03\x00\x00\x00NCO", b"\x02\x00\x00\x00NC")
 
 
-def nif_triangles(data):
+def nif_triangles(data, visible=False):
     """The triangles an actor stands on in a Morrowind model (RootCollisionNode's, where it has one), or None
-    when the model can't be read."""
+    when the model can't be read. visible: the shown shapes instead, collision or not (what a placed object
+    looks like: an oar marked no-collision still has a bottom to rest on a dock)."""
     try:
-        return _triangles(data)
+        return _triangles(data, visible)
     except (ValueError, IndexError, struct.error, RecursionError):
         return None
 
 
-def _triangles(b):
+def _triangles(b, visible=False):
     def u32(p):
         return struct.unpack_from("<I", b, p)[0]
     count = u32(b.index(b"\n") + 5)
@@ -88,8 +89,8 @@ def _triangles(b):
         p += 4 + (64 if u32(p) else 0)           # bounding box
         kids = struct.unpack_from("<i", b, p) if kind == SHAPE else struct.unpack_from(f"<{u32(p)}i", b, p + 4)
         nodes[i] = (kind, hidden, transform, kids)
-    rooted = any(n[0] == COLLISION_ROOT for n in nodes.values())
-    if not rooted and any(mark in b for mark in NO_COLLISION):
+    rooted = not visible and any(n[0] == COLLISION_ROOT for n in nodes.values())
+    if not visible and not rooted and any(mark in b for mark in NO_COLLISION):
         return []
     out = []
 
@@ -97,7 +98,7 @@ def _triangles(b):
         if i not in nodes:
             return
         kind, hidden, transform, kids = nodes[i]
-        if kind == AVOID:
+        if kind == AVOID or (visible and kind == COLLISION_ROOT):
             return
 
         solid = solid or kind == COLLISION_ROOT
@@ -165,16 +166,16 @@ class ModelShapes:
         data = self.read(model)
         return "" if data is None else hashlib.sha1(data).hexdigest()
 
-    def _triangles(self, model):
+    def _triangles(self, model, visible=False):
         data = self.read(model)
-        return None if data is None else nif_triangles(data)
+        return None if data is None else nif_triangles(data, visible)
 
     def _radius(self, model):
         return max((math.hypot(*v) for t in self.triangles(model) or () for v in t), default=0.0)
 
-    def _placed(self, pos, scale, model):
-        """(triangles in the world, their box), or None for nothing to stand on."""
-        tris = self.triangles(model)
+    def _placed(self, pos, scale, model, visible=False):
+        """(triangles in the world, their box), or None for nothing to stand on (visible: nothing shown)."""
+        tris = self.triangles(model, visible)
         if not tris:
             return None
         place, at = to_world(pos, scale), {}
@@ -555,7 +556,8 @@ def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name,
             pos, scale, oid, _dele = _state([b for _g, b in vers])
             x, y, z = pos[:3]
             where = f"{oid} ({ck}, from {author}; {why})"
-            box = shapes.placed(tuple(pos), scale, model_of[oid]) if model_of.get(oid) else None
+            # its own bottom is what is shown: a no-collision oar has no collision box but rests on its blade
+            box = shapes.placed(tuple(pos), scale, model_of[oid], True) if model_of.get(oid) else None
             bottom = box[1][4] if box else z
             now = surfaces(g)
             probes = [(x, y)]
