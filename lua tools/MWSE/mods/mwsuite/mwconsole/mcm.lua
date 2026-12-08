@@ -51,8 +51,14 @@ local function commandRows()
     for _, e in ipairs(registry.list()) do
         local group = e.kind == "user" and "Your scripts (user)" or tostring(e.source or "mwconsole")
         local desc = (e.description and e.description ~= "") and (": " .. e.description) or ""
-        rows[#rows + 1] = { group = group, line = tostring(e.name) .. desc }
+        rows[#rows + 1] = { group = group, line = tostring(e.name) .. desc, name = tostring(e.name) }
     end
+    -- grouped by mod: the page starts a new header whenever the group changes, so rows of one mod must be together
+    table.sort(rows, function(a, b)
+        local ag, bg = a.group:lower(), b.group:lower()
+        if ag ~= bg then return ag < bg end
+        return a.name:lower() < b.name:lower()
+    end)
     return rows
 end
 

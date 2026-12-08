@@ -188,7 +188,7 @@ def test_the_suites_own_fixes_are_in_the_suite_fixes_menu():
     assert cats["MW Suite: Suite Fixes/Gameplay"] == [
         "Stuck Creatures: Out of the Ceiling", "Seated NPCs: Onto a Free Seat", "Scripted Items: Stack in Inventory",
         "Potion Drinking Sound [Vanilla Drink]", "Empty Merchant Barter"]
-    assert cats["MW Suite: Suite Fixes/Quests"] == ["Quest Tidy (all quest plugins)", "Command Spells: Quest Hand-Off"]
+    assert cats["MW Suite: Suite Fixes/Quests"] == ["Quest Tidy (all quest plugins)"]
     assert cats["MW Suite: Suite Fixes/Interface"] == ["Shrines: Cancel and Blessing Tooltips"]
 
 

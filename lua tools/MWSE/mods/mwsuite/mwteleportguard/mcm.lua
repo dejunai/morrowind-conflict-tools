@@ -21,7 +21,7 @@ page.sidebar:createInfo({
 - Enable the companion option if your followers should travel with you.
 
 Doors that lead nowhere: --fix lists doors whose destination interior another plugin removed. Those doors are
-removed with their frame, or locked in place (blocked) where removing them could leave a hole. The Doors tab
+removed with their frame, or locked in place (blocked) where removing them could leave a hole. The Doors page
 lists them.]],
 })
 
@@ -74,7 +74,7 @@ doors:createYesNoButton({
     description = "Doors whose destination interior another plugin removed (the list --fix writes): a freestanding "
         .. "door is removed with its frame or jamb; a door built into a wall, or one whose surroundings can't be "
         .. "checked, is locked in place and says it is blocked when used. Turn it off to put every such door back "
-        .. "as its plugin made it (when the game resumes); using one then loads nothing or a void. The Doors tab "
+        .. "as its plugin made it (when the game resumes); using one then loads nothing or a void. The Doors page "
         .. "lists them.",
     variable = mwse.mcm.createTableVariable({ id = "missingDoors", table = config }),
 })

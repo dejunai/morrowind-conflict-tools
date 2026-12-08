@@ -151,3 +151,41 @@ def test_no_plugin_patch_names_the_arrille_trapdoor():
                 if "dim_com_m_trapdoor_b" in text or "arrilleinndoors" in text:
                     found.append(name)
     assert not found, found
+
+
+DUPLICATE_LABELS = r"""
+local excl
+local function node()
+  return setmetatable({}, { __index = function(_, k)
+    if k == "createExclusionsPage" then return function(_, d) if d.label == "Hidden Objects" then excl = d end return node() end end
+    return function() return node() end
+  end })
+end
+mwse.mcm = { createTemplate = function() return node() end, createTableVariable = function(d) return d end,
+  createCustom = function(v)
+    function v:get() return self:getter() end
+    function v:set(value) self:setter(value) end
+    return v
+  end }
+mwse.registerModConfig = function() end
+fire("modConfigReady", {})
+local TRAP = "dim_com_m_trapdoor_b - seyda neen, arrille's tradehouse (-566, -435, 512)"
+local labels = {}
+for k in pairs(excl.variable:get()) do labels[#labels + 1] = k end
+table.sort(labels)
+check(#labels == 3, "two entries with the same spot are both listed: " .. #labels)
+check(labels[1] == TRAP and labels[2] == TRAP .. " #2", "the later duplicate is numbered: " .. table.concat(labels, " | "))
+check(excl.description:find("right only shows entries taken off during this game session", 1, true),
+      "the page says the right list is this session only")
+print("ok")
+"""
+
+
+@pytest.mark.skipif(not os.path.isfile(LUAJIT), reason="LuaJIT not available")
+def test_duplicate_hidden_entries_are_both_listed_and_the_page_notes_the_session():
+    head = SCRIPT.split("dofile([[MOD]])")[0]   # the list holds the trapdoor twice
+    script = (head + "dofile([[MOD]])\nlocal function check(ok, what) if not ok then error(what, 2) end end\n"
+              + DUPLICATE_LABELS).replace("[[MOD]]", "[[" + os.path.join(SUITE, "mwfloatfix", "main.lua") + "]]")
+    out = subprocess.run([LUAJIT, "-"], input=script, capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0 and out.stdout.strip().endswith("ok"), out.stderr + out.stdout
+

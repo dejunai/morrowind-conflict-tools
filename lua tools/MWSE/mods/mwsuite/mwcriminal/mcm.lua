@@ -27,7 +27,7 @@ page:createYesNoButton({ label = "Enable crime and lock changes", description = 
 page:createKeyBinder({
     label = "Blacklist key",
     description = "Look at a door or container and press this to add it to the Blacklist, so it is not night-locked "
-        .. "(remove it on the Blacklist tab). This does not make opening it legal. Default: Shift+K.",
+        .. "(remove it on the Blacklist page). This does not make opening it legal. Default: Shift+K.",
     allowCombinations = true,
     variable = mwse.mcm.createTableVariable({ id = "blacklistKey", table = config }),
 })
@@ -77,7 +77,7 @@ sneak:createButton({
 })
 sneak:createButton({
     label = "Companion blacklist",
-    description = "Open the list of actors ignored by detection protection. This list is separate from the object Blacklist tab.",
+    description = "Open the list of actors ignored by detection protection. This list is separate from the object Blacklist page.",
     buttonText = "Manage blacklist",
     callback = function() inspectorUI.openBlacklist() end,
 })
@@ -94,7 +94,7 @@ sneak:createButton({
 
 sneak:createSlider({
     label = "Highest fight for creatures from listed plugins",
-    description = "Creatures from a plugin on the Detection Plugins tab do not spot you while they are not fighting "
+    description = "Creatures from a plugin on the Detection Plugins page do not spot you while they are not fighting "
         .. "you and their fight is at most this. abot's water life gives its crabs fight 40 (60 for a while after a "
         .. "failed attempt to catch one) and its parrotfish 50; its sharks and killer whales (80 or more) and the "
         .. "monsters of most creature packs (mostly 80 to 90) stay above it, so they still detect you. Default 70.",
@@ -172,9 +172,9 @@ if okList then
         items = function()
             local items = {}
             for key, value in pairs(config.blacklist) do
-                local label = tostring(value)
-                if items[label] then label = string.format("%s [%s]", label, tostring(key)) end
-                items[label] = { key = key, value = value }
+                -- the key is always part of the label, so two doors with the same name and cell never share one
+                -- (which of them got the plain label depended on the order of pairs)
+                items[string.format("%s [%s]", tostring(value), tostring(key))] = { key = key, value = value }
             end
             return items
         end,
@@ -192,7 +192,7 @@ template:createExclusionsPage({
     label = "Detection Plugins",
     description = "Every creature a plugin on the left defines (read from the plugin file, so creatures it only edits "
         .. "from another plugin count too, and creatures spawned in game count by their base record) does not spot "
-        .. "you sneaking while it is not fighting you and its fight is at most the cap on the Settings tab. Needs "
+        .. "you sneaking while it is not fighting you and its fight is at most the cap on the Settings page. Needs "
         .. "'Ignore detections from followers and listed actors'. abot's water life, its TR add-on, abot's birds, "
         .. "Clean Waterfowl and Cait's Critters are listed to begin with. Creatures and Critters is not: it redefines "
         .. "vanilla creatures, so listing it also covers vanilla actors under the cap, such as Gothren's dremora "

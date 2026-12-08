@@ -14,7 +14,8 @@ local page = template:createSideBarPage({
 
 page:createOnOffButton({
     label = "Enabled",
-    description = "Master switch for patches on all tabs. Off: no patch is applied. Restart the game after changing this or turning any patch on or off.",
+    description = "Master switch for the patches on all pages of this menu and for the fixes in MW Suite: Suite Fixes. "
+        .. "Off: no patch and no fix is applied. Restart the game after changing this or turning any patch on or off.",
     variable = mwse.mcm.createTableVariable({ id = "enabled", table = config }),
 })
 
@@ -545,18 +546,6 @@ shipyardsDoorCategory:createOnOffButton({
         .. "is gone (journal 90), so the door leads into the real tomb again. No mod's files are edited. "
         .. "Restart after changing this setting.",
     variable = mwse.mcm.createTableVariable({ id = "shipyardsTombDoorEnabled", table = config }),
-})
-
-local commandHandOffCategory = fixQuests:createCategory("Command Spells: Quest Hand-Off")
-commandHandOffCategory:createOnOffButton({
-    label = "Keep a commanded actor a script took over where it is",
-    description = "When Command Humanoid or Command Creature ends, the game sends the actor back to where the "
-        .. "command found it. A quest that commands someone and then gives them to a script (Shipyards of "
-        .. "Vvardenfell's Scroll of Lost Souls: Lalaine is left with her kidnapper in a tomb) then loses them: she "
-        .. "turned up back home. With this on, an actor whose AI a script changed while commanded stays where it "
-        .. "stood, doing what the script told it. A command no script touched ends as usual. "
-        .. "Restart after changing this setting.",
-    variable = mwse.mcm.createTableVariable({ id = "commandHandOffEnabled", table = config }),
 })
 
 -- SECTION 12: TRAINER LOG

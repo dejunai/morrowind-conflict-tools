@@ -447,6 +447,9 @@ function M.createListPage(template, opts)
     return page, state
 end
 
+-- The right-hand list only holds entries taken off while this game runs (known, below): added to every entry page.
+M.SESSION_NOTE = "The list on the right only shows entries taken off during this game session. After a restart it is empty."
+
 -- opts: label, description, leftListLabel, rightListLabel,
 --   items()        -> { [display label] = item } for what is listed now (read each time the page asks)
 --   apply(changes) -> carry out { { item = item, listed = true/false }, ... }: one call per click
@@ -465,9 +468,12 @@ function M.createEntryPage(template, opts)
         end
         return map
     end
+    local description = opts.description or ""
+    if description ~= "" and not description:match("\n$") then description = description .. "\n\n" end
+    description = description .. M.SESSION_NOTE
     return template:createExclusionsPage({
         label = opts.label,
-        description = opts.description,
+        description = description,
         leftListLabel = opts.leftListLabel,
         rightListLabel = opts.rightListLabel,
         showAllBlocked = true,

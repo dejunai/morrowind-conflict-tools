@@ -571,7 +571,14 @@ local function hiddenItems()
     local items = {}
     for _, e in ipairs(blacklist.entries) do
         local cell, id, x, y, z = tostring(e.key):match("^(.-)|(.-)|(-?%d+)|(-?%d+)|(-?%d+)$")
-        items[cell and string.format("%s - %s (%s, %s, %s)", id, cell, x, y, z) or tostring(e.key)] = e
+        local label = cell and string.format("%s - %s (%s, %s, %s)", id, cell, x, y, z) or tostring(e.key)
+        -- two entries with the same label (a hand-edited file): number the later one so neither drops out
+        if items[label] then
+            local n = 2
+            while items[string.format("%s #%d", label, n)] do n = n + 1 end
+            label = string.format("%s #%d", label, n)
+        end
+        items[label] = e
     end
     return items
 end
@@ -1098,7 +1105,7 @@ event.register(tes3.event.modConfigReady, function()
             empty = "mwfloatfix_data.json lists no items: nothing is checked.",
         })
     else
-        mwse.log("[mwfloatfix] the list page is unavailable: %s", tostring(listPages))
+        mwse.log("[mwfloatfix] the Hidden Objects and Listed Items pages are unavailable: %s", tostring(listPages))
     end
     template:register()
 end)

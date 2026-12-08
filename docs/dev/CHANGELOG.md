@@ -40,6 +40,21 @@ this rule were tested after release and are marked post-release.
   - Plugin Patches: the known typo fixes moved from under the Typos switch to their own **Known Typos** page.
   - mwconsole **Commands**: grouped by the mod that adds each command, instead of one long block of text.
 - **deploy.py** (developer tool) refuses only while Morrowind is running; a running MWManager no longer blocks it.
+- **MCM review fixes and Command Spells moved to Companions.**
+  - mwconsole **Commands**: rows are sorted by mod (case-insensitive), then by command, so each mod has one header.
+  - mwcriminal **Blacklist**: every label ends with its key, `Door (Balmora) [ref:balmora|door_a|1,2]`, so two doors
+    with the same name never share one entry or show on both sides.
+  - mwfloatfix **Hidden Objects**: when two entries have the same label, the later one gets ` #2`, ` #3`..., so
+    neither drops out. If the list pages can't load, the log names both pages.
+  - Entry pages (shared `suitelistpages.createEntryPage`) say that the list on the right only shows entries taken
+    off during this game session.
+  - Stale wording: the Plugin Patches master switch mentions MW Suite: Suite Fixes; mwcriminal says "Blacklist page"
+    and "Detection Plugins page" / "Settings page" instead of "tab"; mwconsole's user-script messages and
+    mwhangwatch name the "MW Suite: ..." menus; Teleport Guard says "Doors page".
+  - **Command Spells: Quest Hand-Off** moved out of MW Suite: Suite Fixes (Quests) to its own **Command Spells**
+    page in MW Suite: Companions, before Credits. The setting itself stays `commandHandOffEnabled` in the
+    mwpluginpatches config, so it still follows the Plugin Patches master switch; closing the Companions menu
+    saves it. Without mwpluginpatches the page is left out and logged once.
 
 ### Fixed
 - **Crash when Immersive Travel seats a passenger.** The Friends & Frens lore patch read a script variable from
