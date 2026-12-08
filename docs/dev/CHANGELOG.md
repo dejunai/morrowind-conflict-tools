@@ -21,6 +21,17 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.98.4-beta)
 
+### Changed
+- **Suite menus renamed and sorted.** Every suite Mod Config menu is now named `MW Suite: <Name>` (for example
+  MW Suite: Companions, MW Suite: Criminal, MW Suite: Exit Guard, MW Suite: Plugin Patches). Settings files keep
+  their names, so no setting is lost.
+- **New MW Suite: Suite Fixes menu.** The suite's own fixes, which are not tied to another mod, moved out of the
+  Patches pages' General tabs into their own menu: Gameplay (Stuck Creatures, Seated NPCs, Scripted Items, Potion
+  Drinking Sound, Empty Merchant Barter), Quests (Quest Tidy, Command Spells: Quest Hand-Off) and Interface
+  (Shrines). The code and settings stay in mwpluginpatches and follow the same master switch, which is also on the
+  Suite Fixes Gameplay page. Plugin Patches now lists other mods' patches only, and the General tab is gone. In
+  the combined MW Conflict Tools menu, Suite Fixes is its own tab after Patches.
+
 ## [0.98.4-beta] - 2026-12-07
 
 Tests: 3.15 3022 passed, 44 skipped; 3.9 3059 passed, 7 skipped (also in mwdialog_version.TESTED).

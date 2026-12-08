@@ -1,6 +1,6 @@
 local config = require("mwteleportguard.config")
 
-local template = mwse.mcm.createTemplate({ name = "Teleport Guard" })
+local template = mwse.mcm.createTemplate({ name = "MW Suite: Teleport Guard" })
 template.onClose = function()                     -- not saveOnClose: config holds functions
     config.save()
     local ok, doors = pcall(require, "mwteleportguard.missingDoors")

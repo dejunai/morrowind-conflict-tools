@@ -1,5 +1,5 @@
 --[[
-    mwconsole MCM ("Console (mwconsole)"). Buttons that open a window or act on the world follow the window
+    mwconsole MCM ("MW Suite: Console"). Buttons that open a window or act on the world follow the window
     rules: at the main menu they only say "Load a game first".
 ]]
 local config = require("mwconsole.config")
@@ -55,7 +55,7 @@ local function commandList()
 end
 
 function mcm.build(main)
-    local template = mwse.mcm.createTemplate({ name = "Console (mwconsole)" })
+    local template = mwse.mcm.createTemplate({ name = "MW Suite: Console" })
     template.onClose = function() config.save() end          -- not saveOnClose: config holds functions
     local apply = function() if main then main.apply() end end
 

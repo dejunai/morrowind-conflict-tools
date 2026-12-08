@@ -1,6 +1,6 @@
 local config = require("mwexitguard.config")
 
-local template = mwse.mcm.createTemplate({ name = "Exit Guard" })
+local template = mwse.mcm.createTemplate({ name = "MW Suite: Exit Guard" })
 template.onClose = function() config.save() end
 
 local page = template:createSideBarPage({

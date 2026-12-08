@@ -1,8 +1,12 @@
 local config = require("mwpluginpatches.config")
 local potionDrinkSound = require("mwpluginpatches.patches.potionDrinkSound")
 
-local template = mwse.mcm.createTemplate("Plugin Compatibility Patches")
+local template = mwse.mcm.createTemplate("MW Suite: Plugin Patches")
 template.onClose = function() config.save() end   -- not saveOnClose: config holds functions
+
+-- The suite's own fixes, not tied to another mod, get their own menu; their settings stay in this config.
+local fixes = mwse.mcm.createTemplate("MW Suite: Suite Fixes")
+fixes.onClose = function() config.save() end
 
 local page = template:createSideBarPage({
     label = "Patches",
@@ -21,8 +25,8 @@ end
 page.sidebar:createInfo({
     label = "Before changing patches",
     text = "Each patch works with the mod named in its heading. On the Quests, Startup, Interface, Gameplay and "
-        .. "Performance pages, the tabs along the top pick the mod; General holds patches that are not tied to one mod. "
-        .. "The Typos page has the typo switch and lists every known typo fix, by mod.\n\n"
+        .. "Performance pages, the tabs along the top pick the mod. Fixes that are not tied to one mod are in "
+        .. "MW Suite: Suite Fixes. The Typos page has the typo switch and lists every known typo fix, by mod.\n\n"
         .. "- Detected: the target mod was found.\n"
         .. "- Not detected: the target mod is missing or inactive.\n"
         .. "- Restart Morrowind after changing patch settings.",
@@ -40,11 +44,23 @@ local interface = patchPage("Interface", "Changes to topics, indicators, menus a
 local behavior = patchPage("Gameplay", "Harvesting, combat, followers and interactions. Restart after changing settings.")
 local performance = patchPage("Performance", "Reduces repeated work from other mods. Restart after changing settings.")
 
+local fixGameplay = fixes:createSideBarPage({ label = "Gameplay",
+    description = "The suite's own gameplay fixes, for any load order. Restart after changing settings." })
+fixGameplay:createOnOffButton({
+    label = "Enabled",
+    description = "The same master switch as on the Patches page of MW Suite: Plugin Patches. Off: no patch and no "
+        .. "fix in either menu is applied. Restart the game after changing this.",
+    variable = mwse.mcm.createTableVariable({ id = "enabled", table = config }),
+})
+local fixQuests = fixes:createSideBarPage({ label = "Quests",
+    description = "The suite's own quest fixes, for any quest plugin. Restart after changing settings." })
+local fixInterface = fixes:createSideBarPage({ label = "Interface",
+    description = "The suite's own menu fixes. Restart after changing settings." })
+
 -- SUB TABS
 -- Each patch page shows a row of tabs, one per mod its patches fix, so a patch is found under the mod it belongs to.
--- "General" comes first and holds patches that serve no single mod. Only what is shown changes: every category keeps
--- its own settings, and a mod that is not installed keeps its tab, just as its patches were always listed.
-local GENERAL_TAB = "General"
+-- Only what is shown changes: every category keeps its own settings, and a mod that is not installed keeps its tab,
+-- just as its patches were always listed.
 local TAB_ROW_CHARACTERS = 40           -- tabs share a row until their names add up to this many characters
 local tabbedPages = {}                  -- page -> { order = { tab names }, groups = { tab name -> categories } }
 local pickedTab = {}                    -- page label -> the tab shown last, kept until the game closes
@@ -75,10 +91,7 @@ local function showSubTabs(page)
 
     local names = {}
     for _, name in ipairs(info.order) do names[#names + 1] = name end
-    table.sort(names, function(a, b)
-        if a == GENERAL_TAB or b == GENERAL_TAB then return a == GENERAL_TAB and b ~= GENERAL_TAB end
-        return tabSortKey(a) < tabSortKey(b)
-    end)
+    table.sort(names, function(a, b) return tabSortKey(a) < tabSortKey(b) end)
 
     local function setShown(tab, shown)
         for _, category in ipairs(info.groups[tab]) do
@@ -248,7 +261,7 @@ diseasesRestoredCategory:createOnOffButton({
 })
 
 -- Stuck creatures: out of the ceiling
-local stuckCreatureCategory = subTab(behavior, "General", "Stuck Creatures: Out of the Ceiling")
+local stuckCreatureCategory = fixGameplay:createCategory("Stuck Creatures: Out of the Ceiling")
 
 stuckCreatureCategory:createYesNoButton({
     label = "Stuck creatures: out of the ceiling",
@@ -363,7 +376,7 @@ mcaSittersCategory:createYesNoButton({
 })
 
 -- Seated NPCs: onto a free seat
-local posedSittersCategory = subTab(behavior, "General", "Seated NPCs: Onto a Free Seat")
+local posedSittersCategory = fixGameplay:createCategory("Seated NPCs: Onto a Free Seat")
 posedSittersCategory:createOnOffButton({
     label = "Move seated NPCs off thin air",
     description = "An NPC with its own animation (Animated Morrowind's hand-placed sitters, for example) whose pose "
@@ -405,7 +418,7 @@ mabrCategory:createYesNoButton({
 })
 
 -- SECTION 11: QUEST TIDY
-local questTidyCategory = subTab(quests, "General", "Quest Tidy (all quest plugins)")
+local questTidyCategory = fixQuests:createCategory("Quest Tidy (all quest plugins)")
 
 questTidyCategory:createYesNoButton({
     label = "Hide Finished Quests' Topics",
@@ -519,7 +532,7 @@ shipyardsDoorCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "shipyardsTombDoorEnabled", table = config }),
 })
 
-local commandHandOffCategory = subTab(quests, "Command Spells", "Command Spells: Quest Hand-Off")
+local commandHandOffCategory = fixQuests:createCategory("Command Spells: Quest Hand-Off")
 commandHandOffCategory:createOnOffButton({
     label = "Keep a commanded actor a script took over where it is",
     description = "When Command Humanoid or Command Creature ends, the game sends the actor back to where the "
@@ -764,7 +777,7 @@ hiddenRobeArmorCategory:createOnOffButton({
     variable = mwse.mcm.createTableVariable({ id = "hiddenRobeArmorPartsEnabled", table = config }),
 })
 
-local scriptedItemStacksCategory = subTab(behavior, "General", "Scripted Items: Stack in Inventory")
+local scriptedItemStacksCategory = fixGameplay:createCategory("Scripted Items: Stack in Inventory")
 scriptedItemStacksCategory:createOnOffButton({
     label = "Stack carried items whose script keeps nothing",
     description = "An item with a script carries its own data, and items with data never stack (Bitter and "
@@ -790,7 +803,7 @@ itBubbleCategory:createYesNoButton({
 
 -- Potion drinking sound: gulp samples, or the game's Drink sound
 local potionDrinkStatus = potionDrinkSound.hasGulpSamples() and " [Gulp samples detected]" or " [Vanilla Drink]"
-local potionDrinkCategory = subTab(behavior, "General", "Potion Drinking Sound" .. potionDrinkStatus)
+local potionDrinkCategory = fixGameplay:createCategory("Potion Drinking Sound" .. potionDrinkStatus)
 
 potionDrinkCategory:createYesNoButton({
     label = "Play a Gulp When Drinking a Potion",
@@ -807,7 +820,7 @@ potionDrinkCategory:createYesNoButton({
 })
 
 -- Hide Barter when the speaker has no gold and nothing to sell
-local emptyBarterCategory = subTab(behavior, "General", "Empty Merchant Barter")
+local emptyBarterCategory = fixGameplay:createCategory("Empty Merchant Barter")
 
 emptyBarterCategory:createYesNoButton({
     label = "Hide Barter When the Merchant Has Nothing to Trade",
@@ -1295,7 +1308,7 @@ keepThisCategory:createYesNoButton({
 })
 
 -- Shrines: cancel and blessing tooltips
-local shrineMenusCategory = subTab(interface, "General", "Shrines: Cancel and Blessing Tooltips")
+local shrineMenusCategory = fixInterface:createCategory("Shrines: Cancel and Blessing Tooltips")
 shrineMenusCategory:createOnOffButton({
     label = "Cancel and tooltips on every shrine's blessing box",
     description = "Any shrine's \"What blessing do you ask for?\" box (shrines added by mods too) gets a Cancel "
@@ -1377,3 +1390,4 @@ template:createExclusionsPage({
 })
 
 template:register()
+fixes:register()

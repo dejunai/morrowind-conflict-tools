@@ -473,7 +473,7 @@ local function addConditionalsPage(template)
 end
 
 local function registerMcm()
-    local template = mwse.mcm.createTemplate({ name = "mwscriptfix" })
+    local template = mwse.mcm.createTemplate({ name = "MW Suite: Script Fix" })
     local ok, data = pcall(mwse.loadConfig, "mwscriptfix_data")
     if ok and type(data) == "table" and type(data.scripts) == "table" then
         for _, kind in ipairs(KINDS) do addPage(template, data, kind) end

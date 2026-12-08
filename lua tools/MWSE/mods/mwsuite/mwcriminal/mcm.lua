@@ -7,7 +7,7 @@ local function save()
     event.trigger("mwcriminal:changed")   -- the listed plugins are re-read (main.lua)
 end
 
-local template = mwse.mcm.createTemplate({ name = "mwcriminal", onClose = save })
+local template = mwse.mcm.createTemplate({ name = "MW Suite: Criminal", onClose = save })
 local page = template:createSideBarPage({
     label = "Settings",
     description = "Sneaking, theft and door locks in one mod. Before turning a switch on, turn off the original mod "

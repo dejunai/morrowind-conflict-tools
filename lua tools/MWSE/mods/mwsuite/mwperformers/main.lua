@@ -702,7 +702,7 @@ end, { priority = 5000 })
 
 -- Mod Config menu ---------------------------------------------------------------------------------
 event.register(tes3.event.modConfigReady, function()
-    local template = mwse.mcm.createTemplate({ name = "One Band Per Inn" })
+    local template = mwse.mcm.createTemplate({ name = "MW Suite: One Band Per Inn" })
     template:saveOnClose(CONFIG_NAME, config)
     local page = template:createSideBarPage({
         label = "Settings",

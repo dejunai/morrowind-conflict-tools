@@ -913,7 +913,7 @@ startMemCheck()
 event.register(tes3.event.loaded, startMemCheck)
 
 
--- Settings for the shared "Guard & Hang Watch" MCM (registered by mwguard).
+-- Settings for the shared "MW Suite: Guard & Hang Watch" MCM (registered by mwguard).
 local hooks = include("mwhangwatch.mcm")
 if hooks then
     hooks.config = config

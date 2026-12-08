@@ -5,7 +5,7 @@ local function save()
     event.trigger("mwcompanions:changed")
 end
 
-local template = mwse.mcm.createTemplate({ name = "mwcompanions", onClose = save })
+local template = mwse.mcm.createTemplate({ name = "MW Suite: Companions", onClose = save })
 local page = template:createSideBarPage({
     label = "Settings",
     description = "Followers, warping and follower combat in one mod. Before turning a switch on here, turn off the "

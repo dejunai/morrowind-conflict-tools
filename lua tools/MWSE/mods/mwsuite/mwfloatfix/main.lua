@@ -967,7 +967,7 @@ end)
 
 -- Mod Config menu ---------------------------------------------------------------
 event.register(tes3.event.modConfigReady, function()
-    local template = mwse.mcm.createTemplate({ name = "Floating Item Fix" })
+    local template = mwse.mcm.createTemplate({ name = "MW Suite: Floating Item Fix" })
     template.onClose = function()
         configDirty = false
         mwse.saveConfig(CONFIG_NAME, config)
