@@ -11,6 +11,13 @@ For each mod folder in Vortex's Morrowind staging folder (from Vortex's settings
     older layouts in it are migrated, below). An Off folder at the top of the staging folder is never touched.
   * Images at the root (.jpg, .png, .gif, .bmp, .webp) go to Screenshots\\, renamed "<mod name> - <file>";
     a mod's own Screenshots folder stays, and its pictures get the same prefix.
+  * Loading screens in an explicit loading-screen folder (Splash or Splashes, at the root or inside an archive
+    wrapper folder, up to two folders deep) are picked out before anything is filed as a screenshot or as extras:
+    each supported image (.tga .dds .bmp .png .jpg .jpeg) goes to Splash\\ with its path under that folder. An image
+    a FOMOD ModuleConfig.xml declares stays where it is. A name already taken in Splash\\ never loses its file: the
+    identical copy there is kept (the incoming one goes to Off\\<plugin>\\redundant splash sources\\), a different
+    custom screen gets a two-digit suffix (name_01.jpg). The asset check then makes each one a 24-bit TGA (see
+    mwdialog_assets.splash_tga), in the next plan. Real screenshots (images at the root, in Screenshots\\) stay as they are.
   * Documents at the root (readme.txt, changelog.md, manual.pdf...) go to Docs\\, renamed
     "<mod name> - <file name>", so they can't overwrite each other's readme.txt when deployed.
     Documents already in Docs\\ that don't say which mod they're from get the prefix too.
@@ -147,6 +154,7 @@ Copies of the plan as reviewed and as enacted go to <backups folder>\\tidy\\<run
     python vortex_tidy.py --apply              (do it)
     python vortex_tidy.py --undo               (put back everything the last --apply changed)
 """
+import filecmp
 import fnmatch
 import hashlib
 import json
@@ -184,6 +192,10 @@ SUPPORT_DIRS = {"mwse", "mge3", "shaders", "grass", "mcpatch"}
 OUR_DIRS = {"docs", "extras", "openmw", "off", "bugreports"}
 OPENMW_DIRS = {"scripts", "l10n", "playlists", "animations"}
 NORMAL_MAP = re.compile(r"_(n|nm|normal|nrm)$")
+SPLASH_DIRS = ("splash", "splashes")                                  # an explicit loading-screen folder
+SPLASH_EXT = (".tga", ".dds", ".bmp", ".png", ".jpg", ".jpeg")      # the same list as mwdialog_assets.SPLASH_IMAGE_EXTS
+SPLASH_MAX_DEPTH = 3                                                  # <wrapper>\[<wrapper>\]splash: folders below the mod
+FOMOD_IMAGE = re.compile(r"""<(?:image|moduleImage)\b[^>]*?\bpath\s*=\s*["']([^"']+)["']""", re.I)
 
 
 def is_grass_plugin(path):
@@ -305,6 +317,55 @@ def _spelled(base, *names):
     for n in names:
         base = os.path.join(base, existing(base, n) if os.path.isdir(base) else n)
     return base
+
+
+def fomod_declared_images(mod_dir):
+    """Normalized paths of the images a FOMOD ModuleConfig.xml in the mod declares (relative to the folder that
+    holds its fomod folder, as the installer reads them): they are the installer's, not loading screens."""
+    out = set()
+    for base, dirs, _fns in os.walk(mod_dir):
+        depth = 0 if os.path.normcase(base) == os.path.normcase(mod_dir) else \
+            len(os.path.relpath(base, mod_dir).split(os.sep))
+        dirs[:] = [d for d in dirs if d.lower() != "off"] if depth < SPLASH_MAX_DEPTH else []
+        for d in dirs:
+            if d.lower() != "fomod":
+                continue
+            fdir = os.path.join(base, d)
+            for fn in os.listdir(fdir):
+                if fn.lower() != "moduleconfig.xml":
+                    continue
+                try:
+                    with open(os.path.join(fdir, fn), "rb") as f:
+                        data = f.read()
+                except OSError:
+                    continue
+                text = data.decode("utf-16", "replace") if data[:2] in (b"\xff\xfe", b"\xfe\xff") \
+                    else data.decode("utf-8-sig", "replace")
+                for declared in FOMOD_IMAGE.findall(text):
+                    out.add(os.path.normcase(os.path.normpath(
+                        os.path.join(base, declared.replace("\\", os.sep).replace("/", os.sep)))))
+    return out
+
+
+def wrapped_splash_files(mod_dir, folder, declared=None):
+    """[(file, its path under the loading-screen folder)] for the loading screens in `folder` (a root entry of the
+    mod): every supported image under a folder named Splash or Splashes that is at most SPLASH_MAX_DEPTH folders below
+    the mod - the folder itself, or inside an archive wrapper - except the images a FOMOD declares. Game, support and
+    our own folders, a FOMOD folder and Screenshots are not looked into (textures\\splash is a texture folder)."""
+    declared = fomod_declared_images(mod_dir) if declared is None else declared
+    skip = (GAME_DIRS | SUPPORT_DIRS | OUR_DIRS | OPENMW_DIRS | {"fomod", "screenshots"}) - set(SPLASH_DIRS)
+    found = []
+    for base, dirs, _fns in os.walk(folder):
+        depth = len(os.path.relpath(base, mod_dir).split(os.sep))
+        if os.path.basename(base).lower() in SPLASH_DIRS:
+            for p in files_under(base):
+                if os.path.splitext(p)[1].lower() in SPLASH_EXT \
+                        and os.path.normcase(os.path.normpath(p)) not in declared:
+                    found.append((p, os.path.relpath(p, base)))
+            dirs[:] = []
+            continue
+        dirs[:] = [d for d in sorted(dirs) if d.lower() not in skip] if depth < SPLASH_MAX_DEPTH else []
+    return found
 
 
 def free_path(path, taken):
@@ -555,6 +616,42 @@ def plan_mod(mod_dir):
     def named(fn):                                   # already says which mod it's from
         return has_prefix(fn) or fn.lower().startswith(name.lower())
 
+    splash_dir = os.path.join(mod_dir, existing(mod_dir, "Splash"))
+    splash_from = {}                                 # lowercased path in Splash\ -> the source a move of this plan puts there
+
+    def same_file(a, b):
+        try:
+            return os.path.getsize(a) == os.path.getsize(b) and filecmp.cmp(a, b, shallow=False)
+        except OSError:
+            return False
+
+    def move_splash(src, rel):
+        """A loading screen to Splash\\<rel>. The name is taken: an identical file there is kept and this copy goes to
+        Off (a retry reuses the target); a different one is a custom screen of its own and is never overwritten:
+        this one gets a two-digit suffix."""
+        base, ext = os.path.splitext(os.path.join(splash_dir, rel))
+        for n in range(100):
+            dst = base + ext if n == 0 else f"{base}_{n:02d}{ext}"
+            key = dst.lower()
+            if os.path.normcase(os.path.abspath(dst)) == os.path.normcase(os.path.abspath(src)):
+                return                                # already there
+            if key in splash_from or os.path.exists(dst):
+                if same_file(src, splash_from.get(key) or dst):
+                    off_dst = free_path(os.path.join(_spelled(off, owner, "redundant splash sources"), rel), taken)
+                    moves.append((src, off_dst, "loading screen already in Splash\\ (identical): kept there, "
+                                                "this copy -> Off\\<plugin>\\redundant splash sources\\"))
+                    return
+                continue
+            taken.add(key)
+            splash_from[key] = src
+            moves.append((src, dst, "loading screen -> Splash\\" if n == 0 else
+                          "loading screen -> Splash\\ (the name is taken by a different file: two-digit suffix)"))
+            return
+        moves.append((src, free_path(os.path.join(extras, "Splash", rel), taken),
+                      "loading screen (no free name in Splash\\) -> Extras"))
+
+    declared_images = fomod_declared_images(mod_dir)
+
     def doc_dest(src, rel=None):
         fn = os.path.basename(src)
         new = fn if named(fn) else f"{name} - {fn}"
@@ -634,7 +731,15 @@ def plan_mod(mod_dir):
         if el in OPENMW_DIRS:
             move(src, os.path.join(openmw, e), "OpenMW-only folder")
             continue
-        inside = [p for p in files_under(src) if os.path.basename(p).lower() not in VORTEX_FILES]
+        picked = wrapped_splash_files(mod_dir, src, declared_images)
+        for p, rel in picked:                       # before the screenshot / extras rules: it is game data
+            move_splash(p, rel)
+        picked = {os.path.normcase(p) for p, _rel in picked}
+        inside = [p for p in files_under(src) if os.path.basename(p).lower() not in VORTEX_FILES
+                  and os.path.normcase(p) not in picked]
+        if picked and not inside:                   # nothing else in it: only the emptied folder is left
+            moves.append((src, None, "remove the emptied folder"))
+            continue
         named_for = el in plugins or el == name.lower() or el in DOC_DIR_NAMES
         all_docs = bool(inside) and all(is_doc(p) for p in inside)
         if named_for and any(is_doc(p) for p in inside) or all_docs:

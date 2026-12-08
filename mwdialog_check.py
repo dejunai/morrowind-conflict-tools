@@ -171,6 +171,7 @@ import mwdialog_voicecarry as VC  # noqa: E402
 import mwdialog_seams as SEAMS  # noqa: E402
 import mwdialog_sortcheck as SORTCHECK  # noqa: E402
 import mwdialog_ourplugins as OUR  # noqa: E402
+import mwdialog_fullreport as FULLREPORT  # noqa: E402
 from mwdialog_anthology_override import (  # noqa: E402
     absolute_script_positions, find_moves, incompatible_land_plugins)
 from mwdialog_pathgrid import (PATHGRID_CACHE_FILE, PATHGRID_FIXES_FILE, load_pathgrid_cache,  # noqa: E402
@@ -590,6 +591,8 @@ class World:
         self._td_renames = None            # Tamriel Data's Translation.txt: {old id: new id}
         self._script_targets = None        # ids some script or dialogue result acts on ("X->")
         self.ref_dropped = set()           # (plugin, cell offset, FRMR) of edits _check_refs removes
+        self.ref_outcomes = {}             # issue label -> how a stale master reference was judged (--full's report)
+        self.declined_fixes = []           # (plugin, what, description, issue label) the master guard held back
         self.cell_regions = {}             # exterior cell key -> [(plugin, region or None)] in load order
         self.cell_name_hist = {}           # cell key -> [(plugin, name)] in load order
         self.cell_final = {}               # cell key -> the name it ends up with
@@ -1965,6 +1968,7 @@ class World:
             if refs is None or rid not in self.all_ids or is_our_patch(plugin):
                 continue
             setf, drop, msgs, related, was = {}, [], [], {}, {}
+            detail = {}                              # message -> how it was judged (--full's report)
             rset, rmsgs = {}, []                     # Tamriel Data renames: edited in place, as before
             for field, (ttag, what) in targets.items():
                 val = refs.get(field)
@@ -1988,6 +1992,9 @@ class World:
                         break
                 setf[field] = fixed
                 others = [d[0] for d in defs[:-1] if d[3] is not None]
+                detail[msg] = {"kind": "inherit" if src and fixed else "no-field" if src else "none-working" if others
+                               else "orphan", "field": field, "value": val, "id": oid, "tag": tag, "rid": rid,
+                               "source": src, "use": fixed}
                 if src and fixed:
                     action = f"use '{fixed}', the {what} {src} gives it"
                 elif src:
@@ -2010,6 +2017,7 @@ class World:
                         continue
                     drop.append(item.lower())
                     msgs.append((f"{tag} '{oid}': inventory item '{item}' doesn't exist", "remove it from the inventory"))
+                    detail[msgs[-1][0]] = {"kind": "drop-item", "value": item, "id": oid, "tag": tag}
             for msg, action in rmsgs + msgs:
                 r.add("ERROR", plugin, "", "", msg, related_plugins=related.get(msg, ()))
             if rmsgs:
@@ -2017,7 +2025,7 @@ class World:
                                         "npco": set(), "rename": rename, "msgs": rmsgs})
             if msgs:                                 # removals: the Multipatch, the mod is not changed
                 self.item_fixes.append({"plugin": plugin, "tag": tag, "id": oid, "set": setf, "was": was,
-                                        "npco": set(drop), "msgs": msgs, "dangling": True})
+                                        "npco": set(drop), "msgs": msgs, "dangling": True, "detail": detail})
 
     def _check_dangling_refs(self):
         """Every other field that names a record (DANGLING_FIELDS: spells, faction, head and hair, sounds, AI
@@ -2391,6 +2399,12 @@ class World:
             return
         self.mismatched_plugins = bad
         if bad:
+            for f in self.item_fixes:                  # held back: --full's report names them and why
+                if not f.get("dangling") and str(f.get("plugin", "")).lower() in bad:
+                    self.declined_fixes += [(f["plugin"], "item", action, msg) for msg, action in f.get("msgs") or ()]
+            self.declined_fixes += [(f[0], f[2][0], f[3], f[4] if len(f) > 4 else "") for f in self.r.fixes
+                                    if str(f[0]).lower() in bad and f[2][0] in (
+                                        "move_ref", "sync_master", "remap_ref", "rename_cell", "rename_ref_field")]
             # dangling fixes are only Multipatch override records (the mod is not changed): keep them, so a
             # plugin made for a different master still gets its references to records that don't exist removed
             self.item_fixes = [f for f in self.item_fixes if f.get("dangling")
@@ -2633,6 +2647,7 @@ class World:
                 # alone within REMAP_RADIUS of where the edit puts it, not edited by anything else - the edit is
                 # pointed there; else it is removed
                 new = None
+                near = []
                 if not deleted and pos is not None:
                     pos = struct.unpack_from("<3f", pos)
                     near = [i for i, (o, _t, p) in present.get((m, key), {}).items()
@@ -2642,6 +2657,9 @@ class World:
                     new = near[0] if len(near) == 1 else None
                 if new is not None:
                     claimed[(m, key)].add(new)
+                    self.ref_outcomes[issue_label(f"cell {label}", obj, f"changes reference #{v & 0xFFFFFF} in master '{master_name}', "
+                                                  f"which no longer exists in that cell; the same object is there now as #{new}")] = {
+                        "kind": "remap", "object": obj, "ref": v & 0xFFFFFF, "new": new, "master": master_name, "cell": label}
                     r.add("ERROR", plugin, f"cell {label}", obj,
                           f"changes reference #{v & 0xFFFFFF} in master '{master_name}', which no longer exists in that "
                           f"cell; the same object is there now as #{new}",
@@ -2650,6 +2668,12 @@ class World:
                           master=master_name)
                 else:
                     self.ref_dropped.add((plugin, off, v))
+                    self.ref_outcomes[issue_label(f"cell {label}", obj, f"changes reference #{v & 0xFFFFFF} in master '{master_name}', "
+                                                  f"which no longer exists in that cell")] = {
+                        "kind": "drop", "object": obj, "ref": v & 0xFFFFFF, "master": master_name, "cell": label,
+                        "deleted": bool(deleted), "no_position": pos is None, "near": len(near),
+                        "same_in_cell": sum(1 for i, (o, _t, _p) in present.get((m, key), {}).items()
+                                              if i not in claimed[(m, key)] and self.same_object(o, obj))}
                     r.add("ERROR", plugin, f"cell {label}", obj,
                           f"changes reference #{v & 0xFFFFFF} in master '{master_name}', which no longer exists in that "
                           f"cell", fix=(off, ("drop_ref", v), "removed the edit to a reference the master no longer "
@@ -11488,20 +11512,24 @@ def _sync_one_plugin_master_sizes(path, plugin, sizes, verdicts, ref_err, backup
     return True
 
 
-def _unfixable_errors(args, scanned=None):
-    """[(plugin, topic, message)]: ERROR findings a later --fix would not auto-repair (used by --full's mid-check
-    when patches are deferred). `scanned` is (report, world, plugins) from the check that just ran; without it
-    the load order is scanned here."""
+def _classify_errors(args, scanned=None):
+    """(report, world, plugins, rows): every ERROR finding with how a later --fix deals with it. A row is
+    (issue, route) where issue is the report's (severity, plugin, topic, info, message) and route is None when
+    --fix would not repair it, else (kind, detail): "plan" (an in-place or ESM-patch edit; detail (op, text)),
+    "item" (a pointer the Multipatch or --fix changes; detail (action, how it was judged)), "plugin" (some other
+    item fix of that plugin), "covered" (an existing generated patch has it), "early" (an object a patch
+    defines or places early). `scanned` is (report, world, plugins) from the check that just ran; without it
+    the load order is scanned here. mwdialog_fullreport groups the rows."""
     if scanned:
         report, world, plugins = scanned
     else:
         report = Report()
         plugins, bsas, data_dirs = resolve(args, report)
         if not plugins:
-            return [(p, t, msg) for sev, p, t, _i, msg in report.issues if sev == "ERROR"]
+            return report, None, plugins, [(i, None) for i in report.issues if i[0] == "ERROR"]
         world = scan(args, plugins, bsas, data_dirs, report)
     esp_plans, esm_plans, _skipped, _manual = plan_fixes(report, world, plugins, None, True)
-    planned = {(p.lower(), x[2]) for plans in (esp_plans, esm_plans)
+    planned = {(p.lower(), x[2]): (x[0][0], x[1]) for plans in (esp_plans, esm_plans)
                for p, pp in plans.items() for items in pp.values() for x in items}
     item_plugins = {fx["plugin"].lower() for fx in getattr(world, "item_fixes", [])
                     if fx["plugin"].lower() not in world.unfixable}
@@ -11518,28 +11546,57 @@ def _unfixable_errors(args, scanned=None):
     # References to records that don't exist, which the Multipatch removes with override records (item_fixes marked
     # "dangling"): matched per message, so another error in the same plugin is still judged on its own. Report-only
     # fields are WARNs and never get here.
-    dangling_msgs = {(fx["plugin"].lower(), msg) for fx in getattr(world, "item_fixes", []) or []
-                     if fx.get("dangling") and fx["plugin"].lower() not in world.unfixable
-                     and not is_our_patch(fx["plugin"]) for msg, _action in fx.get("msgs") or ()}
-    dangling_msgs |= {(c["plugin"].lower(), msg) for c in getattr(world, "dangling_cells", []) or []
-                      if c["plugin"].lower() not in world.unfixable and not is_our_patch(c["plugin"])
-                      for msg, _action in c.get("msgs") or ()}
-    out = []
-    for sev, plugin, topic, info, msg in report.issues:
+    pointer_msgs = {}                    # (plugin lower, message) -> (action, how it was judged)
+    for fx in getattr(world, "item_fixes", []) or []:
+        if fx["plugin"].lower() in world.unfixable or is_our_patch(fx["plugin"]):
+            continue
+        for msg, action in fx.get("msgs") or ():
+            pointer_msgs[(fx["plugin"].lower(), msg)] = (action, (fx.get("detail") or {}).get(msg),
+                                                         bool(fx.get("dangling")))
+    for c in getattr(world, "dangling_cells", []) or []:
+        if c["plugin"].lower() in world.unfixable or is_our_patch(c["plugin"]):
+            continue
+        for msg, action in c.get("msgs") or ():
+            pointer_msgs[(c["plugin"].lower(), msg)] = (action, None, True)
+    rows = []
+    for issue in report.issues:
+        sev, plugin, topic, info, msg = issue
         if sev != "ERROR" or is_our_patch(plugin):
             continue
         label = issue_label(topic, info, msg)
-        if (plugin.lower(), label) in planned or plugin.lower() in item_plugins:
-            continue
-        if covered_by_patches((sev, plugin, topic, info, msg), covered):
-            continue
-        if (plugin.lower().endswith(FIXABLE_EXT) and info and info.lower() in early
+        pl = plugin.lower()
+        route = None
+        if (pl, label) in planned:
+            route = ("plan", planned[(pl, label)])
+        elif (pl, msg) in pointer_msgs:
+            route = ("item", pointer_msgs[(pl, msg)][:2])
+        elif pl in item_plugins:
+            route = ("plugin", None)
+        elif covered_by_patches(issue, covered):
+            route = ("covered", None)
+        elif (pl.endswith(FIXABLE_EXT) and info and info.lower() in early
                 and (topic.startswith("cell ") or topic.startswith("script "))):
-            continue
-        if (plugin.lower(), msg) in dangling_msgs:
-            continue
-        out.append((plugin, topic, msg))
-    return out
+            route = ("early", None)
+        rows.append((issue, route))
+    return report, world, plugins, rows
+
+
+def _unfixable_errors(args, scanned=None):
+    """[(plugin, topic, message)]: ERROR findings a later --fix would not auto-repair (used by --full's mid-check
+    when patches are deferred). `scanned` is (report, world, plugins) from the check that just ran; without it
+    the load order is scanned here."""
+    _report, _world, _plugins, rows = _classify_errors(args, scanned)
+    return [(i[1], i[2], i[4]) for i, route in rows if route is None]
+
+
+def _stop_report_lines(args, scanned):
+    """The lines that explain --full's stop (mwdialog_fullreport): automerge is still pending, and the errors grouped
+    by plugin, installed master version and repair action. Never stops the stop itself."""
+    try:
+        return FULLREPORT.stop_report(sys.modules[__name__], args, scanned)
+    except Exception as e:                     # the explanation is a courtesy: the gate and its list stay
+        return ["Automerge has NOT run: it is still pending, and this stop skipped it. Nothing was merged.",
+                f"(the grouped error report failed: {e})"]
 
 
 def full_check(args, game_dir, stage, allow_fixable=False):
@@ -11575,9 +11632,13 @@ def full_check(args, game_dir, stage, allow_fixable=False):
               f"built on that pass):")
         for x in [u for u in unfix if u][:10]:
             print(f"  {x[0]}" + (f" [{x[1]}]" if x[1] else "") + f": {x[2]}")
+        for line in _stop_report_lines(args, scans[0] if len(scans) == 1 else None):
+            print(line)
         errors = len(unfix)
     elif errors:
         print(f"--full: {errors} error(s) left after {stage}; stopping here so nothing builds on them.")
+        for line in _stop_report_lines(args, None):
+            print(line)
     if errors:
         try:
             subprocess.Popen(["notepad", report_path])
