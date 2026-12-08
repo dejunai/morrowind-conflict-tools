@@ -101,6 +101,7 @@ this rule were tested after release and are marked post-release.
 - **Animated Containers animates again with the MWCA interop stub active.** Since the stub began to load (Dec 7), Animated Containers Rewritten 0.6.2 imported the OAAB and Garden of Dreams rows and stopped its startup on a setting its own config never defines (`log_settings`); no container got animation info and mwse.log filled with "had a container state flag but no animation information". The stub now adds an empty `log_settings` before Animated Containers starts.
 
 ### Added
+- **Jiub's journal entry says he joined.** Friends & Frens leaves Jiub's quest at its first entry (go and find him) until the cliff racer hunt is done. A new mwpluginpatches patch (New Patches) shows a 'joined' text for that entry once his `companion` variable is 1, remembered in the save; the stage is not moved. `textFixes.addJournalSwap` is the new shared hook: a conditional journal text swap that redraws the journal book like a typo fix, and registers the journal hook even with typo fixes off.
 - **References to records that don't exist are removed.** `--fix` reports every field that names a record no
   plugin defines (an enchantment, script, inventory or leveled-list entry, spell, faction, head or hair, sound, AI
   package target, or a placed reference's owner, key, trap or soul) as an ERROR, and the Multipatch removes it with

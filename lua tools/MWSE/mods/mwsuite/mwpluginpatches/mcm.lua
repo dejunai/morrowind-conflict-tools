@@ -57,6 +57,16 @@ newPatches:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "npcBirthsignsContextGuardEnabled", table = config }),
 })
 
+newPatches:createYesNoButton({
+    label = string.format("Friends & Frens: Jiub's journal entry says he joined%s",
+        getStatusText(config.isFriendsAndFrensActive())),
+    description = "Jiub's quest stays at its first entry (\"I was told Jiub was looking for me in Seyda Neen...\") "
+        .. "until the cliff racer hunt is done. Once he has joined you, the journal shows that he travels with "
+        .. "you and hates cliff racers instead. The quest stage is not changed; the text is swapped as the journal "
+        .. "is drawn, like a typo fix. Friends & Frens' files are not edited. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "jiubJoinedJournalEnabled", table = config }),
+})
+
 local function patchPage(label, description)
     return template:createSideBarPage({ label = label, description = description })
 end

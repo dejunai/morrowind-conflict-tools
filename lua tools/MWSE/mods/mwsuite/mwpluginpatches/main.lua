@@ -7,6 +7,7 @@ local pandsfixes = require("mwpluginpatches.patches.pandsfixes")
 local ysmirShield = require("mwpluginpatches.patches.ysmirShield")
 local jiubDelay = require("mwpluginpatches.patches.jiubDelay")
 local friendsAndFrensLore = require("mwpluginpatches.patches.friendsAndFrensLore")
+local jiubJoinedJournal = require("mwpluginpatches.patches.jiubJoinedJournal")
 local lostHeirDelay = require("mwpluginpatches.patches.lostHeirDelay")
 local mabrDist = require("mwpluginpatches.patches.mabrDist")
 local questTidy = require("mwpluginpatches.patches.questTidy")
@@ -143,6 +144,9 @@ local function onInitialized()
     end
     if config.friendsAndFrensLoreEnabled and config.isFriendsAndFrensActive() then
         safeInit("friendsAndFrensLore", function() return friendsAndFrensLore.init() end)
+    end
+    if config.jiubJoinedJournalEnabled and config.isFriendsAndFrensActive() then
+        safeInit("jiubJoinedJournal", function() return jiubJoinedJournal.init() end)
     end
 
     -- 5. The Lost Heir Delayer

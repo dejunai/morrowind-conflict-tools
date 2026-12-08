@@ -392,6 +392,9 @@ local function getDynamicDefaults()
         -- Friends & Frens: converted vanilla NPCs keep their generic dialogue
         friendsAndFrensLoreEnabled = fnf,
 
+        -- Friends & Frens: Jiub's stage 1 journal entry says he joined, once he has
+        jiubJoinedJournalEnabled = fnf,
+
         -- UI Expansion: topic colours wait until the topic list exists
         uiExpansionTopicsEnabled = config.isUIExpansionActive(),
 
