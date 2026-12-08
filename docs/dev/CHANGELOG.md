@@ -55,6 +55,17 @@ this rule were tested after release and are marked post-release.
     page in MW Suite: Companions, before Credits. The setting itself stays `commandHandOffEnabled` in the
     mwpluginpatches config, so it still follows the Plugin Patches master switch; closing the Companions menu
     saves it. Without mwpluginpatches the page is left out and logged once.
+- **Companion Leveler: sturdier Ability List hook** (mwpluginpatches, New Patches), when Companion Leveler is
+  detected. The Innate section is added through the wrapped `createWindow` as before. If that function is gone, the
+  suite listens for the Ability List menu (`kl_abList_menu`) opening instead and uses `abList.reference`. The list is
+  found by Companion Leveler's named parts: the scroll pane inside `kl_abList_block`, else the parent of a
+  `kl_abList_listItem_<n>` entry, else the old fixed child path. If none finds a list that can take labels, the suite
+  logs once (with Companion Leveler's `tables.version` as information) and leaves the Ability List alone for the rest
+  of the session. An "Innate:" heading already in the list is not added again.
+- **MWSUITE-README updated** for the menu changes since the `MW Suite:` rename: the standalone `MW Suite: <Name>`
+  menu names, Command Spells on its own page in MW Suite: Companions (no longer under Suite Fixes), the note on entry
+  pages that the list on the right resets each session, console Commands sorted by mod, Blacklist labels with their
+  key, and "page" instead of "tab" for the Doors and Detection Plugins pages.
 
 ### Fixed
 - **Crash when Immersive Travel seats a passenger.** The Friends & Frens lore patch read a script variable from
