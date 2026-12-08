@@ -548,7 +548,7 @@ python deploy.py -h | --help
 | `--dry-run` | *(flag)* | Report what a real run would copy, retire and back up, and write nothing (not even `deploy.ini`). |
 | `-h`, `--help` | *(flag)* | Print the full help and exit. |
 
-A tracked file that is missing from `TARGET`, or whose working-tree content differs from `TARGET`'s copy (line endings alone are not a change), is deployed; there is no no-downgrade check, so a reverted or restored file goes out like any other change. A real run into a Morrowind install (`TARGET` is, or is inside, a folder holding `Morrowind.exe` or `Data Files`) refuses while Morrowind or MWManager is running; it never stops them. Any other target is not checked for running programs. Exit codes: `0` done, `1` refused or a copy failed its hash check, `2` an unknown switch or no target.
+A tracked file that is missing from `TARGET`, or whose working-tree content differs from `TARGET`'s copy (line endings alone are not a change), is deployed; there is no no-downgrade check, so a reverted or restored file goes out like any other change. A real run into a Morrowind install (`TARGET` is, or is inside, a folder holding `Morrowind.exe` or `Data Files`) refuses while Morrowind is running; it never stops it. MWManager running does not matter. Any other target is not checked for running programs. Exit codes: `0` done, `1` refused or a copy failed its hash check, `2` an unknown switch or no target.
 
 ### doc_scan.py
 

@@ -48,7 +48,7 @@ endings alone are not a change), is deployed: there is no no-downgrade check, so
 file goes out like any other change.
 
 A real run into a Morrowind install (TARGET is, or is inside, a folder holding Morrowind.exe or Data Files)
-refuses while Morrowind or MWManager is running (their files may be in use; it never stops them). Any other
+refuses while Morrowind is running (its files may be in use; it never stops it). MWManager is ignored. Any other
 TARGET is not a game install, so running programs don't matter there.
 Line endings alone are not a change (git may check out CRLF)."""
 
@@ -62,7 +62,7 @@ NEVER = ("tests/**", "**/tests/**", ".git*", "**/.git*", ".github/**", ".gitlab-
          "conftest.py", "dummy assets/**", "**/dummy assets/**", "dummy/**", "**/dummy/**", "generated/**", "**/generated/**", "reports/**", "**/reports/**",
          "*audit*", "**/*audit*", "backups/**", "_backup/**", "_deploy_backups/**", "diag/**", "docs/CHANGES.md", "docs/dev/No-Pack/**", "AGENTS.md",
          "*.prev.txt", "*plan_reviewed.txt", "*plan_enacted.txt", "mwdialog.lock")
-BUSY = ("morrowind", "mwmanager")        # process names (start) that mean the game or MWManager is running
+BUSY = ("morrowind",)                  # process names (start) that mean the game is running; MWManager is ignored
 
 
 class DeployError(Exception):
@@ -267,7 +267,7 @@ def game_install(path):
 
 
 def busy():
-    """Names of running processes that mean Morrowind or MWManager is open ([] when none, or not Windows)."""
+    """Names of running processes that mean Morrowind is open ([] when none, or not Windows)."""
     names = MP.running_programs(BUSY)
     return ["a program (Windows could not list what is running)"] if names is None else names
 
@@ -336,7 +336,7 @@ def plan(project, target, files):
 
 
 ROLLBACK = r"""# Rollback of one deploy.py run: restores the files it overwrote (hash-checked) and removes the files it added.
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File .\ROLLBACK.ps1   (close Morrowind and MWManager first)
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File .\ROLLBACK.ps1   (close Morrowind first)
 $ErrorActionPreference = "Stop"
 $BackupRoot = $PSScriptRoot
 $DestRoot = (Resolve-Path (Join-Path $BackupRoot "@REL@")).Path
@@ -433,7 +433,7 @@ def show(title, items, limit=60):
 
 
 def main(argv=None, project=None, ini=None, probe=None):
-    """probe: what lists the running game/MWManager processes (default busy); asked only when the target is in
+    """probe: what lists the running game processes (default busy); asked only when the target is in
     a Morrowind install."""
     target_arg, backups_arg, dry = parse_args(sys.argv[1:] if argv is None else argv)
     project = os.path.abspath(project or HERE)

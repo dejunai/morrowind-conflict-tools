@@ -39,6 +39,7 @@ this rule were tested after release and are marked post-release.
 - Read-only lists use the paged list (100 to a page, Previous / Next):
   - Plugin Patches: the known typo fixes moved from under the Typos switch to their own **Known Typos** page.
   - mwconsole **Commands**: grouped by the mod that adds each command, instead of one long block of text.
+- **deploy.py** (developer tool) refuses only while Morrowind is running; a running MWManager no longer blocks it.
 
 ## [0.98.4-beta] - 2026-12-07
 
