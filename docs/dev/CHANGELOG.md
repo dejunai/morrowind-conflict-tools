@@ -87,6 +87,7 @@ this rule were tested after release and are marked post-release.
   the sort now says "--fix and the Multipatch run once, at the end of --full".
 
 ### Fixed
+- **mwcriminal: the Take button on an owned book is red again, not grey.** In game the UI palette's `negative_color` and `positive_color` read flat grey (0.5) although Morrowind.ini sets them (traced); the tint now uses `health_color`, which loads with the same default red. The UI Expansion stat-damage line uses `health_color` and `header_color` the same way, read when shown. The temporary Take tracer is off.
 - **mwpluginpatches: Robe-n-Hood leaves companions alone** (New Patches). Robe-n-Hood deleted a hood the player gave Jiub, because it spares followers only while they follow; its mobileActivated and weather handlers now skip every NPC whose `companion` is 1.
 - **`--fix` puts down floating small statics that have no collision.** The fixture check measured each static by its collision mesh, so a no-collision one (the Seyda Neen chargen oar, marked NCO) had no size and was skipped without a word. The object being put down is now measured by its visible mesh (loose items too); what it rests on is still judged by collision.
 - **Exit Guard no longer writes an exit save during character creation.** The game refuses saves until the player leaves the census office (CharGenState -1); Save Before Exiting now skips the save then and just exits. The exit notice and the exit save line (written, or did not go through) now go to MWSE.log instead of mwsuite.log.

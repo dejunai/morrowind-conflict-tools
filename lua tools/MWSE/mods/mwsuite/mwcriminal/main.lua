@@ -29,7 +29,7 @@ local pendingKnock            -- simulate timer while a knock is waiting for an 
 local debugLog
 -- shortcut: TAKE_TRACE logs every owned-book Take tint step to mwcriminal.log (grey Take on owned books); remove
 -- once the cause is found.
-local TAKE_TRACE = true
+local TAKE_TRACE = false
 local lastActivate            -- { id, clock } of the last book activation seen (tracer)
 local function trace(fmt, ...)
     if TAKE_TRACE and debugLog then pcall(debugLog, "[take trace] " .. fmt, ...) end
@@ -372,7 +372,9 @@ local function onBookMenu(e)
         traceTree(e.element, 1)
         return
     end
-    local red = tes3ui.getPalette("negative_color")
+    -- negative_color reads flat grey (0.5) in game though Morrowind.ini sets it red (traced 2026-12-08);
+    -- health_color loads, with the same default red (200,60,30)
+    local red = tes3ui.getPalette("health_color")
     trace("Take found: %s, %d child(ren); setting %s", describe(take), #take.children, colorText(red))
     take.color = red
     for _, child in ipairs(take.children) do child.color = red end
