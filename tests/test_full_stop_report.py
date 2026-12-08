@@ -7,8 +7,6 @@ override no other record owns is kept (the dead pointer goes) with its active re
 import struct
 from types import SimpleNamespace
 
-import pytest
-
 import mwdialog_fullreport as FR
 from conftest import fold, m, misc, plugin, rec, sub, z
 from test_master_guard_dangling import PB, load, setup as pb_setup, weap as pb_weap
@@ -238,6 +236,21 @@ def test_the_gate_still_stops_and_the_stop_report_follows_the_error_list(tmp_pat
     assert out.index("unfixable error(s)") < out.index("Automerge has NOT run") < out.index("Errors by plugin")
     assert "Gone.esp its own records" in out
     assert "unresolved - no safe automatic repair" in out
+
+
+def test_a_plain_stop_groups_its_errors_too(tmp_path, monkeypatch, capsys):
+    """A stage whose errors all stop it (no fixable allowance) prints the grouped report from the check's own scan."""
+    from test_dialogue import dial, info
+    df = tmp_path / "Data Files"
+    df.mkdir()
+    plugin(df / "a.esp", [], [dial("foo"), info("1", prev="2"), info("2", prev="1")])
+    m.write_load_order(str(tmp_path), ["a.esp", "Gone.esp"])
+    monkeypatch.setattr(m.subprocess, "Popen", lambda *_a, **_k: None)
+    args = m.parse_check_argv([str(df)], m.check_parser())
+    assert m.full_check(args, str(tmp_path), "the first fix") >= 1
+    out = fold(capsys.readouterr().out)
+    assert "stopping here" in out and "Automerge has NOT run" in out and "Errors by plugin" in out
+    assert "Gone.esp its own records" in out
 
 
 def test_a_failing_report_never_hides_the_stop(tmp_path, monkeypatch, capsys):

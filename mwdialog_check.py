@@ -11585,15 +11585,22 @@ def _unfixable_errors(args, scanned=None):
     """[(plugin, topic, message)]: ERROR findings a later --fix would not auto-repair (used by --full's mid-check
     when patches are deferred). `scanned` is (report, world, plugins) from the check that just ran; without it
     the load order is scanned here."""
-    _report, _world, _plugins, rows = _classify_errors(args, scanned)
+    return _unfixable_rows(_classify_errors(args, scanned)[3])
+
+
+def _unfixable_rows(rows):
+    """[(plugin, topic, message)] of the classified rows --fix would not repair."""
     return [(i[1], i[2], i[4]) for i, route in rows if route is None]
 
 
-def _stop_report_lines(args, scanned):
+def _stop_report_lines(args, scanned, classified=None):
     """The lines that explain --full's stop (mwdialog_fullreport): automerge is still pending, and the errors grouped
-    by plugin, installed master version and repair action. Never stops the stop itself."""
+    by plugin, installed master version and repair action. `classified` is _classify_errors' answer when the gate
+    already has it; else the check's own scan (`scanned`) is classified here. Never stops the stop itself."""
     try:
-        return FULLREPORT.stop_report(sys.modules[__name__], args, scanned)
+        if classified is None and scanned:
+            classified = _classify_errors(args, scanned)
+        return FULLREPORT.stop_report(sys.modules[__name__], classified)
     except Exception as e:                     # the explanation is a courtesy: the gate and its list stay
         return ["Automerge has NOT run: it is still pending, and this stop skipped it. Nothing was merged.",
                 f"(the grouped error report failed: {e})"]
@@ -11618,9 +11625,12 @@ def full_check(args, game_dir, stage, allow_fixable=False):
         for line in f:
             if line.lstrip().startswith("ERROR"):
                 errors += 1
+    scanned = scans[0] if len(scans) == 1 else None
+    classified = None
     if errors and allow_fixable:
-        try:
-            unfix = _unfixable_errors(args, scans[0] if len(scans) == 1 else None)
+        try:                               # classified once: the gate's count and the stop report share it
+            classified = _classify_errors(args, scanned)
+            unfix = _unfixable_rows(classified[3])
         except (OSError, FormatError, ValueError) as e:
             print(f"--full: could not classify fixable errors after {stage} ({e}); treating them as unfixable.")
             unfix = [None] * errors
@@ -11632,12 +11642,12 @@ def full_check(args, game_dir, stage, allow_fixable=False):
               f"built on that pass):")
         for x in [u for u in unfix if u][:10]:
             print(f"  {x[0]}" + (f" [{x[1]}]" if x[1] else "") + f": {x[2]}")
-        for line in _stop_report_lines(args, scans[0] if len(scans) == 1 else None):
+        for line in _stop_report_lines(args, scanned, classified):
             print(line)
         errors = len(unfix)
     elif errors:
         print(f"--full: {errors} error(s) left after {stage}; stopping here so nothing builds on them.")
-        for line in _stop_report_lines(args, None):
+        for line in _stop_report_lines(args, scanned):
             print(line)
     if errors:
         try:

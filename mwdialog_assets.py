@@ -1140,20 +1140,6 @@ SPLASH_RULE = 4                       # in the asset cache: a splash checked und
 SPLASH_IMAGE_EXTS = (".tga", ".dds", ".bmp", ".png", ".jpg", ".jpeg")
 
 
-def _tga_head(path):
-    """(width, bits per pixel) of a TGA, (0, 0) when unreadable."""
-    try:
-        with open(path, "rb") as f:
-            head = f.read(18)
-        return (struct.unpack_from("<H", head, 12)[0], head[16]) if len(head) == 18 else (0, 0)
-    except OSError:
-        return 0, 0
-
-
-def _tga_width(path):
-    return _tga_head(path)[0]
-
-
 def _tga_info(path):
     """(width, height, bits per pixel, image type, descriptor byte, colour map type, colour map bits) of a TGA,
     None when its header can't be read."""

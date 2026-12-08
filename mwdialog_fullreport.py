@@ -79,7 +79,6 @@ class Context:
         self.declined = defaultdict(list)       # (plugin lower, issue label or message) -> [(op, text)]
         for plugin, op, text, label in getattr(world, "declined_fixes", None) or ():
             self.declined[(plugin.lower(), label)].append((op, text))
-        self.shown = {}
 
     # ---- names -----------------------------------------------------------------------------------------------
     def display(self, lower):
@@ -174,7 +173,7 @@ def _missing_id(msg):
     return mo.group(1) if mo else ""
 
 
-def _ref_findings(ctx, issue, route_text, base):
+def _ref_findings(ctx, issue, base):
     """A stale master reference: remapped only when one same object stands in the same cell, else the edit goes."""
     out = ctx.world.ref_outcomes.get(ctx.mw.issue_label(issue[2], issue[3], issue[4])) if hasattr(
         ctx.world, "ref_outcomes") else None
@@ -256,7 +255,7 @@ def classify_builtin(ctx, issue, route):
         kind, detail = route
         if kind == "plan":
             op, text = detail
-            found = _ref_findings(ctx, issue, text, base) if op in ("remap_ref", "drop_ref") else None
+            found = _ref_findings(ctx, issue, base) if op in ("remap_ref", "drop_ref") else None
             return found or [Finding(plugin, master, QUEUED, "plan:" + generic(text), info or _missing_id(msg), issue=issue)]
         if kind == "item":
             return _item_findings(ctx, issue, detail, base)
@@ -374,8 +373,8 @@ def build_lines(ctx, rows):
     for f in findings:
         counts[f.status].add(id(f.issue))
     tree = group(findings)
-    lines = [f"Automerge has NOT run: it is still pending, and this stop skipped it. Nothing was merged. Nothing "
-             f"below is applied yet (the repairs run on the last --fix, after the gate passes)."]
+    lines = ["Automerge has NOT run: it is still pending, and this stop skipped it. Nothing was merged. Nothing "
+             "below is applied yet (the repairs run on the last --fix, after the gate passes)."]
     parts = []
     for st, word in ((QUEUED, "queued for the last --fix"), (DECLINED, "declined (could break gameplay)"),
                      (UNRESOLVED, "unresolved")):
@@ -433,13 +432,10 @@ def build_lines(ctx, rows):
     return lines
 
 
-def stop_report(mw, args, scanned, unfix_count=None):
-    """Lines for --full's stop. `scanned` is the check's (report, world, plugins); without it nothing is
-    classified (the plain stop message is printed by the caller) and only the automerge line is returned."""
-    if not scanned:
+def stop_report(mw, classified):
+    """Lines for --full's stop. `classified` is mwdialog_check._classify_errors' (report, world, plugins, rows) for
+    the check that just ran; without it (or without a world) only the automerge line is returned."""
+    if not classified or classified[1] is None:
         return ["Automerge has NOT run: it is still pending, and this stop skipped it. Nothing was merged."]
-    report, world, plugins, rows = mw._classify_errors(args, scanned)
-    if world is None:
-        return ["Automerge has NOT run: it is still pending, and this stop skipped it. Nothing was merged."]
-    ctx = Context(mw, report, world, plugins)
-    return build_lines(ctx, rows)
+    report, world, plugins, rows = classified
+    return build_lines(Context(mw, report, world, plugins), rows)
