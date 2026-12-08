@@ -31,6 +31,14 @@ this rule were tested after release and are marked post-release.
   (Shrines). The code and settings stay in mwpluginpatches and follow the same master switch, which is also on the
   Suite Fixes Gameplay page. Plugin Patches now lists other mods' patches only, and the General tab is gone. In
   the combined MW Conflict Tools menu, Suite Fixes is its own tab after Patches.
+- **List pages work one way.** Lists the player adds to in game are now the standard two-column exclusions page
+  (shared `suitelistpages.createEntryPage`): click an entry to take it off, click it again to put it back.
+  - mwfloatfix **Hidden Objects**: any hidden object can be brought back, not only the last one (the "Bring back
+    the last one" button is gone). It shows or hides at once if its cell is loaded.
+  - mwcriminal **Blacklist**: the per-row Remove buttons are replaced by the same page.
+- Read-only lists use the paged list (100 to a page, Previous / Next):
+  - Plugin Patches: the known typo fixes moved from under the Typos switch to their own **Known Typos** page.
+  - mwconsole **Commands**: grouped by the mod that adds each command, instead of one long block of text.
 
 ## [0.98.4-beta] - 2026-12-07
 

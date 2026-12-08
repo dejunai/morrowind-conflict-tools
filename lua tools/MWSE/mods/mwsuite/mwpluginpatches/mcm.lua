@@ -26,7 +26,7 @@ page.sidebar:createInfo({
     label = "Before changing patches",
     text = "Each patch works with the mod named in its heading. On the Quests, Startup, Interface, Gameplay and "
         .. "Performance pages, the tabs along the top pick the mod. Fixes that are not tied to one mod are in "
-        .. "MW Suite: Suite Fixes. The Typos page has the typo switch and lists every known typo fix, by mod.\n\n"
+        .. "MW Suite: Suite Fixes. The Typos page has the typo switch; Known Typos lists every known typo fix, by mod.\n\n"
         .. "- Detected: the target mod was found.\n"
         .. "- Not detected: the target mod is missing or inactive.\n"
         .. "- Restart Morrowind after changing patch settings.",
@@ -37,8 +37,9 @@ local function patchPage(label, description)
 end
 
 local quests = patchPage("Quests", "Dialogue, quest timing and starting equipment changes. Restart after changing settings.")
-local typos = patchPage("Typos", "Corrects misspelled dialogue and journal lines as the game shows them. The list "
-    .. "under the switch shows every known fix by mod, 100 to a page. Restart after changing settings.")
+local typos = patchPage("Typos", "Corrects misspelled dialogue and journal lines as the game shows them. Every "
+    .. "known fix is listed on the Known Typos page. Restart after changing settings.")
+local knownTypos = patchPage("Known Typos", "Every known typo fix, by mod, 100 to a page.")
 local setups = patchPage("Startup", "Automatic answers and startup message fixes. Restart after changing settings.")
 local interface = patchPage("Interface", "Changes to topics, indicators, menus and console output. Restart after changing settings.")
 local behavior = patchPage("Gameplay", "Harvesting, combat, followers and interactions. Restart after changing settings.")
@@ -440,7 +441,7 @@ questTidyCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "questListHideEnabled", table = config }),
 })
 
--- TYPOS: its own page (the setting is unchanged); the known fixes are listed under it
+-- TYPOS: its own page (the setting is unchanged); the known fixes are listed on the next page
 local typoCategory = typos:createCategory("Typo Fixes (all plugins)")
 
 typoCategory:createYesNoButton({
@@ -453,7 +454,7 @@ typoCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "textFixesEnabled", table = config }),
 })
 
--- The list under the switch: every fix in typos.txt and the user's file, grouped by plugin then topic, 100 to a
+-- The Known Typos page: every fix in typos.txt and the user's file, grouped by plugin then topic, 100 to a
 -- page. Nothing is read until the page is opened (suitelistpages), and the parse is kept until a file changes.
 local function typoModule()
     local ok, mod = pcall(require, "mwpluginpatches.patches.textFixes")
@@ -472,8 +473,8 @@ end
 local okTypoList, typoListPages = pcall(require, "suitelistpages")
 if okTypoList then
     local okAdd, errAdd = pcall(typoListPages.createListPage, template, {
-        page = typos,
-        label = "Typos",
+        page = knownTypos,
+        label = "Known Typos",
         noun = "typo fixes",
         note = "Known typo fixes, by mod: the suite's typos.txt and your own mwpluginpatches_typos.txt.",
         read = function()

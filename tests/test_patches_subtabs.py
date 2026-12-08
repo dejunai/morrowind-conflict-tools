@@ -221,6 +221,6 @@ def test_typo_fixes_has_its_own_page_after_quests_with_no_tab_row():
     lines = run_harness()
     order = [l for l in lines if l.startswith("ORDER|")][0].split("|")[1].split(",")
     assert order[order.index("Quests") + 1] == "Typos"
-    assert order == ["Patches", "Quests", "Typos", "Startup", "Interface", "Gameplay", "Performance",
+    assert order == ["Patches", "Quests", "Typos", "Known Typos", "Startup", "Interface", "Gameplay", "Performance",
                      "MW Suite: Suite Fixes/Gameplay", "MW Suite: Suite Fixes/Quests", "MW Suite: Suite Fixes/Interface"]
     assert "Typos" not in parse(lines)

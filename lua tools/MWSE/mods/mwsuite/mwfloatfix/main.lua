@@ -566,20 +566,40 @@ local function onBlacklistKey(e)
 end
 event.register(tes3.event.keyDown, onBlacklistKey)
 
-local function undoLast()
-    local e = table.remove(blacklist.entries)
-    if not e then return nil end
+-- The Hidden Objects page lists each entry as "id - cell (x, y, z)" (suitelistpages.createEntryPage).
+local function hiddenItems()
+    local items = {}
+    for _, e in ipairs(blacklist.entries) do
+        local cell, id, x, y, z = tostring(e.key):match("^(.-)|(.-)|(-?%d+)|(-?%d+)|(-?%d+)$")
+        items[cell and string.format("%s - %s (%s, %s, %s)", id, cell, x, y, z) or tostring(e.key)] = e
+    end
+    return items
+end
+
+-- Brings back or hides again the page's changed entries, saves once, and shows or hides each object at once if
+-- its cell is loaded.
+local function applyHidden(changes)
+    local changed = {}
+    for _, c in ipairs(changes) do
+        local e = c.item
+        for i = #blacklist.entries, 1, -1 do
+            if blacklist.entries[i].key == e.key then table.remove(blacklist.entries, i) end
+        end
+        if c.listed then table.insert(blacklist.entries, e) end
+        changed[e.key] = c.listed and "hide" or "show"
+    end
     mwse.saveConfig(BLACKLIST_NAME, blacklist)
     rebuildKeys()
-    for _, cell in ipairs(tes3.player and tes3.getActiveCells() or {}) do   -- bring it back if it's around
+    for _, cell in ipairs(tes3.player and tes3.getActiveCells() or {}) do
         for ref in cell:iterateReferences() do
-            if ref.disabled and ref.object and refKey(ref) == e.key then
-                ref:enable()
-            end
+            local what = ref.object and changed[refKey(ref)]
+            if what == "show" and ref.disabled then ref:enable()
+            elseif what == "hide" and not ref.disabled then ref:disable() end
         end
     end
-    log("removed from the blacklist: %s", e.key)
-    return e
+    for key, what in pairs(changed) do
+        log(what == "show" and "removed from the blacklist: %s" or "blacklisted again: %s", key)
+    end
 end
 
 -- FNV-1a (32 bit) of a file, as eight hex digits; nil when it can't be read. The same sum mwdialog_check writes.
@@ -1038,33 +1058,23 @@ event.register(tes3.event.modConfigReady, function()
         },
     })
 
-    local bpage = template:createPage({ label = "Hidden Objects" })
-    bpage:createInfo({ text = "Objects you hid with the hide key, in every game. To hide one, look at it (or click it with the "
-        .. "console open) and press the hide key. The list is kept in MWSE\\config\\mwfloatfix_blacklist.json." })
-    local listInfo = bpage:createInfo({ text = "" })
-    local function refreshList()
-        local lines = {}
-        for i, e in ipairs(blacklist.entries) do
-            lines[#lines + 1] = string.format("%d. %s  -  %s  (%s, added %s)", i, e.id, e.cell, e.mod or "?", e.added or "?")
-        end
-        listInfo.text = #lines > 0 and table.concat(lines, "\n") or "(empty)"
-        if listInfo.elements and listInfo.elements.info then listInfo.elements.info.text = listInfo.text end
+    local okList, listPages = pcall(require, "suitelistpages")
+    if okList then
+        listPages.createEntryPage(template, {
+            label = "Hidden Objects",
+            description = "Objects you hid with the hide key, in every game, as object - cell (position). To hide "
+                .. "one, look at it (or click it with the console open) and press the hide key.\n\n"
+                .. "- Click an object on the left to bring it back in every game.\n"
+                .. "- Click one on the right to hide it again.\n\n"
+                .. "The list is kept in MWSE\\config\\mwfloatfix_blacklist.json.",
+            leftListLabel = "Hidden",
+            rightListLabel = "Brought back",
+            items = hiddenItems,
+            apply = applyHidden,
+        })
     end
-    refreshList()
-    bpage:createButton({ buttonText = "Bring back the last one",
-        description = "Shows the most recently hidden object again, in every game.", callback = function()
-        local ok, e = pcall(undoLast)
-        if not ok then
-            mwse.log("[mwfloatfix] bringing back the last hidden object failed: %s", tostring(e))
-            tes3.messageBox("mwfloatfix: that didn't work. The reason is in MWSE.log.")
-            return
-        end
-        tes3.messageBox(e and ("Back in every game: " .. e.id .. " (" .. e.cell .. ")") or "The list is empty.")
-        pcall(refreshList)
-    end })
 
     -- the items the list names, by plugin and cell (read from the file only when the page is opened)
-    local okList, listPages = pcall(require, "suitelistpages")
     if okList then
         listPages.createListPage(template, {
             label = "Listed Items",

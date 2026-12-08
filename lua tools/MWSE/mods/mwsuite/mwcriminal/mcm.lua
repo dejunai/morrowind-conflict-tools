@@ -158,35 +158,35 @@ locks:createSlider({
     variable = mwse.mcm.createTableVariable({ id = "knockAnswerFloor", table = config }),
 })
 
--- built each time the page opens, so entries added in game show up
-local blacklist = template:createPage({ label = "Blacklist" })
-blacklist:createInfo({ text = "Click Remove to take an entry off the list, so it can be night-locked again if the evening rule says so." })
-blacklist:createCategory({
-    label = "Doors and containers that are never night-locked (the Blacklist key, Shift+K, adds one)",
-    postCreate = function(self)
-        local box = self.elements.subcomponentsContainer
-        local keys = {}
-        for key in pairs(config.blacklist) do keys[#keys + 1] = key end
-        table.sort(keys, function(a, b) return tostring(config.blacklist[a]) < tostring(config.blacklist[b]) end)
-        if #keys == 0 then box:createLabel({ text = "The blacklist is empty." }) end
-        for _, key in ipairs(keys) do
-            local row = box:createBlock()
-            row.flowDirection = tes3.flowDirection.leftToRight
-            row.widthProportional = 1.0
-            row.autoHeight = true
-            row:createButton({ text = "Remove" }):register("mouseClick", function()
-                config.blacklist[key] = nil
-                save()
-                if config.eveningLocks then core.refreshLoadedCellLocks() end
-                row:destroy()
-                box:getTopLevelMenu():updateLayout()
-            end)
-            local label = row:createLabel({ text = tostring(config.blacklist[key]) })
-            label.borderLeft = 8
-            label.borderTop = 4
-        end
-    end,
-})
+-- read each time the page asks, so entries added in game show up
+local okList, listPages = pcall(require, "suitelistpages")
+if okList then
+    listPages.createEntryPage(template, {
+        label = "Blacklist",
+        description = "Doors and containers that are never night-locked. The Blacklist key (Shift+K) adds the one "
+            .. "under the crosshair.\n\n"
+            .. "- Click an entry on the left to take it off, so it can be night-locked again if the evening rule says so.\n"
+            .. "- Click one on the right to put it back.",
+        leftListLabel = "Never night-locked",
+        rightListLabel = "Taken off",
+        items = function()
+            local items = {}
+            for key, value in pairs(config.blacklist) do
+                local label = tostring(value)
+                if items[label] then label = string.format("%s [%s]", label, tostring(key)) end
+                items[label] = { key = key, value = value }
+            end
+            return items
+        end,
+        apply = function(changes)
+            for _, c in ipairs(changes) do config.blacklist[c.item.key] = c.listed and c.item.value or nil end
+            save()
+            if config.eveningLocks then core.refreshLoadedCellLocks() end
+        end,
+    })
+else
+    mwse.log("[mwcriminal] the Blacklist page is unavailable: %s", tostring(listPages))
+end
 
 template:createExclusionsPage({
     label = "Detection Plugins",
