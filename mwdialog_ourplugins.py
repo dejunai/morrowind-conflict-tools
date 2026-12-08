@@ -8,6 +8,7 @@ in the right list below and every consumer picks it up. Imports nothing, so any 
   EARLY_PATCHES      the ones that load early on purpose (right after the masters)
   TAIL_ORDER         the ones that load at the end of the load order, in the order they load
   PATCH_PLUGINS      GENERATED_PLUGINS without the merge outputs (MERGE_OUTPUTS: the AutoMerge)
+  tail_start(order)  the index where the TAIL_ORDER patches start in a load order (len(order) when none is listed)
   is_generated_plugin(name, header_author=None, merge_record=None)
                      a name in the list, a recorded merge output, a merge-plan output, or a header author that
                      starts with MWDIALOG_AUTHOR
@@ -55,6 +56,13 @@ def tail_after(name):
     low = [x.lower() for x in TAIL_ORDER]
     key = (name or "").lower()
     return TAIL_ORDER[low.index(key) + 1:] if key in low else ()
+
+
+def tail_start(order):
+    """The index in a load order (a list of plugin names) where our final patches (TAIL_ORDER) start: the first one
+    listed; len(order) when none is. A plugin put back into the list goes in before this, never among them."""
+    low = {x.lower() for x in TAIL_ORDER}
+    return next((i for i, n in enumerate(order) if (n or "").lower() in low), len(order))
 
 
 def _as_text(value):

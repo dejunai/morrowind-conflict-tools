@@ -86,6 +86,7 @@ this rule were tested after release and are marked post-release.
   the sort now says "--fix and the Multipatch run once, at the end of --full".
 
 ### Fixed
+- **`--redundant` no longer turns a plugin back on while the plugin it was kept for is still installed, and a plugin turned back on never lands among the generated patches** (it goes in before them), so `--play` isn't refused with exit 6 (bad sort).
 - **`--full` no longer stops on errors the last passes repair:** an .esp that places an object a later plugin defines (defined early in the ESM fixes patch), and references to records that don't exist that the Multipatch removes with override records; a master that places such an object still stops it.
 - **Crash when Immersive Travel seats a passenger.** The Friends & Frens lore patch read a script variable from
   Immersive Travel's clone of a Friends & Frens NPC (Jiub) before the clone had a script instance, and the engine

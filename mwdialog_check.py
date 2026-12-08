@@ -10249,6 +10249,7 @@ def run_redundant_undo(args):
                         and os.path.getmtime(cp) > mt:
                     at = i
                     break
+            at = min(at, OUR.tail_start(order))         # never among our final patches: they load after every mod
             order.insert(at, name)
         backup = set_game_files(args.ini or os.path.join(game_dir, "Morrowind.ini"), order, "--redundant-undo")
         print(f"  Turned back on: {', '.join(todo)} (old list saved as {backup}). --sort puts them in their place.")
@@ -10310,10 +10311,17 @@ def release_redundant(args):
         return 0
     lookup = index_dir(data_dir)
     active = {n.lower() for n in (read_load_order(args) or [])} | merged_away(game_dir, data_dir)
+    off_low = {n.lower() for n in off_rec}
+
+    def gone(c):
+        # a kept plugin that --redundant itself turned off (it was a version of another one, say) is not gone: it is
+        # still in Data Files, and what it stands in for is still there; it only comes back when its own reason lapses
+        low = c.lower()
+        return low not in lookup or (low not in active and low not in off_low)
     # (no kept plugin: an orphan; a covered plugin comes back when any one of its covering plugins is gone)
-    lost = [(n, next(c for c in covering_names(k, w) if c.lower() not in lookup or c.lower() not in active))
+    lost = [(n, next(c for c in covering_names(k, w) if gone(c)))
             for n, (k, w) in off_rec.items() if k and n.lower() in lookup
-            and any(c.lower() not in lookup or c.lower() not in active for c in covering_names(k, w))]
+            and any(gone(c) for c in covering_names(k, w))]
     if not lost:
         return 0
     print("\nPlugins --redundant turned off whose kept plugin is gone:")
