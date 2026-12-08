@@ -19,7 +19,11 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.98.3-beta)
+## [Unreleased] (after v0.98.4-beta)
+
+## [0.98.4-beta] - 2026-12-07
+
+Tests: 3.15 3022 passed, 44 skipped; 3.9 3059 passed, 7 skipped (also in mwdialog_version.TESTED).
 
 ### Fixed
 - Other mods' Lua modules are looked up by the lower-case name MWSE's `require`/`include` store them under; the
