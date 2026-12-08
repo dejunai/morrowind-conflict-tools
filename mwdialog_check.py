@@ -8228,7 +8228,17 @@ def fix_cell_winners(args, plugins, report=None):
             for *_x, line in fixed[:20]:
                 print(f"      {line}")
             if len(fixed) > 20:
-                print(f"      ... and {len(fixed) - 20} more")
+                print(f"      ... and {len(fixed) - 20} more"
+                      + ("" if args.dry_run else f" (all listed in {CELL_FIXES_REPORT})"))
+            if not args.dry_run:
+                try:                # after the moved pieces, which (re)write the file when there are any
+                    with open(cell_fixes_report_path(game_dir), "a" if followed else "w", encoding="utf-8") as lf:
+                        lf.write("; small statics the Cell Fixes patch puts down on what is under them now, after a "
+                                 "mod lowered what they rested on (rewritten by each --fix)\n")
+                        for *_x, line in fixed:
+                            lf.write(f"floating fixture\t{line}\n")
+                except OSError as e:
+                    print(f"  (could not write {CELL_FIXES_REPORT}: {e})", file=sys.stderr)
         if fixture_left:
             print(f"  Floating fixtures: {len(fixture_left)} left as they are:")
             for line in fixture_left[:10]:

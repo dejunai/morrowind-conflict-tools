@@ -48,12 +48,18 @@ this rule were tested after release and are marked post-release.
   the Friends & Frens, Kill Merta and Shrines patches, mwcriminal, mwperformers and mwscriptfix use it.
 
 ### Added
+- **Companion Leveler: innate abilities and powers** (mwpluginpatches, New Patches). Companion Leveler's Ability
+  List reads only its own kl_ab_* class abilities, so a companion whose record carries powers and abilities (Juib)
+  showed none there while the console's selection details listed them. The suite wraps the menu's createWindow
+  and adds the actor's own abilities and powers under an "Innate" heading, for every companion; read only.
+  Companion Leveler's files are not edited. Not tested in game.
 - **Floating fixtures (`--fix`, exteriors).** Small statics left hanging when a mod their plugin doesn't know
   lowered or removed what they sat on are put down in Cell Fixes, like loose items (the Seyda Neen chargen dock's oar:
   Damp Little Squat set it on the vanilla dock, Ports of Vvardenfell rebuilt the dock 24 units lower). Only a
   static at most 256 units across, that rested on something where its author put it (so ropes, signs and chimneys
   that hang on purpose are never moved), not moved by a later plugin, and at most 64 units down. Mesh replacers
-  that no longer meet (a chimney beside a new roof) are not handled.
+  that no longer meet (a chimney beside a new roof) are not handled. Each static put down is listed in
+  `mwdialog_cell_fixes.txt` (a `floating fixture` line), not only on the console.
 
 ## [0.98.4-beta] - 2026-12-07
 

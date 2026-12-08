@@ -122,6 +122,10 @@ function config.isMagicantInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/tew/Magican't/main.lua")) or false
 end
 
+function config.isCompanionLevelerInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/companionLeveler/main.lua")) or false
+end
+
 function config.isAheadOfTheClassesInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/Danae/Classes/main.lua")) or false
 end
@@ -427,6 +431,9 @@ local function getDynamicDefaults()
         kegDripIntervalSeconds = 3,
         essentialAttackerFilterEnabled = config.isEssentialIndicatorsInstalled(),
         magicantMenuGuardEnabled = config.isMagicantInstalled(),
+
+        -- Companion Leveler: its Ability List also shows the companion's own abilities and powers
+        companionLevelerInnateEnabled = config.isCompanionLevelerInstalled(),
 
         -- Ahead of the Classes: its post-chargen equip pass fills each slot with at most one item
         aotcEquipOnceEnabled = config.isAheadOfTheClassesInstalled(),

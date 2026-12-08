@@ -32,6 +32,20 @@ page.sidebar:createInfo({
         .. "- Restart Morrowind after changing patch settings.",
 })
 
+-- New Patches: a new patch starts here, on the first page, until it is tested in game; then it moves to its page
+local newPatches = page:createCategory("New Patches")
+
+newPatches:createYesNoButton({
+    label = string.format("Companion Leveler: show innate abilities and powers%s",
+        getStatusText(config.isCompanionLevelerInstalled())),
+    description = "Companion Leveler's Ability List shows only the class abilities it teaches, so a companion "
+        .. "whose own record already carries powers and abilities shows none there. With this on, the list also "
+        .. "shows the companion's own abilities and powers under an \"Innate\" heading, for every companion. "
+        .. "They are listed only: they can't be forgotten from that menu. Companion Leveler's files are not "
+        .. "edited. Off unless Companion Leveler is installed. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "companionLevelerInnateEnabled", table = config }),
+})
+
 local function patchPage(label, description)
     return template:createSideBarPage({ label = label, description = description })
 end

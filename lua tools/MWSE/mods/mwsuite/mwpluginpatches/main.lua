@@ -13,6 +13,7 @@ local questTidy = require("mwpluginpatches.patches.questTidy")
 local trainerLogUnlock = require("mwpluginpatches.patches.trainerLogUnlock")
 local coastGuardContraband = require("mwpluginpatches.patches.coastGuardContraband")
 local graphicHerbalismRespawn = require("mwpluginpatches.patches.graphicHerbalismRespawn")
+local companionLevelerInnate = require("mwpluginpatches.patches.companionLevelerInnate")
 local bardicInstruments = require("mwpluginpatches.patches.bardicInstruments")
 local aiVoicesConsole = require("mwpluginpatches.patches.aiVoicesConsole")
 local uiExpansionTopics = require("mwpluginpatches.patches.uiExpansionTopics")
@@ -170,6 +171,9 @@ local function onInitialized()
     end
     if config.graphicHerbalismRespawnEnabled and config.isGraphicHerbalismActive() then
         safeInit("graphicHerbalismRespawn", function() return graphicHerbalismRespawn.init() end)
+    end
+    if config.companionLevelerInnateEnabled and config.isCompanionLevelerInstalled() then
+        safeInit("companionLevelerInnate", function() return companionLevelerInnate.init() end)
     end
     if config.musicalInstrumentsEnabled and config.isBardicInspirationActive() then
         safeInit("bardicInstruments", function() return bardicInstruments.init() end)

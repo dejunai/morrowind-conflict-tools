@@ -52,6 +52,14 @@ def test_the_oar_is_put_down_on_the_lower_dock(tmp_path, capsys):
     assert pos[2] == pytest.approx(FD.NEW_DOCK + FD.DECK + 0.5, abs=0.01)
     out = " ".join(capsys.readouterr().out.split())
     assert "Floating fixtures: 1 small static(s) put down" in out and "ex_de_oar" in out
+    log = (tmp_path / m.CELL_FIXES_REPORT).read_text(encoding="utf-8").splitlines()
+    assert [ln for ln in log if ln.startswith("floating fixture\t") and "ex_de_oar" in ln]   # listed in the log too
+
+
+def test_a_static_left_alone_writes_no_log_line(tmp_path):
+    assert run(tmp_path, oar_z=REST + 20) is None
+    log = tmp_path / m.CELL_FIXES_REPORT
+    assert not log.exists() or "floating fixture" not in log.read_text(encoding="utf-8")
 
 
 def test_a_static_that_never_rested_is_left_hanging(tmp_path):

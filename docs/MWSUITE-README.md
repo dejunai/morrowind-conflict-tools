@@ -58,6 +58,8 @@ Morrowind Conflict Tools started as a scripted dialogue repair utility. It now s
 
 Open **Patches** and use its master switch. Each patch heading names the mod it works with and tells you whether that mod was detected. Existing choices are saved. On the **Quests**, **Startup**, **Interface**, **Gameplay** and **Performance** pages, a row of tabs along the top has one tab per mod, in alphabetical order, and shows only that mod's patches. Fixes that are not tied to one mod are under **Suite Fixes**. A mod that is not installed keeps its tab. Typo Fixes has its own **Typos** page, after Quests. **Restart Morrowind after changing a patch setting.**
 
+- **New Patches** (first Patches page; a patch moves to its own page once tested in game):
+  - **Companion Leveler: Innate Abilities and Powers:** Companion Leveler's Ability List shows only the class abilities it teaches. This adds the companion's own abilities and powers (from its NPC or creature record) under an **Innate** heading, for every companion. They are listed only and can't be forgotten there. Companion Leveler's files are not edited.
 - **Quests:** Dialogue, quest timing, rewards and starting equipment.
   - **Friends & Frens: Jiub Delayer:** people do not start talking about Jiub as a companion until you have finished making your character and spent some time exploring.
   - **Friends & Frens: Dialogue:** gives everyday topics back to original NPCs that Friends & Frens turned into companions (Fargoth, for one). Its own new companions are left alone. Restored topics stay in your save.
