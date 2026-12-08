@@ -66,6 +66,24 @@ this rule were tested after release and are marked post-release.
   menu names, Command Spells on its own page in MW Suite: Companions (no longer under Suite Fixes), the note on entry
   pages that the list on the right resets each session, console Commands sorted by mod, Blacklist labels with their
   key, and "page" instead of "tab" for the Doors and Detection Plugins pages.
+- **The plugins the tools generate are declared once.** `mwdialog_ourplugins.py` holds each name (Multipatch,
+  Placeholder, MWScriptFix, AutoMerge, ESM fixes, Cell Fixes, Performers) and the order they load at the end of the
+  load order; every other module reads it, and a test fails if a name is spelled out anywhere else. The patches,
+  every recorded merge and a leftover AutoMerge from an earlier run are no longer input to anything: `--auto-merge`
+  doesn't read or list them (and now knows the whole tail, MWScriptFix included, loads after the merge), `--redundant`
+  and the merge plan never take them as a candidate, a kept partner, a master's dependent or a user of a record,
+  `--cell-conflicts` skips every recorded merge, and `--restore-all` leaves the AutoMerge alone.
+- **`--redundant` explains each question right before it.** Every question an interactive run asks is preceded by
+  its "why:" line and the comparison of the plugins (load-order position, records, shared, identical and
+  differing records); the report above it lists only the plugins it won't ask about, and a report-only run still
+  describes every candidate.
+- **`--redundant` never turns off a master.** A master file (.esm, .omwgame) is never a candidate, never offered
+  as the one to switch off and never named as the kept partner. A plugin whose records are only identical to a
+  master's is reported as ITM, dirty data for `--clean`, not as a pair with the master.
+- **`--sort` says what will really run afterwards.** The follow-up (`--fix --multipatch`) is for a standalone
+  `--sort` only; the sorts inside `--full` and the sort `--auto-merge` runs when it rebuilds an existing merge
+  carry `--no-follow-up`. The old message "so --fix and --multipatch run (to be safe)" is gone: inside `--full`
+  the sort now says "--fix and the Multipatch run once, at the end of --full".
 
 ### Fixed
 - **Crash when Immersive Travel seats a passenger.** The Friends & Frens lore patch read a script variable from
@@ -74,6 +92,41 @@ this rule were tested after release and are marked post-release.
   the Friends & Frens, Kill Merta and Shrines patches, mwcriminal, mwperformers and mwscriptfix use it.
 
 ### Added
+- **References to records that don't exist are removed.** `--fix` reports every field that names a record no
+  plugin defines (an enchantment, script, inventory or leveled-list entry, spell, faction, head or hair, sound, AI
+  package target, or a placed reference's owner, key, trap or soul) as an ERROR, and the Multipatch removes it with
+  an override record that keeps the record: Price Balance for Tamriel's Sky weapons lose their broken enchantments
+  and scripts, and the Trotrang longbow gets back the enchantment Price Balance SHotN gives it. Mods are no longer
+  edited for these (the enchantment, script and inventory fixes used to rewrite the `.esp`), so nothing is asked.
+  A placed reference in a master whose object doesn't exist is deleted in a CELL override. An NPC's class or race,
+  a body part's race, sound generators and dialogue cell filters are only reported. `--fix` and the Multipatch end
+  with "N dangling reference(s) removed in M record(s); K report-only".
+- **`--redundant` finds patches for mods you don't have.** A plugin whose every record is ITM, or new and used by
+  nothing else in the load order (no cell places it, no list or container holds it, no script, dialogue result or
+  speaker names it), is disabled automatically in every mode (`--redundant`, `--redundant-auto`, `--full`), without
+  asking; interactive runs list it instead of asking. It stays undoable with `--redundant-undo`, and a remembered
+  "keep it" choice still wins. The listing names some of the unused records and, for a name like
+  "<mod> - Script Fix", says whether that mod is installed (the name is only a hint, never the reason). Each run
+  writes `mwdialog_unneeded.txt` (in the tools' generated folder, next to `mwdialog_redundant.txt`): the plugins
+  disabled as unneeded, each with why, its records by type and the name hint, and the orphans that were kept and
+  why. The redundant step ends with one summary line, "N mods disabled as unneeded" ("1 mod disabled as unneeded",
+  also "0 mods disabled as unneeded"), and `--full`'s final summary repeats it when the redundant step ran. A dry
+  run (which writes no report) or `--preserve-saves=strict` disables nothing, so the line says 0. Masters,
+  this tool's own plugins, plugins other plugins need as masters, and plugins that add a type whose uses aren't
+  followed (body parts, races, classes, skills, magic effects, regions, cells, land, pathgrids) are never offered.
+- **`--redundant` turns off the modular pieces of a combined plugin.** A plugin whose every record is ITM or a
+  byte-identical copy of the same record in other active plugins is redundant even when the copies are spread
+  over several of them (Price Balance for Tamriel covers Price Balance Tamriel Rebuilt and the Extras pieces): a new
+  "covered" class, high confidence, so `--redundant-auto` and `--full` turn it off without asking and an
+  interactive run asks, naming the covering plugins and how many records each holds. It used to be a
+  medium-confidence question, never automatic. The combined plugin stays: when pieces and combined plugin cover each
+  other, the pieces go, smaller first, and each plugin is re-checked against what is still on (a ring of plugins
+  each covered by the others loses only one). One record that differs or that only the plugin has keeps it
+  (Price Balance SHotN). Never a master, this tool's own plugin, a plugin another one needs as a master, a
+  Lua-named plugin or a remembered keep-both. `--redundant-undo` puts it back, and it comes back by itself when any
+  one of the plugins covering it is gone. Listed with the redundant plugins, not in `mwdialog_unneeded.txt`; the
+  "N mods disabled as unneeded" line still counts only the unused-records class. A dry run no longer writes
+  `mwdialog_unneeded.txt`.
 - **Companion Leveler: innate abilities and powers** (mwpluginpatches, New Patches). Companion Leveler's Ability
   List reads only its own kl_ab_* class abilities, so a companion whose record carries powers and abilities (Juib)
   showed none there while the console's selection details listed them. The suite wraps the menu's createWindow
