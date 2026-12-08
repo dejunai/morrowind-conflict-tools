@@ -11498,6 +11498,21 @@ def _unfixable_errors(args, scanned=None):
     covered = set()
     for pn in (PATCH_NAME, PLACE_PATCH_NAME):
         covered |= patch_contents(os.path.join(args.data_dir, pn))
+    # Objects a generated patch defines or places early (the ESM / placeholder patch), whether or not that patch
+    # exists yet: an .esp that places one before it is defined is fixed by the last --fix, so not unfixable. A
+    # master that does the same is not: a patch loads too late for it.
+    early = set()
+    for attr in ("early_needed", "early_placed", "unplaced", "missing_objects"):
+        early |= {o.lower() for o in (getattr(world, attr, None) or {})}
+    # References to records that don't exist, which the Multipatch removes with override records (item_fixes marked
+    # "dangling"): matched per message, so another error in the same plugin is still judged on its own. Report-only
+    # fields are WARNs and never get here.
+    dangling_msgs = {(fx["plugin"].lower(), msg) for fx in getattr(world, "item_fixes", []) or []
+                     if fx.get("dangling") and fx["plugin"].lower() not in world.unfixable
+                     and not is_our_patch(fx["plugin"]) for msg, _action in fx.get("msgs") or ()}
+    dangling_msgs |= {(c["plugin"].lower(), msg) for c in getattr(world, "dangling_cells", []) or []
+                      if c["plugin"].lower() not in world.unfixable and not is_our_patch(c["plugin"])
+                      for msg, _action in c.get("msgs") or ()}
     out = []
     for sev, plugin, topic, info, msg in report.issues:
         if sev != "ERROR" or is_our_patch(plugin):
@@ -11506,6 +11521,11 @@ def _unfixable_errors(args, scanned=None):
         if (plugin.lower(), label) in planned or plugin.lower() in item_plugins:
             continue
         if covered_by_patches((sev, plugin, topic, info, msg), covered):
+            continue
+        if (plugin.lower().endswith(FIXABLE_EXT) and info and info.lower() in early
+                and (topic.startswith("cell ") or topic.startswith("script "))):
+            continue
+        if (plugin.lower(), msg) in dangling_msgs:
             continue
         out.append((plugin, topic, msg))
     return out
