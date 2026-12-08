@@ -27,7 +27,7 @@ this rule were tested after release and are marked post-release.
   their names, so no setting is lost.
 - **New MW Suite: Suite Fixes menu.** The suite's own fixes, which are not tied to another mod, moved out of the
   Patches pages' General tabs into their own menu: Gameplay (Stuck Creatures, Seated NPCs, Scripted Items, Potion
-  Drinking Sound, Empty Merchant Barter), Quests (Quest Tidy, Command Spells: Quest Hand-Off) and Interface
+  Drinking Sound, Empty Merchant Barter), Quests (Quest Tidy) and Interface
   (Shrines). The code and settings stay in mwpluginpatches and follow the same master switch, which is also on the
   Suite Fixes Gameplay page. Plugin Patches now lists other mods' patches only, and the General tab is gone. In
   the combined MW Conflict Tools menu, Suite Fixes is its own tab after Patches.
