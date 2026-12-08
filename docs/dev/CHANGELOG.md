@@ -21,6 +21,40 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.98.3-beta)
 
+### Fixed
+- Other mods' Lua modules are looked up by the lower-case name MWSE's `require`/`include` store them under; the
+  mixed-case keys never matched. mwcompanions now sees Attend Me's followers, actions and teleport (with Attend
+  Me's "teleport followers" on, mwcompanions no longer warps the same companions as well) and More Attentive
+  Guards' escort; mwpluginpatches `etheralGhostsSolid` follows Etheral Ghosts' live list and switch; the MWCA
+  interop stub and mwconsole's More Console Commands tables are found by `include`. Tests use MWSE's lower-casing.
+- mwpluginpatches `plantLights`: the light's own walk over its affected nodes is gone (it read list fields MWSE
+  doesn't have and found nothing); `detachDynamicLightFromAffectedNodes` unlinks the light, then it is taken off
+  its parent and deleted with `deleteDynamicLightAttachment(false)` as before.
+- mwcompanions: the 50-line limit on friendly-fight log lines counts per load, not per session. mwcriminal reads
+  Essential Indicators' ownership color once per load instead of on every locked target.
+- `--update-saves` and `--sort` share one reader for `mwdialog_load_order.txt`.
+- `--update-saves` (0.98.3 audits): the plugin list is settled before anything else runs, so an empty load order
+  file is no longer rebuilt from a possibly stale Morrowind.ini first. A load order file that is there but empty or
+  unreadable (its backup too) is refused with exit 2 and nothing is written; Morrowind.ini is used only when there
+  is no load order file at all. Every listed name must be a plugin file (`.esp`/`.esm`/`.omwaddon`) in Data Files,
+  not a folder, and listed once. Using the backup is said. An unreadable file no longer stops with a traceback.
+- mwexitguard: only exit saves the guard named (`exitsave_YYYYMMDD-HHMMSS.ess`) are pruned; a save named
+  `exitsave_<something else>` by hand is never deleted.
+- mwpluginpatches `etheralGhostsSolid`: a watched ghost that is no longer this patch's (the patch or Etheral Ghosts
+  switched off, or taken off its list) leaves the watch list and the timer stops; one we made solid that Etheral
+  Ghosts still lists is ethereal again. A ghost already solid isn't probed for walls again each second.
+- mwpluginpatches `readBooksTake`: a note joins Book Worm's list when the scroll window shows it (its text asked
+  for while the window is open, or up to a second before it opens), not whenever another mod asks for its text.
+  Notes are recorded even when mwcriminal's interop is missing (only the take needs it).
+- mwcompanions: a knocked-out companion's recovery waits only for a living enemy on the player's hostile list; the
+  engine's combat flag alone (with nobody listed) no longer holds it off forever.
+- mwcriminal: taking a book as plain paper when only part of a world stack fits leaves the rest in the world
+  instead of deleting it; the theft is valued at what was taken.
+- mwperformers: the Bards of Bardenfell silence checks the bard again before it streams the silence and before it
+  claims a track, so a bard killed or disabled after the cell scan no longer keeps the inn quiet.
+- mwpluginpatches: an old "off" for the Water Life fish QuickLoot skip (`abotFishQuickLootEnabled`) carries over to
+  the scripted-corpse skip that replaced it, unless that one was already set; the old key is dropped.
+
 ## [0.98.3-beta] - 2026-12-06
 
 Tests: 3.15 3018 passed, 44 skipped; 3.9 3055 passed, 7 skipped (also in mwdialog_version.TESTED); the luafix and lupa suites also pass on 3.14.
