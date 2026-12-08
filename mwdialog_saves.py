@@ -19,13 +19,14 @@ import struct
 import time
 from collections import Counter
 
+import mwdialog_ourplugins as OUR
 import mwdialog_tes3 as T
 import mwdialog_state as S
 import mwdialog_backup as MB
 import mwdialog_bsa as MBSA
 
 DEFAULT_COUNT = 15
-RENAMED = {"mwdialog_check - mwsoundfix.esp": "mwdialog_check - MWScriptFix.esp"}   # old name -> new name
+RENAMED = {OUR.OLD_SCRIPTFIX_NAME.lower(): OUR.SCRIPTFIX_NAME}   # old name -> new name
 SCRIPTFIX_DATA = os.path.join("MWSE", "config", "mwscriptfix_data.json")           # under Data Files
 SAVES_BACKUP = "saves"                      # under the backup root: update-saves-<stamp>.zip of the originals + .json
 SHOW = 8                                    # names listed per line before "and N more"
@@ -189,7 +190,8 @@ def current_state(order, data_dir, game_dir, script_ids, object_ids=(), archives
     for name, why in S.read_disabled(game_dir).items():
         gone.setdefault(name.lower(), f"turned off ({why})" if why else "turned off")
     for name, (kept, _why) in S.read_redundant(game_dir)[0].items():
-        gone.setdefault(name.lower(), f"turned off (does the same job as {kept})")
+        gone.setdefault(name.lower(), f"turned off (does the same job as {kept})" if kept
+                        else "turned off (nothing used its records)")
     for loser, winner in S.read_incompatible_losers(game_dir):
         gone.setdefault(loser.lower(), f"turned off (incompatible with {winner})")
 

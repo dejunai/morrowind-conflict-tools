@@ -18,7 +18,7 @@ from mwdialog_backup import (  # noqa: E402
 from mwdialog_tes3 import (  # noqa: E402
     MW_ERRORS, safe_write_bytes)
 import mwdialog_paths as MP  # noqa: E402
-from mwdialog_patchfile import PATCH_NAME as ESM_FIXES_PATCH  # noqa: E402
+import mwdialog_ourplugins as OUR  # noqa: E402
 print = MT.printer()  # noqa: A001
 
 
@@ -486,7 +486,7 @@ def interleaved_in_patches(data_dir, order, changed, ours):
     after the masters, before the first .esp), so the patch block starts at the first of the others (Multipatch and
     the patches that load with it). No such patch in the load order: nothing to be mixed into, []."""
     pos = {n.lower(): i for i, n in enumerate(order)}
-    mine = [(i, n) for i, n in enumerate(order) if n.lower() in ours and n.lower() != ESM_FIXES_PATCH.lower()]
+    mine = [(i, n) for i, n in enumerate(order) if n.lower() in ours and n.lower() not in OUR.EARLY_LOWER]
     if not mine:
         return []
     first_i, first_name = mine[0]

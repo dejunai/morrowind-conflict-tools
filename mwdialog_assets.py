@@ -27,6 +27,7 @@ Not checked: mesh vertex counts (the 4.0.0.2 format can't exceed 65535) and fold
 import os, re, struct, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mwdialog_backup as MB  # noqa: E402
+import mwdialog_ourplugins as OUR  # noqa: E402
 import mwdialog_console as MC  # noqa: E402
 import mwdialog_offlayout as OL  # noqa: E402
 import mwdialog_paths as MP  # noqa: E402
@@ -2207,7 +2208,7 @@ def _plan_ascii(rel, full, root, data_dir, issues, fixes, is_dir=False):
     else:
         bits.append("the mod's plugins changed to name it so")
     if esms:
-        bits.append(f"overrides for {', '.join(esms[:3])} go in mwdialog_check - ESM fixes.esp")
+        bits.append(f"overrides for {', '.join(esms[:3])} go in {OUR.ESM_FIXES_PATCH}")
     issues.append(("ERROR", rel, f"non-ASCII {label}; the game can't open it -> " + "; ".join(bits)))
     fixes.append(("ascii", full, rel, new_rel))
 
@@ -2711,7 +2712,7 @@ def _apply_ascii_refs(root, rel, new_rel, pairs, log, data_dir=None, run_id=None
                     f"an override goes in {PF.PATCH_NAME})")
                 add("esm_ref", pf, recs_of(changed))
 
-    skip = {PF.PATCH_NAME.lower(), "mwdialog_check cell fixes.esp"}
+    skip = {PF.PATCH_NAME.lower(), OUR.CELL_WINNER_PATCH.lower()}
     for pf, pp in _plugin_listing(root, data_dir):
         low = pf.lower()
         if low in own or low in skip or "mwdialog_check" in low:

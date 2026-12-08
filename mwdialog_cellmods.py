@@ -14,6 +14,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mwdialog_text as MT  # noqa: E402
+import mwdialog_ourplugins as OUR  # noqa: E402
 from mwdialog_tes3 import (  # noqa: E402
     FormatError, ITEM_TAGS, cstr, first_sub, iter_records, read_plugin_bytes)
 from mwdialog_records import height_at, land_heights  # noqa: E402
@@ -220,7 +221,7 @@ def float_items(ref_hist, land_v, deps, tag_of, tol=FLOAT_TOLERANCE, ours=frozen
     return found
 
 # the patch whose contents the MWSE side hashes too: the last word on what is where (mwdialog_state.CELL_WINNER_PATCH)
-HASHED_SOURCES = frozenset({"mwdialog_check cell fixes.esp"})
+HASHED_SOURCES = frozenset({OUR.CELL_WINNER_PATCH.lower()})
 
 
 def fnv1a_file(path):

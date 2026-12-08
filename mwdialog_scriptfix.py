@@ -37,14 +37,15 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mwdialog_paths as MP  # noqa: E402
+import mwdialog_ourplugins as OUR  # noqa: E402
 from mwdialog_tes3 import (  # noqa: E402
     cstr, dec, enc, first_sub, iter_records, iter_subs, pack_sub, read_header_masters, read_plugin_bytes,
     write_plugin_bytes)
 
-SCRIPTFIX_NAME = "mwdialog_check - MWScriptFix.esp"
+SCRIPTFIX_NAME = OUR.SCRIPTFIX_NAME
 DATA_JSON = "mwscriptfix_data.json"                  # Data Files\MWSE\config\, read by mwsuite.mwscriptfix
 REPORT_FILE = "mwdialog_scriptfix_report.txt"
-OLD_NAME, OLD_DATA = "mwdialog_check - MWSoundFix.esp", "mwsoundfix_data.json"   # before the rename
+OLD_NAME, OLD_DATA = OUR.OLD_SCRIPTFIX_NAME, "mwsoundfix_data.json"   # before the rename
 EPOCH = "MWSF_Epoch"
 MIN_ONESHOT = 0.10                                  # seconds: the shortest replay interval written
 PLAYS = ("playloopsound3dvp", "playloopsound3d", "playsound3dvp", "playsound3d", "playsoundvp", "playsound")
@@ -440,7 +441,7 @@ def script_owners(plugins):
     another one, where an implicit target is not its own object."""
     script_of, started = {}, set()
     for name, path in plugins:
-        if name.lower() in (SCRIPTFIX_NAME.lower(), OLD_NAME.lower()):
+        if OUR.is_patch_name(name):          # our own patches (this one among them) are never input
             continue
         for _off, tag, flags, body in iter_records(read_plugin_bytes(path)):
             if tag in ("SCPT", "INFO"):
@@ -559,7 +560,7 @@ def winning_scripts(plugins):
     """{script id lower: (plugin name, raw record, source text)} of the scripts that win, our patch left out."""
     out = {}
     for name, path in plugins:
-        if name.lower() in (SCRIPTFIX_NAME.lower(), OLD_NAME.lower()):
+        if OUR.is_patch_name(name):          # our own patches (this one among them) are never input
             continue
         for _off, tag, flags, body in iter_records(read_plugin_bytes(path)):
             if tag != "SCPT":
@@ -802,7 +803,8 @@ def _load_order_with(args, add):
     cur = read_load_order(args) or []
     rest = [n for n in cur if n.lower() not in (SCRIPTFIX_NAME.lower(), OLD_NAME.lower())]
     if add:
-        at = next((i for i, n in enumerate(rest) if n.lower() == "mwdialog_check multipatch.esp"), len(rest))
+        after = {x.lower() for x in OUR.tail_after(SCRIPTFIX_NAME)}        # the patches that load after this one
+        at = next((i for i, n in enumerate(rest) if n.lower() in after), len(rest))
         new = rest[:at] + [SCRIPTFIX_NAME] + rest[at:]
     else:
         new = rest
