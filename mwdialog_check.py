@@ -12400,8 +12400,10 @@ def _main(argv=None):
         if getattr(args, "data_dir", None) and os.path.isdir(args.data_dir):
             for line in unfinished_writes(args.data_dir):
                 print(line, file=sys.stderr)
+        # --play never turns a plugin on (Dej, 2026-12-08): the releases below turn plugins back on by themselves
+        play_run = bool(args.play or args.play_anyway or getattr(args, "play_force", False))
         if (getattr(args, "data_dir", None) and os.path.isdir(args.data_dir)
-                and args.reenable is None and not args.full and preserve_saves(args) != "strict"):
+                and args.reenable is None and not args.full and not play_run and preserve_saves(args) != "strict"):
             try:
                 release_lost_winners(args)
             except (OSError, UnicodeError) as e:
@@ -12411,7 +12413,8 @@ def _main(argv=None):
                     release_lost_doubles(args)
                 except (OSError, UnicodeError, FormatError) as e:
                     print(f"(could not check {DOUBLED_DELETED_FILE}: {e})", file=sys.stderr)
-        if getattr(args, "data_dir", None) and os.path.isdir(args.data_dir) and args.redundant_undo is None:
+        if getattr(args, "data_dir", None) and os.path.isdir(args.data_dir) and args.redundant_undo is None \
+                and not play_run:
             try:
                 release_redundant(args)
             except (OSError, UnicodeError) as e:
@@ -12457,6 +12460,7 @@ def _main(argv=None):
     if getattr(args, "repair_sounds", False):
         return run_repair_sounds(args)
     if not REPAIRING_INI and os.path.isdir(args.data_dir) and not (args.add_all_esp and args.sort) \
+            and not (args.play or args.play_anyway or getattr(args, "play_force", False)) \
             and not (args.header or args.restore or args.restore_all or args.undo_all or args.restore_dates
                      or args.update_saves_undo):
         cut = truncated_game_files(args)
