@@ -20,6 +20,7 @@
     rewritten to if, an elseif after an endif that is reported only, and scripts left as they are. That file is
     read only when the tab is opened. By MW Conflict Tools Team.
 ]]
+local suiteScript = require("suitescript")
 
 local logInfo = require("suitelog").info
 
@@ -104,7 +105,7 @@ local function onReferenceActivated(e)
         flagsByRawId[sid] = flags
     end
     if not flags then return end
-    local context = ref.context                  -- nil until the reference's script has run with variables
+    local context = suiteScript.context(ref)     -- nil until the reference's script has run with variables
     if not context then return end
     local sounds = playerSoundsByScript[sid:lower()]
     local changed = false
