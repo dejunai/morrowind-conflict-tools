@@ -22,6 +22,7 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.98.4-beta)
 
 ### Changed
+- **Temporary tracers (to be removed once the causes are found).** mwcriminal writes `[take trace]` lines to `MWSE\logs\mwcriminal.log` for every owned book it handles: the activation's decision, the Take button it found and the colour it set, and the button one frame later. This is for the Take button showing grey instead of red on owned books. The Let There Be Darkness patch writes `LTBD trace` lines to `mwsuite.log`: at start, the rebuilt list it read, and on entering each rebuilt interior, whether LTBD's table entry is back and the cell's colours after LTBD. This is for Balmora, South Wall Cornerclub turning over-bright again.
 - **Suite menus renamed and sorted.** Every suite Mod Config menu is now named `MW Suite: <Name>` (for example
   MW Suite: Companions, MW Suite: Criminal, MW Suite: Exit Guard, MW Suite: Plugin Patches). Settings files keep
   their names, so no setting is lost.
