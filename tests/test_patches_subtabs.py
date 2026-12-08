@@ -196,11 +196,13 @@ def test_each_category_sits_on_the_tab_of_the_mod_it_fixes():
     layout = parse(run_harness())
     flat = {page: {name: shown for name, shown in tabs} for page, tabs in layout.items()}
     quests = flat["Quests"]
-    assert [h.split(":")[0] for h in quests["Friends & Frens"]] == ["Friends & Frens"] * 3
+    assert [h.split(":")[0] for h in quests["Friends & Frens"]] == ["Friends & Frens"] * 4
     assert len(quests["Quests for Clans and Vampire Legends"]) == 1
     interface = flat["Interface"]
     assert len(interface["UI Expansion"]) == 3
+    assert len(interface["Companion Leveler"]) == 1
     gameplay = flat["Gameplay"]
+    assert len(gameplay["Robe-n-Hood"]) == 2 and len(gameplay["NPC Birthsigns"]) == 1
     assert len(gameplay["Immersive Travel"]) == 3
     assert len(gameplay["Graphic Herbalism"]) == 2
     assert "Fishing Rod" in " ".join(gameplay["Abot's Water Life"]) and len(gameplay["Abot's Water Life"]) == 1

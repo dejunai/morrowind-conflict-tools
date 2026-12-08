@@ -19,10 +19,13 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.98.4-beta)
+## [0.99-beta] - 2026-12-08
+
+Tests: 3.15 3200 passed, 44 skipped; 3.9 3237 passed, 7 skipped (also in mwdialog_version.TESTED).
 
 ### Changed
-- **Temporary tracers (to be removed once the causes are found).** mwcriminal writes `[take trace]` lines to `MWSE\logs\mwcriminal.log` for every owned book it handles: the activation's decision, the Take button it found and the colour it set, and the button one frame later. This is for the Take button showing grey instead of red on owned books. The Let There Be Darkness patch writes `LTBD trace` lines to `mwsuite.log`: at start, the rebuilt list it read, and on entering each rebuilt interior, whether LTBD's table entry is back and the cell's colours after LTBD. This is for Balmora, South Wall Cornerclub turning over-bright again.
+- **Temporary tracer (to be removed once the cause is found).** The Let There Be Darkness patch writes `LTBD trace` lines to `mwsuite.log`: at start, the rebuilt list it read, and on entering each rebuilt interior, whether LTBD's table entry is back and the cell's colours after LTBD. This is for Balmora, South Wall Cornerclub turning over-bright again. (mwcriminal's Take tracer found its cause and is off.)
+- **Tested patches moved to their pages.** Companion Leveler: Innate Abilities (Interface), Robe-n-Hood: Companions Left Alone and NPC Birthsigns: Script Instance Guard (Gameplay), and Friends & Frens: Jiub's Journal Entry (Quests) left the New Patches heading. Settings are unchanged.
 - **Suite menus renamed and sorted.** Every suite Mod Config menu is now named `MW Suite: <Name>` (for example
   MW Suite: Companions, MW Suite: Criminal, MW Suite: Exit Guard, MW Suite: Plugin Patches). Settings files keep
   their names, so no setting is lost.
@@ -56,7 +59,7 @@ this rule were tested after release and are marked post-release.
     page in MW Suite: Companions, before Credits. The setting itself stays `commandHandOffEnabled` in the
     mwpluginpatches config, so it still follows the Plugin Patches master switch; closing the Companions menu
     saves it. Without mwpluginpatches the page is left out and logged once.
-- **Companion Leveler: sturdier Ability List hook** (mwpluginpatches, New Patches), when Companion Leveler is
+- **Companion Leveler: sturdier Ability List hook** (mwpluginpatches), when Companion Leveler is
   detected. The Innate section is added through the wrapped `createWindow` as before. If that function is gone, the
   suite listens for the Ability List menu (`kl_abList_menu`) opening instead and uses `abList.reference`. The list is
   found by Companion Leveler's named parts: the scroll pane inside `kl_abList_block`, else the parent of a
@@ -88,7 +91,7 @@ this rule were tested after release and are marked post-release.
 
 ### Fixed
 - **mwcriminal: the Take button on an owned book is red again, not grey.** In game the UI palette's `negative_color` and `positive_color` read flat grey (0.5) although Morrowind.ini sets them (traced); the tint now uses `health_color`, which loads with the same default red. The UI Expansion stat-damage line uses `health_color` and `header_color` the same way, read when shown. The temporary Take tracer is off.
-- **mwpluginpatches: Robe-n-Hood leaves companions alone** (New Patches). Robe-n-Hood deleted a hood the player gave Jiub, because it spares followers only while they follow; its mobileActivated and weather handlers now skip every NPC whose `companion` is 1.
+- **mwpluginpatches: Robe-n-Hood leaves companions alone**. Robe-n-Hood deleted a hood the player gave Jiub, because it spares followers only while they follow; its mobileActivated and weather handlers now skip every NPC whose `companion` is 1.
 - **`--fix` puts down floating small statics that have no collision.** The fixture check measured each static by its collision mesh, so a no-collision one (the Seyda Neen chargen oar, marked NCO) had no size and was skipped without a word. The object being put down is now measured by its visible mesh (loose items too); what it rests on is still judged by collision.
 - **Exit Guard no longer writes an exit save during character creation.** The game refuses saves until the player leaves the census office (CharGenState -1); Save Before Exiting now skips the save then and just exits. The exit notice and the exit save line (written, or did not go through) now go to MWSE.log instead of mwsuite.log.
 - **The plain-paper scan no longer lets a mod's handler for one specific book see the scan's text read.** MWSE runs `bookGetText` handlers filtered on a book before unfiltered ones, so the suite's unfiltered blocker could not claim the event first. On a new game the load cleanup in readBooksTake scanned every scroll, Astral Pocket's handler for Nelas's note updated its quest journal before chargen, and Smart Journal errored in that update. The scan now also registers the blocker filtered on the book it reads, for the length of that read.
@@ -101,13 +104,13 @@ this rule were tested after release and are marked post-release.
   Immersive Travel's clone of a Friends & Frens NPC (Jiub) before the clone had a script instance, and the engine
   crashed (ScriptRecord::getLocalVarByName). A new shared `suitescript.context` checks for a script instance first;
   the Friends & Frens, Kill Merta and Shrines patches, mwcriminal, mwperformers and mwscriptfix use it.
-- **Crash when activating an NPC with NPC Birthsigns installed.** NPC Birthsigns read the `companion` variable of an NPC whose script had no instance attached, and the engine crashed (ScriptRecord::getLocalVarByName). A new mwpluginpatches patch (New Patches) skips its activate handler for exactly that NPC, using `suitescript.context`.
+- **Crash when activating an NPC with NPC Birthsigns installed.** NPC Birthsigns read the `companion` variable of an NPC whose script had no instance attached, and the engine crashed (ScriptRecord::getLocalVarByName). A new mwpluginpatches patch skips its activate handler for exactly that NPC, using `suitescript.context`.
 - **Tidy picks out loading screens in a wrapped `Splash` folder, and every splash is made the same way.** Images in a `Splash` or `Splashes` folder at the root or inside an archive wrapper (up to two folders deep) go to the mod's `Splash` folder before any screenshot or extras rule (73 JPEGs in a wrapper's `splash` folder had been filed as screenshots, leaving the mod with nothing to deploy); images a FOMOD declares stay put, a taken name keeps its custom screen (`name_01`) and an identical copy goes to Off. The asset check writes each splash as a 24-bit TGA without alpha, the longer edge at most 2048 (tall images too, aspect ratio kept), RLE only when it saves more than 10 percent; 16-bit TGAs with alpha, which slipped through reused staging, are converted, and a retry with the same source reuses the TGA already there instead of adding a copy.
 - **`--full`'s stop says what it did and did not do.** The error gate is unchanged; when it stops, the report now says plainly that automerge is still pending (skipped), and groups the errors by plugin, installed master version and repair: queued for the last `--fix`, declined (a repair held back because the plugin was made for a different master and the repair could point at the wrong object, with the reason), unresolved (ids listed), or left for you to decide. A plugin that looks obsolete is named with its active dependents before it is suggested for deactivation (never an `.esm`). A stale master reference is remapped only to one same object in the same cell, otherwise the edit is removed and the report says why. A renamed enchantment or script is inherited from the master; an item no other record defines keeps the item and loses only the dead pointer, with its active references listed before its record is offered for removal. The grouped report shows on every stop (not only when fixable errors are set aside), and the errors are classified once per stop.
 - **Animated Containers animates again with the MWCA interop stub active.** Since the stub began to load (Dec 7), Animated Containers Rewritten 0.6.2 imported the OAAB and Garden of Dreams rows and stopped its startup on a setting its own config never defines (`log_settings`); no container got animation info and mwse.log filled with "had a container state flag but no animation information". The stub now adds an empty `log_settings` before Animated Containers starts.
 
 ### Added
-- **Jiub's journal entry says he joined.** Friends & Frens leaves Jiub's quest at its first entry (go and find him) until the cliff racer hunt is done. A new mwpluginpatches patch (New Patches) shows a 'joined' text for that entry once his `companion` variable is 1, remembered in the save; the stage is not moved. `textFixes.addJournalSwap` is the new shared hook: a conditional journal text swap that redraws the journal book like a typo fix, and registers the journal hook even with typo fixes off.
+- **Jiub's journal entry says he joined.** Friends & Frens leaves Jiub's quest at its first entry (go and find him) until the cliff racer hunt is done. A new mwpluginpatches patch shows a 'joined' text for that entry once his `companion` variable is 1, remembered in the save; the stage is not moved. `textFixes.addJournalSwap` is the new shared hook: a conditional journal text swap that redraws the journal book like a typo fix, and registers the journal hook even with typo fixes off.
 - **References to records that don't exist are removed.** `--fix` reports every field that names a record no
   plugin defines (an enchantment, script, inventory or leveled-list entry, spell, faction, head or hair, sound, AI
   package target, or a placed reference's owner, key, trap or soul) as an ERROR, and the Multipatch removes it with
@@ -143,7 +146,7 @@ this rule were tested after release and are marked post-release.
   one of the plugins covering it is gone. Listed with the redundant plugins, not in `mwdialog_unneeded.txt`; the
   "N mods disabled as unneeded" line still counts only the unused-records class. A dry run no longer writes
   `mwdialog_unneeded.txt`.
-- **Companion Leveler: innate abilities and powers** (mwpluginpatches, New Patches). Companion Leveler's Ability
+- **Companion Leveler: innate abilities and powers** (mwpluginpatches). Companion Leveler's Ability
   List reads only its own kl_ab_* class abilities, so a companion whose record carries powers and abilities (Juib)
   showed none there while the console's selection details listed them. The suite wraps the menu's createWindow
   and adds the actor's own abilities and powers under an "Innate" heading, for every companion; read only.

@@ -36,46 +36,6 @@ page.sidebar:createInfo({
 -- New Patches: a new patch starts here, on the first page, until it is tested in game; then it moves to its page
 local newPatches = page:createCategory("New Patches")
 
-newPatches:createYesNoButton({
-    label = string.format("Companion Leveler: show innate abilities and powers%s",
-        getStatusText(config.isCompanionLevelerInstalled())),
-    description = "Companion Leveler's Ability List shows only the class abilities it teaches, so a companion "
-        .. "whose own record already carries powers and abilities shows none there. With this on, the list also "
-        .. "shows the companion's own abilities and powers under an \"Innate\" heading, for every companion. "
-        .. "They are listed only: they can't be forgotten from that menu. Companion Leveler's files are not "
-        .. "edited. Off unless Companion Leveler is installed. Restart after changing.",
-    variable = mwse.mcm.createTableVariable({ id = "companionLevelerInnateEnabled", table = config }),
-})
-
-newPatches:createYesNoButton({
-    label = "Robe-n-Hood: leaves companions alone",
-    description = "Robe-n-Hood puts hoods and weather hats on NPCs and deletes a helmet it takes for one of its own. "
-        .. "It means to spare followers but misses one that isn't following right then, so a hood you gave a "
-        .. "companion disappeared. With this on, Robe-n-Hood skips every NPC whose 'companion' is 1; everyone else "
-        .. "is handled as before. Its files are not edited. Does nothing without Robe-n-Hood. Restart after changing.",
-    variable = mwse.mcm.createTableVariable({ id = "robenHoodCompanionsEnabled", table = config }),
-})
-
-newPatches:createYesNoButton({
-    label = string.format("NPC Birthsigns: no crash on an NPC whose script isn't attached%s",
-        getStatusText(config.isNpcBirthsignsInstalled())),
-    description = "NPC Birthsigns reads the 'companion' variable of an NPC you activate. When that NPC's script "
-        .. "has no instance yet (a clone another mod is still setting up, or stale data in a save), the game "
-        .. "crashes. With this on, NPC Birthsigns skips that one activation; every other activation runs as "
-        .. "before. Its files are not edited. Off unless NPC Birthsigns is installed. Restart after changing.",
-    variable = mwse.mcm.createTableVariable({ id = "npcBirthsignsContextGuardEnabled", table = config }),
-})
-
-newPatches:createYesNoButton({
-    label = string.format("Friends & Frens: Jiub's journal entry says he joined%s",
-        getStatusText(config.isFriendsAndFrensActive())),
-    description = "Jiub's quest stays at its first entry (\"I was told Jiub was looking for me in Seyda Neen...\") "
-        .. "until the cliff racer hunt is done. Once he has joined you, the journal shows that he travels with "
-        .. "you and hates cliff racers instead. The quest stage is not changed; the text is swapped as the journal "
-        .. "is drawn, like a typo fix. Friends & Frens' files are not edited. Restart after changing.",
-    variable = mwse.mcm.createTableVariable({ id = "jiubJoinedJournalEnabled", table = config }),
-})
-
 local function patchPage(label, description)
     return template:createSideBarPage({ label = label, description = description })
 end
@@ -264,6 +224,19 @@ fnfCliffCategory:createYesNoButton({
         .. "added once per save. Friends & Frens' files are not edited. Off unless Friends & Frens is installed. "
         .. "Can be changed without a restart.",
     variable = mwse.mcm.createTableVariable({ id = "jiubCliffRacersEnabled", table = config }),
+})
+
+local fnfJournalCategory = subTab(quests, "Friends & Frens", string.format("Friends & Frens: Jiub's Journal Entry%s",
+    getStatusText(config.isFriendsAndFrensActive())))
+
+fnfJournalCategory:createYesNoButton({
+    label = string.format("Friends & Frens: Jiub's journal entry says he joined%s",
+        getStatusText(config.isFriendsAndFrensActive())),
+    description = "Jiub's quest stays at its first entry (\"I was told Jiub was looking for me in Seyda Neen...\") "
+        .. "until the cliff racer hunt is done. Once he has joined you, the journal shows that he travels with "
+        .. "you and hates cliff racers instead. The quest stage is not changed; the text is swapped as the journal "
+        .. "is drawn, like a typo fix. Friends & Frens' files are not edited. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "jiubJoinedJournalEnabled", table = config }),
 })
 
 -- SECTION 2: THE LOST HEIR
@@ -798,6 +771,30 @@ rnhCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "robenHoodHelmetsEnabled", table = config }),
 })
 
+local rnhCompanionsCategory = subTab(behavior, "Robe-n-Hood", "Robe-n-Hood: Companions Left Alone")
+
+rnhCompanionsCategory:createYesNoButton({
+    label = "Robe-n-Hood: leaves companions alone",
+    description = "Robe-n-Hood puts hoods and weather hats on NPCs and deletes a helmet it takes for one of its own. "
+        .. "It means to spare followers but misses one that isn't following right then, so a hood you gave a "
+        .. "companion disappeared. With this on, Robe-n-Hood skips every NPC whose 'companion' is 1; everyone else "
+        .. "is handled as before. Its files are not edited. Does nothing without Robe-n-Hood. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "robenHoodCompanionsEnabled", table = config }),
+})
+
+local npcBirthsignsCategory = subTab(behavior, "NPC Birthsigns", string.format("NPC Birthsigns: Script Instance Guard%s",
+    getStatusText(config.isNpcBirthsignsInstalled())))
+
+npcBirthsignsCategory:createYesNoButton({
+    label = string.format("NPC Birthsigns: no crash on an NPC whose script isn't attached%s",
+        getStatusText(config.isNpcBirthsignsInstalled())),
+    description = "NPC Birthsigns reads the 'companion' variable of an NPC you activate. When that NPC's script "
+        .. "has no instance yet (a clone another mod is still setting up, or stale data in a save), the game "
+        .. "crashes. With this on, NPC Birthsigns skips that one activation; every other activation runs as "
+        .. "before. Its files are not edited. Off unless NPC Birthsigns is installed. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "npcBirthsignsContextGuardEnabled", table = config }),
+})
+
 local hiddenRobeArmorCategory = subTab(behavior, "Hidden Robe Armor", "Hidden Robe Armor: All Pauldron Parts")
 hiddenRobeArmorCategory:createOnOffButton({
     label = "Hide every part of a pauldron or bracer under a robe",
@@ -1136,6 +1133,20 @@ kegDripCategory:createSlider({
     step = 1,
     jump = 2,
     variable = mwse.mcm.createTableVariable({ id = "kegDripIntervalSeconds", table = config }),
+})
+
+local companionLevelerCategory = subTab(interface, "Companion Leveler", string.format("Companion Leveler: Innate Abilities%s",
+    getStatusText(config.isCompanionLevelerInstalled())))
+
+companionLevelerCategory:createYesNoButton({
+    label = string.format("Companion Leveler: show innate abilities and powers%s",
+        getStatusText(config.isCompanionLevelerInstalled())),
+    description = "Companion Leveler's Ability List shows only the class abilities it teaches, so a companion "
+        .. "whose own record already carries powers and abilities shows none there. With this on, the list also "
+        .. "shows the companion's own abilities and powers under an \"Innate\" heading, for every companion. "
+        .. "They are listed only: they can't be forgotten from that menu. Companion Leveler's files are not "
+        .. "edited. Off unless Companion Leveler is installed. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "companionLevelerInnateEnabled", table = config }),
 })
 
 local essentialCategory = subTab(interface, "Essential Indicators", string.format("Essential Indicators: Prophecy Warning%s",
