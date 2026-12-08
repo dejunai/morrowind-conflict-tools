@@ -24,6 +24,7 @@ local partyAlchemyModuleBox = require("mwpluginpatches.patches.partyAlchemyModul
 local kegDripCadence = require("mwpluginpatches.patches.kegDripCadence")
 local essentialAttackerFilter = require("mwpluginpatches.patches.essentialAttackerFilter")
 local magicantMenuGuard = require("mwpluginpatches.patches.magicantMenuGuard")
+local npcBirthsignsContextGuard = require("mwpluginpatches.patches.npcBirthsignsContextGuard")
 local aheadOfTheClassesEquip = require("mwpluginpatches.patches.aheadOfTheClassesEquip")
 local attendMeRays = require("mwpluginpatches.patches.attendMeRays")
 local attendMeRecruitLabel = require("mwpluginpatches.patches.attendMeRecruitLabel")
@@ -96,7 +97,8 @@ end
 -- run before Character Sound Overhaul and Impact Sounds (default priority 0).
 -- All of that happens after this file loads, so the intercepts go in now and see every one.
 for _, patch in ipairs({ wtsMetadataLog, partyAlchemyModuleBox, kegDripCadence, essentialAttackerFilter, magicantMenuGuard,
-    attendMeRays, attendMeRecruitLabel, g7ContainersLinkCache, ruinesRelicsJournal, keepThisSale, gitdWindowLights, immersiveTravelAutosave, potionDrinkSound, stAlchemyMossWebs }) do
+    attendMeRays, attendMeRecruitLabel, g7ContainersLinkCache, ruinesRelicsJournal, keepThisSale, gitdWindowLights, immersiveTravelAutosave, potionDrinkSound, stAlchemyMossWebs,
+    npcBirthsignsContextGuard }) do
     local ok, err = pcall(patch.init)
     if not ok then
         mwse.log("[mwpluginpatches] An intercept failed to start: %s", tostring(err))

@@ -47,6 +47,16 @@ newPatches:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "companionLevelerInnateEnabled", table = config }),
 })
 
+newPatches:createYesNoButton({
+    label = string.format("NPC Birthsigns: no crash on an NPC whose script isn't attached%s",
+        getStatusText(config.isNpcBirthsignsInstalled())),
+    description = "NPC Birthsigns reads the 'companion' variable of an NPC you activate. When that NPC's script "
+        .. "has no instance yet (a clone another mod is still setting up, or stale data in a save), the game "
+        .. "crashes. With this on, NPC Birthsigns skips that one activation; every other activation runs as "
+        .. "before. Its files are not edited. Off unless NPC Birthsigns is installed. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "npcBirthsignsContextGuardEnabled", table = config }),
+})
+
 local function patchPage(label, description)
     return template:createSideBarPage({ label = label, description = description })
 end

@@ -126,6 +126,10 @@ function config.isCompanionLevelerInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/companionLeveler/main.lua")) or false
 end
 
+function config.isNpcBirthsignsInstalled()
+    return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/abot/npc birthsigns/main.lua")) or false
+end
+
 function config.isAheadOfTheClassesInstalled()
     return (lfs and lfs.fileexists and lfs.fileexists("Data Files/MWSE/mods/Danae/Classes/main.lua")) or false
 end
@@ -434,6 +438,9 @@ local function getDynamicDefaults()
 
         -- Companion Leveler: its Ability List also shows the companion's own abilities and powers
         companionLevelerInnateEnabled = config.isCompanionLevelerInstalled(),
+
+        -- NPC Birthsigns: its companion check skips an NPC whose script has no instance yet (engine crash)
+        npcBirthsignsContextGuardEnabled = config.isNpcBirthsignsInstalled(),
 
         -- Ahead of the Classes: its post-chargen equip pass fills each slot with at most one item
         aotcEquipOnceEnabled = config.isAheadOfTheClassesInstalled(),
