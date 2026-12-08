@@ -41,6 +41,20 @@ this rule were tested after release and are marked post-release.
   - mwconsole **Commands**: grouped by the mod that adds each command, instead of one long block of text.
 - **deploy.py** (developer tool) refuses only while Morrowind is running; a running MWManager no longer blocks it.
 
+### Fixed
+- **Crash when Immersive Travel seats a passenger.** The Friends & Frens lore patch read a script variable from
+  Immersive Travel's clone of a Friends & Frens NPC (Jiub) before the clone had a script instance, and the engine
+  crashed (ScriptRecord::getLocalVarByName). A new shared `suitescript.context` checks for a script instance first;
+  the Friends & Frens, Kill Merta and Shrines patches, mwcriminal, mwperformers and mwscriptfix use it.
+
+### Added
+- **Floating fixtures (`--fix`, exteriors).** Small statics left hanging when a mod their plugin doesn't know
+  lowered or removed what they sat on are put down in Cell Fixes, like loose items (the Seyda Neen chargen dock's oar:
+  Damp Little Squat set it on the vanilla dock, Ports of Vvardenfell rebuilt the dock 24 units lower). Only a
+  static at most 256 units across, that rested on something where its author put it (so ropes, signs and chimneys
+  that hang on purpose are never moved), not moved by a later plugin, and at most 64 units down. Mesh replacers
+  that no longer meet (a chimney beside a new roof) are not handled.
+
 ## [0.98.4-beta] - 2026-12-07
 
 Tests: 3.15 3022 passed, 44 skipped; 3.9 3059 passed, 7 skipped (also in mwdialog_version.TESTED).

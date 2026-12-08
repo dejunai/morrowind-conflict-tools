@@ -259,11 +259,14 @@ class Surfaces:
             self._floor_candidates[key] = candidates
         return self._floor_candidates[key]
 
-    def floor(self, x, y, top):
-        """(height, object, record type) of the highest surface at (x, y) not above top."""
+    def floor(self, x, y, top, skip=None):
+        """(height, object, record type) of the highest surface at (x, y) not above top. skip: (object, position) of
+        a placement left out (an object is never the floor under itself)."""
         h = self.land(x, y)
         best = (h, "land", "LAND") if h <= top else (-math.inf, "", "")
         for p, px, py, pz, reach in self._floor_placements(x, y):
+            if skip and p[3] == skip[0] and tuple(p[0]) == tuple(skip[1]):
+                continue
             if (px - x) ** 2 + (py - y) ** 2 > reach * reach or pz - reach > top or pz + reach < best[0]:
                 continue                         # too far to matter: not worth placing its triangles
             built = self.shapes.placed(*p[:3])
@@ -481,10 +484,16 @@ def surfaces_of(world, patched, tag_of, model_of, shapes):
 
 FLOAT_MAX_DROP = 160.0                          # mwfloatfix's maxDrop: further down than this, it isn't the floor
 FLOAT_REST = 0.5                                # left this far over the floor, as mwfloatfix does: no sinking in
+# Fixtures: statics a mod set down on something a later mod lowered (an oar on a dock rebuilt lower). Only small
+# ones (FIXTURE_MAX_SIZE across, in every direction), only ones that rested on something where their author put
+# them (so a hanging rope, sign or chimney never counts), and only a short way down.
+FIXTURE_TAGS = frozenset(("STAT",))
+FIXTURE_MAX_SIZE = 256.0
+FIXTURE_MAX_DROP = 64.0
 
 
 def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name, esm_only=frozenset(),
-                     tol=FLOAT_TOLERANCE, max_drop=FLOAT_MAX_DROP, settled=None):
+                     tol=FLOAT_TOLERANCE, max_drop=FLOAT_MAX_DROP, settled=None, fixtures=False):
     """(drops, left) for the loose items in the exterior cells `grids` left hanging over what a plugin their own
     plugin doesn't know took away (float_items, with the patch's versions as the last word): each is put down on
     the highest surface under it, the land or a placed model's collision, when that is between tol and max_drop
@@ -495,7 +504,13 @@ def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name,
     settled: if a list, filled with (cell "#x,y", id, x, y, z) of each item put down (where it is now) or found resting
     after all, so write_float_data leaves them out of mwfloatfix's list (only `left` is still for the game to check).
     patched: what the patch already changes, cell key -> {ref key: (group, block)}; ours_name: the patch (lower).
+    fixtures: judge small statics instead of loose items (FIXTURE_TAGS): each must also have rested on something
+    as its author placed it, be at most FIXTURE_MAX_SIZE across, not have been moved by a later plugin, and the
+    drop is at most FIXTURE_MAX_DROP. One not put down for a reason worth checking goes in `left`.
     Interiors aren't looked at: Placements reads only the exterior cells."""
+    tags = FIXTURE_TAGS if fixtures else FLOAT_ITEM_TAGS
+    if fixtures:
+        max_drop = min(max_drop, FIXTURE_MAX_DROP)
     n = len(world.names)
     ref_hist, land_v, finals = {}, {}, {}
     for g in sorted(grids):
@@ -516,7 +531,7 @@ def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name,
         ref_hist[key] = refs
         for bk, vs in refs.items():
             last = vs[-1]
-            if not last[5] and last[3] and tag_of.get(last[2]) in FLOAT_ITEM_TAGS:
+            if not last[5] and last[3] and tag_of.get(last[2]) in tags:
                 x, y, z = last[3]
                 ck = f"#{int(math.floor(x / 8192))},{int(math.floor(y / 8192))}"
                 finals[(ck, last[2], int(math.floor(x + 0.5)), int(math.floor(y + 0.5)), int(math.floor(z + 0.5)))] = \
@@ -527,7 +542,7 @@ def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name,
             if g in world.repaired:                       # the patch's own land (terrain seams) is the last word
                 land_v[g].append((n, ours_name, world.repaired[g][1]))
     found = float_items(ref_hist, land_v, world.knows, tag_of, tol=tol, ours=frozenset({ours_name}),
-                        esm_only=frozenset(esm_only), model_of=model_of)
+                        esm_only=frozenset(esm_only), model_of=model_of, item_tags=tags)
     surfaces = surfaces_of(world, patched, tag_of, model_of, shapes)
     drops, left = [], []
     for ck, hits in sorted(found.items()):
@@ -547,7 +562,16 @@ def find_float_drops(world, grids, patched, tag_of, model_of, shapes, ours_name,
             if box:
                 x1, x2, y1, y2 = box[1][:4]
                 probes += [(x + (cx - x) * 0.7, y + (cy - y) * 0.7) for cx in (x1, x2) for cy in (y1, y2)]
-            h, what, _tag = max((now.floor(px, py, bottom + tol) for px, py in probes), key=lambda f: f[0])
+            skip = (oid, tuple(pos)) if fixtures else None
+            if fixtures:
+                if why.startswith("moved off"):
+                    continue                              # a later plugin moved it there on purpose
+                if not box or max(box[1][1] - box[1][0], box[1][3] - box[1][2], box[1][5] - box[1][4])                         > FIXTURE_MAX_SIZE:
+                    continue                              # no readable model, or too big to be clutter
+                was = surfaces(g, frozenset(world.knows(author)))
+                if bottom - max(was.floor(px, py, bottom + tol, skip)[0] for px, py in probes) > tol:
+                    continue                              # never rested on anything: it hangs on purpose
+            h, what, _tag = max((now.floor(px, py, bottom + tol, skip) for px, py in probes), key=lambda f: f[0])
             gap = bottom - h
             if gap <= tol:
                 if settled is not None:

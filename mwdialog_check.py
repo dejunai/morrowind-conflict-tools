@@ -8214,6 +8214,27 @@ def fix_cell_winners(args, plugins, report=None):
                 print(f"      {line}")
             if len(float_left) > 10:
                 print(f"      ... and {len(float_left) - 10} more")
+        # small statics too (an oar on a dock a later mod rebuilt lower): only ones that rested on something where
+        # their author put them, and only a short way down (find_float_drops' fixtures)
+        fixed, fixture_left = find_float_drops(world, float_grids, out, tag_of, model_of, shapes,
+                                               CELL_WINNER_PATCH.lower(),
+                                               esm_only={n.lower() for n, _p in order if n.lower().endswith(".esm")},
+                                               fixtures=True)
+        for bk, ck, grp, blk, _line in fixed:
+            put(ck, grp, bk, blk)
+            out_heads.setdefault(ck, heads.get(ck))
+        if fixed:
+            print(f"  Floating fixtures: {len(fixed)} small static(s) put down on what is under them now:")
+            for *_x, line in fixed[:20]:
+                print(f"      {line}")
+            if len(fixed) > 20:
+                print(f"      ... and {len(fixed) - 20} more")
+        if fixture_left:
+            print(f"  Floating fixtures: {len(fixture_left)} left as they are:")
+            for line in fixture_left[:10]:
+                print(f"      {line}")
+            if len(fixture_left) > 10:
+                print(f"      ... and {len(fixture_left) - 10} more")
 
     # objects a mod left hanging in the sky (a tree at 19000 over the sea), in every outdoor cell: nothing under
     # them for ADRIFT_GAP, nothing scripted or named by a script, not a stash. Deleted here, listed. Before the
