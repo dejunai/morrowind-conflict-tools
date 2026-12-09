@@ -19,6 +19,14 @@ this rule were tested after release and are marked post-release.
 
 ---
 
+## [Unreleased] (after v0.99-beta)
+
+### Changed
+- **The asset check says what answered each sound.** After the sound pass, one line counts the sounds taken from Tidy's record of the same staged file, from the asset cache, and read from disk, so a cache that should have been used and wasn't shows up as reads (MWManager PROPOSAL, section 1).
+- **Pathgrid repair works out each placed model's triangle heights and wall test once**, not again for every path edge checked against it; same answers (a test compares 3,000 random cases with the old code), less work in dense cells (MWManager PROPOSAL, section 5).
+
+---
+
 ## [0.99-beta] - 2026-12-08
 
 Tests: 3.15 3200 passed, 44 skipped; 3.9 3237 passed, 7 skipped (also in mwdialog_version.TESTED).

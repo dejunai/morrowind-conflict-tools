@@ -1718,6 +1718,7 @@ def check(world, m):
     # --- sounds
     ff = find_ffmpeg()
     print(f"Asset health: sounds ({len(snd_files)})...", file=sys.stderr)
+    snd_count = {"tidy": 0, "cache": 0, "read": 0}     # what answered each sound: tidy's record, this cache, the bytes
     for k, (top, rel, full, ls) in enumerate(snd_files, 1):
         if k == 1 or k == len(snd_files) or k % 5000 == 0:
             MC.count_title("mwdialog_check - asset health: sounds", k, len(snd_files))
@@ -1730,6 +1731,7 @@ def check(world, m):
             # the listing's stamp: trusted for tidy's "checked clean" and a cached result that needs nothing;
             # a cached problem, or no entry, is confirmed with a real os.stat below
             if cache.tidy_lookup(key, ls) is not None:
+                snd_count["tidy"] += 1
                 continue
             info = cache.get(skey, ls)
             if info and sound_job(top, info):
@@ -1746,6 +1748,7 @@ def check(world, m):
                     fixes.append(("broken", full, rel, "empty file"))
                     continue
             if tidy_clean(rel, full):
+                snd_count["tidy"] += 1
                 continue
             sstamp = stamp_of(stats[full])
             info = None if key in generated else cache.get(skey, sstamp)
@@ -1755,8 +1758,11 @@ def check(world, m):
                     b = f.read(131072)
             except OSError:
                 continue
+            snd_count["read"] += 1
             info = _wav_info(b) if rel.lower().endswith(".wav") else _mp3_info(b, m.mp3_first_frame)
             cache.put(skey, sstamp, list(info) if info else False)
+        else:
+            snd_count["cache"] += 1
         if not info:
             continue
         ch, rate = info
@@ -1767,6 +1773,9 @@ def check(world, m):
             r.add("WARN", "Data Files", "", "", f"{rel}: {what}; --fix converts it (ffmpeg)"
                   + ("" if ff else " - ffmpeg not found on PATH"))
             fixes.append(("snd", full, rel, job))
+    if snd_files:
+        print(f"Asset health: sounds answered by Tidy's record {snd_count['tidy']:,}, by the asset cache "
+              f"{snd_count['cache']:,}, by reading the file {snd_count['read']:,}", file=sys.stderr)
     # --- unused textures and sounds (conservative: any mention anywhere counts as used)
     print("Asset health: collecting every name plugins, scripts, Lua and configs use...", file=sys.stderr)
     word_re = re.compile(rb"[A-Za-z0-9_\-]{3,}")
