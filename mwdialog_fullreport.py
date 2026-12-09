@@ -42,7 +42,7 @@ MAX_LINES = 90                # the report's own length; the full list is in mwd
 CLASSIFIERS = []              # extra classifiers (see the module doc)
 ACTION_HEADINGS = {}          # action key -> heading, for classifiers that register one
 
-ID_RE = re.compile(r"'([^']*)' doesn't exist")
+ID_RE = re.compile(r"(?:^|.*\s)'(.+?)' doesn't exist")   # an id may hold an apostrophe (Ra'Virr)
 QUOTED_RE = re.compile(r"'[^']*'")
 
 

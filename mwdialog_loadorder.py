@@ -90,6 +90,11 @@ def read_load_order(args):
     names = ini_game_files(ini)
     if getattr(args, "dry_run", False):              # a dry run changes nothing: Morrowind.ini's list, not saved
         return names
+    if names and load_order_file_exists(args):       # there but empty or unreadable, and its backup too
+        print(f"REFUSED: {LOAD_ORDER_FILE} is there but lists no plugins, and its backup has none either (damaged?). "
+              f"It is not rebuilt from Morrowind.ini, which can be stale or cut off. Put a good copy back, or delete "
+              f"{LOAD_ORDER_FILE} and its backup to start again from Morrowind.ini.", file=sys.stderr)
+        raise SystemExit(2)
     write_load_order(game_dir, names, "made from Morrowind.ini")
     print(f"Created {LOAD_ORDER_FILE} from Morrowind.ini's [Game Files] ({len(names)} plugins). From now on this "
           f"file is the load order; Morrowind.ini only gets it when --play starts the game.", file=sys.stderr)

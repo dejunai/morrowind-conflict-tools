@@ -140,7 +140,7 @@ def test_full_applies_a_content_fix_without_asking(df, monkeypatch, capsys):
     assert len(mp) == 1 and b"missing_item" not in mp[0]                # the Multipatch's override drops it
     out = capsys.readouterr().out
     assert "by the Multipatch, later in this run" in out and "run --multipatch" not in out
-    assert "1 dangling reference(s) removed in 1 record(s); 0 report-only" in out
+    assert "1 dangling reference(s) fixed (removed or redirected) in 1 record(s); 0 report-only" in out
 
 
 def test_master_dialogue_fix_goes_through_the_patch_without_asking(df, monkeypatch, capsys):

@@ -35,6 +35,31 @@ this rule were tested after release and are marked post-release.
 - **`vortex_tidy --undo` counted repair records as originals.** It also puts back the `Off\...\*.repaired.sha256` records the run rewrote, and counted those as originals. A 293-repair run reported "495 original(s) put back". Each record lists the hashes of the repairs our tools wrote for one file; the undo takes this run's hashes out and keeps the earlier ones, whose repairs are still in place (a record the run created is deleted). The message now says that on its own line. The files the undo puts back are unchanged.
 - **Tidy moved FOMOD installer art with an XML entity in its name.** It treated `splash/A &amp; B.png` as a loading screen, because the path was read without decoding the `&amp;`. Declared paths are now decoded first.
 
+### Fixed (from the v0.99-beta code audit)
+- **`--redundant` orphans:**
+  - An orphan stays on while any active plugin still needs it as a master. Before, a duplicate that was only found, not yet turned off (asked, skipped, keep both, report only), no longer protected its master, which was then turned off.
+  - Of two orphans that copy each other, one stays on. Each was judged against the other and both were turned off, so the record went back to vanilla.
+  - `--redundant-undo` is remembered as a keep. The next `--redundant` or `--full` no longer turns the plugin off again (an orphan, or a `--redundant-auto` duplicate).
+  - A plugin that can't be read keeps its masters protected. If even its header can't be read, nothing is turned off in that run.
+  - Of equally good keepers, a plugin is picked over an `.esm`, so a real duplicate is no longer filed as "master ITM" and left on.
+- **`--redundant` variants:** the plugin another one was turned off for can't be offered for turning off in the same run (its records would then be in no active plugin).
+- **`--redundant-undo`:** a plugin that is no longer in Data Files is listed as not found and stays in the record, instead of being reported as turned back on. A plugin brought back goes before XE Sky Variations and our merges, not only before our final patches.
+- **A damaged `mwdialog_load_order.txt` is not rebuilt from Morrowind.ini.** When it and its backup are both there but list no plugins, the run stops (exit 2) and says how to recover. `--update-saves` already refused this.
+- **Dangling links:**
+  - A deleted record no longer hides a live record of another type with the same ID. Before, a deleted STAT `foo` made a door's key MISC `foo` count as missing.
+  - An interior cell override keeps the winning header (lighting, water, region), not only NAME and DATA.
+  - When the Multipatch already carries a cell, its references are merged with the new ones: persistent references before the one NAM0, temporary ones after it.
+  - Removing an owner faction also removes its rank. Removing the last owner also removes the global that gated it. A moved reference keeps its destination cell (the MVRF part's CNAM).
+  - The summary says "fixed (removed or redirected)": Tamriel Data renames point the field elsewhere.
+- **The `--full` stop report** keeps an apostrophe in an ID (`Ra'Virr`, not `Virr`).
+- **Lua:**
+  - Companion Leveler innate list: the section goes into the scroll pane, not the border around it. A plain element's `getContentElement` returns itself, which was taken as a pane. Race abilities are listed too, and a failure reading the spells is logged.
+  - Event-handler wraps (Robe-n-Hood, NPC Birthsigns): a rule that found no handler to wrap now says so in MWSE.log, instead of only "active".
+  - Plain paper: taking part of an owned stack leaves the books still in the world owned.
+  - Read Books Take: while the scroll window is open, only its own book is recorded, not other books' text that another mod asks for.
+  - Plant lights: the method lookup is inside the `pcall`.
+  - Float Fix: a hidden object listed twice in a hand-edited file shows once on the Hidden Objects page, so bringing it back and hiding it again act on both copies.
+
 ### Changed
 - **The asset check says what answered each sound.** After the sound pass, one line counts the sounds taken from Tidy's record of the same staged file, from the asset cache, and read from disk, so a cache that should have been used and wasn't shows up as reads (MWManager PROPOSAL, section 1).
 - **Pathgrid repair works out each placed model's triangle heights and wall test once**, not again for every path edge checked against it; same answers (a test compares 3,000 random cases with the old code), less work in dense cells (MWManager PROPOSAL, section 5).

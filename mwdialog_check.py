@@ -770,7 +770,12 @@ class World:
         self.obj_events.setdefault(rid, []).append((len(self.loaded), name, tag, deleted))
         if deleted:
             self.ids[tag].discard(rid)
-            self.all_ids.pop(rid, None)
+            # the id may still be a live record of another type (a deleted STAT, a MISC key of the same id)
+            other = next((t for t, live in self.ids.items() if rid in live), None)
+            if other:
+                self.all_ids[rid] = other
+            else:
+                self.all_ids.pop(rid, None)
             if tag in ACTOR_TAGS:
                 self.actor_script.pop(rid, None)
             elif tag == "SCPT":
@@ -10121,7 +10126,9 @@ def _run_redundant_steps(args):
             a, b = g["a"], g["b"]
             if not interactive:
                 continue
-            opts = [x for x in (a, b) if x not in g["blocked"]]
+            # not the plugin another one was turned off for: its records would then be in no active plugin
+            kept_for = {k for _l, k, _w in turn_off if k} | {v[0].lower() for v in off_rec.values() if v[0]}
+            opts = [x for x in (a, b) if x not in g["blocked"] and x not in kept_for]
             if not opts:
                 continue
             for line in redundant_variant_lines(g, res, vroot, paths):
@@ -10261,6 +10268,7 @@ def run_redundant_undo(args):
         print("--redundant-undo would turn back on: " + (", ".join(todo) or "nothing")
               + ("" if args.redundant_undo else f"; and forget {len(both)} keep-both choice(s)"))
         return 0
+    new_keep = set()
     if todo:
         lookup = index_dir(data_dir)
         cur = read_load_order(args) or []
@@ -10277,12 +10285,28 @@ def run_redundant_undo(args):
                         and os.path.getmtime(cp) > mt:
                     at = i
                     break
-            at = min(at, OUR.tail_start(order))         # never among our final patches: they load after every mod
+            # never in the tail (XE Sky Variations, our merges, our final patches): they load after every mod
+            at = min(at, OUR.tail_start(order, list(ORDER_TAIL_EXTRA) + [AUTO_MERGE_NAME]
+                                        + list(read_merge_record(game_dir))))
             order.insert(at, name)
-        backup = set_game_files(args.ini or os.path.join(game_dir, "Morrowind.ini"), order, "--redundant-undo")
-        print(f"  Turned back on: {', '.join(todo)} (old list saved as {backup}). --sort puts them in their place.")
+        back_low = {os.path.basename(p).lower() for p in back}
+        missing = [n for n in todo if n.lower() not in lookup]
+        on_already = [n for n in todo if n.lower() in lookup and n.lower() not in back_low]
+        if back:
+            backup = set_game_files(args.ini or os.path.join(game_dir, "Morrowind.ini"), order, "--redundant-undo")
+            print(f"  Turned back on: {', '.join(os.path.basename(p) for p in back)} (old list saved as {backup}). "
+                  f"--sort puts them in their place.")
+        if on_already:
+            print(f"  Already in the load order (or inside a merge): {', '.join(on_already)}")
+        if missing:
+            print(f"  Not found in Data Files, so not turned back on (still listed in {REDUNDANT_RECORD}): "
+                  + ", ".join(missing))
+        todo = [n for n in todo if n not in missing]
     for n in todo:
-        del off_rec[n]
+        keep = off_rec.pop(n)[0]
+        # your undo is a choice to keep it: --redundant doesn't turn it off again by itself (an orphan, or a
+        # --redundant-auto duplicate of the plugin it was turned off for)
+        new_keep.add(frozenset((n.lower(), keep.lower() if keep else ORPHAN_PARTNER)))
         fix_log_line(args, game_dir, f"--redundant-undo: turned {n} back on")
     pending = read_merge_rebuild(game_dir)
     if pending and todo:                     # a merge waiting to drop it no longer needs to
@@ -10292,7 +10316,10 @@ def run_redundant_undo(args):
     if not args.redundant_undo and both:
         print(f"  Forgot {len(both)} keep-both choice(s).")
         both = set()
-    write_redundant(game_dir, off_rec, both)
+    if new_keep:
+        print(f"  Remembered as kept ({REDUNDANT_RECORD}): --redundant won't turn "
+              f"{'it' if len(new_keep) == 1 else 'them'} off again by itself.")
+    write_redundant(game_dir, off_rec, both | new_keep)
     return 0
 
 

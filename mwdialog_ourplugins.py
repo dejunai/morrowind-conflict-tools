@@ -58,10 +58,11 @@ def tail_after(name):
     return TAIL_ORDER[low.index(key) + 1:] if key in low else ()
 
 
-def tail_start(order):
-    """The index in a load order (a list of plugin names) where our final patches (TAIL_ORDER) start: the first one
-    listed; len(order) when none is. A plugin put back into the list goes in before this, never among them."""
-    low = {x.lower() for x in TAIL_ORDER}
+def tail_start(order, extra=()):
+    """The index in a load order (a list of plugin names) where the tail starts: our final patches (TAIL_ORDER) and
+    `extra` (the other plugins the sort puts last: XE Sky Variations, our merges); the first one listed, or
+    len(order) when none is. A plugin put back into the list goes in before this, never among them."""
+    low = {x.lower() for x in TAIL_ORDER} | {x.lower() for x in extra}
     return next((i for i, n in enumerate(order) if (n or "").lower() in low), len(order))
 
 

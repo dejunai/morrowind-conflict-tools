@@ -92,6 +92,8 @@ local elone = { id = "bk_a1_1_elone_to_Balmora", name = "Elone's Directions to B
 handlers.bookGetText({ book = elone })
 assert(#list == 3 and list[3].id == "bk_a1_1_elone_to_Balmora" and list[3].name == "Elone's Directions to Balmora",
     "a note is recorded when the scroll menu opens first")
+handlers.bookGetText({ book = { id = "note_other", name = "Other", type = 1, text = "Looked up by a mod." } })
+assert(#list == 3, "audit L6: another book's text asked for while the window stays open is not a read")
 handlers.uiActivatedMenuScroll({})
 assert(#list == 3, "the same note is not added twice")
 function tes3ui.findMenu() return nil end
@@ -224,6 +226,14 @@ addFails = true
 local kept = ref(owner)
 assert(interop.takeAsPaper(kept) == false and not kept.deleted and kept.itemData == "data" and #crimes == 2)
 addFails = false
+-- audit L5: a partial take leaves the books still in the world owned
+local owners = {}
+tes3.setOwner = function(o) owners[#owners + 1] = o end
+tes3.addItem = function(o) added[#added + 1] = o; return 1 end
+sneaking, cfg.enabled = true, true
+local part = ref(owner)
+assert(interop.takeAsPaper(part) == true and not part.deleted and part.stackSize == 1)
+assert(owners[1] and owners[1].reference == part and owners[1].owner == owner, "the rest stays owned")
 print("ok")
 """.replace("[[CORE]]", "[[" + CORE.as_posix() + "]]").replace("[[INTEROP]]", "[[" + INTEROP.as_posix() + "]]").replace("[[SUITE]]", "[[" + SUITE.as_posix() + "]]"))
 

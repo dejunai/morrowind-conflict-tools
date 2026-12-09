@@ -568,8 +568,10 @@ event.register(tes3.event.keyDown, onBlacklistKey)
 
 -- The Hidden Objects page lists each entry as "id - cell (x, y, z)" (suitelistpages.createEntryPage).
 local function hiddenItems()
-    local items = {}
+    local items, seen = {}, {}
     for _, e in ipairs(blacklist.entries) do
+        if seen[e.key] then goto continue end  -- a key listed twice (a hand-edited file) is one entry: applyHidden
+        seen[e.key] = true                     -- works on keys
         local cell, id, x, y, z = tostring(e.key):match("^(.-)|(.-)|(-?%d+)|(-?%d+)|(-?%d+)$")
         local label = cell and string.format("%s - %s (%s, %s, %s)", id, cell, x, y, z) or tostring(e.key)
         -- two entries with the same label (a hand-edited file): number the later one so neither drops out
@@ -579,6 +581,7 @@ local function hiddenItems()
             label = string.format("%s #%d", label, n)
         end
         items[label] = e
+        ::continue::
     end
     return items
 end

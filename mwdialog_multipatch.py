@@ -620,8 +620,17 @@ def dangling_overrides(world, plugins, recs):
         if c["drop"] is None:                          # its object doesn't exist: delete it
             nb = [("FRMR", new_v), ("NAME", c["obj"].encode(_T.ENC, _T.MW_ERRORS) + b"\0"), ("DELE", b"\0\0\0\0")]
         else:
+            drop = set(c["drop"])
+            fi = next((i for i, (n, _d) in enumerate(block) if n == "FRMR"), 0)
+            own = [n for n, _d in block[fi + 1:]]
+            if "CNAM" in drop:
+                drop.add("INDX")                       # the faction rank goes with the owner faction
+            if "ANAM" in drop and ("CNAM" in drop or "CNAM" not in own):
+                drop.add("BNAM")                       # the global that gates ownership goes with the last owner
+            # only the reference's own fields (after its FRMR): a moved reference's MVRF part has a CNAM of its
+            # own (the cell it moved to)
             nb = [(n, new_v + d[4:] if n in ("FRMR", "MVRF") and len(d) >= 4 else d)
-                  for n, d in block if n not in c["drop"]]
+                  for i, (n, d) in enumerate(block) if i <= fi or n not in drop]
         ent = by_cell.setdefault(key, {"head": [(n, bytes(d)) for n, d in (heads.get(key) or head)],
                                        "pers": [], "temp": [], "deletes": True})
         ent["temp" if temporary else "pers"].append(nb)
@@ -629,15 +638,24 @@ def dangling_overrides(world, plugins, recs):
         notes += [f"{msg} (in {c['plugin']}, cell {c['label']}) -> {action}" for msg, action in c["msgs"]]
     for key, ent in by_cell.items():
         at = next((i for i, r in enumerate(recs) if r[:4] == b"CELL" and cell_key(r[16:])[0] == key), None)
-        if at is None and ent["deletes"] and not ent["temp"]:
+        data = next((d for n, d in ent["head"] if n == "DATA"), b"")
+        interior = len(data) >= 4 and struct.unpack_from("<I", data)[0] & 1
+        if at is None and ent["deletes"] and not ent["temp"] and not interior:
             out.append(deleted_refs_cell(ent["head"], [(struct.unpack_from("<I", b[0][1])[0], cstr(b[1][1]))
                                                        for b in ent["pers"]]))
             continue
-        # a cell this Multipatch already carries (a protected name, a fog fix) stays one record: its header
-        subs = list(iter_subs(recs[at][16:])) if at is not None else list(ent["head"])
+        # a cell this Multipatch already carries (a protected name, a fog fix) stays one record: its header and
+        # its own references, persistent ones before the one NAM0 and the temporary ones after it. An interior
+        # keeps the winning header (lighting, water, region), not only its NAME and DATA.
+        if at is not None:
+            head0, pers0, _n0, temp0 = split_cell(recs[at][16:])
+            subs = [tuple(x) for x in head0] + [tuple(x) for b in pers0 for x in b]
+            temps = [[tuple(x) for x in b] for b in temp0] + ent["temp"]
+        else:
+            subs, temps = list(ent["head"]), ent["temp"]
         subs += [s for b in ent["pers"] for s in b]
-        if ent["temp"]:
-            subs += [("NAM0", struct.pack("<I", len(ent["temp"])))] + [s for b in ent["temp"] for s in b]
+        if temps:
+            subs += [("NAM0", struct.pack("<I", len(temps)))] + [s for b in temps for s in b]
         body = b"".join(pack_sub(n, d) for n, d in subs)
         rec = b"CELL" + struct.pack("<III", len(body), 0, 0) + body
         if at is not None:

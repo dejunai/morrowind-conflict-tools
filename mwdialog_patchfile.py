@@ -177,12 +177,12 @@ def dangling_summary_line(world, pending=False):
     ("later": --full builds it in its last pass)."""
     n, m, k = dangling_summary(world)
     if pending == "later" and n:
-        return (f"{n} dangling reference(s) to remove in {m} record(s) (by the Multipatch, later in this run); "
+        return (f"{n} dangling reference(s) to fix (removed or redirected) in {m} record(s) (by the Multipatch, later in this run); "
                 f"{k} report-only")
     if pending and n:
-        return (f"{n} dangling reference(s) to remove in {m} record(s) (the Multipatch removes them: run "
+        return (f"{n} dangling reference(s) to fix (removed or redirected) in {m} record(s) (the Multipatch removes them: run "
                 f"--multipatch); {k} report-only")
-    return f"{n} dangling reference(s) removed in {m} record(s); {k} report-only"
+    return f"{n} dangling reference(s) fixed (removed or redirected) in {m} record(s); {k} report-only"
 
 
 def apply_item_fixes(path, plugin, fixes, log, backup=True, collect=None, seen=None, patch_name=PATCH_NAME):

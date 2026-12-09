@@ -19,17 +19,24 @@ local wrapped = false
 function this.innate(reference)
     local out = {}
     local obj = reference and reference.object
-    local list = obj and obj.spells
-    if not list then return out end
+    if not obj then return out end
     local kinds = { [tes3.spellType.ability] = "Ability", [tes3.spellType.power] = "Power" }
-    pcall(function()
-        for _, spell in pairs(list) do
-            local kind = spell and kinds[spell.castType]
-            if kind and not spell.id:lower():find("^kl_") then
-                out[#out + 1] = { name = spell.name or spell.id, kind = kind }
+    local seen = {}
+    local ok, err = pcall(function()
+        -- its own spells, then its race's abilities (an NPC's race gives them; they aren't in its spell list)
+        for _, list in ipairs({ obj.spells, obj.race and obj.race.abilities or false }) do
+            if list then
+                for _, spell in pairs(list) do
+                    local kind = spell and kinds[spell.castType]
+                    if kind and not seen[spell.id] and not spell.id:lower():find("^kl_") then
+                        seen[spell.id] = true
+                        out[#out + 1] = { name = spell.name or spell.id, kind = kind }
+                    end
+                end
             end
         end
     end)
+    if not ok then logInfo("[Companion Leveler innate] reading %s's spells failed: %s", tostring(obj.id), tostring(err)) end
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
 end
@@ -96,7 +103,8 @@ local function scrollContent(pane)
     local okHas, has = pcall(function() return type(pane.getContentElement) == "function" end)
     if not (okHas and has) then return nil end
     local ok, content = pcall(pane.getContentElement, pane)
-    return ok and content or nil
+    -- a plain element returns itself: only a real scroll pane has a separate content element
+    return ok and content and content ~= pane and content or nil
 end
 
 -- The scroll pane's content element, where Companion Leveler puts its ability list. Found by Companion Leveler's

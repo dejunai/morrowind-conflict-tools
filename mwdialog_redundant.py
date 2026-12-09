@@ -499,13 +499,15 @@ def find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_bo
     live = [x for x in low if x not in gone and x not in generated]
     protected = {}
 
-    def shape(l):
+    def shape(l, gone=gone):
         """(itm, [new keys]) when everything l has is ITM, an identical copy, or new (of a type followed here)."""
         own = recs[l]
         if not own or "uses" not in info[l] or l in generated:
             return None                                # ours: never a candidate, and not among the versions
-        if why_not(l, gone):
-            protected[l] = why_not(l, gone)
+        # every active dependent protects it: an exact or covered candidate in `gone` may still stay on (asked,
+        # skipped, kept both), and orphans are turned off without asking
+        if why_not(l, frozenset()):
+            protected[l] = why_not(l, frozenset())
         elif frozenset((l, ORPHAN_PARTNER)) in keep_both:
             protected[l] = "you chose to keep it (remembered in " + REDUNDANT_RECORD + ")"
         itm, new = 0, []
@@ -553,8 +555,14 @@ def find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_bo
     def speaker_elsewhere(l, who):
         return any(x != l and ((tag, who) in recs[x]) for x in live for tag in ("NPC_", "CREA"))
 
-    out = []
-    for l, (itm, new) in cand.items():
+    out, taken = [], set(gone)
+    for l in sorted(cand, key=lambda x: pos[x]):
+        if l not in protected:
+            r = shape(l, taken)                        # again, without the orphans already chosen: of two that
+            if not r:                                  # copy each other, one stays (P2)
+                continue
+            cand[l] = r
+        itm, new = cand[l]
         lonely = []
         for k in new:
             if k[1] in lua_ids:
@@ -577,6 +585,7 @@ def find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_bo
                     kept.append(dict(e, kept=protected[l]))
             else:
                 out.append(e)
+                taken.add(l)
     out.sort(key=lambda e: pos[e["plugin"]])
     if kept is not None:
         kept.sort(key=lambda e: pos[e["plugin"]])
@@ -609,14 +618,20 @@ def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), s
     names = [n for n, _p in plugins]
     low = [n.lower() for n in names]
     pos = {l: i for i, l in enumerate(low)}
-    recs, info = {}, {}
+    recs, info, unreadable = {}, {}, []
     for n, p in plugins:
         try:
             # masters load before every .esp, so they can't name an .esp's records: only plugins that can are read
             # for what they use (the big masters are most of the data and are skipped)
             recs[n.lower()], info[n.lower()] = plugin_summary(p, uses=not is_master_file(n))
         except (OSError, FormatError):
-            recs[n.lower()], info[n.lower()] = {}, {"author": "", "desc": "", "masters": [], "counts": Counter()}
+            try:
+                masters = read_checked_masters(p)      # its masters still need protecting
+            except (OSError, FormatError):
+                masters = None
+                unreadable.append(n)
+            recs[n.lower()], info[n.lower()] = {}, {"author": "", "desc": "", "masters": masters or [],
+                                                    "counts": Counter()}
     generated = _generated_plugins(no_candidates)      # ours: never a version, a kept partner or a dependent
     versions = defaultdict(list)                       # key -> [plugin] in load order
     for l in low:
@@ -640,6 +655,8 @@ def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), s
     def why_not(l, gone):
         if is_master_file(l):
             return "a master (.esm) is never turned off"
+        if unreadable:
+            return f"{names[pos[unreadable[0].lower()]]} can't be read, so what needs it as a master is unknown"
         if l in blocked:
             return "this tool's own plugin"
         if l in needed or [d for d in hard_dependents.get(l, []) if d not in gone]:
@@ -689,7 +706,8 @@ def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), s
         spread = len(cover) >= 2 and max(cover.values()) < len(recs[l])
         if copies:
             # the plugin holding most of them; of equals the bigger (the combined one), then the later-loading
-            keep, n = max(copies.items(), key=lambda kv: (kv[1], len(recs[kv[0]]), pos[kv[0]]))
+            keep, n = max(copies.items(), key=lambda kv: (kv[1], not is_master_file(kv[0]), len(recs[kv[0]]),
+                                                          pos[kv[0]]))
             phase = 1 if n == nonitm else 2
         else:                                          # all ITM: the plugin whose versions it repeats most
             prev = Counter()

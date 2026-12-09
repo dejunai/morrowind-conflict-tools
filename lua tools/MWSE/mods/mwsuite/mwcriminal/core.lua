@@ -675,6 +675,12 @@ function core.takeAsPaper(ref, book)
     end
     if added < count then                -- only part of the stack went in: the rest stays in the world
         ref.stackSize = count - added
+        if owner then                    -- and stays owned (its item data went with the books taken)
+            local req = itemData and itemData.requirement
+            pcall(tes3.setOwner, { reference = ref, owner = owner,
+                requiredRank = type(req) == "number" and req or nil,
+                requiredGlobal = type(req) == "userdata" and req or nil })
+        end
     else
         ref:delete()
     end
