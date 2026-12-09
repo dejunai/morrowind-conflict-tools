@@ -19,6 +19,11 @@ this rule were tested after release and are marked post-release.
 
 ---
 
+## [Unreleased] (after v0.99.1-beta)
+
+### Fixed
+- **Quest tidy: a quest whose people are gone stays off the journal's quest list.** The quest was found and logged as hidden ("NTH_Hrisskar is off the quest lists"), but the list was trimmed only when the journal opened or a quest bookmark was clicked. Smart Journal and Better Questlist redo the list after that, which brought the quest back. The list is now trimmed again after each journal update when it has changed, and the first trim writes one line to mwsuite.log.
+
 ## [0.99.1-beta] - 2026-12-08
 
 Tests: 3.15 3220 passed, 44 skipped; 3.9 3257 passed, 7 skipped (also in mwdialog_version.TESTED).
