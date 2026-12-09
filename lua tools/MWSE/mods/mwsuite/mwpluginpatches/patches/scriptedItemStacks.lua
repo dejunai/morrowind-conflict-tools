@@ -2,7 +2,7 @@ local logInfo = require("suitelog").info
 -- An item with a script gets its own item data in the world, and a carried item with item data never stacks.
 -- When the script has no variables (Bitter and Blighted's empty vials only disable themselves once the mine is
 -- fixed), that data holds nothing: here it is dropped from carried items so they stack. Data with anything in it
--- (a soul, wear, charge, a partly burned light, an owner, Lua or temporary Lua data) is kept. Checked on load, after a pickup and when a menu closes.
+-- (a soul, wear, charge, a partly burned light, an owner, Lua or temporary Lua data) is kept, and so is the data of an item worn. Checked on load, after a pickup and when a menu closes.
 -- No mod's files are edited. By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
@@ -33,12 +33,18 @@ end
 function this.scan()
     local player = tes3.player
     if not player then return 0 end
+    -- the item data of what is worn stays: the equipment slot keeps pointing at it, and removing it left a
+    -- dangling pointer that crashed the game when the item was later unequipped (taken from a companion)
+    local worn = {}
+    for _, eq in pairs(player.object.equipment or {}) do
+        if eq.itemData then worn[eq.itemData] = true end
+    end
     local drop = {}
     for _, stack in pairs(player.object.inventory) do
         local item = stack.object
         if stack.variables and noVariables(item.script) then
             for _, data in pairs(stack.variables) do
-                if holdsNothing(item, data) then drop[#drop + 1] = { item, data } end
+                if not worn[data] and holdsNothing(item, data) then drop[#drop + 1] = { item, data } end
             end
         end
     end

@@ -69,3 +69,13 @@ handlers.loaded()
 assert(#removed == 1 and removed[1] == fresh, "only the full torch's empty data")
 print("ok")
 """)
+
+
+def test_the_item_data_of_a_worn_item_is_kept():
+    # removing it left the equipment slot pointing at freed data: the game crashed when the item was unequipped
+    run(r"""
+tes3.player.object.equipment = { { object = vial, itemData = e1 } }
+handlers.loaded()
+assert(#removed == 1 and removed[1] == e2, "the worn vial keeps its data")
+print("ok")
+""")
