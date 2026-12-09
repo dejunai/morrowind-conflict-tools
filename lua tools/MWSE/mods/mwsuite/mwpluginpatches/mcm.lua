@@ -795,6 +795,15 @@ npcBirthsignsCategory:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "npcBirthsignsContextGuardEnabled", table = config }),
 })
 
+newPatches:createYesNoButton({
+    label = "Item transfers: no crash when taking an item an actor wears",
+    description = "Taking an item a companion or other actor is wearing (UI Expansion's take, More QuickLoot) "
+        .. "unequips it first, and the unequip event can carry item data that has already been moved. A mod that "
+        .. "reads it (Static Set Bonus) then crashes the game. With this on, unequip handlers see no item data "
+        .. "while an item is being moved; nothing else changes. No mod's files are edited. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "transferUnequipGuardEnabled", table = config }),
+})
+
 local hiddenRobeArmorCategory = subTab(behavior, "Hidden Robe Armor", "Hidden Robe Armor: All Pauldron Parts")
 hiddenRobeArmorCategory:createOnOffButton({
     label = "Hide every part of a pauldron or bracer under a robe",

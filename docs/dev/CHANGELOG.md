@@ -22,6 +22,7 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.99.1-beta)
 
 ### Fixed
+- **Crash taking an item a companion wears** (mwpluginpatches, New Patches). Taking a stack from Jiub that held his worn helm (UI Expansion's take, `tes3.transferItem`) unequipped it mid-transfer, and the unequipped event carried item data that had already moved. Static Set Bonus read it and the game crashed (an access violation, which `pcall` can't catch). While `tes3.transferItem` runs, the first unequipped handler now takes the item data out of the event, so no handler can read it; outside a transfer nothing changes. No mod's files are edited.
 - **Quest tidy: a quest whose people are gone stays off the journal's quest list.** The quest was found and logged as hidden ("NTH_Hrisskar is off the quest lists"), but the list was trimmed only when the journal opened or a quest bookmark was clicked. Smart Journal and Better Questlist redo the list after that, which brought the quest back. The list is now trimmed again after each journal update when it has changed, and the first trim writes one line to mwsuite.log.
 
 ## [0.99.1-beta] - 2026-12-08

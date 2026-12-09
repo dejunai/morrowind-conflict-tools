@@ -26,6 +26,7 @@ local kegDripCadence = require("mwpluginpatches.patches.kegDripCadence")
 local essentialAttackerFilter = require("mwpluginpatches.patches.essentialAttackerFilter")
 local magicantMenuGuard = require("mwpluginpatches.patches.magicantMenuGuard")
 local npcBirthsignsContextGuard = require("mwpluginpatches.patches.npcBirthsignsContextGuard")
+local transferUnequipGuard = require("mwpluginpatches.patches.transferUnequipGuard")
 local robenHoodCompanions = require("mwpluginpatches.patches.robenHoodCompanions")
 local aheadOfTheClassesEquip = require("mwpluginpatches.patches.aheadOfTheClassesEquip")
 local attendMeRays = require("mwpluginpatches.patches.attendMeRays")
@@ -313,6 +314,7 @@ local function onInitialized()
     end
     safeInit("fakeGoldCoin", function() return fakeGoldCoin.init() end)
     safeInit("readBooksTake", function() return readBooksTake.init() end)
+    safeInit("transferUnequipGuard", function() return transferUnequipGuard.init() end)
     logInfo("[mwpluginpatches] Unified plugin compatibility patches initialized.")
 end
 
