@@ -19,7 +19,9 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.99-beta)
+## [0.99.1-beta] - 2026-12-08
+
+Tests: 3.15 3220 passed, 44 skipped; 3.9 3257 passed, 7 skipped (also in mwdialog_version.TESTED).
 
 ### Fixed
 - **The log shim's start-up line cap now starts again on each loaded save** (shim v8). It counted lifecycle lines ("loaded", "initialized", ...) for the whole game session, so after the first load every mod's start-up lines on a later load went only to its own log under `MWSE\logs\`. The count is reset when a save loads, before other mods' `loaded` handlers run. `--play` upgrades shimmed mods to v8.
