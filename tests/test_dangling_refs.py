@@ -245,3 +245,34 @@ def test_placed_references_get_a_cell_override_in_the_multipatch(tmp_path):
     assert "ANAM" not in first and "KNAM" not in first and m.cstr(first["NAME"]) == "a_thing"
     assert "DELE" in second and m.cstr(second["NAME"]) == "gone_object"
     assert (df / "Base.esm").read_bytes() == before
+
+
+def test_one_placed_reference_with_two_problems_gets_one_override_that_deletes_it(tmp_path):
+    """Its object and its owner are both missing: one FRMR with DELE (not a live override and a delete for the
+    same reference), both reasons kept, counted as one record."""
+    g, df = game(tmp_path)
+    base = [rec("MISC", sub("NAME", z("a_thing"))),
+            cellrec("Vault", ref(1, "gone_object", sub("ANAM", z("gone_owner"))))]
+    plugins = write(df, [("Base.esm", base), ("Mod.esp", [rec("MISC", sub("NAME", z("other")))])])
+    w = load(plugins)
+    assert m.dangling_summary(w)[1] == 1
+    recs, _data = multipatch(g, df, plugins, w)
+    subs = [list(m.iter_subs(b)) for t, b in recs if t == "CELL"][0]
+    assert [struct.unpack("<I", d)[0] for n, d in subs if n == "FRMR"] == [(1 << 24) | 1]
+    assert any(n == "DELE" for n, _d in subs)
+
+
+def test_many_dangling_references_in_one_cell_split_it_once(tmp_path, monkeypatch):
+    g, df = game(tmp_path)
+    base = [rec("MISC", sub("NAME", z("a_thing"))),
+            cellrec("Vault", *[ref(i, "a_thing", sub("ANAM", z("gone_owner"))) for i in range(1, 101)])]
+    plugins = write(df, [("Base.esm", base), ("Mod.esp", [rec("MISC", sub("NAME", z("other")))])])
+    w = load(plugins)
+    import mwdialog_multipatch as MPT
+    calls = []
+    real = MPT.split_cell
+    monkeypatch.setattr(MPT, "split_cell", lambda *a, **k: calls.append(1) or real(*a, **k))
+    recs, _data = multipatch(g, df, plugins, w)
+    subs = [list(m.iter_subs(b)) for t, b in recs if t == "CELL"][0]
+    assert len([1 for n, _d in subs if n == "FRMR"]) == 100
+    assert len(calls) == 1

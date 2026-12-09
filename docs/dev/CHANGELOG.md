@@ -21,6 +21,17 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.99-beta)
 
+### Fixed (from the external v0.99-beta zip review)
+- **`--redundant` turned off plugins that were in use.**
+  - It read a dialogue line's cell filter (ANAM) as its speaker (ONAM). A greeting for an existing NPC got turned off as soon as it also named a cell. The test fixture had made the same mistake, which is why the tests passed.
+  - It also missed uses in three places: a region's sleep-creature list, an NPC's AI activate target, and a placed object's owner, owner faction, soul or global. The orphan check now follows the same fields `--fix` checks for references to records that don't exist (DANGLING_FIELDS, CELL_REF_FIELDS).
+  - A record whose ID appears as a string in an MWSE Lua mod now counts as used (`tes3.addItem{item = "quest_token"}`). An ID that Lua builds at run time still can't be seen.
+  - The tests run the real `--redundant` and check the saved load order.
+- **The Multipatch wrote two overrides for one placed reference** when the reference had two problems (its object was missing and its owner was missing). The output held a live copy and a deleted copy with the same FRMR. Fixes are now merged per reference, and a delete wins over removing fields. The summary counts that as one record. Each source cell is also split and indexed once, not once for every broken reference in it (100 broken references meant 100 splits).
+- **Tidy no longer rewrites RLE splash screens without RLE.** A 24-bit RLE splash whose RLE saved under 10% was flagged ("saves only 1%") and rewritten uncompressed: the files got bigger and nothing on screen changed (293 files on the test install). An RLE splash that is otherwise fine is now left as it is. An uncompressed splash still gets RLE when that saves over 10%.
+- **`vortex_tidy --undo` counted repair records as originals.** It also puts back the `Off\...\*.repaired.sha256` records the run rewrote, and counted those as originals. A 293-repair run reported "495 original(s) put back". Those records are now counted on their own line. The files the undo puts back are unchanged.
+- **Tidy moved FOMOD installer art with an XML entity in its name.** It treated `splash/A &amp; B.png` as a loading screen, because the path was read without decoding the `&amp;`. Declared paths are now decoded first.
+
 ### Changed
 - **The asset check says what answered each sound.** After the sound pass, one line counts the sounds taken from Tidy's record of the same staged file, from the asset cache, and read from disk, so a cache that should have been used and wasn't shows up as reads (MWManager PROPOSAL, section 1).
 - **Pathgrid repair works out each placed model's triangle heights and wall test once**, not again for every path edge checked against it; same answers (a test compares 3,000 random cases with the old code), less work in dense cells (MWManager PROPOSAL, section 5).

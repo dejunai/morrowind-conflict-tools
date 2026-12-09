@@ -145,8 +145,31 @@ def dangling_summary(world):
              and not OUR.is_patch_name(fx["plugin"])]
     cells = [c for c in getattr(world, "dangling_cells", []) or [] if not OUR.is_patch_name(c["plugin"])]
     refs = sum(dangling_ref_count(fx) for fx in fixes) + sum(len(c["drop"]) if c["drop"] else 1 for c in cells)
-    records = len({fix_key(fx) for fx in fixes}) + len(cells)
+    records = len({fix_key(fx) for fx in fixes}) + len({(c["owner"], c["num"]) for c in cells})
     return refs, records, getattr(world, "dangling_report", 0)
+
+
+def group_dangling_cells(cells, order=None):
+    """World.dangling_cells merged per placed reference (its owner and number), so the Multipatch writes one
+    override per reference: deleting it (its object doesn't exist) wins over removing fields; otherwise the fields
+    are removed together, from the version of the plugin that loads last (`order`: {plugin lower: position}).
+    Every message is kept."""
+    order = order or {}
+    out = {}
+    for c in cells:
+        k = (c["owner"], c["num"])
+        e = out.get(k)
+        if e is None:
+            out[k] = dict(c, msgs=list(c["msgs"]), drop=None if c["drop"] is None else set(c["drop"]))
+            continue
+        msgs = e["msgs"] + list(c["msgs"])
+        if e["drop"] is None or c["drop"] is None:
+            base = e if e["drop"] is None else c
+            out[k] = dict(base, msgs=msgs, drop=None)
+        else:
+            later = c if order.get(c["plugin"].lower(), -1) > order.get(e["plugin"].lower(), -1) else e
+            out[k] = dict(later, msgs=msgs, drop=e["drop"] | set(c["drop"]))
+    return list(out.values())
 
 
 def dangling_summary_line(world, pending=False):

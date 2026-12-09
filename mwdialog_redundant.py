@@ -19,6 +19,8 @@ from mwdialog_mastercheck import (  # noqa: E402
     REF_SUBS, script_ids)
 from mwdialog_patchfile import (  # noqa: E402
     PATCH_NAME)
+from mwdialog_records import (  # noqa: E402
+    DANGLING_TAGS, dangling_values)
 from mwdialog_state import (  # noqa: E402
     CELL_WINNER_PATCH, REDUNDANT_RECORD)
 from mwdialog_tes3 import (  # noqa: E402
@@ -323,10 +325,12 @@ ORPHAN_TAGS = frozenset(("ACTI", "ALCH", "APPA", "ARMO", "BOOK", "CLOT", "CONT",
                          "GLOB", "INFO", "INGR", "LEVC", "LEVI", "LIGH", "LOCK", "MISC", "NPC_", "PROB", "REPA",
                          "SCPT", "STAT", "WEAP"))
 ORPHAN_PARTNER = "(its records are unused)"     # stands in for the second plugin of a "keep both" answer
-_USE_TAGS = frozenset(REF_SUBS) | {"SCPT", "SSCR", "INFO"}
+_USE_TAGS = frozenset(REF_SUBS) | DANGLING_TAGS | {"SCPT", "SSCR", "INFO"}
 _NOT_USED = {"", "player", "self"}
 _CELL_REF_RE = re.compile(rb"FRMR\x04\x00\x00\x00....NAME", re.S)
-_CELL_KEY_RE = re.compile(rb"(?:KNAM|TNAM)")
+# a placed object's key, trap, owner, owner faction, soul and global (the same fields --fix checks for records
+# that don't exist); a stray match in other data only names an id that keeps a plugin on
+_CELL_KEY_RE = re.compile(rb"(?:KNAM|TNAM|ANAM|CNAM|XSOL|BNAM)")
 
 
 def _text_words(text):
@@ -334,7 +338,7 @@ def _text_words(text):
 
 
 def _cell_uses(body, out):
-    """Objects a cell places (every FRMR's NAME), and the keys and traps they carry: raw names added to `out`
+    """Objects a cell places (every FRMR's NAME), and the records they name (key, trap, owner, soul...): raw names added to `out`
     (a set of bytes; decoded once per plugin, since a cell repeats the same few ids over and over)."""
     n = len(body)
     for mo in _CELL_REF_RE.finditer(body):
@@ -362,10 +366,10 @@ def _record_uses(tag, body, own):
             out |= _text_words(d.decode(_T.ENC, MW_ERRORS))
         elif tag == "INFO" and n == "SCVR" and len(d) > 5:
             out.add(d[5:].decode(_T.ENC, MW_ERRORS).split("\0")[0].lower())
-        elif tag == "INFO" and n == "ANAM":
-            out.add(cstr(d).lower())                   # the speaker
         elif tag == "SSCR" and n == "NAME":
             out.add(cstr(d).lower())                   # the script it starts
+    if tag in DANGLING_TAGS:                           # sleep lists, AI targets, sounds...: what --fix checks
+        out.update(x.lower() for _n, x in dangling_values(tag, body))
     out.discard(own)
     out -= _NOT_USED
     return frozenset(sys.intern(x) for x in out)
@@ -402,7 +406,7 @@ def plugin_summary(path, uses=False):
             elif tag == "INFO":
                 if topic:
                     topics.add(topic)
-                infos[rid] = (topic or "", cstr(first_sub(body, b"ANAM") or b"").strip().lower())
+                infos[rid] = (topic or "", cstr(first_sub(body, b"ONAM") or b"").strip().lower())   # ONAM: the actor (ANAM is the cell)
             else:
                 topic = None
             if tag == "CELL":
@@ -418,11 +422,15 @@ def plugin_summary(path, uses=False):
     return recs, info
 
 
-def lua_required_plugins(data_dir):
-    """Plugin names MWSE Lua code or mod metadata asks for (tes3.isModActive, *-metadata.toml), lowercase.
-    Unlike lua_named_plugins, settings and caches (MWSE\\config, listing every plugin) and mods set aside in
-    an 'off' folder don't count."""
-    names = set()
+_LUA_STRING_RE = re.compile(r'"((?:[^"\\\n]|\\.){1,64})"|\'((?:[^\'\\\n]|\\.){1,64})\'')
+
+
+def lua_mentions(data_dir):
+    """(plugin names, string literals) that MWSE Lua code mentions, lowercase. The plugins come from Lua code and
+    mod metadata (tes3.isModActive, *-metadata.toml); the literals from Lua code only: a record id a mod uses
+    (tes3.addItem{item = "quest_token"}) without naming its plugin. Settings and caches (MWSE\\config, listing
+    every plugin) and mods set aside in an 'off' folder don't count. An id Lua builds at run time is not seen."""
+    names, ids = set(), set()
     pat = re.compile(r'"([^"\n]{1,120}\.(?:esp|esm))"|\'([^\'\n]{1,120}\.(?:esp|esm))\'|\[\[([^\]\n]{1,120}\.(?:esp|esm))\]\]',
                      re.I)
     files = []
@@ -441,7 +449,14 @@ def lua_required_plugins(data_dir):
             continue
         for mt in pat.finditer(text):
             names.add((mt.group(1) or mt.group(2) or mt.group(3)).lower())
-    return names
+        if path.lower().endswith(".lua"):
+            ids.update((a or b).lower() for a, b in _LUA_STRING_RE.findall(text))
+    return names, ids
+
+
+def lua_required_plugins(data_dir):
+    """Plugin names MWSE Lua code or mod metadata asks for (tes3.isModActive, *-metadata.toml), lowercase."""
+    return lua_mentions(data_dir)[0]
 
 
 def vortex_mod_name(path, root):
@@ -472,13 +487,14 @@ def _generated_plugins(no_candidates):
     return OUR.generated_lower(extra=no_candidates)
 
 
-def find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_both=(), kept=None):
+def find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_both=(), kept=None, lua_ids=()):
     """Plugins that add only records nothing else uses. [{"plugin", "keep": "", "records", "itm", "copies": {},
     "confidence": "high", "kind": "orphan", "orphans": [record keys]}], in load order. Reads what plugin_summary
     already collected (info["uses"] ...): no plugin is read again.
     `kept`: a list, when given, that gets the orphans that are not offered because something protects them
     ({"plugin", ..., "kept": why}): one another plugin needs as a master, one an MWSE Lua mod names, or one you
-    chose to keep. A master and this tool's own plugins are never orphans at all, so they are not listed. They stay on."""
+    chose to keep. A master and this tool's own plugins are never orphans at all, so they are not listed. They stay on.
+    `lua_ids`: string literals in MWSE Lua code (lua_mentions): a record whose id Lua names is used."""
     generated = _generated_plugins(blocked)
     live = [x for x in low if x not in gone and x not in generated]
     protected = {}
@@ -541,6 +557,8 @@ def find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_bo
     for l, (itm, new) in cand.items():
         lonely = []
         for k in new:
+            if k[1] in lua_ids:
+                break                                      # an MWSE Lua mod names it
             if k[0] == "DIAL":
                 if topics.get(k[1], set()) - {l}:
                     break                                  # someone else has dialogue under this topic
@@ -565,7 +583,7 @@ def find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_bo
     return out
 
 
-def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), soft_masters=()):
+def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), soft_masters=(), lua_ids=()):
     """Plugins in `plugins` ([(name, path)], load order) that do the same job as another one:
       exact - every record it has is either identical to the version before it (ITM) or identical to
               another active plugin's copy, and taking it out changes no record's winner: nothing of it is
@@ -732,7 +750,8 @@ def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), s
             (covered if e["kind"] == "covered" else exact).append(e)
 
     orphan_kept = []
-    orphan = find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_both, orphan_kept)
+    orphan = find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_both, orphan_kept,
+                          lua_ids={x.lower() for x in lua_ids})
 
     # alternative versions of one mod
     co = Counter()

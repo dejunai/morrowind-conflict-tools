@@ -116,16 +116,14 @@ def test_rle_is_used_only_when_it_saves_more_than_ten_percent(game):
     assert splash_fixes(again) == []                         # what the step wrote needs nothing more
 
 
-def test_a_weak_rle_file_is_stored_without_rle_and_a_good_one_is_kept(game):
+def test_a_24_bit_rle_file_is_left_alone_whatever_rle_saves(game):
+    """Undoing RLE that saves under 10% only makes the file bigger: an RLE splash that is otherwise fine stays."""
     mod = game / "staging" / "Pack"
     for flat in (6, 7, 8):
         tga(mod / "Splash" / f"rle{flat}.tga", 16, 54, rows=boundary_rows(flat), rle=True)
     _issues, fixes = check(game, mod)
-    assert splash_fixes(fixes) == ["Splash/rle6.tga", "Splash/rle7.tga"]       # 8.28% and exactly 10%: not enough
-    repair(game, mod)
-    assert [head(mod / "Splash" / f"rle{f}.tga")[3] for f in (6, 7, 8)] == [2, 2, 10]
-    before = ah._tga_read((mod / "Splash" / "rle6.tga").read_bytes())[3]
-    assert before == boundary_rows(6)                         # same pixels
+    assert splash_fixes(fixes) == []
+    assert [head(mod / "Splash" / f"rle{f}.tga")[3] for f in (6, 7, 8)] == [10, 10, 10]
 
 
 def test_a_32_bit_splash_loses_its_alpha_and_keeps_its_colours(game):
@@ -350,6 +348,18 @@ def test_images_a_fomod_declares_stay_where_they_are(tmp_path, monkeypatch):
     moves = {s: d for s, d, _w in plan(mod, monkeypatch, tmp_path)}
     assert moves[str(real)] == str(mod / "Splash" / "real.jpg")
     assert str(prev) not in moves and str(banner) not in moves
+
+
+def test_a_declared_image_with_an_xml_entity_in_its_name_stays(tmp_path, monkeypatch):
+    mod = tmp_path / "staging" / "Amp"
+    (mod / "W" / "fomod").mkdir(parents=True)
+    (mod / "W" / "fomod" / "ModuleConfig.xml").write_text('<config><moduleImage path="splash/A &amp; B.png"/></config>',
+                                                          encoding="utf-8")
+    art = put(mod / "W" / "splash" / "A & B.png")
+    real = put(mod / "W" / "splash" / "real.jpg")
+    moves = {s: d for s, d, _w in plan(mod, monkeypatch, tmp_path)}
+    assert str(art) not in moves
+    assert moves[str(real)] == str(mod / "Splash" / "real.jpg")
 
 
 def test_a_taken_name_keeps_the_custom_screen_and_an_identical_one_goes_to_off(tmp_path, monkeypatch):

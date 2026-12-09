@@ -2366,7 +2366,8 @@ def _dds_exists(full, rel, data_dir, bsa_names):
 
 def splash_tga_finding(full):
     """The plan line for a splash TGA that splash_tga would change, or "" when it is already what that step
-    writes: 24-bit, longer edge within the cap, and stored RLE exactly when RLE saves over 10%."""
+    writes: 24-bit, longer edge within the cap. An uncompressed one is rewritten with RLE when RLE saves over 10%;
+    one already stored with RLE is left as it is, whatever RLE saves (undoing it only makes the file bigger)."""
     info = _tga_info(full)
     if info is None:
         return ""
@@ -2385,20 +2386,17 @@ def splash_tga_finding(full):
         if big:
             head += ("; " if notes else " ") + f"larger than {SPLASH_MAX_WIDTH} pixels on its longer edge"
         return head + tail
+    if info[3] in (9, 10):
+        return ""                                  # already RLE: fine as it is
     native = _splash_native(full)
     if native is None:
         return ""                                  # not one we can read: left as it is
     w, h, bpp, rows = native
     raw_size, rle_size = _splash_sizes(_rows_24(rows, bpp))
-    wins, stored_rle = _splash_rle_wins(raw_size, rle_size), info[3] in (9, 10)
-    if wins == stored_rle:
+    if not _splash_rle_wins(raw_size, rle_size):
         return ""
-    if wins:
-        return (f"splash screen stored {round((1 - rle_size / raw_size) * 100)}% larger than it needs (no RLE)"
-                " -> 24-bit RLE TGA, same pixels (the original kept in Off)")
-    return ("splash screen stored with RLE that saves only "
-            f"{max(0, round((1 - rle_size / raw_size) * 100))}% (RLE is kept for more than 10%)"
-            " -> 24-bit TGA without RLE, same pixels (the original kept in Off)")
+    return (f"splash screen stored {round((1 - rle_size / raw_size) * 100)}% larger than it needs (no RLE)"
+            " -> 24-bit RLE TGA, same pixels (the original kept in Off)")
 
 
 def check_folder(root, m, data_dir=None, bsa_meshes=None, stats=None):

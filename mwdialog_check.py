@@ -150,7 +150,7 @@ from mwdialog_patchfile import (  # noqa: E402,F401
     placeholder_record, write_patch)
 from mwdialog_redundant import (  # noqa: E402,F401
     _id_text, _type_text, describe_overlap, describe_plugin, disable_dependents, find_redundant, is_master_file,
-    lua_named_plugins, lua_required_plugins, orphan_hint, ORPHAN_PARTNER,
+    lua_mentions, lua_named_plugins, lua_required_plugins, orphan_hint, ORPHAN_PARTNER,
     object_use, OUR_PATCHES, PERFORMER_PATCH, PLACE_PATCH_NAME, plugin_profile, plugin_summary, read_checked_masters,
     relied_on, relied_on_text
 )
@@ -9985,8 +9985,9 @@ def _run_redundant_steps(args):
                     soft.add((dep.lower(), mod.lower()))
             except (OSError, FormatError, IndexError):
                 pass
-    res = find_redundant(plugins, lua=lua_required_plugins(data_dir), keep_both=both, no_candidates=ours,
-                         soft_masters=soft)
+    lua_plugins, lua_ids = lua_mentions(data_dir)
+    res = find_redundant(plugins, lua=lua_plugins, keep_both=both, no_candidates=ours,
+                         soft_masters=soft, lua_ids=lua_ids)
     vroot = None
     if not getattr(args, "no_vortex", False):
         try:

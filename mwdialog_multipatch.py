@@ -18,8 +18,8 @@ from mwdialog_footing import model_reader  # noqa: E402
 from mwdialog_loadorder import default_ini, read_ini_sections, read_load_order, set_game_files  # noqa: E402
 from mwdialog_media import nif_is_empty  # noqa: E402
 from mwdialog_patchfile import (  # noqa: E402
-    apply_item_fixes, combine_item_fixes, dangling_summary_line, fix_item_body, fix_key, next_free_date,
-    PLACE_PATCH_DESCRIPTION, write_patch)
+    apply_item_fixes, combine_item_fixes, dangling_summary_line, fix_item_body, fix_key, group_dangling_cells,
+    next_free_date, PLACE_PATCH_DESCRIPTION, write_patch)
 from mwdialog_records import deleted_refs_cell, equip_slot, merge_levlist, merge_object, split_cell  # noqa: E402
 from mwdialog_state import read_generated_record, read_merge_record, write_generated_record  # noqa: E402
 from mwdialog_tes3 import (  # noqa: E402
@@ -582,28 +582,36 @@ def dangling_overrides(world, plugins, recs):
             notes.append(f"{plugin}: {len(fxs)} record(s) with references to missing records left as they are ({e})")
             continue
         notes += [f"{msg} -> {action}" for _p, msg, action in log]
-    cells = [c for c in getattr(world, "dangling_cells", []) or [] if wanted(c["plugin"]) and c["owner"] in path_of]
+    cells = group_dangling_cells([c for c in getattr(world, "dangling_cells", []) or []
+                                  if wanted(c["plugin"]) and c["owner"] in path_of],
+                                 {n.lower(): i for i, (n, _p) in enumerate(plugins)})
     owners = {c["owner"] for c in cells}
     masters = [(n, p) for n, p in plugins if n.lower() in owners]
     index = {n.lower(): i + 1 for i, (n, _p) in enumerate(masters)}
     heads = getattr(world, "cell_heads", {}) or {}
-    data_of, by_cell = {}, {}
+    data_of, split_of, by_cell = {}, {}, {}
     for c in cells:
         pl = c["plugin"].lower()
         try:
-            if pl not in data_of:
-                data_of[pl] = read_plugin_bytes(path_of[pl])
-            data = data_of[pl]
-            size = struct.unpack_from("<I", data, c["off"] + 4)[0]
-            body = data[c["off"] + 16:c["off"] + 16 + size]
-            key = cell_key(body)[0]
-            head, pers, _n0, temp = split_cell(body)
+            if (pl, c["off"]) not in split_of:         # one split and FRMR index per source cell record
+                if pl not in data_of:
+                    data_of[pl] = read_plugin_bytes(path_of[pl])
+                data = data_of[pl]
+                size = struct.unpack_from("<I", data, c["off"] + 4)[0]
+                body = data[c["off"] + 16:c["off"] + 16 + size]
+                head, pers, _n0, temp = split_cell(body)
+                refs = {}
+                for t, blocks in ((False, pers), (True, temp)):
+                    for b in blocks:
+                        for n, d in b:
+                            if n == "FRMR" and len(d) >= 4:
+                                refs.setdefault(struct.unpack_from("<I", d)[0], (t, b))
+                split_of[(pl, c["off"])] = (cell_key(body)[0], head, refs)
+            key, head, refs = split_of[(pl, c["off"])]
         except (OSError, KeyError, FormatError, struct.error) as e:
             notes.append(f"{c['plugin']}: cell {c['label']}: reference #{c['frmr']:#x} left as it is ({e})")
             continue
-        found = next(((t, b) for t, blocks in ((False, pers), (True, temp)) for b in blocks
-                      if any(n == "FRMR" and len(d) >= 4 and struct.unpack_from("<I", d)[0] == c["frmr"]
-                             for n, d in b)), None)
+        found = refs.get(c["frmr"])
         if found is None or key is None:
             notes.append(f"{c['plugin']}: cell {c['label']}: reference #{c['frmr']:#x} not found, left as it is")
             continue

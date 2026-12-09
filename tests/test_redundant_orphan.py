@@ -44,9 +44,11 @@ def dial(name):
     return rec("DIAL", sub("NAME", z(name)) + sub("DATA", b"\0"))
 
 
-def info(inam, who=None):
+def info(inam, who=None, where=None):
+    """An INFO: ONAM is the actor who says it, ANAM the cell it is said in."""
     return rec("INFO", sub("INAM", z(inam)) + sub("PNAM", z("")) + sub("NNAM", z("")) + sub("DATA", b"\0" * 12)
-               + sub("NAME", z("hello")) + (sub("ANAM", z(who)) if who else b""))
+               + (sub("ONAM", z(who)) if who else b"") + (sub("ANAM", z(where)) if where else b"")
+               + sub("NAME", z("hello")))
 
 
 def body_part(name):
@@ -320,3 +322,58 @@ def test_a_dry_run_disables_nothing_and_says_zero(tmp_path, monkeypatch, capsys)
     assert summary_lines(out) == ["0 mods disabled as unneeded"]
     assert not os.path.exists(m.MP.state_path(str(tmp_path), m.UNNEEDED_REPORT))     # a dry run writes nothing
     assert "was not written" in out
+
+
+def _cli_keeps(tmp_path, monkeypatch, spec, keep, lua=None):
+    """Run the real --redundant and return whether `keep` is still in the saved load order."""
+    df, _p = game(tmp_path, spec)
+    if lua:
+        mod = os.path.join(df, "MWSE", "mods", "questmod")
+        os.makedirs(mod)
+        with open(os.path.join(mod, "main.lua"), "w", encoding="utf-8") as f:
+            f.write(lua)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False, raising=False)
+    run(tmp_path, "--redundant", "--no-interactive")
+    return keep in order(tmp_path)
+
+
+def test_a_greeting_with_a_valid_actor_and_or_cell_filter_stays_on(tmp_path, monkeypatch):
+    """ONAM is the actor, ANAM the cell: a greeting for an existing actor, the same one limited to a cell, and a
+    cell-only greeting are all live (a cell filter was read as the speaker, and the plugin was turned off)."""
+    master = ("Morrowind.esm", [misc("a", 1), dial("greeting 0"), npc("guide"), cell("Balmora")], [], "")
+    for what, line in (("actor", info("9", "guide")), ("actor_cell", info("9", "guide", "Balmora")),
+                       ("cell", info("9", None, "Balmora"))):
+        d = tmp_path / what
+        d.mkdir()
+        spec = [master, ANCHOR, ("Greet.esp", [dial("greeting 0"), line], MW, "")]
+        assert _cli_keeps(d, monkeypatch, spec, "Greet.esp"), what
+
+
+def test_a_provider_used_by_a_later_plugin_stays_on(tmp_path, monkeypatch):
+    """A region's sleep list, an AI activate target and a placed object's owner name records of an earlier plugin
+    the consumer doesn't list as a master: the provider is used."""
+    regn = rec("REGN", sub("NAME", z("myregion")) + sub("FNAM", z("R")) + sub("WEAT", b"\0" * 8)
+               + sub("BNAM", z("sleepers")) + sub("CNAM", b"\0" * 4))
+    lvc = rec("LEVC", sub("NAME", z("sleepers")) + sub("DATA", struct.pack("<I", 0)) + sub("NNAM", b"\0")
+              + sub("INDX", struct.pack("<I", 0)))
+    actor = rec("NPC_", sub("NAME", z("worker")) + sub("FNAM", z("W")) + sub("AI_A", b"lever".ljust(32, b"\0") + b"\1"))
+    acti = rec("ACTI", sub("NAME", z("lever")) + sub("MODL", z("l.nif")))
+    owned = rec("CELL", sub("NAME", z("Shop")) + sub("DATA", struct.pack("<Iii", 1, 0, 0))
+                + sub("FRMR", struct.pack("<I", 1)) + sub("NAME", z("x")) + sub("ANAM", z("shopkeep"))
+                + sub("DATA", b"\0" * 24) + sub("FRMR", struct.pack("<I", 2)) + sub("NAME", z("worker"))
+                + sub("DATA", b"\0" * 24))
+    for what, provided, used in (("sleep_list", lvc, regn), ("activate_target", acti, actor),
+                                 ("owner", npc("shopkeep"), misc("x", 5))):
+        d = tmp_path / what
+        d.mkdir()
+        spec = [BASE, ("Provider.esp", [provided], MW, ""), ("Consumer.esp", [used, owned], MW, "")]
+        assert _cli_keeps(d, monkeypatch, spec, "Provider.esp"), what
+
+
+def test_a_record_an_mwse_lua_mod_names_stays_on(tmp_path, monkeypatch):
+    spec = [BASE, ANCHOR, ("Token.esp", [misc("quest_token", 1)], MW, "")]
+    lua = 'tes3.addItem({ reference = tes3.player, item = "Quest_Token" })\n'
+    assert _cli_keeps(tmp_path, monkeypatch, spec, "Token.esp", lua=lua)
+    other = tmp_path / "other"
+    other.mkdir()
+    assert not _cli_keeps(other, monkeypatch, spec, "Token.esp", lua='tes3.messageBox("hi")\n')

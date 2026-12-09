@@ -157,6 +157,7 @@ Copies of the plan as reviewed and as enacted go to <backups folder>\\tidy\\<run
 import filecmp
 import fnmatch
 import hashlib
+import html
 import json
 import os
 import posixpath
@@ -342,6 +343,7 @@ def fomod_declared_images(mod_dir):
                 text = data.decode("utf-16", "replace") if data[:2] in (b"\xff\xfe", b"\xfe\xff") \
                     else data.decode("utf-8-sig", "replace")
                 for declared in FOMOD_IMAGE.findall(text):
+                    declared = html.unescape(declared)          # an XML attribute: "A &amp; B.png" is "A & B.png"
                     out.add(os.path.normcase(os.path.normpath(
                         os.path.join(base, declared.replace("\\", os.sep).replace("/", os.sep)))))
     return out
@@ -2422,7 +2424,7 @@ def undo(force=False):
         for op in reversed(r["ops"]):
             if "omw_convert" in op and not undo_conversion(op, r["head"].get("staging"), cstate):
                 conv_failed.add(id(op))
-    restored, removed, afailed = _asset_undo(aplan, aops, force) if aops else (0, 0, [])
+    restored, removed, afailed, records = _asset_undo(aplan, aops, force) if aops else (0, 0, [], 0)
     keep_assets = bool(afailed)                       # every asset op stays for another try (putting back is idempotent)
     if not afailed:
         run_ids = []
@@ -2526,7 +2528,8 @@ def undo(force=False):
               f"{cstate['restored']} original(s) put back. Deploy in Vortex again.")
     if aops:
         print(f"Asset repairs: {restored} original(s) put back at their own path, {removed} file(s) the repairs made "
-              f"removed.")
+              f"removed" + (f", {records} repair record(s) in Off (.repaired.sha256) put back as they were."
+                            if records else "."))
     n_left = sum(len(r["ops"]) for r in out_runs)
     if n_left:
         print(f"{n_left} item(s) could not be put back (listed above); they stay in the journal "
@@ -3063,8 +3066,12 @@ def _put_back(path, bak, before, mtime_ns):
 def _asset_undo(plan, ops, force):
     """Put the asset originals back (after _asset_preflight): the files the run made go first, then each original
     goes back to its own path, then the folders the run made (if empty) and its short-path records. Returns
-    (originals put back, files removed, [paths that failed])."""
-    restored = removed = 0
+    (originals put back, files removed, [paths that failed], repair records): the repair records in Off
+    (.repaired.sha256, tidy dummies), which the run also changes, are counted on their own, not as originals."""
+    restored = removed = records = 0
+
+    def is_record(p):
+        return p.lower().endswith((".repaired.sha256", DUMMY_MARK))
     failed = []
     for e in plan.values():
         if not e["touched"] or e["orig"] is not None:
@@ -3077,7 +3084,10 @@ def _asset_undo(plan, ops, force):
             if e["state"] not in (cur, "?", None) and not force:
                 raise OSError("changed since the repairs made it")
             os.remove(_xp(p))
-            removed += 1
+            if is_record(p):
+                records += 1
+            else:
+                removed += 1
         except OSError as ex:
             print(f"  could not remove {p}: {ex}", file=sys.stderr)
             failed.append(p)
@@ -3090,7 +3100,10 @@ def _asset_undo(plan, ops, force):
             if _current(p) == before:
                 continue
             _put_back(p, bak, before, mt)
-            restored += 1
+            if is_record(p):
+                records += 1
+            else:
+                restored += 1
         except OSError as ex:
             print(f"  could not put back {p}: {ex}", file=sys.stderr)
             failed.append(p)
@@ -3117,7 +3130,7 @@ def _asset_undo(plan, ops, force):
         except Exception as ex:                       # the files are back; only the record is stale
             print(f"  (mwdialog_longpaths.json not updated: {ex}; mwdialog_check --longpaths-undo may list moves "
                   f"that are undone already)", file=sys.stderr)
-    return restored, removed, failed
+    return restored, removed, failed, records
 
 
 def _luafix():
