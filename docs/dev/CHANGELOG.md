@@ -21,6 +21,9 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.99-beta)
 
+### Fixed
+- **The log shim's start-up line cap now starts again on each loaded save** (shim v8). It counted lifecycle lines ("loaded", "initialized", ...) for the whole game session, so after the first load every mod's start-up lines on a later load went only to its own log under `MWSE\logs\`. The count is reset when a save loads, before other mods' `loaded` handlers run. `--play` upgrades shimmed mods to v8.
+
 ### Fixed (from the external v0.99-beta zip review)
 - **`--redundant` turned off plugins that were in use.**
   - It read a dialogue line's cell filter (ANAM) as its speaker (ONAM). A greeting for an existing NPC got turned off as soon as it also named a cell. The test fixture had made the same mistake, which is why the tests passed.
