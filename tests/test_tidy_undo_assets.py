@@ -309,6 +309,6 @@ def test_repair_records_in_off_are_put_back_but_not_counted_as_originals(env, ca
     assert vt.undo() == 0
     assert tree(env.root) == before
     out = " ".join(capsys.readouterr().out.split())            # the console wraps long lines
-    assert "1 repair record(s) in Off (.repaired.sha256) put back as they were." in out
+    assert "this run's repair hashes taken out of 1 record(s) in Off (.repaired.sha256)." in out
     restored = int(out.split("Asset repairs: ")[1].split(" original")[0])
     assert restored == 3                         # sign.dds, ding.wav and Signs.esp: not the record

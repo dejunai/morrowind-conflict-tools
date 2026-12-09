@@ -2528,7 +2528,7 @@ def undo(force=False):
               f"{cstate['restored']} original(s) put back. Deploy in Vortex again.")
     if aops:
         print(f"Asset repairs: {restored} original(s) put back at their own path, {removed} file(s) the repairs made "
-              f"removed" + (f", {records} repair record(s) in Off (.repaired.sha256) put back as they were."
+              f"removed" + (f"; this run's repair hashes taken out of {records} record(s) in Off (.repaired.sha256)."
                             if records else "."))
     n_left = sum(len(r["ops"]) for r in out_runs)
     if n_left:
