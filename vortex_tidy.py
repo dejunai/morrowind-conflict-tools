@@ -2312,9 +2312,11 @@ def _write_list(j, path, progress, i):
         progress.append(i)
 
 
-def apply(moves, staging, progress=None, head_extra=None):
+def apply(moves, staging, progress=None, head_extra=None, renamed=None):
     """Make the moves, journaling each. progress (a list) gets the index of every move done, as it is done,
-    so an interrupted run knows what is left. Returns the moves that failed."""
+    so an interrupted run knows what is left. renamed (a list) gets only the indexes of moves that renamed
+    a file or folder: empty-folder removals and max_path_too_long.txt lists change no asset, so they don't
+    make the asset check scan a mod again. Returns the moves that failed."""
     done, failed = 0, []
     head = {"run": time.strftime("%Y-%m-%d %H:%M:%S"), "staging": staging}
     head.update(head_extra or {})
@@ -2345,6 +2347,8 @@ def apply(moves, staging, progress=None, head_extra=None):
                 done += 1
                 if progress is not None:
                     progress.append(i)
+                if renamed is not None:
+                    renamed.append(i)
                 if NO_DIFFUSE_WARNING in why:
                     print(f"  WARNING: moved {src} -> {dst}: {NO_DIFFUSE_WARNING}")
             except OSError as e:
@@ -4544,7 +4548,7 @@ def apply_main(args):
     args._audit = audit                               # asset repairs keep their originals in <audit>\\assets
     sec = PF.sections(reviewed)
     keep = {k: v for k, v in sec.items() if k not in parts and PF.has_any_actions(v)}   # not enacted: stays
-    st = {"moves": [], "progress": [], "lua": lres, "assets": ares, "keep": keep, "started": False,
+    st = {"moves": [], "progress": [], "renamed": [], "lua": lres, "assets": ares, "keep": keep, "started": False,
           "finished": False, "text": text, "convert": [], "convert_left": []}
     if not args.lua_only:
         moves, gone = review(args.staging, moves, assume_keep=args.yes)
@@ -4564,9 +4568,10 @@ def apply_main(args):
     try:
         st["started"] = True
         if st["moves"]:
-            apply(st["moves"], args.staging, st["progress"], args._journal_extra)
+            apply(st["moves"], args.staging, st["progress"], args._journal_extra, st["renamed"])
         lua_apply(args, lres)
-        moved_mods = {os.path.relpath(st["moves"][i][0], args.staging).split(os.sep)[0] for i in st["progress"]}
+        # only mods whose files a move really renamed are scanned again (issue 7: a no-op rescanned all of TD)
+        moved_mods = {os.path.relpath(st["moves"][i][0], args.staging).split(os.sep)[0] for i in st["renamed"]}
         assets_apply(args, ares, moved_mods)
         if st["convert"]:                            # last: it lays those mods out itself
             st["convert_left"] = convert_apply(args.staging, st["convert"], CONVERTER["mode"],
