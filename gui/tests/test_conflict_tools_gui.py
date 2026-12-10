@@ -93,7 +93,8 @@ class ToolsGui(unittest.TestCase):
             self.assertLessEqual(set(kids), flags, parent)
 
     def test_full_includes_match_its_steps(self):
-        src = "".join(inspect.getsource(f) for f in (C.run_full, C.full_redundant_step, C.full_conflict_step))
+        # run_full runs exactly full_steps' lists; its own --play call (with --capture-logs) is not a step
+        src = "".join(inspect.getsource(f) for f in (C.full_steps, C.full_redundant_step, C.full_conflict_step))
         lists = re.findall(r'\[((?:\s*"--[a-z-]+",?)+)\s*\]', src)
         steps = {flag for l in lists for flag in re.findall(r'"(--[a-z-]+)"', l)}
         modifiers = {"--no-follow-up", "--no-interactive", "--only-incompatible", "--use-answers", "--only-new",
