@@ -152,7 +152,6 @@ local function listed(el)
     end
 end
 
-local seenPane, seenCount, seenFirst      -- the list as the last prune left it: unchanged lists aren't walked again
 local loggedPrune = false
 
 local function prune(menu)
@@ -175,20 +174,12 @@ local function prune(menu)
             logInfo("[mwpluginpatches] Quest tidy: %d quest(s) taken off the journal's quest list.", #doomed)
         end
     end
-    kids = pane.children
-    seenPane, seenCount, seenFirst = pane, #kids, kids[1]
 end
 
 -- Smart Journal and Better Questlist rebuild or redo the quest list after the journal opens or a bookmark is
--- clicked, which brought a pruned quest back: after every journal update, prune again when the list changed.
+-- clicked. A rebuild can reuse the rows and change only their contents.
 local function afterJournalUpdate(e)
-    local menu = e.source
-    if next(hiddenIds) == nil or not flag("questListHideEnabled") then return end
-    local scroll = menu:findChild(tes3ui.registerID("MenuJournal_topicscroll"))
-    local pane = scroll and scroll:findChild(tes3ui.registerID("PartScrollPane_pane"))
-    local kids = pane and pane.children
-    if not kids or (pane == seenPane and #kids == seenCount and kids[1] == seenFirst) then return end
-    prune(menu)
+    prune(e.source)
 end
 
 local function afterListPicked(e)                -- Quests / Active / All bookmark clicked: the list is rebuilt

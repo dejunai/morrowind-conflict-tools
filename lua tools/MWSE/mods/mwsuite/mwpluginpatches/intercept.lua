@@ -291,7 +291,7 @@ local function applyWrapHandlers(rule)
         nativeRegister("initialized", function()
             for _, r in ipairs(handlerRules) do
                 if not r.reported then
-                    log("%s: no %s handler of its was found, so nothing is wrapped (the patch does nothing).",
+                    log("%s: no %s handler found by startup. Later registrations can still be wrapped.",
                         r.label, r.event)
                 end
             end

@@ -195,6 +195,9 @@ check(menuUpdate, "the journal's update is hooked")
 lists_now()
 menuUpdate({ source = menu })
 check(texts() == "0001 > Two|0002 > Other|Late", "off again after a rebuild " .. texts())
+pane.children[2].text = "Note to X: X's Story"
+menuUpdate({ source = menu })
+check(texts() == "0001 > Two|Late", "same-size rebuild of a later row is detected " .. texts())
 local layouts = pane.layouts
 menuUpdate({ source = menu })
 check(pane.layouts == layouts, "an unchanged list is left alone")

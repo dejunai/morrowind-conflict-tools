@@ -9993,6 +9993,9 @@ def _run_redundant_steps(args):
     lua_plugins, lua_ids = lua_mentions(data_dir)
     res = find_redundant(plugins, lua=lua_plugins, keep_both=both, no_candidates=ours,
                          soft_masters=soft, lua_ids=lua_ids)
+    if res.get("unreadable"):
+        print("No plugins will be turned off: could not read the master lists of "
+              + ", ".join(res["unreadable"]) + ".")
     vroot = None
     if not getattr(args, "no_vortex", False):
         try:
@@ -10127,7 +10130,10 @@ def _run_redundant_steps(args):
             if not interactive:
                 continue
             # not the plugin another one was turned off for: its records would then be in no active plugin
-            kept_for = {k for _l, k, _w in turn_off if k} | {v[0].lower() for v in off_rec.values() if v[0]}
+            kept_for = {k for _l, k, _w in turn_off if k} | {
+                keeper.lower() for removed, (keeper, _why) in off_rec.items()
+                if keeper and removed.lower() not in paths
+            }
             opts = [x for x in (a, b) if x not in g["blocked"] and x not in kept_for]
             if not opts:
                 continue
@@ -12474,18 +12480,34 @@ def _main(argv=None):
     if MAIN_DEPTH == 1:
         TOP_ARGS = args
     if args.scriptfix_report:
+        other_actions = ("fix", "full", "all", "sort", "clean", "multipatch", "patch_esm", "play", "play_anyway",
+                         "play_force", "scriptfix", "scriptfix_undo", "add_all_esp", "auto_merge", "merge",
+                         "merge_plan", "update_saves", "update_saves_undo", "restore", "restore_all", "restore_dates",
+                         "restore_unused", "restore_textures", "undo_all", "remove_generated", "repair_sounds",
+                         "discard_fix_answers", "clean_up", "clean_up_undo", "longpaths_undo", "update_rules",
+                         "rebaseline_hashes", "redundant", "redundant_auto", "asset_check", "cell_conflicts",
+                         "header", "trace", "csv", "disable_mismatched", "bug_reports", "cross_cell_unmove")
+        conflicts = [name for name in other_actions if getattr(args, name, False)]
+        conflicts += [name for name in ("unmerge", "reenable", "redundant_undo") if getattr(args, name, None) is not None]
+        if conflicts:
+            ap.error("--scriptfix-report runs on its own; run separately: "
+                     + ", ".join("--" + name.replace("_", "-") for name in conflicts))
         # A report reads the current order. Skip the normal auto-repair and release steps.
         args.dry_run = True
         MP.READ_ONLY = True
         if not os.path.isdir(args.data_dir):
             ap.error(f"not a folder: {args.data_dir}")
         ENC = mwdialog_tes3.ENC = args.encoding
-        if truncated_game_files(args):
-            print("--scriptfix-report: Morrowind.ini's plugin list is cut off. "
-                  "The report covers only the plugins listed and found.", file=sys.stderr)
+        cut = truncated_game_files(args)
+        report = Report()
+        plugins, bsas, _data_dirs = resolve(args, report)
+        input_issues = [f"{sev} {plugin}: {message}" for sev, plugin, _topic, _info, message in report.issues]
+        if cut:
+            input_issues.append("Morrowind.ini's plugin list is cut off. The report covers only the plugins listed and found.")
+        for issue in input_issues:
+            print(f"--scriptfix-report: {issue}", file=sys.stderr)
         import mwdialog_scriptfix
-        plugins, bsas, _data_dirs = resolve(args, Report())
-        return mwdialog_scriptfix.run_scriptfix(args, plugins, bsas)
+        return mwdialog_scriptfix.run_scriptfix(args, plugins, bsas, input_issues=input_issues)
     if not os.path.isabs(args.fix_log):   # one fix log for every writer: where the tools keep state (generated\)
         args.fix_log = MP.state_path(os.path.dirname(os.path.abspath(args.data_dir)), args.fix_log)
     if not args.dry_run and os.path.isdir(args.data_dir) and not MP.acquire_game_lock(os.path.dirname(os.path.abspath(args.data_dir))):

@@ -811,7 +811,8 @@ def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), s
     return {"exact": exact, "covered": covered, "orphan": orphan, "orphan_kept": orphan_kept, "variant": variant,
             "master_itm": master_itm, "recs": recs, "info": info,
             "versions": versions,
-            "dependents": dependents, "soft": soft, "pos": pos, "names": dict(zip(low, names))}
+            "dependents": dependents, "soft": soft, "pos": pos, "names": dict(zip(low, names)),
+            "unreadable": unreadable}
 
 
 PATCH_WORD_RE = re.compile(r"(?i)(?:^|[^a-z])(patch|fix(?:es|ed)?|compat\w*|add-?on|tweaks?)(?:$|[^a-z])")

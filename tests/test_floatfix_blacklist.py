@@ -136,7 +136,8 @@ def test_hidden_objects_page_brings_back_any_entry_and_hides_it_again():
     head = SCRIPT.split("dofile([[MOD]])")[0]
     # one entry per spot: the duplicate trapdoor entry is for the hide-key test
     head = head.replace('  { key = KEY, id = "DIM_com_m_trapdoor_b", mod = "older.esp", added = "2026-11-01 10:00" },\n', "")
-    script = (head + "dofile([[MOD]])\nlocal function check(ok, what) if not ok then error(what, 2) end end\n"
+    script = (head + 'list.entries[#list.entries + 1] = { id = "missing_key" }\n'
+              + "dofile([[MOD]])\nlocal function check(ok, what) if not ok then error(what, 2) end end\n"
               + HIDDEN_PAGE).replace("[[MOD]]", "[[" + os.path.join(SUITE, "mwfloatfix", "main.lua") + "]]")
     out = subprocess.run([LUAJIT, "-"], input=script, capture_output=True, text=True, timeout=60)
     assert out.returncode == 0 and out.stdout.strip().endswith("ok"), out.stderr + out.stdout

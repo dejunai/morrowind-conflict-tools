@@ -796,11 +796,11 @@ npcBirthsignsCategory:createYesNoButton({
 })
 
 newPatches:createYesNoButton({
-    label = "Item transfers: no crash when taking an item an actor wears",
+    label = "Item transfers: guard general unequip listeners",
     description = "Taking an item a companion or other actor is wearing (UI Expansion's take, More QuickLoot) "
         .. "unequips it first, and the unequip event can carry item data that has already been moved. A mod that "
-        .. "reads it (Static Set Bonus) then crashes the game. With this on, unequip handlers see no item data "
-        .. "while an item is being moved; nothing else changes. No mod's files are edited. Restart after changing.",
+        .. "reads it can crash the game. This guard clears item data for later general listeners during a "
+        .. "wrapped transfer. Item-filtered listeners run earlier. Restart after changing.",
     variable = mwse.mcm.createTableVariable({ id = "transferUnequipGuardEnabled", table = config }),
 })
 

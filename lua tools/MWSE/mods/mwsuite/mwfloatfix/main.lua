@@ -443,7 +443,15 @@ end
 -- same entry matches in every new game, and a rope blacklisted on one pier leaves every other rope be.
 local BLACKLIST_NAME = "mwfloatfix_blacklist"
 local blacklist = mwse.loadConfig(BLACKLIST_NAME, { entries = {} })
-blacklist.entries = blacklist.entries or {}
+local validEntries = {}
+if type(blacklist.entries) == "table" then
+    for _, entry in ipairs(blacklist.entries) do
+        if type(entry) == "table" and type(entry.key) == "string" and entry.key ~= "" then
+            validEntries[#validEntries + 1] = entry
+        end
+    end
+end
+blacklist.entries = validEntries
 local blackKeys = {}
 local function cellKey(cell)
     if not cell then return "?" end

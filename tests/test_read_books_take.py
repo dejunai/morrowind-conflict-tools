@@ -229,11 +229,13 @@ addFails = false
 -- audit L5: a partial take leaves the books still in the world owned
 local owners = {}
 tes3.setOwner = function(o) owners[#owners + 1] = o end
-tes3.addItem = function(o) added[#added + 1] = o; return 1 end
+tes3.addItem = function(o) added[#added + 1] = o; o.itemData.requirement = nil; return 1 end
 sneaking, cfg.enabled = true, true
 local part = ref(owner)
+part.itemData = { requirement = 4 }
 assert(interop.takeAsPaper(part) == true and not part.deleted and part.stackSize == 1)
 assert(owners[1] and owners[1].reference == part and owners[1].owner == owner, "the rest stays owned")
+assert(owners[1].requiredRank == 4, "the world stack keeps the requirement read before the move")
 print("ok")
 """.replace("[[CORE]]", "[[" + CORE.as_posix() + "]]").replace("[[INTEROP]]", "[[" + INTEROP.as_posix() + "]]").replace("[[SUITE]]", "[[" + SUITE.as_posix() + "]]"))
 

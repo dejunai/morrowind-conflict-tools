@@ -2,8 +2,8 @@ local logInfo = require("suitelog").info
 -- tes3.transferItem on an item an actor wears (UI Expansion's take from a companion, More QuickLoot, carryable
 -- containers) unequips it first, and the unequipped event it fires can carry item data that has already been
 -- moved. A handler that reads it (Static Set Bonus reads itemData.data) touches freed memory and Morrowind
--- crashes; pcall can't catch that. While tes3.transferItem runs, the first unequipped handler takes itemData out
--- of the event, so every later handler sees none. Outside a transfer nothing changes. No mod's files are edited.
+-- crashes; pcall can't catch that. During wrapped, synchronous transfers this clears itemData before later
+-- general listeners. MWSE calls item-filtered listeners first, regardless of priority.
 -- By MW Conflict Tools Team.
 
 local config = require("mwpluginpatches.config")
@@ -33,7 +33,7 @@ function this.init()
     end
     event.register(tes3.event.unequipped, this.onUnequipped, { priority = 1000000 })
     active = true
-    logInfo("[mwpluginpatches] Item transfers: unequipped handlers see no item data while an item is moved.")
+    logInfo("[mwpluginpatches] Item transfers: general unequipped listeners are guarded during wrapped transfers.")
     return true
 end
 

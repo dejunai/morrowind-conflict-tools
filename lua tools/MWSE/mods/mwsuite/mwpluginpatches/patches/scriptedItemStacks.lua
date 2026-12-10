@@ -35,24 +35,26 @@ function this.scan()
     if not player then return 0 end
     -- the item data of what is worn stays: the equipment slot keeps pointing at it, and removing it left a
     -- dangling pointer that crashed the game when the item was later unequipped (taken from a companion)
-    local worn = {}
-    for _, eq in pairs(player.object.equipment or {}) do
-        if eq.itemData then worn[eq.itemData] = true end
-    end
+    local actor = player.object
     local drop = {}
-    for _, stack in pairs(player.object.inventory) do
+    for _, stack in pairs(actor.inventory) do
         local item = stack.object
         if stack.variables and noVariables(item.script) then
             for _, data in pairs(stack.variables) do
-                if not worn[data] and holdsNothing(item, data) then drop[#drop + 1] = { item, data } end
+                if holdsNothing(item, data) and not actor:hasItemEquipped(item, data) then
+                    drop[#drop + 1] = { item, data }
+                end
             end
         end
     end
+    local removed = 0
     for _, d in ipairs(drop) do
-        tes3.removeItemData({ from = player, item = d[1], itemData = d[2], force = true, updateGUI = false })
+        if tes3.removeItemData({ from = player, item = d[1], itemData = d[2], force = true, updateGUI = false }) then
+            removed = removed + 1
+        end
     end
-    if #drop > 0 then tes3ui.forcePlayerInventoryUpdate() end
-    return #drop
+    if removed > 0 then tes3ui.forcePlayerInventoryUpdate() end
+    return removed
 end
 
 function this.onActivate(e)

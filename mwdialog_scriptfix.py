@@ -743,7 +743,7 @@ def conditional_counts(conditionals):
     return len(fixed), len(reported), len(left)
 
 
-def write_report(game_dir, patched, skipped, mode, dry_run, conditionals=None):
+def write_report(game_dir, patched, skipped, mode, dry_run, conditionals=None, inputs=()):
     """The text report: rewritten scripts, scripts left as they are and (conditionals: build's Conditionals data)
     the elseif cases, the report-only ones included. A dry run (--scriptfix-report) writes it to the cache, never
     the game folder."""
@@ -755,6 +755,8 @@ def write_report(game_dir, patched, skipped, mode, dry_run, conditionals=None):
              "(still guarded by mwsoundguard).",
              f"; conditionals: {nf} fixed, {nr} reported (elseif after endif: report-only), {nl} left as they are.",
              "", "REWRITTEN"]
+    if inputs:
+        lines[1:1] = ["; " + entry for entry in inputs]
     for sid, info in sorted(patched.items(), key=lambda kv: (kv[1]["owner"].lower(), kv[0])):
         what = "; ".join(f"{g['kind']} {', '.join(g['sounds'])}" + (f" on {g['ref']}" if g["ref"] else "")
                          for g in info["groups"])
@@ -816,7 +818,7 @@ def _load_order_with(args, add):
     return False
 
 
-def run_scriptfix(args, plugins, bsas, standalone=True):
+def run_scriptfix(args, plugins, bsas, standalone=True, input_issues=()):
     """--scriptfix (and the --fix step). Returns an exit code: 0 done, 1 nothing to do / skipped, 2 failed."""
     data_dir = os.path.abspath(args.data_dir)
     game_dir = os.path.dirname(data_dir)
@@ -825,11 +827,20 @@ def run_scriptfix(args, plugins, bsas, standalone=True):
     if args.dry_run and not report_only:
         print("  Dry run: recompilation, report, and patch deferred.")
         return 0
+    mode = getattr(args, "scriptfix_loop_mode", None) or "flag"
+    inputs = []
+    if report_only:
+        inputs = [f"{len(plugins)} plugin(s) scanned."] + list(input_issues)
+        if not plugins:
+            print("  No plugins could be scanned.", file=sys.stderr)
+            print(f"  Full report: {write_report(game_dir, {}, {}, mode, True, inputs=inputs)}")
+            return 2
+        if input_issues:
+            inputs.insert(0, "Incomplete input. Review the diagnostics before relying on this report.")
     exe = MP.find_mwrecompile(game_dir, getattr(args, "mwrecompile", None))
     if not exe:
         print("  MWRecompile.exe not found (tools\\MWRecompile\\, --mwrecompile, or MWRECOMPILE): skipped.")
         return 2 if standalone else 1
-    mode = getattr(args, "scriptfix_loop_mode", None) or "flag"
     dry = bool(report_only)
     sf_t0 = time.time()
     try:
@@ -838,7 +849,7 @@ def run_scriptfix(args, plugins, bsas, standalone=True):
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
         print(f"  NOT built: {e}")
         return 2
-    report = write_report(game_dir, patched, skipped, mode, dry, conditionals)
+    report = write_report(game_dir, patched, skipped, mode, dry, conditionals, inputs=inputs)
     nf, nr, nl = conditional_counts(conditionals)
     print(f"  {len(patched)} script(s) rewritten, {len(skipped)} left as they are; conditionals: {nf} fixed, "
           f"{nr} reported, {nl} left (report: {os.path.basename(report)})")

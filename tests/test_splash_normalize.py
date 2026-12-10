@@ -381,6 +381,32 @@ def test_mixed_wrapper_moves_only_loose_splashes_and_keeps_installer_sources(tmp
     assert plan(mod, monkeypatch, tmp_path) == []
 
 
+def test_fomod_docs_and_quoted_splash_sources_survive_apply_and_undo(tmp_path, monkeypatch):
+    monkeypatch.setattr(vt, "JOURNAL", str(tmp_path / "journal.jsonl"))
+    mod = tmp_path / "staging" / "Mixed"
+    manual = put(mod / "Docs" / "manual.txt", b"manual")
+    art = put(mod / "Archive" / "Splash" / "Hero's Rest.dds", b"installer asset")
+    loose = put(mod / "Archive" / "Splash" / "loose.jpg", b"loose")
+    config = put(mod / "fomod" / "ModuleConfig.xml", b"""<config>
+        <file source="Docs/manual.txt" destination="manual.txt"/>
+        <file source="Archive/Splash/Hero's Rest.dds" destination="Splash/art.dds"/>
+        </config>""")
+    original = config.read_bytes()
+    assert vt.apply(plan(mod, monkeypatch, tmp_path), str(mod.parent)) == []
+    assert manual.read_bytes() == b"manual" and art.read_bytes() == b"installer asset"
+    assert config.read_bytes() == original
+    assert not loose.exists() and (mod / "Splash" / loose.name).read_bytes() == b"loose"
+    assert vt.undo() == 0
+    assert loose.read_bytes() == b"loose" and not (mod / "Splash" / loose.name).exists()
+
+
+def test_a_malformed_installer_leaves_the_package_layout_alone(tmp_path):
+    mod = tmp_path / "Mixed"
+    put(mod / "fomod" / "ModuleConfig.xml", b"<config><file")
+    put(mod / "Archive" / "Splash" / "loose.jpg")
+    assert "FOMOD layout left alone" in vt.plan_mod(str(mod))
+
+
 def test_a_taken_name_keeps_the_custom_screen_and_an_identical_one_goes_to_off(tmp_path, monkeypatch):
     mod = tmp_path / "staging" / "Names-9-1"
     put(mod / "Names.esp", b"TES3")

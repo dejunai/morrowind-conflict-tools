@@ -30,7 +30,7 @@ local menu = { updateLayout = function() end, findChild = function(_, id) return
 local open = false
 tes3ui = { registerID = function(s) return s end, getPalette = function() return {} end,
            findMenu = function(id) return open and id == "kl_abList_menu" and menu or nil end }
-tes3 = { spellType = { spell = 0, ability = 1, blight = 2, disease = 3, curse = 4, power = 5 },
+tes3 = { objectType = { npc = 1, creature = 2 }, spellType = { spell = 0, ability = 1, blight = 2, disease = 3, curse = 4, power = 5 },
          palette = { headerColor = "h", disabledColor = "d" } }
 local calls = 0
 package.preload["companionLeveler.menus.abilityList"] = function()
@@ -43,12 +43,15 @@ check(patch.init() == true, "the hook installs")
 check(patch.init() == true, "a second init does not wrap twice")
 
 local function spell(id, name, castType) return { id = id, name = name, castType = castType } end
-local juib = { object = { spells = {
+local juib = { object = { objectType = tes3.objectType.npc, spells = {
   spell("racial_ab", "Eye of Night", 5),
   spell("res_x", "Resist Disease", 1),
   spell("kl_ab_npc_agent", "Agent", 1),              -- Companion Leveler's own: already in its list
   spell("fire_bite", "Fire Bite", 0),                -- a plain spell is not innate
 } } }
+local creature = setmetatable({ objectType = tes3.objectType.creature,
+  spells = { spell("res_x", "Resist Disease", 1) } }, { __index = function(_, k) error("unknown field " .. k) end })
+check(#patch.innate({ object = creature }) == 1, "creatures retain their innate spells without a race property")
 local cl = require("companionLeveler.menus.abilityList")
 check(cl.createWindow(juib) == "made" and calls == 1, "Companion Leveler's window is still built once, result kept")
 local texts = {}

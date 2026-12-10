@@ -24,7 +24,8 @@ function this.innate(reference)
     local seen = {}
     local ok, err = pcall(function()
         -- its own spells, then its race's abilities (an NPC's race gives them; they aren't in its spell list)
-        for _, list in ipairs({ obj.spells, obj.race and obj.race.abilities or false }) do
+        local race = obj.objectType == tes3.objectType.npc and obj.race or nil
+        for _, list in ipairs({ obj.spells or false, race and race.abilities or false }) do
             if list then
                 for _, spell in pairs(list) do
                     local kind = spell and kinds[spell.castType]

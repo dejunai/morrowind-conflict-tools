@@ -93,7 +93,7 @@ def test_a_report_only_run_lists_and_counts_the_conditionals(tmp_path, monkeypat
     monkeypatch.setattr(SF, "build", fake_build)
     args = types.SimpleNamespace(data_dir=str(data), ini=None, dry_run=False, scriptfix_report=True,
                                  scriptfix_loop_mode="flag", mwrecompile=None)
-    assert SF.run_scriptfix(args, [], []) == 0
+    assert SF.run_scriptfix(args, [("Demo.esp", "unused")], []) == 0
     out = capsys.readouterr().out
     assert "0 script(s) rewritten, 0 left as they are; conditionals: 1 fixed, 1 reported, 0 left" in out
     report = (tmp_path / SF.REPORT_FILE).read_text(encoding="utf-8")
@@ -147,6 +147,32 @@ def test_report_preserves_the_load_order(tmp_path, monkeypatch, capsys, order_pr
     output = capsys.readouterr()
     assert "Full report:" in output.out
     assert ("plugin list is cut off" in output.err) == (order_problem == "cutoff")
+
+
+@pytest.mark.parametrize("present", [False, True])
+def test_scriptfix_report_marks_missing_plugins(tmp_path, monkeypatch, capsys, present):
+    data = tmp_path / "Data Files"
+    data.mkdir()
+    names = ["Missing.esp"]
+    if present:
+        plugin(data / "Found.esp", [], [])
+        names.append("Found.esp")
+    monkeypatch.setattr(SF.MP, "find_mwrecompile", lambda *a: "unused.exe")
+    assert m.main([str(data), "--scriptfix-report", "--plugins", *names]) == (0 if present else 2)
+    report = (tmp_path / SF.REPORT_FILE).read_text(encoding="utf-8")
+    assert "Missing.esp" in report
+    assert f"{int(present)} plugin(s) scanned" in report
+    assert "Missing.esp" in capsys.readouterr().err
+
+
+def test_scriptfix_report_refuses_a_write_action(tmp_path, capsys):
+    data = tmp_path / "Data Files"
+    data.mkdir()
+    with pytest.raises(SystemExit) as caught:
+        m.main([str(data), "--scriptfix-report", "--full"])
+    assert caught.value.code == 2
+    assert "run separately: --full" in capsys.readouterr().err
+    assert not (tmp_path / SF.REPORT_FILE).exists()
 
 
 def test_an_empty_scan_writes_zero_counts_instead_of_deleting(tmp_path):

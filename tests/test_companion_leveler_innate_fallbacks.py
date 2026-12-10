@@ -77,7 +77,7 @@ end
 local open = false
 tes3ui = { registerID = function(s) return s end, getPalette = function() return {} end,
            findMenu = function(id) return open and id == "kl_abList_menu" and menu or nil end }
-tes3 = { spellType = { spell = 0, ability = 1, power = 5 }, palette = { headerColor = "h", disabledColor = "d" } }
+tes3 = { objectType = { npc = 1, creature = 2 }, spellType = { spell = 0, ability = 1, power = 5 }, palette = { headerColor = "h", disabledColor = "d" } }
 
 local handlers = {}
 event = { register = function(name, fn) handlers[name] = fn end }
@@ -94,7 +94,7 @@ end
 
 package.path = [[PATCHES\?.lua;]] .. package.path
 local patch = require("companionLevelerInnate")
-local juib = { object = { spells = { { id = "racial_ab", name = "Eye of Night", castType = 5 },
+local juib = { object = { objectType = tes3.objectType.npc, spells = { { id = "racial_ab", name = "Eye of Night", castType = 5 },
                                      { id = "res_x", name = "Resist Disease", castType = 1 } } } }
 
 local function openList(ref)

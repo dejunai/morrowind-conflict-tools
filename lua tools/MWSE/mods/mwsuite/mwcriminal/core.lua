@@ -667,6 +667,7 @@ function core.takeAsPaper(ref, book)
     local owner = owned and tes3.getOwner({ reference = ref }) or nil
     -- the item data goes with the item: a world object left holding it is written twice by a save, which can crash it
     local itemData = ref.itemData
+    local req = owner and itemData and itemData.requirement
     ref.itemData = nil
     local ok, added = pcall(tes3.addItem, { reference = tes3.player, item = book, count = count, itemData = itemData })
     if not ok or (added or 0) < 1 then
@@ -676,7 +677,6 @@ function core.takeAsPaper(ref, book)
     if added < count then                -- only part of the stack went in: the rest stays in the world
         ref.stackSize = count - added
         if owner then                    -- and stays owned (its item data went with the books taken)
-            local req = itemData and itemData.requirement
             pcall(tes3.setOwner, { reference = ref, owner = owner,
                 requiredRank = type(req) == "number" and req or nil,
                 requiredGlobal = type(req) == "userdata" and req or nil })
