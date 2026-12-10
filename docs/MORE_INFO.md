@@ -422,13 +422,14 @@ Every finding has a rule id and a confidence: `high` findings are patched by `--
 | `G8` | The same literal `tes3.messageBox` in a handler of an event that fires per hit or per NPC decision (`damage`, `attack`, `spellTick`, `calcHitChance`, `determineAction`, `combatStarted`...); user-action events (`itemTileUpdated`, `uiObjectTooltip`, `activationTargetChanged`) are left alone | fix: shown at most once per `messageInterval` (10 s); in a per-frame handler: report |
 | `G6` | `tes3.getReference` in a frequent handler or a fast repeating timer | report |
 | `G7` | `tes3.rayTest` every frame or in a frequent handler with no `maxDistance`, no `root`, or `accurateSkinned` | report |
-| `A1` | `ref.data.x` used without a guard (a name that is a reference only by its fields: medium, writes guarded with `supportsLuaData`) | fix: nil guard |
+| `A1` | `ref.data.x` (or `ref.tempData.x`) used without a guard (a name that is a reference only by its fields: medium, writes guarded with `supportsLuaData`) | fix: nil guard |
 | `A2` | A keybind's `.keyCode` (`.mouseButton`...) read with no check | fix: nil guard |
 | `A3` | A tes3 lookup that can return nil (`getObject`, `getReference`, `getPlayerTarget`, `findMenu`, `getCurrentWeather`...; `getPlayerCell` / `getPlayerRef` at medium) used without a check | fix: nil guard |
 | `A4` | An event field that can be nil (damage `e.attacker`, attack `e.targetMobile`, cellChanged `e.previousCell`...) used without a check | fix: nil guard |
 | `A5` | An NPC's `.head` / `.hair` used without a check | fix: nil guard |
 | `A6` | `<cell>.region.x` where the receiver is provably a cell (a `.cell` field such as `tes3.player.cell` / `e.cell`, or a local holding `tes3.getPlayerCell()` / `tes3.getCell(...)`) with no check: a cell's region is nil in an interior and in an exterior cell no region covers. Not a `.region` on anything else (an animation track binder, a table). A lookup indexed directly is a report | fix: nil guard `(cell.region and cell.region.x)` |
 | `A7` | `e.target.mobile` used without a check in a `spellResist`, `magicEffectRemoved`, `magicEffectActivated` or `activate` handler (`NULLABLE_MOBILE_EVENT_FIELDS`: the target is a reference with no `.mobile` when it is not an actor). The handler is found by `event.register` in the same file or by its `---@param e <event>EventData` annotation. In a condition: an and-guard (the handler does nothing, as for any target that has no effects); `local v = e.target.mobile:getActiveMagicEffects(...)`: `(... and ...) or {}`, the empty list its readers already handle; any other local only when everything that reads it survives a nil, else a report | fix: nil guard |
+| `A8` | `<mobile>.animationController.x` used without a check (not the player's): nil while the actor's animation is not loaded | fix: nil guard |
 | `B1` | A UI element used after `:destroy()` | report |
 | `C1` | An engine console command sent through `tes3.runLegacyScript` | report |
 | `D1` | An `infoFilter` handler doing costly work before it checks `e.passes` | fix: early return (only when the handler has no other effects) |

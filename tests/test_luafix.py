@@ -245,6 +245,37 @@ def test_A1_ref_data_guard_guards_every_level_after_data():
     assert " ref.data.x = 1" in new and "tes3.player.data.y" in new and "self.data.z" in new
 
 
+def test_A1_ref_tempData_is_guarded_like_data():
+    """Stealth Overhaul's stealingcheck: "attempt to index field 'tempData' (a nil value)" on activate."""
+    src = ("local function f(e)\n"
+           "    local data = e.target.tempData.StealthOverhaul\n"
+           "    if not data then\n"
+           "        e.target.tempData.StealthOverhaul = {}\n"
+           "        e.target.tempData.StealthOverhaul.accessed = true\n"
+           "    end\nend\nevent.register(tes3.event.activate, f)\n")
+    new = patch(src)
+    assert "local data = (e.target.tempData and e.target.tempData.StealthOverhaul)" in new
+    assert "if e.target.tempData then e.target.tempData.StealthOverhaul = {} end" in new
+    assert "if e.target.tempData and e.target.tempData.StealthOverhaul then " in new
+    assert patch(new) is None
+    checked = "local function f(ref)\n if ref.supportsLuaData then ref.tempData.k = 1 end\nend\n"
+    assert not [f for f in analyse(checked).findings if f["rule"] == "A1"]
+
+
+def test_A8_animation_controller_is_guarded_except_the_players():
+    """Mechanics Remastered's spellCasted handler: "attempt to index field 'animationController' (a nil value)"."""
+    src = ("local function f(e)\n"
+           "    e.caster.mobile.animationController.animationData.castSpeed = 1\nend\n"
+           "local function g()\n local m = tes3.mobilePlayer\n m.animationController.animationData.x = 1\n"
+           " tes3.mobilePlayer.animationController.animationData.y = 2\nend\n"
+           "event.register(tes3.event.spellCasted, f)\n")
+    new = patch(src)
+    assert ("if e.caster.mobile.animationController then "
+            "e.caster.mobile.animationController.animationData.castSpeed = 1 end") in new
+    assert [f["rule"] for f in analyse(src).findings if f["rule"] == "A8"] == ["A8"]
+    assert patch(new) is None
+
+
 def test_A1_already_guarded_is_left_alone():
     src = "local function f(ref)\n if ref.supportsLuaData then local v = ref.data.k end\nend\n"
     assert not [f for f in analyse(src).findings if f["rule"] == "A1"]
