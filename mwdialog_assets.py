@@ -596,6 +596,23 @@ MIP_EXEMPT_DEFAULTS = {
 }
 _MIP_RULES = {}
 
+ANIM_FRAMES_MIN = 8                    # numbered textures of one stem in one model: an animation's frames
+_FRAME_RE = re.compile(r"^(.*?)(\d+)$")
+
+
+def animation_frames(tn):
+    """The textures in tn (one model's texture paths) that are frames of an animation: at least
+    ANIM_FRAMES_MIN names in one folder that differ only in a trailing number (Inscribed Enchantments'
+    rune000..rune191, Enhanced Detection's "hum 000051"). Flip-book frames are drawn as authored: no
+    conversion and no mipmaps (a world model names one texture per surface, not a numbered run)."""
+    groups = {}
+    for t in tn or ():
+        stem = os.path.splitext(t)[0]
+        mm = _FRAME_RE.match(stem)
+        if mm:
+            groups.setdefault(mm.group(1).rstrip(" _-"), []).append(t)
+    return {t for g in groups.values() if len(g) >= ANIM_FRAMES_MIN for t in g}
+
 
 def mip_rules(game_dir=None):
     """{kind: tuple of globs}: the defaults, changed by mwdialog_mip_exempt.txt in game_dir (read once)."""
@@ -2413,7 +2430,8 @@ def check_folder(root, m, data_dir=None, bsa_meshes=None, stats=None):
 
     def note_model(rel, tn):
         if rel.lower().endswith(".nif") and tn and not mip_exempt_mesh(rel, rules):
-            world_tex.update(tex_stem(t) for t in tn)
+            frames = animation_frames(tn)
+            world_tex.update(tex_stem(t) for t in tn if t not in frames)
 
     def want_mips(rel):
         p = _dfrel(rel)
