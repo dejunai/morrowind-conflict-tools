@@ -21,6 +21,10 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.99.3-beta)
 
+### Added
+- **Checker: a response another plugin's response always hides is reported.** Mods share a topic by name ("proposal", "Greeting 5"), and the game picks the first matching response in the merged order. When a response from another plugin sits above one and matches wherever it does (no stricter speaker, faction, cell, disposition, rank or conditions), the lower one is never shown. Each is now a WARN naming the response that wins. Official lines among themselves are not checked. Report only.
+- **Cell Fixes: things a mod adds with no owner to a place several people or a faction own take the nearest official owner.** The single-owner rule needs one person to own 85% of a place; the Balmora Temple (two priests) and guild halls (the faction) didn't qualify, so a temple overhaul's 189 new things were free to take. Now each such thing takes the owner of the nearest official takeable thing (the same NPC, or the same faction and rank), when that thing is owned, within 384 units, its NPC still lives there, and the official master owns at least 75% of the place. Next to an unowned official thing it stays unowned. Asked through the fix review like the other owner fixes.
+
 ### Fixed
 - **Saveguard's swallowed-save report: one short line in MWSE.log.** It wrote the full save handler list (every mod and its priority, about 8 KB) into MWSE.log for each blocked save. MWSE.log now gets the error and the save name, and points to `MWSE\logs\mwsuite.log`, which keeps the details and the handler list.
 - **Intruder key guard logs its line once per cell.** It re-checks on every menu close (so a key handed over in dialogue counts at once) and logged "you hold ... a key to ..." each time: 17 lines in one visit to Eight Plates. Now it logs again only when the cell or key changes.
