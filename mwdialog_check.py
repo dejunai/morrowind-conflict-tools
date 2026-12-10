@@ -162,7 +162,8 @@ from mwdialog_generated import (  # noqa: E402,F401
 from mwdialog_restore import (  # noqa: E402,F401
     DATES_UNDO_FILE, restore_all, restore_backups, restore_dates, run_clean_up, run_clean_up_undo
 )
-from mwdialog_ownership import door_owner_verdicts, item_owner_verdicts, unowned_added_verdicts  # noqa: E402,F401
+from mwdialog_ownership import door_owner_verdicts, item_owner_verdicts, nearest_owner_verdicts, \
+    unowned_added_verdicts  # noqa: E402,F401
 from mwdialog_footing import (  # noqa: E402,F401
     ADRIFT_GAP, find_adrift, find_float_drops, find_footing, ModelShapes, Placements, RESCUE_DATA, SUNK as ACTOR_SUNK, write_rescue_data,
     ref_history)
@@ -2951,6 +2952,7 @@ class World:
             if not live:
                 r.add("INFO", t.source, t.name, "", "topic has no live responses")
             self._check_chain(t)
+            self._check_hidden(t)
             stage_seen = {}
             for info in live:
                 self._check_info(info, t, quest_stages, sound_files)
@@ -3024,6 +3026,50 @@ class World:
                         r.add("ERROR", first.source, t.name, first.id,
                               f"this plugin's own previous-entry (PNAM) links form a loop of {len(loop)} response(s)",
                               fix=(first.off, ("relink", loop), "broke the loop by re-linking to a response outside it"))
+
+    @staticmethod
+    def _merged_order(t):
+        """The topic's responses in the order the game ends up with: each plugin's response goes right after its
+        previous one (PNAM), or first when that isn't there, plugin by plugin in load order."""
+        order = []
+        for links in t.file_links.values():
+            for key, (prev, _info) in links.items():
+                if key in order:
+                    order.remove(key)
+                order.insert(order.index(prev) + 1 if prev and prev in order else 0, key)
+        return [k for k in order if not t.infos[k].deleted]
+
+    @staticmethod
+    def _covers(a, b):
+        """Is response a always a match wherever response b is (so a, above b, is picked and b never)?"""
+        for f in ("actor", "race", "cls", "faction", "cell", "pcfaction"):
+            v = getattr(a, f).lower()
+            if v and v != getattr(b, f).lower():
+                return False
+        if a.sex != -1 and a.sex != b.sex or a.disp > b.disp:
+            return False
+        if a.rank != -1 and b.rank < a.rank or a.pcrank != -1 and b.pcrank < a.pcrank:
+            return False
+        return set(a.conditions) <= set(b.conditions)
+
+    def _check_hidden(self, t):
+        """A response from another plugin, above this one in the merged topic, that matches wherever this one does:
+        the game picks the first match, so this one is never shown. Shared topic names are normal; this is the
+        problem they can cause."""
+        if t.dtype not in (0, 2, 3) or len(t.file_links) < 2:          # topics, greetings, persuasion
+            return
+        above, mod_above = [], False
+        for key in self._merged_order(t):
+            b = t.infos[key]
+            official = b.source.lower() in OFFICIAL_MASTERS
+            if not official or mod_above:                               # official lines among themselves are fine
+                a = next((x for x in above if x.source.lower() != b.source.lower() and self._covers(x, b)), None)
+                if a is not None:
+                    self.r.add("WARN", b.source, t.name, b.id,
+                               f"never shown: '{a.id}' from {a.source} sits above it in this topic and matches "
+                               f"wherever it does (the game picks the first match)", related_plugins=(a.source,))
+            above.append(b)
+            mod_above = mod_above or not official
 
     def _exists(self, tags, value):
         return any(value.lower() in self.ids[tg] for tg in tags)
@@ -7497,6 +7543,16 @@ def fix_cell_winners(args, plugins, report=None):
     own_last, own_vanilla, door_ids = {}, {}, set()  # owned refs: ref key -> last version / official owner
     door_hist = defaultdict(list)                # ref key -> [(plugin, group, block, cell key)] of doors into them
     base_owners = defaultdict(Counter)           # official interior -> owners of the official master's takeable things
+    base_things = defaultdict(list)              # official interior -> [(ref key, owner)] of those things
+
+    def thing_owner(blk):
+        """A placed reference's owner: ("npc", id), ("faction", id, rank) or None."""
+        a = next((cstr(d).lower() for s_, d in blk if s_ == "ANAM"), "")
+        if a:
+            return ("npc", a)
+        c = next((cstr(d).lower() for s_, d in blk if s_ == "CNAM"), "")
+        r = next((struct.unpack_from("<i", d)[0] for s_, d in blk if s_ == "INDX" and len(d) >= 4), 0)
+        return ("faction", c, r) if c else None
     added_last = {}                              # ref key -> (plugin, group, block, cell key): mods' objects there
     carry_lights, scripted_ids, official_ids = set(), set(), set()   # object ids: carried lights / with a script /
                                                                      # an official master's
@@ -7630,6 +7686,7 @@ def fix_cell_winners(args, plugins, report=None):
                         if key[0] == "i" and low in OFFICIAL_MASTERS and bk[0] == low and (
                                 oid in item_ids or oid in cont_ids or oid in carry_lights):
                             base_owners[key][next((cstr(d).lower() for s_, d in blk if s_ == "ANAM"), "")] += 1
+                            base_things[key].append((bk, thing_owner(blk)))
                         elif key[0] == "i" and key in base_owners and bk[0] not in OFFICIAL_MASTERS:
                             added_last[bk] = (low, grp, blk, key)
                         if key[0] == "i" and (bk in own_last or any(s_ == "ANAM" for s_, _d in blk)):
@@ -7644,6 +7701,7 @@ def fix_cell_winners(args, plugins, report=None):
 
     def has(blk, sub):
         return any(s_ == sub for s_, _d in blk)
+
 
     def name_in(blk):
         return next((cstr(d) for s_, d in blk if s_ == "NAME"), "")
@@ -8699,6 +8757,50 @@ def fix_cell_winners(args, plugins, report=None):
     if unowned_fixed:
         print(f"  Owners of things mods added with none: {unowned_fixed} given to the person who owns the rest of "
               f"the place (listed in {DOOR_OWNERS_LIST})")
+    # the rest, where several people or a faction own the place: the owner of the nearest official thing
+    given = {bk for ck in out for bk, (_g, blk_) in out[ck].items() if any(s_ in ("ANAM", "CNAM") for s_, _d in blk_)}
+    near_added = defaultdict(list)
+    for ck, refs in added.items():
+        for bk in refs:
+            dd = next((d for s_, d in added_last[bk][2] if s_ == "DATA" and len(d) >= 12), None)
+            if bk not in given and dd is not None:
+                near_added[ck].append((bk, struct.unpack_from("<3f", dd)))
+    things_now = {ck: [(ipos[(ck[1], b)][1:4], o) for b, o in v
+                       if (ck[1], b) in ipos and not ipos[(ck[1], b)][4]]   # where they are now; deleted ones out
+                  for ck, v in base_things.items()}
+    by_cell = defaultdict(list)
+    for ck, bk, owner in nearest_owner_verdicts(things_now, near_added, list(npc_refs.values()), npc_class,
+                                                npc_dead):
+        by_cell[ck].append((bk, owner))
+    near_fixed = 0
+    for ck, members in sorted(by_cell.items(), key=repr):
+        refs = tuple(sorted(bk for bk, _o in members))
+        by_pl = Counter(name_of.get(added_last[b][0], added_last[b][0]) for b in refs)
+        names = sorted({o[1] for _b, o in members})
+        if not fix_review(args).approve(", ".join(sorted(by_pl)), ("assign-nearest-owner", ck, refs),
+                                        f"{len(refs)} unowned references in {ck[1]}",
+                                        f"give each the owner of the nearest official thing ({', '.join(names[:4])}"
+                                        f"{', ...' if len(names) > 4 else ''}) in {CELL_WINNER_PATCH}"):
+            continue
+        for bk, owner in members:
+            pl, grp, blk, _ck = added_last[bk]
+            base = out[ck][bk][1] if bk in out.get(ck, {}) else [list(x) for x in blk]
+            at = next((i for i, (s_, _d) in enumerate(base) if s_ not in ("FRMR", "NAME", "UNAM", "XSCL")),
+                      len(base))
+            own = ([["ANAM", owner[1].encode(ENC, MW_ERRORS) + bytes(1)]] if owner[0] == "npc" else
+                   [["CNAM", owner[1].encode(ENC, MW_ERRORS) + bytes(1)], ["INDX", struct.pack("<i", owner[2])]])
+            put(ck, grp, bk, base[:at] + own + base[at:])
+        out_heads.setdefault(ck, heads.get(ck))
+        for pl, n in sorted(by_pl.items()):
+            msg = (f"{n} thing(s) placed here with no owner, where the official game owns the things around them: "
+                   f"--fix gives each the owner of the nearest official thing ({', '.join(names)})")
+            owners_fixed.append(f"{pl}: cell {ck[1]}: {msg}")
+            if report is not None:
+                report.add("WARN", pl, f"cell {ck[1]}", names[0], msg, related_plugins=None)
+        near_fixed += len(refs)
+    if near_fixed:
+        print(f"  Owners of things mods added with none: {near_fixed} given the owner of the nearest official thing "
+              f"in a place several people or a faction own (listed in {DOOR_OWNERS_LIST})")
     if not args.dry_run:
         with open(MP.state_path(game_dir, DOOR_OWNERS_LIST), "w", encoding="utf-8") as f:
             f.write(f"; door owners, {time.strftime('%Y-%m-%d %H:%M:%S')}: changed in {CELL_WINNER_PATCH}, then the "

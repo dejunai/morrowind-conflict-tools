@@ -336,3 +336,28 @@ def test_load_order_past_the_plugin_limit_is_reported(tmp_path):
     r2 = m.Report()
     m.resolve(types.SimpleNamespace(data_dir=str(data), plugins=names[:m.PLUGIN_LIMIT], openmw_cfg=None), r2)
     assert not r2.issues
+
+
+# ---------------------------------------------------------------- responses another plugin's response hides
+
+def test_a_looser_response_from_another_plugin_above_hides_the_one_below(tmp_path):
+    # a.esp: "proposal" for Ulvil only; b.esp adds a line for everyone, placed first: Ulvil's is never shown
+    _w, r = load(tmp_path, ("a.esp", [dial("proposal"), info("1", actor="ulvil", text="Mine."),
+                                      info("2", prev="1", disp=50, text="Mine too.")]),
+                 ("b.esp", [dial("proposal"), info("9", text="Anyone's.")]))
+    hidden = issues(r, "never shown")
+    assert sorted(i[3] for i in hidden) == ["1", "2"] and all("'9' from b.esp" in i[4] for i in hidden)
+
+
+def test_a_stricter_response_above_or_one_plugin_ordering_its_own_lines_is_fine(tmp_path):
+    # b.esp's line, placed first, needs disposition 80: stricter than a.esp's, so it hides nothing; a.esp's own
+    # catch-all below its specific line is that plugin's choice
+    _w, r = load(tmp_path, ("a.esp", [dial("proposal"), info("1", actor="ulvil"), info("2", prev="1")]),
+                 ("b.esp", [dial("proposal"), info("9", disp=80)]))
+    assert not issues(r, "never shown")
+
+
+def test_a_line_placed_below_a_catch_all_is_hidden(tmp_path):
+    _w, r = load(tmp_path, ("a.esp", [dial("proposal"), info("1")]),
+                 ("b.esp", [dial("proposal"), info("9", prev="1", actor="ulvil")]))
+    assert [i[3] for i in issues(r, "never shown")] == ["9"]
