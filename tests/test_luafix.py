@@ -1801,7 +1801,7 @@ def test_A7_checked_other_fields_other_events_and_unknown_handlers_are_left_alon
            "function this.casterField(e)\n"
            "    return e.caster.mobile.health\n"
            "end\n"
-           "---@param e calcHitChanceEventData\n"
+           "---@param e spellTickEventData\n"
            "function this.otherEvent(e)\n"
            "    return e.target.mobile.health\n"
            "end\n"
@@ -2486,3 +2486,13 @@ def test_backups_are_relative_to_the_shared_folder_not_a_full_path_mirror(tmp_pa
     assert w == 2 and rels == [os.path.join("1 Mod", "testmod", "main.lua"), os.path.join("2 Twin", "testmod", "main.lua")]
     assert lf.undo(str(j), log=lambda s: 0) == 0 and (root / "main.lua").read_text() == PUDDLE
     assert (twin / "main.lua").read_text() == PUDDLE.replace("bigger", "twin")
+
+
+def test_A4_activate_activator_in_an_annotated_handler():
+    """Tamriel Data's etherealActivate (registered from main.lua) read e.activator.mobile every frame a script
+    called Activate with no actor: 27,047 errors at magic.lua:688 in one session (MWSE.log 2026-12-08)."""
+    src = ("local this = {}\n---@param e activateEventData\nfunction this.etherealActivate(e)\n"
+           " if e.activator.mobile and e.target.mobile then return false end\nend\nreturn this\n")
+    new = patch(src)
+    assert "(e.activator and e.activator.mobile)" in new
+    assert patch(new) is None

@@ -306,7 +306,8 @@ NULLABLE_EVENT_FIELDS = {
     "uiObjectTooltip": {"reference", "itemData"}, "itemTileUpdated": {"itemData"},
     "equip": {"itemData"}, "equipped": {"itemData"}, "unequipped": {"itemData"},
     "spellCast": _CAST, "spellCasted": _CAST, "spellCastedFailure": _CAST, "magicCasted": _CAST,
-    "leveledItemPicked": {"pick", "spawner"}, "leveledCreaturePicked": {"pick", "spawner"}}
+    "leveledItemPicked": {"pick", "spawner"}, "leveledCreaturePicked": {"pick", "spawner"},
+    "activate": {"activator"}}          # nil when a script calls Activate with no actor (Tamriel Data magic.lua:688)
 NIL_TMP = "localpatch_v"
 # rules that may repair a file LuaJIT rejects (with the exact Known Bugs repairs): Y1 fixes only syntax that never compiles
 SYNTAX_RULES = frozenset({"Y1"})
@@ -427,9 +428,10 @@ REF_FIELDS = {"reference", "target", "mobile", "attacker", "attackerReference", 
               "targetReference", "targetMobile", "actor", "current", "previous"}
 NON_ACTOR_TYPES = {"activator", "alchemy", "ammunition", "apparatus", "armor", "book", "clothing", "container",
                    "door", "ingredient", "light", "lockpick", "miscItem", "probe", "repairItem", "static", "weapon"}
-RULES_REV = 9                  # bump when a rule changes, so cached findings are worked out again
+RULES_REV = 10                 # bump when a rule changes, so cached findings are worked out again
                                # (6: the I1 image-path rule is gone: icons and textures stay as the mod ships them)
                                # (9: HK1, the hotkey menu guard)
+                               # (10: A4 activate.activator, and annotated handlers)
 # console-only commands; replacement suggestions follow the guide's table where it has one
 CONSOLE_ONLY = {"togglepov": "tes3.togglePOV() (or tes3.force1stPerson() / tes3.force3rdPerson())",
                 "tcl": "console only (no script command)", "tai": "console only (no script command)",
@@ -2148,7 +2150,10 @@ class FileAnalysis:
                          "is indexed inside a bigger expression", "report")
 
     def r_event_fields(self):
-        for c, ev, fn, harg, opts in self.registrations:
+        pairs = [(ev, fn) for _c, ev, fn, _h, _o in self.registrations]
+        # a handler registered from another file is found by its ---@param e <event>EventData comment
+        pairs += [(ev, f) for f in self.nodes if f.kind == "Function" for ev in self._annotated_events(f)]
+        for ev, fn in pairs:
             fields = NULLABLE_EVENT_FIELDS.get(ev or "")
             if not fields or fn is None or not fn.params:
                 continue
