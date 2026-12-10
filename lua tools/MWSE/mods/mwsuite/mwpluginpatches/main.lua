@@ -54,6 +54,7 @@ local killMertaFix = require("mwpluginpatches.patches.killMertaFix")
 local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravelAutosave")
 local immersiveTravelHours = require("mwpluginpatches.patches.immersiveTravelHours")
 local immersiveTravelPassengers = require("mwpluginpatches.patches.immersiveTravelPassengers")
+local contrabandIcon = require("mwpluginpatches.patches.contrabandIcon")
 local immersiveTravelBubble = require("mwpluginpatches.patches.immersiveTravelBubble")
 local robenHoodHelmets = require("mwpluginpatches.patches.robenHoodHelmets")
 local enchantingRealismSpells = require("mwpluginpatches.patches.enchantingRealismSpells")
@@ -102,7 +103,7 @@ end
 -- All of that happens after this file loads, so the intercepts go in now and see every one.
 for _, patch in ipairs({ wtsMetadataLog, partyAlchemyModuleBox, kegDripCadence, essentialAttackerFilter, magicantMenuGuard,
     attendMeRays, attendMeRecruitLabel, g7ContainersLinkCache, ruinesRelicsJournal, keepThisSale, gitdWindowLights, immersiveTravelAutosave, potionDrinkSound, stAlchemyMossWebs,
-    npcBirthsignsContextGuard, robenHoodCompanions }) do
+    npcBirthsignsContextGuard, robenHoodCompanions, contrabandIcon }) do
     local ok, err = pcall(patch.init)
     if not ok then
         mwse.log("[mwpluginpatches] An intercept failed to start: %s", tostring(err))

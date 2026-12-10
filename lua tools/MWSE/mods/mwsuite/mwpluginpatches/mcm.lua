@@ -813,6 +813,16 @@ newPatches:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "immersiveTravelPassengersEnabled", table = config }),
 })
 
+newPatches:createYesNoButton({
+    label = string.format("Buying Game: mark contraband this merchant would report%s", getStatusText(config.isBuyingGameInstalled())),
+    description = "Offering contraband (Dwemer items, skooma, moon sugar...) to a merchant who enforces the ban ends "
+        .. "the talk and adds a bounty, and Buying Game's Contraband tooltip shows only at higher Mercantile. With "
+        .. "this on, while you barter, each item in your inventory that this merchant would report gets a small red "
+        .. "mark, like UI Expansion's stolen-from-this-vendor mark. Smugglers and Khajiit with moon sugar are left "
+        .. "unmarked, as Buying Game exempts them. Its files are not edited. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "contrabandIconEnabled", table = config }),
+})
+
 local hiddenRobeArmorCategory = subTab(behavior, "Hidden Robe Armor", "Hidden Robe Armor: All Pauldron Parts")
 hiddenRobeArmorCategory:createOnOffButton({
     label = "Hide every part of a pauldron or bracer under a robe",
