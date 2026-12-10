@@ -363,3 +363,29 @@ class WindowBuilds(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuiErrorReport(unittest.TestCase):
+    """Open issue 2: under pythonw a failed callback writes its trace to a log and names it in a dialog."""
+
+    def test_a_callback_failure_is_logged_and_shown(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            log = os.path.join(d, "reports", "gui-errors.log")
+            shown = []
+            with mock.patch.object(G, "error_log_path", return_value=log), \
+                    mock.patch("tkinter.messagebox.showerror", side_effect=lambda t, m: shown.append(m)):
+                try:
+                    raise ValueError("button broke")
+                except ValueError:
+                    self.assertEqual(G.report_gui_error(*sys.exc_info()), log)
+            with open(log, encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("ValueError: button broke", text)
+            self.assertIn("Traceback", text)
+            self.assertTrue(shown and "button broke" in shown[0] and log in shown[0])
+
+    def test_the_handler_is_installed_on_the_root(self):
+        src = inspect.getsource(G.gui)
+        self.assertIn("root.report_callback_exception = report_gui_error", src)

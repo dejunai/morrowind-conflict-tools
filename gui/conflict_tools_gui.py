@@ -288,6 +288,32 @@ def run_and_pause(argv):
     return rc
 
 
+def error_log_path():
+    import mwdialog_paths as MP
+    return os.path.join(MP.TOOL_DIR, "reports", "gui-errors.log")
+
+
+def report_gui_error(exc_type, exc, tb):
+    """pythonw has no console, so a failed button or start-up would look like nothing happened: write the full
+    trace to reports\\gui-errors.log and say where it is in a dialog. Returns the log path (None if unwritable)."""
+    import traceback
+    text = "".join(traceback.format_exception(exc_type, exc, tb))
+    path = error_log_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')}\n{text}\n")
+    except OSError:
+        path = None
+    try:
+        from tkinter import messagebox
+        where = f"The details are in:\n{path}" if path else "The details could not be written to a log."
+        messagebox.showerror("Conflict Tools", f"Something went wrong: {exc}\n\n{where}")
+    except Exception:
+        pass
+    return path
+
+
 def gui():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -296,6 +322,7 @@ def gui():
     from plain_help import NO_DETAILS, PLAIN
 
     root = tk.Tk()
+    root.report_callback_exception = report_gui_error    # Tk's default prints to stderr, unseen under pythonw
     root.title("Morrowind Conflict Tools")
     root.geometry("980x800")
     style = apply_theme(root)
@@ -707,4 +734,8 @@ def gui():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--run"]:
         sys.exit(run_and_pause(sys.argv[2:]))
-    sys.exit(gui())
+    try:
+        sys.exit(gui())
+    except Exception:
+        report_gui_error(*sys.exc_info())
+        sys.exit(1)

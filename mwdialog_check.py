@@ -883,6 +883,11 @@ class World:
             k = v >> 24
             o = obj.lower()
             ref = (name.lower() if k == 0 else (masters[k - 1].lower() if k <= len(masters) else None), v & 0xFFFFFF)
+            if ref[0] is None:                # kept out of resolution, but not silently
+                shown = (label or "").strip() or str(key[1])
+                self.r.add("WARN", name, "", "",
+                           f"cell '{shown}': reference {v & 0xFFFFFF} ({obj or 'no object'}) names master index "
+                           f"{k}, but this plugin lists {len(masters)} master(s); the reference is ignored")
             if ref[0] is not None:            # the last version of each reference (for _check_dangling_refs)
                 self.ref_last[ref] = None if (deleted or cell_deleted) else (name, off, key, label, v, obj, fields)
             if ref[0] is not None:            # the last plugin to place, edit or delete a reference decides
