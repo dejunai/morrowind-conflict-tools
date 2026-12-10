@@ -2075,11 +2075,24 @@ def openmw_scripts(mod_dir, entries):
     return found
 
 
+def deployed_by_vortex(staging, game_dir=None):
+    """The mod folders Vortex's deployment manifest (Data Files\\vortex.deployment.json) lists as deployed from
+    this staging folder, or None when there is no readable manifest for it."""
+    try:
+        with open(os.path.join(game_dir or HERE, "Data Files", "vortex.deployment.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    same = os.path.normcase(os.path.normpath(d.get("stagingPath") or "")) == os.path.normcase(os.path.normpath(staging))
+    return {e.get("source") for e in d.get("files") or () if e.get("source")} if same else None
+
+
 def review(staging, moves, assume_keep=False):
     """Mods with an .omwaddon, no .esp/.esm and OpenMW scripts don't work in Morrowind. Show each, let you look,
     and delete it if you want: it goes to deleted_dir(staging) (beside the staging folder), so it can come back.
     Returns the moves without those of deleted mods, and the deletions (journaled like moves)."""
     gone = []
+    deployed = deployed_by_vortex(staging) if REVIEW else None
     for mod_dir, (addons, scripts) in sorted(REVIEW.items()):
         name = os.path.basename(mod_dir)
         print("\n" + "!" * 70)
@@ -2089,6 +2102,11 @@ def review(staging, moves, assume_keep=False):
         print("  OpenMW scripts:")
         print(MT.bullets(scripts, indent="  "))
         print("  It needs OpenMW's Lua scripting, so in Morrowind it would do little or nothing (or break).")
+        if deployed is not None and name in deployed:   # moving it would leave Vortex's links to it in Data Files
+            print("  Kept: Vortex still has it deployed. Remove it in Vortex (or purge) first.")
+            continue
+        if deployed is None and any(os.path.exists(os.path.join(mod_dir, v)) for v in VORTEX_FILES):
+            print("  Vortex manages it and its deployment can't be checked: remove it in Vortex rather than here.")
         if assume_keep or not sys.stdin.isatty():
             print("  Kept (not asked: --yes). Remove it in Vortex if you don't want it.")
             continue
