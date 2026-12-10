@@ -3061,6 +3061,8 @@ class World:
         above, mod_above = [], False
         for key in self._merged_order(t):
             b = t.infos[key]
+            if b.actor and self.placed.get(b.actor.lower(), 0) <= 0:
+                continue                    # a marker line ("dialog placeholder") or an unplaced actor: never speaks
             official = b.source.lower() in OFFICIAL_MASTERS
             if not official or mod_above:                               # official lines among themselves are fine
                 a = next((x for x in above if x.source.lower() != b.source.lower() and self._covers(x, b)), None)
@@ -11933,11 +11935,12 @@ FULL_COMMON_FLAGS = ("dry_run", "sync_master_sizes", "no_sounds", "no_mlox_rules
 
 def full_common_args(args):
     """The arguments --full adds to each step's mwdialog_check run: --fix-log, --encoding, --no-interactive, --yes,
-    the FULL_COMMON_FLAGS that are set, --collide-radius (not the default), --ini, --vortex-dir and
+    the FULL_COMMON_FLAGS that are set (--sync-master-sizes always), --collide-radius (not the default), --ini, --vortex-dir and
     --preserve-saves. For wrappers that run --full's steps themselves; run_full uses it."""
     common = ["--fix-log", args.fix_log, "--encoding", args.encoding, "--no-interactive"] + (["--yes"] if args.yes else [])
     for flag in FULL_COMMON_FLAGS:
-        if getattr(args, flag, False):
+        # --full always syncs master sizes: saves are updated right after it, against the headers as they are now
+        if getattr(args, flag, False) or flag == "sync_master_sizes":
             common.append("--" + flag.replace("_", "-"))
     if getattr(args, "collide_radius", COLLIDE_SWAP_RADIUS) != COLLIDE_SWAP_RADIUS:
         common += ["--collide-radius", f"{args.collide_radius:g}"]
@@ -12452,7 +12455,7 @@ def check_parser():
     tc.add_argument("--discard-fix-answers", action="store_true",
                     help=f"discard {FIX_ANSWERS_FILE}: changes answered keep in an earlier version are applied too")
     tc.add_argument("--sync-master-sizes", action="store_true",
-                    help="with --fix or --full: update compatible third-party ESP master sizes")
+                    help="with --fix: update compatible third-party ESP master sizes (--full always does)")
     tc.add_argument("--use-answers", action="store_true",
                     help="with --cell-conflicts: take every answer remembered in " + CONFLICT_ANSWERS_FILE
                          + " (a pair with none is asked in a console; skipped with --no-interactive or when "

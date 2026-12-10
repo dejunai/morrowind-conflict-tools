@@ -340,9 +340,13 @@ def test_load_order_past_the_plugin_limit_is_reported(tmp_path):
 
 # ---------------------------------------------------------------- responses another plugin's response hides
 
+ULVIL = [npc("ulvil"), rec("CELL", sub("NAME", z("Town, Home")) + sub("DATA", struct.pack("<Iii", 1, 0, 0))
+                           + sub("FRMR", struct.pack("<I", 1)) + sub("NAME", z("ulvil"))
+                           + sub("DATA", struct.pack("<6f", 0, 0, 0, 0, 0, 0)))]
+
 def test_a_looser_response_from_another_plugin_above_hides_the_one_below(tmp_path):
     # a.esp: "proposal" for Ulvil only; b.esp adds a line for everyone, placed first: Ulvil's is never shown
-    _w, r = load(tmp_path, ("a.esp", [dial("proposal"), info("1", actor="ulvil", text="Mine."),
+    _w, r = load(tmp_path, ("a.esp", ULVIL + [dial("proposal"), info("1", actor="ulvil", text="Mine."),
                                       info("2", prev="1", disp=50, text="Mine too.")]),
                  ("b.esp", [dial("proposal"), info("9", text="Anyone's.")]))
     hidden = issues(r, "never shown")
@@ -352,12 +356,19 @@ def test_a_looser_response_from_another_plugin_above_hides_the_one_below(tmp_pat
 def test_a_stricter_response_above_or_one_plugin_ordering_its_own_lines_is_fine(tmp_path):
     # b.esp's line, placed first, needs disposition 80: stricter than a.esp's, so it hides nothing; a.esp's own
     # catch-all below its specific line is that plugin's choice
-    _w, r = load(tmp_path, ("a.esp", [dial("proposal"), info("1", actor="ulvil"), info("2", prev="1")]),
+    _w, r = load(tmp_path, ("a.esp", ULVIL + [dial("proposal"), info("1", actor="ulvil"), info("2", prev="1")]),
                  ("b.esp", [dial("proposal"), info("9", disp=80)]))
     assert not issues(r, "never shown")
 
 
 def test_a_line_placed_below_a_catch_all_is_hidden(tmp_path):
-    _w, r = load(tmp_path, ("a.esp", [dial("proposal"), info("1")]),
+    _w, r = load(tmp_path, ("a.esp", ULVIL + [dial("proposal"), info("1")]),
                  ("b.esp", [dial("proposal"), info("9", prev="1", actor="ulvil")]))
     assert [i[3] for i in issues(r, "never shown")] == ["9"]
+
+
+def test_a_marker_line_for_an_actor_placed_nowhere_hides_nothing(tmp_path):
+    # TR/Sky/Cyr section markers ("BEGIN CYRODIIL GREETING 7") filter on "dialog placeholder", which is never placed
+    _w, r = load(tmp_path, ("a.esp", [dial("rumors"), info("1", actor="dialog placeholder", text="BEGIN")]),
+                 ("b.esp", [dial("rumors"), info("9", prev="1", actor="dialog placeholder", text="BEGIN 2")]))
+    assert not issues(r, "never shown")
