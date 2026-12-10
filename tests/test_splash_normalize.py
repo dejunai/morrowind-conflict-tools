@@ -362,6 +362,25 @@ def test_a_declared_image_with_an_xml_entity_in_its_name_stays(tmp_path, monkeyp
     assert moves[str(real)] == str(mod / "Splash" / "real.jpg")
 
 
+def test_mixed_wrapper_moves_only_loose_splashes_and_keeps_installer_sources(tmp_path, monkeypatch):
+    monkeypatch.setattr(vt, "JOURNAL", str(tmp_path / "journal.jsonl"))
+    mod = tmp_path / "staging" / "Mixed"
+    wrap = mod / "Mixed"
+    installer = put(wrap / "fomod" / "ModuleConfig.xml", b"""<config>
+        <file source="Splash/A &amp; B.jpg" destination="Splash/Optional.jpg"/>
+        <folder source="Splash/Optional" destination="Splash"/>
+        </config>""")
+    option = put(wrap / "Splash" / "A & B.jpg", b"option")
+    alternate = put(wrap / "Splash" / "Optional" / "alternate.jpg", b"alternate")
+    readme = put(wrap / "readme.txt", b"readme")
+    put(wrap / "Splash" / "loose.jpg", b"loose")
+
+    assert vt.apply(plan(mod, monkeypatch, tmp_path), str(mod.parent)) == []
+    assert (mod / "Splash" / "loose.jpg").read_bytes() == b"loose"
+    assert all(path.is_file() for path in (installer, option, alternate, readme))
+    assert plan(mod, monkeypatch, tmp_path) == []
+
+
 def test_a_taken_name_keeps_the_custom_screen_and_an_identical_one_goes_to_off(tmp_path, monkeypatch):
     mod = tmp_path / "staging" / "Names-9-1"
     put(mod / "Names.esp", b"TES3")

@@ -160,6 +160,7 @@ import hashlib
 import html
 import json
 import os
+from pathlib import Path
 import posixpath
 import re
 import shutil
@@ -197,6 +198,7 @@ SPLASH_DIRS = ("splash", "splashes")                                  # an expli
 SPLASH_EXT = (".tga", ".dds", ".bmp", ".png", ".jpg", ".jpeg")      # the same list as mwdialog_assets.SPLASH_IMAGE_EXTS
 SPLASH_MAX_DEPTH = 3                                                  # <wrapper>\[<wrapper>\]splash: folders below the mod
 FOMOD_IMAGE = re.compile(r"""<(?:image|moduleImage)\b[^>]*?\bpath\s*=\s*["']([^"']+)["']""", re.I)
+FOMOD_SOURCE = re.compile(r'''<(file|folder)\b[^>]*?\bsource\s*=\s*["']([^"']+)["']''', re.I)
 
 
 def is_grass_plugin(path):
@@ -320,10 +322,19 @@ def _spelled(base, *names):
     return base
 
 
-def fomod_declared_images(mod_dir):
-    """Normalized paths of the images a FOMOD ModuleConfig.xml in the mod declares (relative to the folder that
-    holds its fomod folder, as the installer reads them): they are the installer's, not loading screens."""
-    out = set()
+def fomod_splash_sources(mod_dir):
+    """Installer files, folder sources and top-level entries that need to keep their archive-relative layout."""
+    files, folders, keep = set(), set(), set()
+    relative = MP.relative_to(mod_dir)
+
+    def protect(path):
+        try:
+            entry = relative(path).split(os.sep)[0]
+        except ValueError:                           # source path on a different drive
+            return
+        if entry not in (".", ".."):
+            keep.add(os.path.normcase(os.path.join(mod_dir, entry)))
+
     for base, dirs, _fns in os.walk(mod_dir):
         depth = 0 if os.path.normcase(base) == os.path.normcase(mod_dir) else \
             len(os.path.relpath(base, mod_dir).split(os.sep))
@@ -342,19 +353,28 @@ def fomod_declared_images(mod_dir):
                     continue
                 text = data.decode("utf-16", "replace") if data[:2] in (b"\xff\xfe", b"\xfe\xff") \
                     else data.decode("utf-8-sig", "replace")
-                for declared in FOMOD_IMAGE.findall(text):
-                    declared = html.unescape(declared)          # an XML attribute: "A &amp; B.png" is "A & B.png"
-                    out.add(os.path.normcase(os.path.normpath(
-                        os.path.join(base, declared.replace("\\", os.sep).replace("/", os.sep)))))
-    return out
+                protect(fdir)
+                images = (("file", path) for path in FOMOD_IMAGE.findall(text))
+                for kind, source in (*images, *FOMOD_SOURCE.findall(text)):
+                    # XML attributes may contain entities and Windows path separators.
+                    source = html.unescape(source).replace("\\", os.sep).replace("/", os.sep)
+                    path = os.path.normcase(os.path.normpath(os.path.join(base, source)))
+                    (folders if kind.lower() == "folder" else files).add(path)
+                    protect(path)
+    return files, folders, keep
 
 
 def wrapped_splash_files(mod_dir, folder, declared=None):
     """[(file, its path under the loading-screen folder)] for the loading screens in `folder` (a root entry of the
     mod): every supported image under a folder named Splash or Splashes that is at most SPLASH_MAX_DEPTH folders below
-    the mod - the folder itself, or inside an archive wrapper - except the images a FOMOD declares. Game, support and
+    the mod - the folder itself, or inside an archive wrapper - except FOMOD images and sources. Game, support and
     our own folders, a FOMOD folder and Screenshots are not looked into (textures\\splash is a texture folder)."""
-    declared = fomod_declared_images(mod_dir) if declared is None else declared
+    files, folders, _keep = fomod_splash_sources(mod_dir) if declared is None else declared
+
+    def installer_uses(path):
+        path = os.path.normcase(os.path.normpath(path))
+        return path in files or (folders and any(str(parent) in folders for parent in Path(path).parents))
+
     skip = (GAME_DIRS | SUPPORT_DIRS | OUR_DIRS | OPENMW_DIRS | {"fomod", "screenshots"}) - set(SPLASH_DIRS)
     found = []
     for base, dirs, _fns in os.walk(folder):
@@ -362,7 +382,7 @@ def wrapped_splash_files(mod_dir, folder, declared=None):
         if os.path.basename(base).lower() in SPLASH_DIRS:
             for p in files_under(base):
                 if os.path.splitext(p)[1].lower() in SPLASH_EXT \
-                        and os.path.normcase(os.path.normpath(p)) not in declared:
+                        and not installer_uses(p):
                     found.append((p, os.path.relpath(p, base)))
             dirs[:] = []
             continue
@@ -652,7 +672,8 @@ def plan_mod(mod_dir):
         moves.append((src, free_path(os.path.join(extras, "Splash", rel), taken),
                       "loading screen (no free name in Splash\\) -> Extras"))
 
-    declared_images = fomod_declared_images(mod_dir)
+    fomod_sources = fomod_splash_sources(mod_dir)
+    fomod_entries = fomod_sources[2]
 
     def doc_dest(src, rel=None):
         fn = os.path.basename(src)
@@ -675,6 +696,8 @@ def plan_mod(mod_dir):
         src = os.path.join(mod_dir, e)
         el, ext = e.lower(), os.path.splitext(e)[1].lower()
         if os.path.isfile(src):
+            if os.path.normcase(src) in fomod_entries:
+                continue
             if el in VORTEX_FILES or ext in KEEP_FILE_EXT or (ext == ".toml" and el.endswith("-metadata.toml")) \
                     or el.endswith(".bugreport.txt"):          # our own bug reports stay at the root
                 continue
@@ -733,9 +756,11 @@ def plan_mod(mod_dir):
         if el in OPENMW_DIRS:
             move(src, os.path.join(openmw, e), "OpenMW-only folder")
             continue
-        picked = wrapped_splash_files(mod_dir, src, declared_images)
+        picked = wrapped_splash_files(mod_dir, src, fomod_sources)
         for p, rel in picked:                       # before the screenshot / extras rules: it is game data
             move_splash(p, rel)
+        if os.path.normcase(src) in fomod_entries:
+            continue                                # leave the installer and its remaining relative sources together
         picked = {os.path.normcase(p) for p, _rel in picked}
         inside = [p for p in files_under(src) if os.path.basename(p).lower() not in VORTEX_FILES
                   and os.path.normcase(p) not in picked]
