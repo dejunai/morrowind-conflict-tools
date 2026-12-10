@@ -2913,6 +2913,31 @@ def _repair_candidates(root, fixes, lp_plan, lpm=None, data_dir=None):
     return out
 
 
+def _linked_names(paths, files):
+    """The other names under the mod folder (files: _tree_state's) that are hard links to one of paths (Vortex's
+    packages can link one file into both the payload and Extras): a repair in place changes them too, so their
+    originals must be kept as well."""
+    ids = set()
+    for p in paths:
+        try:
+            st = os.stat(_xp(p))
+        except OSError:
+            continue
+        if st.st_nlink > 1:
+            ids.add((st.st_dev, st.st_ino))
+    if not ids:
+        return set()
+    out = set()
+    for p, _size, _mt in files.values():
+        try:
+            st = os.stat(_xp(p))
+        except OSError:
+            continue
+        if (st.st_dev, st.st_ino) in ids:
+            out.add(p)
+    return out
+
+
 class AssetJournal:
     """Keeps, for --undo, the original of every file one mod's asset repairs change (see above). Inactive (does
     nothing) without a run folder for the originals (args._audit, set by --apply)."""
@@ -2944,6 +2969,7 @@ class AssetJournal:
             return None
         root = os.path.abspath(root)
         files, dirs = _tree_state(root)
+        candidates = set(candidates) | _linked_names(candidates, files)
         bdir = os.path.join(self.audit, ASSET_BACKUP_DIR, folder)
         recs, kept = [], {}
         for p in sorted(candidates):
