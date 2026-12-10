@@ -2702,6 +2702,22 @@ def ascii_name(rel):
     return "".join(out)
 
 
+def _differing_files(old, new):
+    """Paths (under old) of files whose same-named counterpart under new has different bytes; files with no
+    counterpart, or the same bytes, are not listed."""
+    import filecmp
+    if os.path.isfile(old):
+        return [os.path.basename(old)] if os.path.isfile(new) and not filecmp.cmp(old, new, shallow=False) else []
+    out = []
+    for d, _dirs, files in os.walk(old):
+        for fn in files:
+            a = os.path.join(d, fn)
+            b = os.path.join(new, os.path.relpath(a, old))
+            if os.path.isfile(b) and not filecmp.cmp(a, b, shallow=False):
+                out.append(os.path.relpath(a, old))
+    return sorted(out)
+
+
 def rename_ascii(root, full, rel, new_rel, log, data_dir=None, run_id=None, journal=None):
     """Rename a file or folder (and the folders on its way) to its ASCII name, and change the name in the
     mod's own plugins (Windows-1252, as Morrowind writes them; same length, so changed in place)."""
@@ -2711,6 +2727,13 @@ def rename_ascii(root, full, rel, new_rel, log, data_dir=None, run_id=None, jour
         os.makedirs(dest_dir, exist_ok=True)
     same = (os.path.exists(full) and os.path.exists(new_full)
             and os.path.normcase(os.path.abspath(full)) == os.path.normcase(os.path.abspath(new_full)))
+    differ = [] if same or not os.path.exists(new_full) else _differing_files(full, new_full)
+    if differ:
+        # the mod ships both names with different content (Tamriel Rebuilt's Nord and Orc voices): both stay,
+        # and so do the plugins' names for them
+        shown = ", ".join(differ[:3]) + (f" and {len(differ) - 3} more" if len(differ) > 3 else "")
+        log(f"WARN {rel}: not renamed; {new_rel} already exists with different content ({shown}); both kept")
+        return
     if not os.path.exists(new_full):
         os.replace(full, new_full)
     elif os.path.exists(full) and not same:

@@ -544,3 +544,28 @@ assert((got.sword or 0) == 1 - RECEIPT, "swords: " .. tostring(got.sword))
 assert(got.ring == 1, "rings: " .. tostring(got.ring))
 assert(movedData == itemData, "stray chest itemData was lost")
 """.replace("RECEIPT", str(receipt)))
+
+
+def test_an_ascii_collision_with_different_content_keeps_both(tmp_path):
+    # open issue 9: Tamriel Rebuilt ships accented and ASCII voice folders with different audio
+    root = tmp_path / "Mod"
+    old, new = os.path.join("Sound", "Vo", "Nórd"), os.path.join("Sound", "Vo", "Nord")
+    for folder, data in ((old, b"accented take"), (new, b"ascii take")):
+        (root / folder).mkdir(parents=True)
+        (root / folder / "line.mp3").write_bytes(data)
+    said = []
+    ah.rename_ascii(str(root), str(root / old), old, new, said.append)
+    assert (root / old / "line.mp3").read_bytes() == b"accented take"
+    assert (root / new / "line.mp3").read_bytes() == b"ascii take"
+    assert not (root / "Off").exists() and any("different content" in s and "line.mp3" in s for s in said)
+
+
+def test_an_ascii_collision_with_the_same_content_is_still_deduplicated(tmp_path):
+    root = tmp_path / "Mod"
+    old, new = os.path.join("Sound", "Vo", "Nórd"), os.path.join("Sound", "Vo", "Nord")
+    for folder in (old, new):
+        (root / folder).mkdir(parents=True)
+        (root / folder / "line.mp3").write_bytes(b"same take")
+    ah.rename_ascii(str(root), str(root / old), old, new, lambda _t: None)
+    assert not (root / old).exists() and (root / new / "line.mp3").read_bytes() == b"same take"
+    assert list((root / "Off").rglob("line.mp3"))
