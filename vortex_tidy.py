@@ -3273,6 +3273,9 @@ def lua_check(args):
         print("  MWSE core in Data Files: not checked here; --apply re-applies its patches (luafix --core-only) "
               "whenever mwse-version.txt changes")
     n_ok = sum(1 for _d, r in reps for e in r.files.values() if e.get("patch") and e["patch"]["ok"])
+    # at --lua-level high, medium-confidence repairs are planned but not patched: count them so the summary says so
+    n_medium = 0 if getattr(args, "lua_level", "high") != "high" else sum(
+        1 for _d, r in reps for e in r.files.values() if any(f["conf"] == "medium" for f in e.get("findings", ())))
     print("\n".join(out[:300]))
     if len(out) > 300:
         print(f"    ... ({len(out) - 300} more lines in {PLAN})")
@@ -3288,7 +3291,7 @@ def lua_check(args):
         merged.files.update(rep.files)
     print(f"  {n_ok} Lua file(s) to patch" + ("" if args.apply else " (run with --apply)"))
     return {"reps": reps, "merged": merged, "body": "\n".join(out + lf.summary_lines(total)), "n_ok": n_ok,
-            "checker": checker, "done": [], "lf": lf}
+            "n_medium": n_medium, "checker": checker, "done": [], "lf": lf}
 
 
 def lua_pending(lres):
@@ -4522,6 +4525,8 @@ def summary_lines(args, moves, lres, ares, done=None):
         rows.append(("OpenMW mods to convert" if plan else "OpenMW mods converted", len(conv)))
     if REVIEW:
         rows.append(("Mods that need a look", len(REVIEW)))
+    if plan and lres and lres.get("n_medium"):
+        rows.append(("Lua scripts with medium fixes", lres["n_medium"]))
     w = max(len(k) for k, _n in rows)
     return ["", f"vortex_tidy summary ({'plan' if plan else 'done'}):"] + [f"  {k + ':':<{w + 1}} {n:>6,}"
                                                                           for k, n in rows]
@@ -4540,6 +4545,9 @@ def plan_main(args):
         print("\nNothing changed. Review the plan, run again with --apply, then Deploy in Vortex.")
     else:
         print("\nNothing to fix.")
+    if lres and lres.get("n_medium"):
+        print(f"{lres['n_medium']} Lua script(s) have medium-confidence repairs, not patched at the default level: "
+              f"run again with --lua-level medium to include them (listed in the plan).")
     return 0
 
 
