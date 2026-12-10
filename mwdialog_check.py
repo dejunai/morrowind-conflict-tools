@@ -12387,7 +12387,8 @@ def check_parser():
                          "(mwdialog_scriptfix_report.txt) lists the rest. "
                          "With --dry-run, compilation and the report are deferred")
     tc.add_argument("--scriptfix-report", "--soundfix-report", action="store_true",
-                    help="write the report without installing the script patch")
+                    help="write the report without changing the load order or installing the script patch "
+                         "(also works with --dry-run)")
     tc.add_argument("--scriptfix-undo", "--soundfix-undo", action="store_true",
                     help=f"take '{OUR.SCRIPTFIX_NAME}' out (backed up first), with its helper data")
     tc.add_argument("--scriptfix-loop-mode", "--soundfix-loop-mode", choices=("flag", "restart"), default="flag",
@@ -12470,13 +12471,27 @@ def _main(argv=None):
         if args.data_dir is None:
             ap.error('no "Data Files" given and no Morrowind.ini found in the working folder, its parent, or the '
                      "parent of this script's folder")
+    if MAIN_DEPTH == 1:
+        TOP_ARGS = args
+    if args.scriptfix_report:
+        # A report reads the current order. Skip the normal auto-repair and release steps.
+        args.dry_run = True
+        MP.READ_ONLY = True
+        if not os.path.isdir(args.data_dir):
+            ap.error(f"not a folder: {args.data_dir}")
+        ENC = mwdialog_tes3.ENC = args.encoding
+        if truncated_game_files(args):
+            print("--scriptfix-report: Morrowind.ini's plugin list is cut off. "
+                  "The report covers only the plugins listed and found.", file=sys.stderr)
+        import mwdialog_scriptfix
+        plugins, bsas, _data_dirs = resolve(args, Report())
+        return mwdialog_scriptfix.run_scriptfix(args, plugins, bsas)
     if not os.path.isabs(args.fix_log):   # one fix log for every writer: where the tools keep state (generated\)
         args.fix_log = MP.state_path(os.path.dirname(os.path.abspath(args.data_dir)), args.fix_log)
     if not args.dry_run and os.path.isdir(args.data_dir) and not MP.acquire_game_lock(os.path.dirname(os.path.abspath(args.data_dir))):
         print(MP.RUN_LOCKED_MESSAGE, file=sys.stderr)
         return 1
     if MAIN_DEPTH == 1:
-        TOP_ARGS = args
         if args.discard_fix_answers:
             path = MP.state_path(os.path.dirname(os.path.abspath(args.data_dir)), FIX_ANSWERS_FILE)
             if args.dry_run:
@@ -12772,11 +12787,11 @@ def _main(argv=None):
         return run_merge(args, plugins, bsas, data_dirs)
     if args.cell_conflicts:
         return run_cell_conflicts(args, plugins)
-    if args.scriptfix_undo or ((args.scriptfix or args.scriptfix_report) and not args.fix):
+    if args.scriptfix_undo or (args.scriptfix and not args.fix):
         import mwdialog_scriptfix
         if args.scriptfix_undo:
             return mwdialog_scriptfix.undo(args)
-        if preserve_saves(args) and not (args.dry_run or args.scriptfix_report):
+        if preserve_saves(args) and not args.dry_run:
             print("--scriptfix: not built (--preserve-saves: it adds script variables a saved game holds values for)")
             return 1
         return mwdialog_scriptfix.run_scriptfix(args, plugins, bsas)

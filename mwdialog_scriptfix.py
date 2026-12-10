@@ -775,6 +775,7 @@ def write_report(game_dir, patched, skipped, mode, dry_run, conditionals=None):
             for e in entries:
                 where = ("line " if len(e["lines"]) == 1 else "lines ") + ", ".join(str(n) for n in e["lines"])
                 lines.append(f"  {e['plugin']}\t{e['script']}\t{where}: {e['why']}")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     return path
@@ -820,7 +821,8 @@ def run_scriptfix(args, plugins, bsas, standalone=True):
     data_dir = os.path.abspath(args.data_dir)
     game_dir = os.path.dirname(data_dir)
     print("\n" + "=" * 70 + "\nSCRIPT FIXES (--scriptfix)\n" + "=" * 70)
-    if args.dry_run:
+    report_only = getattr(args, "scriptfix_report", False)
+    if args.dry_run and not report_only:
         print("  Dry run: recompilation, report, and patch deferred.")
         return 0
     exe = MP.find_mwrecompile(game_dir, getattr(args, "mwrecompile", None))
@@ -828,7 +830,7 @@ def run_scriptfix(args, plugins, bsas, standalone=True):
         print("  MWRecompile.exe not found (tools\\MWRecompile\\, --mwrecompile, or MWRECOMPILE): skipped.")
         return 2 if standalone else 1
     mode = getattr(args, "scriptfix_loop_mode", None) or "flag"
-    dry = bool(args.dry_run or getattr(args, "scriptfix_report", False))
+    dry = bool(report_only)
     sf_t0 = time.time()
     try:
         conditionals = []
@@ -843,6 +845,7 @@ def run_scriptfix(args, plugins, bsas, standalone=True):
     if dry:
         print("  Dry run: nothing installed.")
         print(f"[{int(time.time() - sf_t0)}s] Script-fix patch: report only")
+        print(f"  Full report: {report}")
         return 0
     path = os.path.join(data_dir, SCRIPTFIX_NAME)
     data_path = os.path.join(data_dir, "MWSE", "config", DATA_JSON)
