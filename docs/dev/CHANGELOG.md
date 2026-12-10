@@ -19,6 +19,21 @@ this rule were tested after release and are marked post-release.
 
 ---
 
+## [0.99.3-beta] - 2026-12-09
+
+Tests: 3.15 3232 passed, 44 skipped; 3.9 3269 passed, 7 skipped (also in mwdialog_version.TESTED).
+
+### Fixed
+- **Tidy preserves FOMOD source paths during layout planning.** Installer XML is parsed as XML, including attributes that contain apostrophes or entities. Declared sources stay in place even in Docs, Screenshots, and Textures. Unreadable installer XML leaves the package layout alone.
+- **Scripted Item Stacks uses MWSE's exact-item equipment check.** It leaves equipped item data alone even when MWSE exposes it through different Lua wrappers. The inventory refresh and removal count are based on successful removals.
+- **Script-fix reports show incomplete input.** Missing plugins appear in the console and report. A scan with no plugins exits with an error. Run the report separately from a write command.
+- **Quest Tidy checks the contents of journal rows after an update.** It catches journal mods changing an existing row without changing the number of rows.
+- **Plain paper keeps its ownership requirement after a partial pickup.** It reads the requirement before handing the item data to the inventory. **Float Fix** skips malformed hidden-object entries. **Companion Leveler** includes a creature's own spells without looking for an NPC race on it.
+- **Redundant plugin diagnostics.** The tool names unreadable master lists when they prevent disabling plugins. A stale record for a plugin already active no longer stops the variant chooser from offering its former keeper.
+
+### Clarified
+- The item-transfer guard protects later general unequip listeners during wrapped Lua transfers. MWSE runs item-filtered listeners first. The MCM and log describe that boundary. The startup message for handler patches now distinguishes a missing startup handler from a later registration.
+
 ## [0.99.2-beta] - 2026-12-09
 
 Tests: 3.15 3227 passed, 44 skipped; 3.9 3264 passed, 7 skipped (also in mwdialog_version.TESTED).
