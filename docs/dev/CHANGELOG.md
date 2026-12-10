@@ -22,6 +22,7 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.99.3-beta)
 
 ### Fixed
+- **Saveguard's swallowed-save report: one short line in MWSE.log.** It wrote the full save handler list (every mod and its priority, about 8 KB) into MWSE.log for each blocked save. MWSE.log now gets the error and the save name, and points to `MWSE\logs\mwsuite.log`, which keeps the details and the handler list.
 - **Intruder key guard logs its line once per cell.** It re-checks on every menu close (so a key handed over in dialogue counts at once) and logged "you hold ... a key to ..." each time: 17 lines in one visit to Eight Plates. Now it logs again only when the cell or key changes.
 - **luafix: `ref.tempData` and `mobile.animationController` get nil guards.** A1 now treats `.tempData` like `.data`: both are nil on a reference that can't hold Lua data (Stealth Overhaul's steal check, 2 errors in the 2026-12-10 06:19 run). New rule A8 guards `<mobile>.animationController.x`, which is nil while an actor's animation isn't loaded (Mechanics Remastered's spell cast handler, 4 errors). The player's own is left alone. RULES_REV 11.
 - **Item transfer guard also covers `tes3.removeItem`.** Buying Game's restock removes items you sold a merchant, and merchants put sold armor on. Removing a worn piece fired the unequipped event with freed item data, and Static Set Bonus crashed reading it (Ra'Virr, 2026-12-10). While `tes3.removeItem` runs, the guard now clears item data the same way it does for `tes3.transferItem`.
