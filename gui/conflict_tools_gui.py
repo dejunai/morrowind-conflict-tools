@@ -421,9 +421,29 @@ def gui():
     plan_btn.configure(command=read_plan)
 
     # ---- running: a preview inside the window, a change in a console after a question -----------------------------
+    def busy():
+        """One job at a time: a preview here or a console run share the plan files (and the tools' run lock)."""
+        job, con = state["job"], state.get("console")
+        if (job is not None and not job.finished()) or (con is not None and con.poll() is None):
+            messagebox.showinfo("Still working", "Wait for the run in progress to finish (press Stop, or close "
+                                                 "its console window).")
+            return True
+        return False
+
+    def launch_console(start, tool):
+        if busy():
+            return
+        before = plan_files()                        # before the child starts, so its plans count as new
+        try:
+            proc = start()
+        except OSError as e:
+            show_result("This could not start.", [str(e)], "problem", str(e))
+            return
+        state["console"] = proc
+        watch(proc, before, {}, tool)
+
     def start_job(tool, script, args):
-        if state["job"] is not None and not state["job"].finished():
-            messagebox.showinfo("Still working", "Wait for the run in progress to finish, or press Stop.")
+        if busy():
             return
         before = plan_files()
         try:
@@ -470,8 +490,8 @@ def gui():
         tool = tool_of(bat)
         if is_preview(tool, switches):
             start_job(tool, tool + ".py", list(switches))
-        elif confirm(label):
-            watch(run_launcher(bat, switches), plan_files(), {}, tool)
+        elif not busy() and confirm(label):
+            launch_console(lambda: run_launcher(bat, switches), tool)
 
     # ---- the toolbar: one-click jobs. Previews run at once; anything that changes the game asks first -----------
     toolbar = ttk.Frame(root)
@@ -712,7 +732,9 @@ def gui():
                 show_plan(p)
         if proc.poll() is None or new_plans(before, now):
             root.after(2000, watch, proc, before, now, tool)
-        elif tool:
+            return
+        state["console"] = None
+        if tool:
             console_done(tool, proc.returncode)
 
     def run():
@@ -720,8 +742,8 @@ def gui():
         a = args()
         if is_preview(name, a):
             start_job(name, script, a)
-        elif confirm("This run"):
-            watch(run_in_console(script, a), plan_files(), {}, name)
+        elif not busy() and confirm("This run"):
+            launch_console(lambda: run_in_console(script, a), name)
 
     ttk.Button(bottom, text="Copy", command=copy).pack(side="left")
     state["go"] = ttk.Button(bottom, text="Preview (changes nothing)", command=run, style="Primary.TButton")

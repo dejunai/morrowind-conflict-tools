@@ -362,6 +362,69 @@ class WindowBuilds(unittest.TestCase):
         self.assertNotIn("--soundfix", " ".join(text))
 
 
+class OneJobAtATime(unittest.TestCase):
+    """Open issue 1: a console run and a preview never run together (they share the plan files)."""
+
+    def drive(self, launcher):
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+            tk.Tk().destroy()
+        except Exception as e:                                   # no display
+            self.skipTest(str(e))
+        seen = {"info": 0, "jobs": 0}
+
+        class FakeJob:
+            def __init__(self, *_a):
+                seen["jobs"] += 1
+                self.argv, self.rc = ["py"], 0
+
+            def finished(self):
+                return False
+
+            def text(self):
+                return ""
+
+            def stop(self):
+                pass
+
+        def fake_loop(root, n=0):
+            def walk(w):
+                for c in w.winfo_children():
+                    yield c
+                    yield from walk(c)
+            menu = next(c for c in walk(root) if isinstance(c, tk.Menu))
+            menu.invoke(0)                                       # a "Make changes" macro: a console run
+            go = next(c for c in walk(root) if "text" in c.keys() and str(c.cget("text")).startswith("Preview"))
+            go.invoke()                                          # then a preview
+            root.destroy()
+        saved = (tk.Tk.mainloop, G.run_launcher, G.Job, messagebox.askokcancel, messagebox.showinfo)
+        tk.Tk.mainloop = fake_loop
+        G.run_launcher, G.Job = launcher, FakeJob
+        messagebox.askokcancel = lambda *a, **k: True
+        messagebox.showinfo = lambda *a, **k: seen.__setitem__("info", seen["info"] + 1)
+        try:
+            G.gui()
+        finally:
+            tk.Tk.mainloop, G.run_launcher, G.Job, messagebox.askokcancel, messagebox.showinfo = saved
+        return seen
+
+    def test_a_preview_waits_for_a_console_run(self):
+        class Running:
+            returncode = None
+
+            def poll(self):
+                return None
+        seen = self.drive(lambda bat, sw: Running())
+        self.assertEqual((seen["info"], seen["jobs"]), (1, 0))
+
+    def test_a_failed_launch_frees_the_slot(self):
+        def fail(bat, sw):
+            raise OSError("no console")
+        seen = self.drive(fail)
+        self.assertEqual((seen["info"], seen["jobs"]), (0, 1))
+
+
 if __name__ == "__main__":
     unittest.main()
 
