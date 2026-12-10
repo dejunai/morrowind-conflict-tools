@@ -19,7 +19,9 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.99.1-beta)
+## [0.99.2-beta] - 2026-12-09
+
+Tests: 3.15 3227 passed, 44 skipped; 3.9 3264 passed, 7 skipped (also in mwdialog_version.TESTED).
 
 ### Fixed
 - **Script-fix reports leave the load order alone.** `--scriptfix-report` no longer re-sorts a split `[Exact]` group or repairs a cut-off `Morrowind.ini`. It writes the report with or without `--dry-run` and warns when a cut-off list limits the scan.
