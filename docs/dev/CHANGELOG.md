@@ -19,6 +19,12 @@ this rule were tested after release and are marked post-release.
 
 ---
 
+## [Unreleased] (after v0.99.3-beta)
+
+### Fixed
+- **Item transfer guard also covers `tes3.removeItem`.** Buying Game's restock removes items you sold a merchant, and merchants put sold armor on. Removing a worn piece fired the unequipped event with freed item data, and Static Set Bonus crashed reading it (Ra'Virr, 2026-12-10). While `tes3.removeItem` runs, the guard now clears item data the same way it does for `tes3.transferItem`.
+- **Immersive Travel bubble:** a timer tick right after a load no longer errors when the player or a held actor has no position yet (`attempt to index ... nil` at line 93).
+
 ## [0.99.3-beta] - 2026-12-09
 
 Tests: 3.15 3232 passed, 44 skipped; 3.9 3269 passed, 7 skipped (also in mwdialog_version.TESTED).
