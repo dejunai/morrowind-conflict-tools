@@ -53,6 +53,7 @@ local affreshShippingLog = require("mwpluginpatches.patches.affreshShippingLog")
 local killMertaFix = require("mwpluginpatches.patches.killMertaFix")
 local immersiveTravelAutosave = require("mwpluginpatches.patches.immersiveTravelAutosave")
 local immersiveTravelHours = require("mwpluginpatches.patches.immersiveTravelHours")
+local immersiveTravelPassengers = require("mwpluginpatches.patches.immersiveTravelPassengers")
 local immersiveTravelBubble = require("mwpluginpatches.patches.immersiveTravelBubble")
 local robenHoodHelmets = require("mwpluginpatches.patches.robenHoodHelmets")
 local enchantingRealismSpells = require("mwpluginpatches.patches.enchantingRealismSpells")
@@ -222,6 +223,7 @@ local function onInitialized()
         local ok, err = pcall(immersiveTravelBubble.init)
         if not ok then mwse.log("[mwpluginpatches] Immersive Travel bubble failed to start: %s", tostring(err)) end
     end
+    safeInit("immersiveTravelPassengers", function() return immersiveTravelPassengers.init() end)
     if config.robenHoodHelmetsEnabled and robenHoodHelmets.installed() then
         local ok, err = pcall(robenHoodHelmets.init)
         if not ok then mwse.log("[mwpluginpatches] Robe-n-Hood helmet guard failed to start: %s", tostring(err)) end

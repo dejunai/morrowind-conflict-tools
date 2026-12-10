@@ -804,6 +804,15 @@ newPatches:createYesNoButton({
     variable = mwse.mcm.createTableVariable({ id = "transferUnequipGuardEnabled", table = config }),
 })
 
+newPatches:createYesNoButton({
+    label = string.format("Immersive Travel: no corpses as passengers%s", getStatusText(config.isImmersiveTravelInstalled())),
+    description = "Immersive Travel copies random NPCs from nearby cells as passengers, and dead ones were in that "
+        .. "pool (a pre-placed corpse, a murdered tax collector). With this on, dead, disabled and deleted actors are "
+        .. "never picked; with no one left the trip runs without passengers. Immersive Travel's files are not "
+        .. "edited. Off unless Immersive Travel is installed. Restart after changing.",
+    variable = mwse.mcm.createTableVariable({ id = "immersiveTravelPassengersEnabled", table = config }),
+})
+
 local hiddenRobeArmorCategory = subTab(behavior, "Hidden Robe Armor", "Hidden Robe Armor: All Pauldron Parts")
 hiddenRobeArmorCategory:createOnOffButton({
     label = "Hide every part of a pauldron or bracer under a robe",

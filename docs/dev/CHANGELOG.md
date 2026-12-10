@@ -23,6 +23,7 @@ this rule were tested after release and are marked post-release.
 
 ### Fixed
 - **Item transfer guard also covers `tes3.removeItem`.** Buying Game's restock removes items you sold a merchant, and merchants put sold armor on. Removing a worn piece fired the unequipped event with freed item data, and Static Set Bonus crashed reading it (Ra'Virr, 2026-12-10). While `tes3.removeItem` runs, the guard now clears item data the same way it does for `tes3.transferItem`.
+- **Immersive Travel: no corpses as passengers** (mwpluginpatches, New Patches). Immersive Travel copies random NPCs from the active cells as passengers, and dead actors were in that pool: the tax collector's corpse rode along. Its actor-list helper now leaves out dead, disabled and deleted actors; with none left the trip runs without passengers. Its files are not edited.
 - **Immersive Travel bubble:** a timer tick right after a load no longer errors when the player or a held actor has no position yet (`attempt to index ... nil` at line 93).
 
 ## [0.99.3-beta] - 2026-12-09

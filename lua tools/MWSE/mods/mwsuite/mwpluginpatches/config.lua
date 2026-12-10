@@ -547,6 +547,9 @@ local function getDynamicDefaults()
         -- Immersive Travel: actors near the mount, or hostile to the player, get Fight 0 for the trip
         immersiveTravelBubbleEnabled = config.isImmersiveTravelInstalled(),
 
+        -- Immersive Travel: dead, disabled and deleted actors are never picked as passengers
+        immersiveTravelPassengersEnabled = config.isImmersiveTravelInstalled(),
+
         -- Robe-n-Hood: a helmet that isn't one of its hoods or weather hats is never removed
         robenHoodHelmetsEnabled = true,
 
