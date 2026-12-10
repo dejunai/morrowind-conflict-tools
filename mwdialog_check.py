@@ -569,6 +569,7 @@ class World:
         self.script_src = {}               # script id -> (plugin, script name, source text)
         self.missing_objects = {}          # object id lower -> {id, arrow (used as X->), used_by}
         self.placed = defaultdict(int)     # object id lower -> placed copies in the world
+        self.hidden_moves = []             # [(Topic, [(info key, new previous key)])]: --multipatch moves these
         self.ref_gone = set()              # (owner, cell, index) of master references deleted so far
         self.unplaced_by = {}              # object id lower -> plugin that deleted a placed copy
         self.arrow_targets = {}            # object id lower -> {id, used_by} for "X->" in scripts
@@ -3028,11 +3029,13 @@ class World:
                               fix=(first.off, ("relink", loop), "broke the loop by re-linking to a response outside it"))
 
     @staticmethod
-    def _merged_order(t):
+    def _merged_order(t, skip=None):
         """The topic's responses in the order the game ends up with: each plugin's response goes right after its
-        previous one (PNAM), or first when that isn't there, plugin by plugin in load order."""
+        previous one (PNAM), or first when that isn't there, plugin by plugin in load order (without plugin skip)."""
         order = []
-        for links in t.file_links.values():
+        for pl, links in t.file_links.items():
+            if pl == skip:
+                continue
             for key, (prev, _info) in links.items():
                 if key in order:
                     order.remove(key)
@@ -3058,20 +3061,64 @@ class World:
         problem they can cause."""
         if t.dtype not in (0, 2, 3) or len(t.file_links) < 2:          # topics, greetings, persuasion
             return
-        above, mod_above = [], False
-        for key in self._merged_order(t):
+        ours = MULTI_PATCH_NAME.lower()
+        for key, a in self._hiders(t, self._merged_order(t)):
             b = t.infos[key]
-            if b.actor and self.placed.get(b.actor.lower(), 0) <= 0:
-                continue                    # a marker line ("dialog placeholder") or an unplaced actor: never speaks
+            self.r.add("WARN", b.source, t.name, b.id,
+                       f"never shown: '{a.id}' from {a.source} sits above it in this topic and matches "
+                       f"wherever it does (the game picks the first match)", related_plugins=(a.source,))
+        # what --multipatch moves: planned on the order without our own Multipatch, so a rebuild keeps its moves
+        if ours in t.file_links:
+            moves = self._plan_moves(t, self._merged_order(t, skip=ours))
+        else:
+            moves = self._plan_moves(t, None)
+        if moves:
+            self.hidden_moves.append((t, moves))
+
+    def _speaks(self, x):
+        return not (x.actor and self.placed.get(x.actor.lower(), 0) <= 0)   # "dialog placeholder" markers don't
+
+    def _hiders(self, t, order):
+        """[(hidden key, the Info above that hides it)] in merged order."""
+        above, mod_above, out = [], False, []
+        for key in order:
+            b = t.infos[key]
+            if not self._speaks(b):
+                continue
             official = b.source.lower() in OFFICIAL_MASTERS
             if not official or mod_above:                               # official lines among themselves are fine
                 a = next((x for x in above if x.source.lower() != b.source.lower() and self._covers(x, b)), None)
                 if a is not None:
-                    self.r.add("WARN", b.source, t.name, b.id,
-                               f"never shown: '{a.id}' from {a.source} sits above it in this topic and matches "
-                               f"wherever it does (the game picks the first match)", related_plugins=(a.source,))
+                    out.append((key, a))
             above.append(b)
             mod_above = mod_above or not official
+        self._last_hiders = (t.key, order, out)
+        return out
+
+    def _plan_moves(self, t, order):
+        """Catch-all responses to move right below the last line each one hides, [(key, new previous key)], only
+        when every line it passes is one it already beat (stricter or the same) or one that never speaks: the
+        lines it hid then get their turn and nothing else changes. order None: the one _hiders just used."""
+        if order is None:
+            order = self._last_hiders[1]
+            hidden = self._last_hiders[2]
+        else:
+            hidden = self._hiders(t, order)
+        by_hider = defaultdict(list)
+        for key, a in hidden:
+            by_hider[a.id.lower()].append(key)
+        pos, moves = list(order), []
+        for a_key in [k for k in order if k in by_hider]:
+            i = pos.index(a_key)
+            j = max(pos.index(b) for b in by_hider[a_key])
+            a = t.infos[a_key]
+            if j <= i or not all(not self._speaks(t.infos[k]) or self._covers(a, t.infos[k]) for k in pos[i + 1:j + 1]):
+                continue
+            target = pos[j]
+            pos.remove(a_key)
+            pos.insert(pos.index(target) + 1, a_key)
+            moves.append((a_key, target))
+        return moves
 
     def _exists(self, tags, value):
         return any(value.lower() in self.ids[tg] for tg in tags)

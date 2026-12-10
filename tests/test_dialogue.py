@@ -372,3 +372,41 @@ def test_a_marker_line_for_an_actor_placed_nowhere_hides_nothing(tmp_path):
     _w, r = load(tmp_path, ("a.esp", [dial("rumors"), info("1", actor="dialog placeholder", text="BEGIN")]),
                  ("b.esp", [dial("rumors"), info("9", prev="1", actor="dialog placeholder", text="BEGIN 2")]))
     assert not issues(r, "never shown")
+
+
+def test_the_multipatch_moves_a_catch_all_below_the_lines_it_hid_and_keeps_the_move_on_a_rebuild(tmp_path):
+    import mwdialog_multipatch as MP
+    from mwdialog_patchfile import write_patch
+    a = ("a.esp", ULVIL + [dial("proposal"), info("1", actor="ulvil", text="Mine."),
+                           info("2", prev="1", actor="ulvil", disp=50, text="Mine too.")])
+    b = ("b.esp", [dial("proposal"), info("9", text="Anyone's.")])
+    w, _r = load(tmp_path, a, b)
+    plugins = [(n, str(tmp_path / n)) for n in ("a.esp", "b.esp")]
+    entries = []
+    notes = MP.hidden_line_moves(w, plugins, entries)
+    assert len(entries) == 1 and "'9' (b.esp) moved below '2'" in notes[0]
+    mp = tmp_path / MP.MULTI_PATCH_NAME
+    write_patch(str(mp), entries, [], [], backup=False)
+    # loaded last, the patch puts 9 after 2: nothing is hidden any more
+    report = m.Report()
+    world = m.World(report)
+    for n in ("a.esp", "b.esp", MP.MULTI_PATCH_NAME):
+        world.load_plugin(str(tmp_path / n), n)
+    world.check(None)
+    t = world.topics["proposal"]
+    assert world._merged_order(t) == ["1", "2", "9"] and not issues(report, "never shown")
+    # a rebuild with the patch loaded plans the same move from the order without it
+    again = []
+    MP.hidden_line_moves(world, plugins + [(MP.MULTI_PATCH_NAME, str(mp))], again)
+    assert len(again) == 1 and m.cstr(m.first_sub(again[0][1][16:], b"PNAM")) == "2"
+
+
+def test_a_catch_all_is_not_moved_past_a_line_it_never_beat(tmp_path):
+    # 9 (b.esp, needs global G == 1) hides Ulvil's 1, which needs the same; c.esp's 5 sits between them and doesn't
+    # need G: 9 never beat 5 everywhere, so moving 9 below it would change who answers - 9 stays
+    g = cond("0", "2", "0", "G")
+    _w, r = load(tmp_path, ("a.esp", ULVIL + [dial("proposal"), info("1", actor="ulvil", conds=[(g, 1)])]),
+                 ("c.esp", [dial("proposal"), info("5", actor="ulvil", disp=20)]),
+                 ("b.esp", [dial("proposal"), info("9", conds=[(g, 1)])]))
+    assert [i[3] for i in issues(r, "never shown")] == ["1"]
+    assert _w.hidden_moves == []

@@ -665,6 +665,49 @@ def dangling_overrides(world, plugins, recs):
     return out, masters, notes
 
 
+def _with_prev(raw, prev):
+    """An INFO record with its previous-response link (PNAM) set to prev."""
+    subs = [(n, prev.encode(_T.ENC, "replace") + b"\0" if n == "PNAM" else d) for n, d in iter_subs(raw[16:])]
+    body = b"".join(pack_sub(n, d) for n, d in subs)
+    return raw[:4] + struct.pack("<I", len(body)) + raw[8:16] + body
+
+
+def hidden_line_moves(world, plugins, entries):
+    """The scan's planned moves (World.hidden_moves): each catch-all response is saved again in the Multipatch with
+    its previous link set to the last line it hid, so the game re-inserts it there. A response the voice carry
+    already re-saves gets the new link on that copy. Adds to entries; returns the fix-log notes."""
+    paths = {n.lower(): p for n, p in plugins}
+    at = {(cstr(first_sub(d[16:], b"NAME") or b"").lower(), cstr(first_sub(i[16:], b"INAM") or b"").lower()): k
+          for k, (d, i) in enumerate(entries) if i is not None}
+    cache, notes = {}, []
+    for t, moves in getattr(world, "hidden_moves", []) or []:
+        dial = None
+        for key, target in moves:
+            info = t.infos[key]
+            path = paths.get(info.source.lower())
+            if path is None or info.off is None:
+                continue
+            data = cache.get(path) or cache.setdefault(path, read_plugin_bytes(path))
+            if info.off + 16 > len(data):
+                continue
+            size = struct.unpack_from("<I", data, info.off + 4)[0]
+            raw = data[info.off:info.off + 16 + size]
+            if raw[:4] != b"INFO" or cstr(first_sub(raw[16:], b"INAM") or b"").lower() != key:
+                continue                     # the plugin changed since the scan (an in-place --fix): left for next run
+            new_prev = t.infos[target].id
+            k = at.get((t.key, key))
+            if k is not None:
+                entries[k] = (entries[k][0], _with_prev(entries[k][1], new_prev))
+            else:
+                if dial is None:
+                    body = pack_sub("NAME", t.name.encode(_T.ENC, "replace") + b"\0") + pack_sub("DATA", bytes([t.dtype]))
+                    dial = b"DIAL" + struct.pack("<III", len(body), 0, 0) + body
+                entries.append((dial, _with_prev(raw, new_prev)))
+            notes.append(f"[{t.name}] '{info.id}' ({info.source}) moved below '{new_prev}' "
+                         f"({t.infos[target].source}): it hid the lines in between")
+    return notes
+
+
 def run_multipatch(args, plugins, world):
     """Build MULTI_PATCH_NAME: reverted cell names, fog-bugged cells, merged leveled lists, merged objects,
     the beast skeleton for beast-race NPCs (beast_skeleton_fixes) and voice add-on lines carried to the responses
@@ -792,6 +835,13 @@ def run_multipatch(args, plugins, world):
                 for n in voice.notes + [f"not carried: {t} #{i} ({w}): {why}" for t, i, w, why in voice.unmatched]:
                     print(f"      {n}")
 
+    moved = hidden_line_moves(world, plugins, voice.entries)
+    notes += moved
+    if moved:
+        print(f"  Responses that hid others: {len(moved)} moved below the lines they hid (listed in the fix log)")
+        if args.dry_run:
+            for n in moved:
+                print(f"      {n}")
     print(f"  {len(renamed)} cell name(s) protected, {len(fog)} fog-bugged cell(s), "
           f"{counts['LEVC']} creature and {counts['LEVI']} item list(s) merged, {len(mrecs)} object(s) several "
           f"mods change merged, {len(beasts)} beast-race NPC(s) given the beast skeleton")
