@@ -164,6 +164,9 @@ end
 --- a fight against `target` is starting: remember it, mute the lines of a repeat, back off at the third
 local function noteStart(mob, target)
     if ordering or not backOffOn() then return end
+    -- one fighting the player is a real fight, hit or not (Luthien left the player alone with a troll, 2026-12-10)
+    local ad = target and target.actionData
+    if ad and ad.target == tes3.mobilePlayer then return end
     local now = os.clock()
     local s = pairState(mob, target, true)
     local kept = {}
@@ -498,20 +501,31 @@ local function known()
     return data.mwcompanionsKnown
 end
 
+-- a known companion's reference, loaded or not: by its own id, else by its base id (value saved with it; an
+-- actor left in a cell that isn't loaded is found by its base id - Jiub, left in Balmora, 2026-12-10)
+local function knownRef(id, base)
+    local ref = tes3.getReference(id)
+    if not ref and type(base) == "string" then
+        ref = tes3.getReference(base)
+        if ref and ref.id:lower() ~= id:lower() then ref = nil end
+    end
+    return ref
+end
+
 local function watchFollowers(list)
     for _, f in ipairs(list) do
         if f.kind == 2 and hasPackage(f.mobile) then
             local ref = f.mobile.reference
             if not watched[ref.id] then watched[ref.id] = tes3.makeSafeObjectHandle(ref) end
             if ref.data and not ref.data.mwcompanionsFollowed then ref.data.mwcompanionsFollowed = true end
-            known()[ref.id] = true
+            known()[ref.id] = ref.baseObject.id
         end
     end
     -- one seen loaded and not following (told to wait, dismissed, dead) is no longer one to bring back
-    for id in pairs(known()) do
-        local ref = tes3.getReference(id)
+    for id, base in pairs(known()) do
+        local ref = knownRef(id, base)
         local mob = ref and ref.mobile
-        if not ref or ref.disabled or (mob and (mob.isDead or (core.followerKind(mob) == 0
+        if ref and ref.disabled or (mob and (mob.isDead or (core.followerKind(mob) == 0
                 and not (ref.data and ref.data.mwcompanionsCollapsed)))) then
             known()[id] = nil
         end
@@ -554,8 +568,8 @@ local function fetchLeftBehind(player, list)
     local here = {}
     for _, f in ipairs(list) do here[f.mobile.reference.id] = true end
     local brought = {}
-    for id in pairs(known()) do
-        local ref = tes3.getReference(id)
+    for id, base in pairs(known()) do
+        local ref = knownRef(id, base)
         local mob = ref and ref.mobile
         if ref and not ref.disabled and not here[id] and not (mob and mob.isDead)
             and not (ref.data and (ref.data.mwcompanionsCollapsed or ref.data.rfuzzo_invincible))
@@ -636,8 +650,9 @@ local function warpNow()
     if not tes3.player then return 0 end
     local p = tes3.player
     local far = {}
-    for id in pairs(known()) do
-        local ref = tes3.getReference(id)
+    for id, base in pairs(known()) do
+        local ref = knownRef(id, base)
+        if not ref then logInfo("[%s] Warp Now: %s (%s) not found", NAME, id, tostring(base)) end
         local mob = ref and ref.mobile
         if ref and not ref.disabled and not (mob and mob.isDead)
             and (core.cellsApart(ref, p) or ref.position:distance(p.position) > config.warpDistance) then
