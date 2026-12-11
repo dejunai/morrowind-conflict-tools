@@ -2751,7 +2751,7 @@ def rename_ascii(root, full, rel, new_rel, log, data_dir=None, run_id=None, jour
         # and so do the plugins' names for them
         shown = ", ".join(differ[:3]) + (f" and {len(differ) - 3} more" if len(differ) > 3 else "")
         log(f"WARN {rel}: not renamed; {new_rel} already exists with different content ({shown}); both kept")
-        return
+        return False
     if not os.path.exists(new_full):
         os.replace(full, new_full)
     elif os.path.exists(full) and not same:
@@ -3012,9 +3012,10 @@ def apply_folder(root, fixes, m, game_dir, plugin_name, data_dir=None, run_id=No
     for kind, full, rel, job in fixes:
         if kind == "ascii":
             try:
-                rename_ascii(root, full, rel, job, lambda t: print("  " + t),
-                             data_dir=data_dir, run_id=run_id, journal=journal)
-                renamed[full] = (os.path.join(root, job), job)
+                # both kept (different content): the file's other repairs stay on it, not on the ASCII one
+                if rename_ascii(root, full, rel, job, lambda t: print("  " + t),
+                                data_dir=data_dir, run_id=run_id, journal=journal) is not False:
+                    renamed[full] = (os.path.join(root, job), job)
                 done += 1
             except OSError as e:
                 skipped.append(f"{rel} ({e})")
@@ -3142,6 +3143,9 @@ def apply_folder(root, fixes, m, game_dir, plugin_name, data_dir=None, run_id=No
                     os.remove(out)
             elif kind == "snd":
                 if job.get("strip") and set(job) == {"strip"}:
+                    # the tag must still be there: an identical copy renamed onto this file may have taken it off
+                    if data[:3] != b"ID3" or m.mp3_first_frame(data[job["strip"]:job["strip"] + 8192]) != 0:
+                        continue
                     new = data[job["strip"]:]
                 else:
                     if not ff:

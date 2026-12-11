@@ -167,14 +167,16 @@ def test_an_updated_asset_is_kept_and_our_own_repair_is_not(tmp_path):
     mod = tmp_path / "staging" / "Some Mod"
     (mod / "Sound").mkdir(parents=True)
     f = mod / "Sound" / "a.mp3"
-    job = [("snd", str(f), os.path.join("Sound", "a.mp3"), {"strip": 4})]
-    f.write_bytes(b"AAAABBBBold sound")
+    tag = b"ID3\x03\x00\x00\x00\x00\x00\x00"
+    frame = b"\xff\xfb\x90\x00" + b"\x00" * 413                         # MPEG-1 layer 3, 128 kbps, 44.1 kHz
+    job = [("snd", str(f), os.path.join("Sound", "a.mp3"), {"strip": len(tag)})]
+    f.write_bytes(tag + frame * 2)
     ah.apply_folder(str(mod), job, m, str(tmp_path), "Some Mod")
     ah.apply_folder(str(mod), job, m, str(tmp_path), "Some Mod")
     assert len(list((mod / "Off").rglob("*.mp3"))) == 1
-    f.write_bytes(b"TAG2the updated sound")
+    f.write_bytes(tag + frame * 3)
     ah.apply_folder(str(mod), job, m, str(tmp_path), "Some Mod")
-    assert kept(mod, b"TAG2the updated sound")
+    assert kept(mod, tag + frame * 3)
 
 
 def test_a_backup_that_cannot_be_made_stops_the_write(tmp_path, monkeypatch):
