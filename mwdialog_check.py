@@ -9970,6 +9970,38 @@ def redundant_exact_lines(e, res, vroot, paths):
     return out
 
 
+def superseded_why(e, N):
+    """The reason a superseded plugin is turned off, as the record and the fix log keep it."""
+    if e["older"]:
+        lost = len(e["left"])
+        return (f"an older build of {N[e['keep']]}'s work ({N[e['keep']]} has {e['shared']} of its "
+                f"{e['records']} records; " + (f"{lost} it still won are lost)" if lost else "it won none of them)"))
+    return f"replaced by later plugins: nothing of it reaches the game ({N[e['keep']]} wins most of it)"
+
+
+def redundant_superseded_lines(e, res, vroot, paths):
+    """The explanation of one superseded plugin: header, 'why:', what it still wins, and the two plugins."""
+    N = res["names"]
+    l, k = e["plugin"], e["keep"]
+    out = [f"\n  [{e['confidence']}] {N[l]}  ->  turn off, keep {N[k]}"]
+    wins = ", ".join(f"{N[x]}: {n}" for x, n in sorted(e["copies"].items(), key=lambda kv: -kv[1]))
+    if e["older"]:
+        out.append(f"    why: an older build of the same work. {N[k]} loads later and has {e['shared']} of its "
+                   f"{e['records']} records ({wins} win them), and it was saved with newer versions of the masters "
+                   f"they share.")
+        if e["left"]:
+            out.append(f"    lost with it ({len(e['left'])}, the records it still wins): "
+                       + ", ".join(_id_text(x) for x in e["left"][:8]) + (", ..." if len(e["left"]) > 8 else ""))
+    else:
+        out.append(f"    why: later plugins win all {e['records']} of its records ({wins}) and change every field it "
+                   f"changes, so neither the game nor the Multipatch keeps anything of it.")
+    for line in describe_plugin(res, l, vroot, paths) + describe_plugin(res, k, vroot, paths):
+        out.append("  " + line)
+    for line in describe_overlap(res, l, k):
+        out.append("  " + line)
+    return out
+
+
 COVERED_BY = "covered by "      # the start of the record's reason for a covered plugin; the covering plugins follow, " | "-separated
 
 
@@ -10190,8 +10222,13 @@ def _run_redundant_steps(args):
             except (OSError, FormatError, IndexError):
                 pass
     lua_plugins, lua_ids = lua_mentions(data_dir)
+    try:                                               # master sizes headers had before a size sync rewrote them
+        original = {pl: {m: v.get("original") for m, v in (rec.get("masters") or {}).items()}
+                    for pl, rec in (mastercheck_module().read_sizes_record(game_dir) or {}).items()}
+    except (OSError, ValueError, AttributeError):
+        original = {}
     res = find_redundant(plugins, lua=lua_plugins, keep_both=both, no_candidates=ours,
-                         soft_masters=soft, lua_ids=lua_ids)
+                         soft_masters=soft, lua_ids=lua_ids, original_sizes=original)
     if res.get("unreadable"):
         print("No plugins will be turned off: could not read the master lists of "
               + ", ".join(res["unreadable"]) + ".")
@@ -10204,6 +10241,7 @@ def _run_redundant_steps(args):
     N = res["names"]
     exact, variant = res["exact"], res["variant"]
     covered = res.get("covered", [])
+    superseded = res.get("superseded", [])
     orphan = res.get("orphan", [])
     master_itm = res.get("master_itm", [])
     if off_rec:
@@ -10219,7 +10257,7 @@ def _run_redundant_steps(args):
         for e in master_itm:
             for line in redundant_master_itm_lines(e, res, vroot, paths):
                 print(line)
-    if not exact and not covered and not variant and not orphan:
+    if not exact and not covered and not superseded and not variant and not orphan:
         if not master_itm:
             print("  None found.")
         finish_unneeded(args, game_dir, res, [], res.get("orphan_kept", []), vroot, paths)
@@ -10232,7 +10270,7 @@ def _run_redundant_steps(args):
         """Will this group be asked about (so its explanation belongs right before its prompt)?"""
         if not interactive:
             return False
-        if kind in ("exact", "covered"):
+        if kind in ("exact", "covered", "superseded"):
             return not (auto and g["confidence"] == "high" and g["plugin"].endswith(".esp"))
         if kind == "orphan":
             return False                               # never asked: disabled, or kept, in every mode
@@ -10258,6 +10296,15 @@ def _run_redundant_steps(args):
             continue                                   # explained right before its question
         for line in redundant_covered_lines(e, res, vroot, paths):
             print(line)
+    if superseded:
+        print(f"\n  Replaced by later plugins ({len(superseded)}): nothing of it reaches the game, or it is an older "
+              f"build of a later plugin's work (made for older versions of their masters).")
+    for e in superseded:
+        groups.append(("superseded", e))
+        if asked("superseded", e):
+            continue                                   # explained right before its question
+        for line in redundant_superseded_lines(e, res, vroot, paths):
+            print(line)
     if orphan:
         print(f"\n  Adding only records nothing else uses ({len(orphan)}): usually a patch for a mod that isn't "
               f"installed. Taking one out changes no record in the game and loses nothing that is used.")
@@ -10276,7 +10323,7 @@ def _run_redundant_steps(args):
             continue                                   # explained right before its question
         for line in redundant_variant_lines(v, res, vroot, paths):
             print(line)
-    sure = [g for kind, g in groups if kind in ("exact", "covered") and g["confidence"] == "high"
+    sure = [g for kind, g in groups if kind in ("exact", "covered", "superseded") and g["confidence"] == "high"
             and g["plugin"].endswith(".esp")]
     if not interactive:
         why = "--no-interactive was given" if console else why_not_console
@@ -10296,7 +10343,7 @@ def _run_redundant_steps(args):
             break
         if kind == "orphan":
             continue                                   # already in turn_off
-        if kind in ("exact", "covered"):
+        if kind in ("exact", "covered", "superseded"):
             l, k = g["plugin"], g["keep"]
             if is_master_file(l):                      # never: find_redundant doesn't offer a master
                 print(f"  Not turned off (a master .esm is never turned off): {N[l]}")
@@ -10305,6 +10352,9 @@ def _run_redundant_steps(args):
                 cover = sorted(g["copies"], key=lambda x: (-g["copies"][x], res["pos"][x]))
                 why_off = COVERED_BY + " | ".join(N[x] for x in cover)
                 keep_text = "covered by " + ", ".join(N[x] for x in cover[:-1]) + " and " + N[cover[-1]]
+            elif kind == "superseded":
+                why_off = superseded_why(g, N)
+                keep_text = "keep " + N[k]
             else:
                 why_off = "doubles " + N[k] + (" (all ITM)" if g["itm"] == g["records"] else "")
                 keep_text = "keep " + N[k]
@@ -10313,7 +10363,8 @@ def _run_redundant_steps(args):
                 continue
             if not interactive:
                 continue
-            for line in (redundant_covered_lines if kind == "covered" else redundant_exact_lines)(g, res, vroot, paths):
+            for line in {"covered": redundant_covered_lines, "superseded": redundant_superseded_lines}.get(
+                    kind, redundant_exact_lines)(g, res, vroot, paths):
                 print(line)
             ans = ask(f"\n  [{g['confidence']}] {N[l]}: [o] turn it off ({keep_text})  [k] keep both  "
                       f"[s] skip (ask again next time)  [q] stop asking > ")
@@ -10321,7 +10372,7 @@ def _run_redundant_steps(args):
                 quit_asking = True
                 continue
             if ans.startswith("o"):
-                turn_off.append((l, k, why_off if kind == "covered" else "doubles " + N[k]))
+                turn_off.append((l, k, why_off if kind != "exact" else "doubles " + N[k]))
             elif ans.startswith("k"):
                 new_both.add(frozenset((l, k)))
         else:

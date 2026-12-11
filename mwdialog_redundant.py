@@ -307,6 +307,13 @@ REDUNDANT_VARIANT_MIN = 5         # ...and at least this many shared records
 
 REDUNDANT_MAX_VERSIONS = 12       # records in more plugins than this (GMSTs, busy cells) don't pair plugins up
 
+SUPERSEDED_SHARE = 0.9            # an older build: one later plugin wins at least this share of its records...
+SUPERSEDED_LEFT = 0.05            # ...and it still wins at most this share (lost with it, and listed)
+# merged entry by entry (by the game: a cell's references, a topic's responses; by the Multipatch: leveled lists),
+# so a later version doesn't replace these whole: a plugin with one is never superseded (a cell record that places
+# nothing, only a stray header edit, is replaced whole and doesn't count)
+ENTRY_MERGED = frozenset(("CELL", "DIAL", "INFO", "LEVC", "LEVI", "LAND", "PGRD"))
+
 MASTER_EXTS = (".esm", ".omwgame")   # masters: never turned off by --redundant, never its "kept" partner
 
 
@@ -390,6 +397,14 @@ def plugin_summary(path, uses=False):
                 info["author"] = cstr(h[8:40])
                 info["desc"] = cstr(h[40:296])
             info["masters"] = [cstr(d) for n, d in iter_subs(body) if n == "MAST"]
+            sizes, last = {}, None                 # the size of each master it was saved with (MAST, then DATA)
+            for n, d in iter_subs(body):
+                if n == "MAST":
+                    last = cstr(d).lower()
+                elif n == "DATA" and last and len(d) >= 8:
+                    sizes[last] = struct.unpack_from("<Q", d)[0]
+                    last = None
+            info["master_sizes"] = sizes
             continue
         if tag == "LTEX":                      # texture indexes are per plugin: never compared
             continue
@@ -592,7 +607,147 @@ def find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_bo
     return out
 
 
-def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), soft_masters=(), lua_ids=()):
+def _bodies(path, keys):
+    """{key: record body} of the records of one plugin with these keys (record_id keys, as plugin_summary's)."""
+    out = {}
+    for _off, tag, _flags, body in iter_records(read_plugin_bytes(path)):
+        if tag in ("TES3", "LTEX"):
+            continue
+        rid = record_id(tag, body)
+        if rid is None:
+            continue
+        if rid[0] != tag:
+            rid = (tag,) + tuple(rid[1:])
+        if rid in keys:
+            out[rid] = body
+    return out
+
+
+def _changed_fields(body, parent):
+    """The subrecords a version changes from the one it was made against; None when one it changes occurs more
+    than once in a record (an inventory, a spell list: merged entry by entry, so never "overridden")."""
+    def fields(b):
+        f = defaultdict(list)
+        for n, d in iter_subs(b):
+            f[n].append(bytes(d))
+        return f
+    a, p = fields(body), fields(parent)
+    out = {n for n in a.keys() | p.keys() if a.get(n) != p.get(n)}
+    if any(len(a.get(n, ())) > 1 or len(p.get(n, ())) > 1 for n in out):
+        return None
+    return out
+
+
+def find_superseded(paths, low, recs, info, versions, gone, why_not, pos, keep_both=(), original_sizes=None,
+                    sizes=None):
+    """Plugins later plugins replace: [{"plugin", "keep", "records", "itm": 0, "copies": {winner: records},
+    "confidence": "high", "kind": "superseded", "older": bool, "left": [keys it still wins]}], latest first.
+      no effect (older False) - it only changes its masters' objects (one adding objects another plugin adds
+              too is two versions of one mod: a choice, never this), and every record of it is won by later plugins
+              that change every field it changes
+              (compared, as the Multipatch does, with the version it was made against: the last one among its
+              masters), so neither the game nor the Multipatch keeps anything of it.
+      older (True) - one later plugin has at least SUPERSEDED_SHARE of its records, it still wins at most
+              SUPERSEDED_LEFT of them, and that plugin was saved with newer versions of the masters they share
+              (for every shared master this one's size differs from the installed file, the other's is closer):
+              an older build of the same work (Price Balance for Tamriel 1.2, made for Tamriel_Data 10, under
+              Price Balance TR 2.0). What it still wins is lost with it, and listed.
+    A plugin with a record merged entry by entry (ENTRY_MERGED), a master, or one why_not protects never is.
+    original_sizes: {plugin lower: {master lower: size}} kept from before a size sync rewrote its header."""
+    original_sizes, sizes = original_sizes or {}, sizes or {}
+    out, cache = [], {}
+
+    def made_for(l, m):
+        return (original_sizes.get(l) or {}).get(m) or info[l].get("master_sizes", {}).get(m)
+
+    def newer(b, a):
+        found = False
+        for m in {x.lower() for x in info[a]["masters"]} & {x.lower() for x in info[b]["masters"]}:
+            inst, sa, sb = sizes.get(m), made_for(a, m), made_for(b, m)
+            if not (inst and sa and sb) or sa == inst:
+                continue
+            if abs(inst - sb) >= abs(inst - sa):
+                return False
+            found = True
+        return found
+
+    def closure(l):
+        seen, stack = set(), [x.lower() for x in info[l]["masters"]]
+        while stack:
+            x = stack.pop()
+            if x not in seen and x in info:
+                seen.add(x)
+                stack += [y.lower() for y in info[x]["masters"]]
+        return seen
+
+    def body(x, keys):
+        got = cache.setdefault(x, {})
+        miss = set(keys) - got.keys()
+        if miss:
+            got.update(_bodies(paths[x], miss))
+            got.update({k: None for k in miss if k not in got})
+        return got
+
+    def parent_in(k, x, before):
+        """The version of k that x was made against: the last one, loading before `before`, among its masters."""
+        deps = closure(x)
+        vs = versions[k]
+        return next((y for y in reversed(vs[:vs.index(before)]) if y in deps), None)
+
+    def no_effect(l, winner):
+        """Every record of l changes an object of its masters, and every field it changes is changed again by the
+        plugin that wins the record."""
+        mine = body(l, winner)
+        for k, w in winner.items():
+            p = parent_in(k, l, l)
+            if p is None:
+                return False                           # an object it adds: two versions of one mod, a choice
+            wp = parent_in(k, w, w)
+            pb, wb = body(p, (k,))[k], body(w, (k,))[k]
+            if mine.get(k) is None or pb is None or wb is None:
+                return False
+            ca = _changed_fields(mine[k], pb)
+            cw = _changed_fields(wb, body(wp, (k,))[k]) if wp else {n for n, _d in iter_subs(wb)}
+            if ca is None or cw is None or not ca <= cw:
+                return False
+        return True
+
+    for l in sorted(low, key=lambda x: -pos[x]):
+        own = recs[l]
+        if l in gone or is_master_file(l) or len(own) < REDUNDANT_VARIANT_MIN or why_not(l, gone):
+            continue
+        merged = [k for k in own if k[0] in ENTRY_MERGED]
+        if merged and (any(k[0] != "CELL" for k in merged)
+                       or any(b is None or first_sub(b, b"FRMR") is not None
+                              for b in (body(l, merged)[k] for k in merged))):
+            continue
+        winner, left = {}, []
+        for k in own:
+            later = [x for x in versions[k] if x not in gone and pos[x] > pos[l]]
+            if later:
+                winner[k] = later[-1]
+            else:
+                left.append(k)
+        if not winner:
+            continue
+        top = Counter(winner.values())
+        has = Counter(x for k in winner for x in set(versions[k]) if x not in gone and pos[x] > pos[l])
+        keep, n = max(has.items(), key=lambda kv: (kv[1], top.get(kv[0], 0), pos[kv[0]]))
+        if any(frozenset((l, x)) in keep_both for x in set(top) | {keep}):
+            continue
+        older = n >= SUPERSEDED_SHARE * len(own) and len(left) <= SUPERSEDED_LEFT * len(own) and newer(keep, l)
+        if not older and (left or not no_effect(l, winner)):
+            continue
+        if not older:
+            keep = max(top.items(), key=lambda kv: (kv[1], pos[kv[0]]))[0]
+        out.append({"plugin": l, "keep": keep, "records": len(own), "itm": 0, "copies": dict(top), "shared": n,
+                    "confidence": "high", "kind": "superseded", "older": older, "left": sorted(left)})
+        gone.add(l)
+    return out
+
+
+def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), soft_masters=(), lua_ids=(),
+                   original_sizes=None):
     """Plugins in `plugins` ([(name, path)], load order) that do the same job as another one:
       exact - every record it has is either identical to the version before it (ITM) or identical to
               another active plugin's copy, and taking it out changes no record's winner: nothing of it is
@@ -614,7 +769,11 @@ def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), s
       orphan - every record is ITM / an identical copy, or new and used by nothing in the active plugins
                (ORPHAN_TAGS says what "used" means per type): a patch for a mod that isn't there. Never a master,
                never this tool's own plugin (those, in no_candidates, also never count as users).
-    Returns {"exact": [...], "covered": [...], "orphan": [...], "variant": [...], "info": {...}}."""
+      superseded - later plugins replace it: nothing of it is left in the game, or it is an older build of a
+              later plugin's work (find_superseded). `original_sizes` ({plugin: {master: size}}, lowercase) are the
+              master sizes headers had before a size sync, for telling the older build.
+    Returns {"exact": [...], "covered": [...], "superseded": [...], "orphan": [...], "variant": [...],
+    "info": {...}}."""
     names = [n for n, _p in plugins]
     low = [n.lower() for n in names]
     pos = {l: i for i, l in enumerate(low)}
@@ -767,6 +926,15 @@ def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), s
         if not any(frozenset((e["plugin"], x)) in keep_both for x in [e["keep"]] + list(e["copies"])):
             (covered if e["kind"] == "covered" else exact).append(e)
 
+    sizes = {}
+    for n, p in plugins:
+        try:
+            sizes[n.lower()] = os.path.getsize(p)
+        except OSError:
+            pass
+    superseded = [] if unreadable else find_superseded(
+        {n.lower(): p for n, p in plugins}, [l for l in low if l not in generated], recs, info, versions, gone,
+        why_not, pos, keep_both, original_sizes, sizes)
     orphan_kept = []
     orphan = find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_both, orphan_kept,
                           lua_ids={x.lower() for x in lua_ids})
@@ -808,7 +976,7 @@ def find_redundant(plugins, needed=(), lua=(), keep_both=(), no_candidates=(), s
         variant.append({"a": a, "b": b, "shared": shared, "same": same,
                         "blocked": {x: why_not(x, gone) for x in (a, b) if why_not(x, gone)}})
     variant.sort(key=lambda v: -v["same"] / max(1, min(len(recs[v["a"]]), len(recs[v["b"]]))))
-    return {"exact": exact, "covered": covered, "orphan": orphan, "orphan_kept": orphan_kept, "variant": variant,
+    return {"exact": exact, "covered": covered, "superseded": superseded, "orphan": orphan, "orphan_kept": orphan_kept, "variant": variant,
             "master_itm": master_itm, "recs": recs, "info": info,
             "versions": versions,
             "dependents": dependents, "soft": soft, "pos": pos, "names": dict(zip(low, names)),
@@ -830,7 +998,7 @@ def orphan_hint(res, l):
     want = norm(stem_)
     if len(want) < 5:
         return ""
-    skip = {e["plugin"] for k in ("exact", "covered", "orphan", "master_itm") for e in res.get(k, ())}   # not the parent mod
+    skip = {e["plugin"] for k in ("exact", "covered", "superseded", "orphan", "master_itm") for e in res.get(k, ())}   # not the parent mod
     for other, nm in res["names"].items():
         if other != l and other not in skip and want in norm(os.path.splitext(nm)[0]) \
                 and not PATCH_WORD_RE.search(os.path.splitext(nm)[0]) and not nm.lower().endswith((".esm", ".omwgame")):
