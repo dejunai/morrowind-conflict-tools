@@ -501,6 +501,8 @@ local function known()
     return data.mwcompanionsKnown
 end
 
+local offSince = {}   -- known companion id -> os.clock() it was first seen loaded and not following
+
 -- a known companion's reference, loaded or not: by its own id, else by its base id (value saved with it; an
 -- actor left in a cell that isn't loaded is found by its base id - Jiub, left in Balmora, 2026-12-10)
 local function knownRef(id, base)
@@ -521,13 +523,23 @@ local function watchFollowers(list)
             known()[ref.id] = ref.baseObject.id
         end
     end
-    -- one seen loaded and not following (told to wait, dismissed, dead) is no longer one to bring back
+    -- one seen loaded and not following for 10 s (told to wait, dismissed) or dead is no longer one to bring back;
+    -- a moment off its follow package (just loaded, its own script's teleport) is not enough (Jiub, 2026-12-10)
+    local now = os.clock()
     for id, base in pairs(known()) do
         local ref = knownRef(id, base)
         local mob = ref and ref.mobile
-        if ref and ref.disabled or (mob and (mob.isDead or (core.followerKind(mob) == 0
-                and not (ref.data and ref.data.mwcompanionsCollapsed)))) then
+        local why = ref and (ref.disabled and "disabled" or mob and mob.isDead and "dead")
+        if not why and mob and core.followerKind(mob) == 0 and not (ref.data and ref.data.mwcompanionsCollapsed) then
+            offSince[id] = offSince[id] or now
+            if now - offSince[id] >= 10 then why = "not following for 10 s" end
+        else
+            offSince[id] = nil
+        end
+        if why then
             known()[id] = nil
+            offSince[id] = nil
+            logInfo("[%s] %s is no longer a companion to bring back: %s", NAME, id, why)
         end
     end
     for id, handle in pairs(watched) do

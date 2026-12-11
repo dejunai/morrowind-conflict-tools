@@ -310,6 +310,11 @@ tick()
 check(tes3.player.data.mwcompanionsKnown.jiub and tes3.player.data.mwcompanionsKnown.waits, "followers kept in the save")
 w.package = { type = tes3.aiPackage.wander }          -- told to wait
 party(j, near)
+local clock = 0
+os.clock = function() return clock end
+tick()
+check(tes3.player.data.mwcompanionsKnown.waits, "a moment off its package is not enough")
+clock = 11
 tick()
 check(not tes3.player.data.mwcompanionsKnown.waits, "one told to wait is dropped")
 j.reference.data.mwcompanionsCollapsed = true         -- knocked out in a cave the player left
@@ -1078,6 +1083,10 @@ party(j, ko, w)
 tick()                                                  -- seen following: kept in the save
 w.package = { type = tes3.aiPackage.wander }            -- told to wait
 party(j, ko)
+local clock = 0
+os.clock = function() return clock end
+tick()
+clock = 11
 tick()
 -- the player takes a door while Jiub is in a fight: he is not carried through, his cell unloads
 j.inCombat = true
