@@ -318,9 +318,10 @@ clock = 11
 tick()
 check(tes3.player.data.mwcompanionsKnown.waits and tes3.player.data.mwcompanionsWaiting.waits,
     "one told to wait stays on the roster, marked waiting")
-w.reference.context.companion = 0                     -- a mod's script clears it
+w.reference.context.companion = 0                     -- dismissed, or a mod's script clears it
 tick()
-check(w.reference.context.companion == 1, "companion set back to 1 for one on the roster")
+check(w.reference.context.companion == 0 and not tes3.player.data.mwcompanionsKnown.waits,
+    "companion set to 0: it leaves the roster, and the value is left as set")
 j.reference.data.mwcompanionsCollapsed = true         -- knocked out in a cave the player left
 j.reference.cell = { id = "cave", isInterior = true }
 j.reference.mobile = nil

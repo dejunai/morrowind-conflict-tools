@@ -530,8 +530,9 @@ local function watchFollowers(list)
             known()[ref.id] = ref.baseObject.id
         end
     end
-    -- the roster (user, 2026-12-10): every loaded NPC with companion = 1 joins it, and stays on it until it dies or
-    -- is disabled; one on it whose companion went back to 0 has it set to 1 again (Jiub was dropped while following)
+    -- the roster (user, 2026-12-10): every loaded NPC with companion = 1 joins it; it leaves when it dies, is disabled
+    -- or its companion is set to 0 (dismissed, or a script decided so). Not following for a moment doesn't remove it
+    -- (Jiub was dropped while following); not following for 10 s marks it waiting
     local okList, actors = pcall(function() return tes3.worldController.mobManager.processManager.allMobileActors end)
     for _, m in ipairs(okList and actors or {}) do
         local ref = m.reference
@@ -544,14 +545,12 @@ local function watchFollowers(list)
     for id, base in pairs(known()) do
         local ref = knownRef(id, base)
         local mob = ref and ref.mobile
-        if ref and (ref.disabled or mob and mob.isDead) then
+        local gone = ref and (ref.disabled and "disabled" or mob and mob.isDead and "dead"
+            or mob and core.companionVar(ref) == 0 and "companion set to 0")
+        if gone then
             known()[id], waiting()[id], offSince[id] = nil, nil, nil
-            logInfo("[%s] %s leaves the companion roster: %s", NAME, id, ref.disabled and "disabled" or "dead")
+            logInfo("[%s] %s leaves the companion roster: %s", NAME, id, gone)
         elseif mob then
-            if core.companionVar(ref) == 0 then
-                pcall(function() ref.context.companion = 1 end)
-                logInfo("[%s] %s: companion set back to 1 (it is on the roster)", NAME, id)
-            end
             -- told to wait: seen not following for 10 s (a moment off its package, as after a load, is not enough)
             if core.followerKind(mob) == 0 and not (ref.data and ref.data.mwcompanionsCollapsed) then
                 offSince[id] = offSince[id] or now
