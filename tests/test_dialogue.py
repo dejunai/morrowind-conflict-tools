@@ -374,9 +374,21 @@ def test_a_marker_line_for_an_actor_placed_nowhere_hides_nothing(tmp_path):
     assert not issues(r, "never shown")
 
 
-def test_the_multipatch_moves_a_catch_all_below_the_lines_it_hid_and_keeps_the_move_on_a_rebuild(tmp_path):
+def _patched_world(tmp_path, files, entries):
     import mwdialog_multipatch as MP
     from mwdialog_patchfile import write_patch
+    mp = tmp_path / MP.MULTI_PATCH_NAME
+    write_patch(str(mp), entries, [], [], backup=False)
+    report = m.Report()
+    world = m.World(report)
+    for n in files + [MP.MULTI_PATCH_NAME]:
+        world.load_plugin(str(tmp_path / n), n)
+    world.check(None)
+    return world, report, [(n, str(tmp_path / n)) for n in files + [MP.MULTI_PATCH_NAME]]
+
+
+def test_the_multipatch_moves_a_catch_all_below_the_lines_it_hid_and_keeps_the_move_on_a_rebuild(tmp_path):
+    import mwdialog_multipatch as MP
     a = ("a.esp", ULVIL + [dial("proposal"), info("1", actor="ulvil", text="Mine."),
                            info("2", prev="1", actor="ulvil", disp=50, text="Mine too.")])
     b = ("b.esp", [dial("proposal"), info("9", text="Anyone's.")])
@@ -384,21 +396,37 @@ def test_the_multipatch_moves_a_catch_all_below_the_lines_it_hid_and_keeps_the_m
     plugins = [(n, str(tmp_path / n)) for n in ("a.esp", "b.esp")]
     entries = []
     notes = MP.hidden_line_moves(w, plugins, entries)
-    assert len(entries) == 1 and "'9' (b.esp) moved below '2'" in notes[0]
-    mp = tmp_path / MP.MULTI_PATCH_NAME
-    write_patch(str(mp), entries, [], [], backup=False)
-    # loaded last, the patch puts 9 after 2: nothing is hidden any more
-    report = m.Report()
-    world = m.World(report)
-    for n in ("a.esp", "b.esp", MP.MULTI_PATCH_NAME):
-        world.load_plugin(str(tmp_path / n), n)
-    world.check(None)
+    new = MP.moved_id("proposal", "9")
+    assert len(entries) == 2 and f"'9' (b.esp) moved below '2' as '{new}'" in notes[0]
+    world, report, plugins = _patched_world(tmp_path, ["a.esp", "b.esp"], entries)
     t = world.topics["proposal"]
-    assert world._merged_order(t) == ["1", "2", "9"] and not issues(report, "never shown")
-    # a rebuild with the patch loaded plans the same move from the order without it
+    # the game keeps a response it already has in place: 9 is deleted and comes back under a new id after 2
+    assert world._merged_order(t) == ["1", "2", new] and not issues(report, "never shown")
     again = []
-    MP.hidden_line_moves(world, plugins + [(MP.MULTI_PATCH_NAME, str(mp))], again)
-    assert len(again) == 1 and m.cstr(m.first_sub(again[0][1][16:], b"PNAM")) == "2"
+    MP.hidden_line_moves(world, plugins, again)
+    assert [m.cstr(m.first_sub(r[16:], b"INAM")) for _d, r in again] == ["9", new]
+
+
+def test_the_game_changes_a_response_where_it_stands_and_puts_one_with_an_unknown_previous_last(tmp_path):
+    w, _r = load(tmp_path, ("a.esp", [dial("t"), info("1"), info("2", prev="1"), info("3", prev="2")]),
+                 ("b.esp", [dial("t"), info("1", prev="3"), info("7", prev="8"), info("8", prev="2")]))
+    assert w._merged_order(w.topics["t"]) == ["1", "2", "8", "3", "7"]
+
+
+def test_a_response_re_linked_after_the_plugins_own_new_line_is_moved_there(tmp_path):
+    import mwdialog_multipatch as MP
+    # Improved Inns Expanded's bed question: a vanilla answer (1) re-written into the question and linked below
+    # the plugin's new answers (5, 6); the game leaves it on top, so every answer loops back to it
+    a = ("a.esp", ULVIL + [dial("beds"), info("1", actor="ulvil", text="Very good."),
+                           info("2", prev="1", actor="ulvil", disp=50)])
+    b = ("b.esp", [dial("beds"), info("5", prev="2", text="Answer."), info("6", prev="5", text="Answer 2."),
+                   info("1", prev="6", actor="ulvil", text="How many days?")])
+    w, _r = load(tmp_path, a, b)
+    assert w._merged_order(w.topics["beds"]) == ["1", "2", "5", "6"]
+    entries = []
+    MP.hidden_line_moves(w, [(n, str(tmp_path / n)) for n in ("a.esp", "b.esp")], entries)
+    world, _report, _p = _patched_world(tmp_path, ["a.esp", "b.esp"], entries)
+    assert world._merged_order(world.topics["beds"]) == ["2", "5", "6", MP.moved_id("beds", "1")]
 
 
 def test_a_catch_all_is_not_moved_past_a_line_it_never_beat(tmp_path):

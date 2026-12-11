@@ -477,7 +477,7 @@ class Info:
 
 
 class Topic:
-    __slots__ = ("name", "key", "dtype", "source", "deleted", "deleted_by", "infos", "file_links", "defined_by")
+    __slots__ = ("name", "key", "dtype", "source", "deleted", "deleted_by", "infos", "file_links", "defined_by", "events")
 
     def __init__(self, name, dtype, source):
         self.name, self.dtype, self.source = name, dtype, source
@@ -487,6 +487,7 @@ class Topic:
         self.infos = OrderedDict()   # lowercase info id -> Info
         self.file_links = defaultdict(dict)   # plugin lower -> {info id lower: (prev lower, Info)}
         self.defined_by = defaultdict(list)   # info id lower -> plugin names (lower) that contain it, in load order
+        self.events = []                      # (plugin lower, info id lower, prev lower, deleted) in load order
 
 
 def issue_label(topic, info, msg):
@@ -2824,6 +2825,7 @@ class World:
         topic.infos[key] = info
         if name.lower() not in topic.defined_by[key]:
             topic.defined_by[key].append(name.lower())
+        topic.events.append((name.lower(), key, info.prev.lower(), info.deleted))
         if not info.deleted:
             topic.file_links[name.lower()][key] = (info.prev.lower(), info)
 
@@ -3030,17 +3032,30 @@ class World:
 
     @staticmethod
     def _merged_order(t, skip=None):
-        """The topic's responses in the order the game ends up with: each plugin's response goes right after its
-        previous one (PNAM), or first when that isn't there, plugin by plugin in load order (without plugin skip)."""
-        order = []
-        for pl, links in t.file_links.items():
+        """The topic's responses in the order the game ends up with (without plugin skip), record by record in load
+        order: a new response goes right after its previous one (PNAM), first when it names none, last when the one
+        it names isn't loaded (yet); a response already there is changed where it stands, whatever its new PNAM
+        says; a deleted one leaves. (Seen in game: Improved Inns Expanded's bed question, a vanilla response it
+        re-links below its new answers, still answers first, so every answer loops back to it.)"""
+        order, there = [], set()
+        for pl, key, prev, dele in t.events:
             if pl == skip:
                 continue
-            for key, (prev, _info) in links.items():
-                if key in order:
+            if dele:
+                if key in there:
                     order.remove(key)
-                order.insert(order.index(prev) + 1 if prev and prev in order else 0, key)
-        return [k for k in order if not t.infos[k].deleted]
+                    there.discard(key)
+                continue
+            if key in there:
+                continue
+            if not prev:
+                order.insert(0, key)
+            elif prev in there:
+                order.insert(order.index(prev) + 1, key)
+            else:
+                order.append(key)
+            there.add(key)
+        return order
 
     @staticmethod
     def _covers(a, b):
@@ -3058,31 +3073,40 @@ class World:
     def _check_hidden(self, t):
         """A response from another plugin, above this one in the merged topic, that matches wherever this one does:
         the game picks the first match, so this one is never shown. Shared topic names are normal; this is the
-        problem they can cause."""
+        problem they can cause. Also plans what --multipatch moves (hidden_moves)."""
         if t.dtype not in (0, 2, 3) or len(t.file_links) < 2:          # topics, greetings, persuasion
             return
         ours = MULTI_PATCH_NAME.lower()
         for key, a in self._hiders(t, self._merged_order(t)):
             b = t.infos[key]
+            if b.source.lower() == ours:                # our own moved copy: its original's report covers it
+                continue
             self.r.add("WARN", b.source, t.name, b.id,
                        f"never shown: '{a.id}' from {a.source} sits above it in this topic and matches "
                        f"wherever it does (the game picks the first match)", related_plugins=(a.source,))
-        # what --multipatch moves: planned on the order without our own Multipatch, so a rebuild keeps its moves
-        if ours in t.file_links:
-            moves = self._plan_moves(t, self._merged_order(t, skip=ours))
-        else:
-            moves = self._plan_moves(t, None)
+        # planned on the order without our own Multipatch, so a rebuild makes the same moves
+        skip = ours if ours in t.file_links or any(pl == ours for pl, *_r in t.events) else None
+        pos = self._merged_order(t, skip=skip)
+        moves = self._relinks(t, pos, skip) + self._plan_moves(t, pos, skip)
         if moves:
             self.hidden_moves.append((t, moves))
+
+    def _info(self, t, key, skip=None):
+        """The response as the last plugin other than skip has it (our Multipatch deletes what it moves)."""
+        if skip:
+            for pl in reversed(t.defined_by.get(key, ())):
+                if pl != skip and key in t.file_links.get(pl, {}):
+                    return t.file_links[pl][key][1]
+        return t.infos[key]
 
     def _speaks(self, x):
         return not (x.actor and self.placed.get(x.actor.lower(), 0) <= 0)   # "dialog placeholder" markers don't
 
-    def _hiders(self, t, order):
+    def _hiders(self, t, order, skip=None):
         """[(hidden key, the Info above that hides it)] in merged order."""
         above, mod_above, out = [], False, []
         for key in order:
-            b = t.infos[key]
+            b = self._info(t, key, skip)
             if not self._speaks(b):
                 continue
             official = b.source.lower() in OFFICIAL_MASTERS
@@ -3092,27 +3116,46 @@ class World:
                     out.append((key, a))
             above.append(b)
             mod_above = mod_above or not official
-        self._last_hiders = (t.key, order, out)
         return out
 
-    def _plan_moves(self, t, order):
+    def _relinks(self, t, pos, skip=None):
+        """A plugin that changes an existing response and links it (PNAM) after a response newer than it (one first
+        added later in the load order, as by that plugin or its add-on) means to move it there; the game changes it
+        where it stands instead. [(key, new previous key)], applied to pos."""
+        first = {}
+        for i, (pl, k, _p, _d) in enumerate(t.events):
+            if pl != skip:
+                first.setdefault(k, i)
+        moves = []
+        for key in list(pos):
+            defs = [pl for pl in t.defined_by.get(key, ()) if pl != skip and key in t.file_links.get(pl, {})]
+            if len(defs) < 2:
+                continue
+            prev = t.file_links[defs[-1]][key][0]
+            if not prev or prev not in pos or prev == key or first.get(prev, -1) < first.get(key, -1):
+                continue
+            i = pos.index(key)
+            if i > 0 and pos[i - 1] == prev:
+                continue
+            pos.remove(key)
+            pos.insert(pos.index(prev) + 1, key)
+            moves.append((key, prev))
+        return moves
+
+    def _plan_moves(self, t, pos, skip=None):
         """Catch-all responses to move right below the last line each one hides, [(key, new previous key)], only
         when every line it passes is one it already beat (stricter or the same) or one that never speaks: the
-        lines it hid then get their turn and nothing else changes. order None: the one _hiders just used."""
-        if order is None:
-            order = self._last_hiders[1]
-            hidden = self._last_hiders[2]
-        else:
-            hidden = self._hiders(t, order)
+        lines it hid then get their turn and nothing else changes. Applied to pos."""
         by_hider = defaultdict(list)
-        for key, a in hidden:
+        for key, a in self._hiders(t, pos, skip):
             by_hider[a.id.lower()].append(key)
-        pos, moves = list(order), []
-        for a_key in [k for k in order if k in by_hider]:
+        moves = []
+        for a_key in [k for k in pos if k in by_hider]:
             i = pos.index(a_key)
             j = max(pos.index(b) for b in by_hider[a_key])
-            a = t.infos[a_key]
-            if j <= i or not all(not self._speaks(t.infos[k]) or self._covers(a, t.infos[k]) for k in pos[i + 1:j + 1]):
+            a = self._info(t, a_key, skip)
+            if j <= i or not all(not self._speaks(self._info(t, k, skip)) or self._covers(a, self._info(t, k, skip))
+                                 for k in pos[i + 1:j + 1]):
                 continue
             target = pos[j]
             pos.remove(a_key)

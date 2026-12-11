@@ -665,46 +665,63 @@ def dangling_overrides(world, plugins, recs):
     return out, masters, notes
 
 
-def _with_prev(raw, prev):
-    """An INFO record with its previous-response link (PNAM) set to prev."""
-    subs = [(n, prev.encode(_T.ENC, "replace") + b"\0" if n == "PNAM" else d) for n, d in iter_subs(raw[16:])]
+def moved_id(topic_key, key):
+    """The id a moved response gets in the Multipatch: the game changes a response it already has where it stands,
+    so a move is a delete plus a copy under a new id. Stable, so a rebuild writes the same records."""
+    return str(int(hashlib.sha1(f"mwmp|{topic_key}|{key}".encode("utf-8")).hexdigest()[:15], 16))
+
+
+def _info_copy(raw, iid=None, prev=None, delete=False):
+    """An INFO record with its id and previous link changed, its next link cleared, or marked deleted."""
+    subs = [(n, d) for n, d in iter_subs(raw[16:]) if n != "DELE"]
+    if iid is not None:
+        subs = [(n, (iid.encode(_T.ENC, "replace") + b"\0") if n == "INAM" else
+                 (prev.encode(_T.ENC, "replace") + b"\0") if n == "PNAM" else b"\0" if n == "NNAM" else d)
+                for n, d in subs]
+    if delete:
+        subs.append(("DELE", b"\0\0\0\0"))
     body = b"".join(pack_sub(n, d) for n, d in subs)
     return raw[:4] + struct.pack("<I", len(body)) + raw[8:16] + body
 
 
 def hidden_line_moves(world, plugins, entries):
-    """The scan's planned moves (World.hidden_moves): each catch-all response is saved again in the Multipatch with
-    its previous link set to the last line it hid, so the game re-inserts it there. A response the voice carry
-    already re-saves gets the new link on that copy. Adds to entries; returns the fix-log notes."""
+    """The scan's planned moves (World.hidden_moves): each response is deleted in the Multipatch and saved again under
+    moved_id, its previous link set to where it belongs, so the game inserts it there. A response the voice carry
+    already re-saves is copied from that version. Adds to entries; returns the fix-log notes."""
+    ours = MULTI_PATCH_NAME.lower()
     paths = {n.lower(): p for n, p in plugins}
     at = {(cstr(first_sub(d[16:], b"NAME") or b"").lower(), cstr(first_sub(i[16:], b"INAM") or b"").lower()): k
           for k, (d, i) in enumerate(entries) if i is not None}
     cache, notes = {}, []
     for t, moves in getattr(world, "hidden_moves", []) or []:
-        dial = None
+        dial, new_ids = None, {}
         for key, target in moves:
-            info = t.infos[key]
+            info = world._info(t, key, ours)
             path = paths.get(info.source.lower())
             if path is None or info.off is None:
                 continue
-            data = cache.get(path) or cache.setdefault(path, read_plugin_bytes(path))
-            if info.off + 16 > len(data):
-                continue
-            size = struct.unpack_from("<I", data, info.off + 4)[0]
-            raw = data[info.off:info.off + 16 + size]
-            if raw[:4] != b"INFO" or cstr(first_sub(raw[16:], b"INAM") or b"").lower() != key:
-                continue                     # the plugin changed since the scan (an in-place --fix): left for next run
-            new_prev = t.infos[target].id
             k = at.get((t.key, key))
             if k is not None:
-                entries[k] = (entries[k][0], _with_prev(entries[k][1], new_prev))
+                raw = entries[k][1]
             else:
-                if dial is None:
-                    body = pack_sub("NAME", t.name.encode(_T.ENC, "replace") + b"\0") + pack_sub("DATA", bytes([t.dtype]))
-                    dial = b"DIAL" + struct.pack("<III", len(body), 0, 0) + body
-                entries.append((dial, _with_prev(raw, new_prev)))
-            notes.append(f"[{t.name}] '{info.id}' ({info.source}) moved below '{new_prev}' "
-                         f"({t.infos[target].source}): it hid the lines in between")
+                data = cache.get(path) or cache.setdefault(path, read_plugin_bytes(path))
+                if info.off + 16 > len(data):
+                    continue
+                size = struct.unpack_from("<I", data, info.off + 4)[0]
+                raw = data[info.off:info.off + 16 + size]
+                if raw[:4] != b"INFO" or cstr(first_sub(raw[16:], b"INAM") or b"").lower() != key:
+                    continue                 # the plugin changed since the scan (an in-place --fix): left for next run
+            if dial is None:
+                body = pack_sub("NAME", t.name.encode(_T.ENC, "replace") + b"\0") + pack_sub("DATA", bytes([t.dtype]))
+                dial = b"DIAL" + struct.pack("<III", len(body), 0, 0) + body
+            prev = new_ids.get(target) or world._info(t, target, ours).id
+            new_ids[key] = moved_id(t.key, key)
+            if k is not None:
+                entries[k] = (entries[k][0], _info_copy(raw, delete=True))
+            else:
+                entries.append((dial, _info_copy(raw, delete=True)))
+            entries.append((dial, _info_copy(raw, new_ids[key], prev)))
+            notes.append(f"[{t.name}] '{info.id}' ({info.source}) moved below '{prev}' as '{new_ids[key]}'")
     return notes
 
 
@@ -838,7 +855,7 @@ def run_multipatch(args, plugins, world):
     moved = hidden_line_moves(world, plugins, voice.entries)
     notes += moved
     if moved:
-        print(f"  Responses that hid others: {len(moved)} moved below the lines they hid (listed in the fix log)")
+        print(f"  Responses moved to where they belong: {len(moved)} (listed in the fix log)")
         if args.dry_run:
             for n in moved:
                 print(f"      {n}")
