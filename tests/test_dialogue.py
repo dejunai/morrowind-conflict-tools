@@ -181,6 +181,20 @@ def test_local_on_an_undeclared_variable_can_never_pass(tmp_path):
     assert fix_for(r, "not declared in speaker's script 'talkerscript'")[2] == ("delete",)
 
 
+def test_missing_local_names_winning_script_plugin_without_changing_the_fix_key(tmp_path):
+    _w, r = load(tmp_path,
+                 ("Actor.esp", [npc("talker", "talkerscript"), script("talkerscript", ["oldvar"])]),
+                 ("Dialogue.esp", [dial("foo"),
+                                   info("1", actor="talker", conds=[(cond(0, "3", "0", "oldvar"), 1)]),
+                                   info("2", prev="1", actor="talker", conds=[(cond(0, "C", "0", "oldvar"), 1)])]),
+                 ("Override.esp", [script("talkerscript", ["newvar"])]))
+    findings = issues(r, "not declared in speaker's script")
+    assert {finding[0] for finding in findings} == {"INFO", "ERROR"}
+    assert all(finding[4].endswith("(script supplied by Override.esp)") for finding in findings)
+    fix = fix_for(r, "not declared in speaker's script")
+    assert fix[4] == "[foo] 1: Local condition on 'oldvar', which is not declared in speaker's script 'talkerscript'"
+
+
 def test_not_local_on_an_undeclared_variable_is_only_info(tmp_path):
     _w, r = local_world(tmp_path, "C", "othervar")
     hit = issues(r, "not declared in speaker's script")

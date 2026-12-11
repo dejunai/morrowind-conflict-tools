@@ -490,7 +490,13 @@ class Topic:
         self.events = []                      # (plugin lower, info id lower, prev lower, deleted) in load order
 
 
+SCRIPT_SOURCE_NOTE = " (script supplied by "
+
+
 def issue_label(topic, info, msg):
+    if "not declared in speaker's script" in msg:
+        # The report names the winning source, while saved fix answers retain their existing key.
+        msg = msg.partition(SCRIPT_SOURCE_NOTE)[0]
     return f"{'[' + topic + '] ' if topic else ''}{info + ': ' if info else ''}{msg}"
 
 
@@ -3344,12 +3350,16 @@ class World:
                 else:
                     add("INFO", f"{label} condition on '{cname}', but speaker '{info.actor}' has no script")
             elif script in self.script_locals and n not in self.script_locals[script]:
+                message = f"{label} condition on '{cname}', which is not declared in speaker's script '{script}'"
+                script_source = self.script_src.get(script)
+                if script_source:
+                    message += f"{SCRIPT_SOURCE_NOTE}{script_source[0]})"
                 if ctype == "3":
-                    add("ERROR", f"Local condition on '{cname}', which is not declared in speaker's script '{script}'",
-                        ("delete",), f"deleted response: '{script}' has no variable '{cname}', so this Local condition can never pass",
+                    add("ERROR", message, ("delete",),
+                        f"deleted response: '{script}' has no variable '{cname}', so this Local condition can never pass",
                         related_plugins=self._bug_sources(info.actor, script))
                 else:
-                    add("INFO", f"{label} condition on '{cname}', which is not declared in speaker's script '{script}'")
+                    add("INFO", message)
 
     RESULT_TARGET = r'^\s*(?:(?:"[^"]+"|[^\s;"<>]+?)\s*->\s*)?'
     RE_ADDTOPIC = re.compile(RESULT_TARGET + r'AddTopic[\s,]+(?:"([^"]+)"|([^\s,;"]+))', re.I)
