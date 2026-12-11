@@ -604,7 +604,9 @@ local function fetchLeftBehind(player, list)
     for id, base in pairs(known()) do
         local ref = knownRef(id, base)
         local mob = ref and ref.mobile
+        -- only one that has followed the player: companion = 1 alone is set on unhired NPCs too (_arh_comp_ag, Codex)
         if ref and not ref.disabled and not here[id] and not (mob and mob.isDead) and not waiting()[id]
+            and ref.data and ref.data.mwcompanionsFollowed
             and not (ref.data and (ref.data.mwcompanionsCollapsed or ref.data.rfuzzo_invincible))
             and not core.isAttendMeCompanion(ref) and core.cellsApart(ref, player) then
             apart[id] = (apart[id] or 0) + 1
@@ -688,6 +690,7 @@ local function warpNow()
         if not ref then logInfo("[%s] Warp Now: %s (%s) not found", NAME, id, tostring(base)) end
         local mob = ref and ref.mobile
         if ref and not ref.disabled and not (mob and mob.isDead) and not waiting()[id]
+            and ref.data and ref.data.mwcompanionsFollowed       -- never an unhired NPC with companion = 1
             and (core.cellsApart(ref, p) or ref.position:distance(p.position) > config.warpDistance) then
             far[#far + 1] = ref
         end
@@ -1147,6 +1150,7 @@ event.register(tes3.event.loaded, function()
     lastLog, logCount, feudLogs = {}, 0, 0
     reported, rebuilt, forced, apart = {}, {}, {}, {}
     watched, history = {}, {}
+    offSince = {}   -- the 10 s waiting timer starts over in each save; the saved waiting flag is kept
     restartTick()
     for _, cell in ipairs(tes3.getActiveCells()) do      -- actors already in the world when the save loaded
         for ref in cell:iterateReferences({ tes3.objectType.npc, tes3.objectType.creature }) do rearmRecovery(ref) end
