@@ -438,3 +438,38 @@ def test_a_catch_all_is_not_moved_past_a_line_it_never_beat(tmp_path):
                  ("b.esp", [dial("proposal"), info("9", conds=[(g, 1)])]))
     assert [i[3] for i in issues(r, "never shown")] == ["1"]
     assert _w.hidden_moves == []
+
+
+def _shared_x(tmp_path):
+    """Master.esm and Mod.esp both have response X (Mod overrides it); Mod's own A links to it. A later plugin
+    deletes Master's B, the response after X; Mod's script override drops the variable X's Local condition uses."""
+    c = [(cond(0, "3", "0", "v"), 1)]
+    w, r = load(tmp_path,
+                ("Master.esm", [npc("talker", "s"), script("s", ["v"]), dial("foo"), info("A", nxt="X"),
+                                info("X", prev="A", nxt="B", actor="talker", conds=c), info("B", prev="X")]),
+                ("Mod.esp", [script("s", ["w"]), dial("foo"), info("A", nxt="X", text="Mine."),
+                             info("X", prev="A", nxt="B", actor="talker", conds=c, text="Mine too.")]),
+                ("Later.esp", [dial("foo"), info("B", prev="X", deleted=True)]))
+    return w, r, w.topics["foo"].infos["x"]
+
+
+def test_a_refused_delete_of_a_shared_response_leaves_it_and_its_links_alone(tmp_path):
+    w, _r, x = _shared_x(tmp_path)
+    path = str(tmp_path / "Mod.esp")
+    before = open(path, "rb").read()
+    log = []
+    assert m.apply_plan(path, "Mod.esp", {x.off: [(("delete",), "deleted response", "bad Local")]}, w, log,
+                        backup=False) == 0
+    assert open(path, "rb").read() == before          # A's NNAM still points at X: nothing re-linked past it
+    assert [d for _p, _m, d in log] == ["left in place, not deleted: other plugins have this response too, and "
+                                        "deleting it can freeze the game's response list (it still can never play)"]
+
+
+def test_the_gate_counts_a_delete_the_writer_refuses_as_unresolved(tmp_path):
+    w, r, x = _shared_x(tmp_path)
+    issue = "Local condition on 'v', which is not declared in speaker's script 's'"
+    r.add("ERROR", "Mod.esp", "foo", "X", issue, fix=(x.off, ("delete",), "deleted response"))
+    args = types.SimpleNamespace(data_dir=str(tmp_path))
+    plugins = [(n, str(tmp_path / n)) for n in ("Master.esm", "Mod.esp", "Later.esp")]
+    rows = m._classify_errors(args, (r, w, plugins))[3]
+    assert [route for i, route in rows if i[4] == issue] == [None]

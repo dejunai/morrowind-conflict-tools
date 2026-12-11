@@ -4012,6 +4012,15 @@ def plan_fixes(report, world, plugins, only, patch_esm):
     return esp_plans, esm_plans, skipped, manual
 
 
+def keeps_shared_info(world, topic, info_id, plugin):
+    """True when the writer keeps this response rather than deleting it from `plugin`: an earlier file has it
+    too, and deleting a link from the middle of the game's response chain can freeze it in a loop."""
+    t = world.topics.get((topic or "").lower())
+    users = t.defined_by.get(info_id.lower(), []) if t and info_id else []
+    pl = plugin.lower()
+    return pl in users and any(u != pl for u in users[:users.index(pl)])
+
+
 def apply_plan(path, plugin, plan, world, log, collect=None, backup=True):
     """Rewrite one plugin according to its plan. Returns number of changes made.
     With `collect` (a list), nothing is written: each changed INFO is appended as
@@ -4040,6 +4049,15 @@ def apply_plan(path, plugin, plan, world, log, collect=None, backup=True):
         else:
             current = None
 
+    # A response another file has too is kept, not deleted: it never takes part in re-linking either, or its
+    # neighbours' links would skip a response that is still there (GOG stress run, LDM - Context Matters).
+    for off in [o for o in deleted_offs if collect is None and o in meta]:
+        if not any(o[0] == ("delete", "local") for o in plan[off]) \
+                and keeps_shared_info(world, meta[off]["topic"], meta[off]["id"], plugin):
+            deleted_offs.discard(off)
+            msg = next(msg for op, _desc, msg in plan[off] if op[0] == "delete")
+            log.append((plugin, msg, "left in place, not deleted: other plugins have this response too, and "
+                                     "deleting it can freeze the game's response list (it still can never play)"))
     kept_ids = defaultdict(set)   # topic -> ids of INFOs that survive in this file
     for off, m in meta.items():
         if off not in deleted_offs and m["id"]:
@@ -4064,13 +4082,6 @@ def apply_plan(path, plugin, plan, world, log, collect=None, backup=True):
             return True
         i = t.infos.get(link.lower()) if t else None
         return i is not None and not i.deleted and i.source.lower() != pl
-
-    def earlier_copy(topic, info_id):
-        t = topic_obj.get(topic)
-        if not t or not info_id:
-            return False
-        users = t.defined_by.get(info_id.lower(), [])
-        return any(u != pl for u in users[:users.index(pl)] if pl in users) if pl in users else False
 
     def owns(topic, info_id):
         t = topic_obj.get(topic)
@@ -4129,26 +4140,12 @@ def apply_plan(path, plugin, plan, world, log, collect=None, backup=True):
         if off in deleted_offs:
             m = meta.get(off, {})
             local_only = any(o[0] == ("delete", "local") for o in plan[off])
-            if (tag == "INFO" and not local_only and collect is None
-                    and earlier_copy(m.get("topic"), m.get("id"))):
-                # Another file has this response too. Deleting it would take a link out of the middle of
-                # the game's chain of responses, and any plugin still pointing at it (now, or after an
-                # update) can turn that chain into a circle the game freezes in. A response that can never
-                # play does no harm left where it is: kept as it is.
-                for op, desc, msg in plan[off]:
-                    if op[0] == "delete":
-                        log.append((plugin, msg, "left in place, not deleted: other plugins have this response "
-                                                 "too, and deleting it can freeze the game's response list "
-                                                 "(it still can never play)"))
-                        break
-                out.append(data[off:off + 16 + len(body)])
-                continue
             for op, desc, msg in plan[off]:
                 if op[0] == "delete":
                     log.append((plugin, msg, desc))
                     break
             changes += 1
-            if tag == "INFO" and not local_only and (collect is not None or earlier_copy(m.get("topic"), m.get("id"))):
+            if tag == "INFO" and not local_only and collect is not None:
                 # A deleted marker, not removal: removing it would let an earlier file's copy play again.
                 keep = [pack_sub(n, d) for n, d in iter_subs(body, off) if n in ("INAM", "PNAM", "NNAM", "DATA")]
                 nb = b"".join(keep) + pack_sub("DELE", b"\0\0\0\0")
@@ -9811,11 +9808,27 @@ def rollback_reenabled_moves(restored):
         os.replace(target, source)
 
 
+def _active_as(name, active):
+    """The active plugin that is `name` (lowercase), allowing for its mod renaming it to another plugin extension
+    (AnthologySolstheimPatched.esm shipped as .esp); None when none is active."""
+    low = name.lower()
+    if low in active:
+        return low
+    stem, ext = os.path.splitext(low)
+    if ext in PLUGIN_EXTS:
+        return next((stem + e for e in PLUGIN_EXTS if stem + e in active), None)
+    return None
+
+
 def release_lost_winners(args):
     """Each plugin in mwdialog_disabled.txt was turned off in favour of another (the "winner": doubled with
     it, or conflicting with it). When that winner is gone - not in Data Files, or no longer active (in the
-    load order or inside an active merge) - the plugin that lost is turned back on. Runs at the start of
-    every run that isn't a dry run."""
+    load order or inside an active merge) - the plugin that lost is turned back on. Not while the winner is
+    active under another plugin extension, and not while another decision still turns it off: a recorded
+    incompatible loss, or a saved --cell-conflicts "turn it off" answer, against a plugin that is still active
+    (Dallara Fort Frostmoth: turned off for AnthologySolstheimPatched.esm, renamed .esp, and also against Solstheim
+    Tomb of The Snow Prince.esm; brought back, it could not be turned off again while the AutoMerge held it).
+    Runs at the start of every run that isn't a dry run."""
     if getattr(args, "plugins", None) or getattr(args, "openmw_cfg", None) or args.dry_run:
         return 0
     data_dir = os.path.abspath(args.data_dir)
@@ -9825,15 +9838,29 @@ def release_lost_winners(args):
         return 0
     lookup = index_dir(data_dir)
     active = {n.lower() for n in (read_load_order(args) or [])} | merged_away(game_dir, data_dir)
+    held = defaultdict(set)                            # loser -> plugins it still loses to (active ones only)
+    for loser, winner in read_incompatible_losers(game_dir):
+        held[loser].add(winner)
+    for v in read_conflict_answers(game_dir).values():
+        off, pair = str(v.get("plugin", "")).lower(), [str(x).lower() for x in v.get("pair", ())]
+        if v.get("do") == "off" and off in pair:
+            held[off].update(x for x in pair if x != off)
     lost = []
     for loser, why in rec.items():
         m = WINNER_RE.search(why)
         if not m:
             continue
         winner = m.group("w").strip()
+        if _active_as(winner, active):
+            continue                                   # the same mod under another extension: still here
+        keeps = sorted(filter(None, (_active_as(w, active) for w in held.get(loser.lower(), ()))))
+        if keeps:
+            print(f"  {loser}: turned off for {winner}, which is gone, but it stays off: it also lost to "
+                  f"{', '.join(os.path.basename(lookup[k]) if k in lookup else k for k in keeps)}, still active")
+            continue
         if winner.lower() not in lookup:
             lost.append((loser, winner, "is no longer in Data Files"))
-        elif winner.lower() not in active:
+        else:
             lost.append((loser, winner, "is no longer in the load order"))
     lost = [x for x in lost if reenable_candidate_path(data_dir, x[0], lookup)]
     if not lost:
@@ -11815,6 +11842,8 @@ def _classify_errors(args, scanned=None):
     esp_plans, esm_plans, _skipped, _manual = plan_fixes(report, world, plugins, None, True)
     planned = {(p.lower(), x[2]): (x[0][0], x[1]) for plans in (esp_plans, esm_plans)
                for p, pp in plans.items() for items in pp.values() for x in items}
+    planned_ops = {(p.lower(), x[2]): x[0] for plans in (esp_plans, esm_plans)
+                   for p, pp in plans.items() for items in pp.values() for x in items}
     item_plugins = {fx["plugin"].lower() for fx in getattr(world, "item_fixes", [])
                     if fx["plugin"].lower() not in world.unfixable}
     item_plugins |= {c["plugin"].lower() for c in getattr(world, "dangling_cells", [])}    # the Multipatch fixes these
@@ -11850,7 +11879,9 @@ def _classify_errors(args, scanned=None):
         label = issue_label(topic, info, msg)
         pl = plugin.lower()
         route = None
-        if (pl, label) in planned:
+        if (pl, label) in planned and not (          # a delete the writer will refuse stays unresolved
+                planned_ops[(pl, label)] == ("delete",) and pl.endswith(FIXABLE_EXT)
+                and keeps_shared_info(world, topic, info, plugin)):
             route = ("plan", planned[(pl, label)])
         elif (pl, msg) in pointer_msgs:
             route = ("item", pointer_msgs[(pl, msg)][:2])
