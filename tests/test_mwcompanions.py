@@ -313,10 +313,14 @@ party(j, near)
 local clock = 0
 os.clock = function() return clock end
 tick()
-check(tes3.player.data.mwcompanionsKnown.waits, "a moment off its package is not enough")
+check(not (tes3.player.data.mwcompanionsWaiting or {}).waits, "a moment off its package is not enough")
 clock = 11
 tick()
-check(not tes3.player.data.mwcompanionsKnown.waits, "one told to wait is dropped")
+check(tes3.player.data.mwcompanionsKnown.waits and tes3.player.data.mwcompanionsWaiting.waits,
+    "one told to wait stays on the roster, marked waiting")
+w.reference.context.companion = 0                     -- a mod's script clears it
+tick()
+check(w.reference.context.companion == 1, "companion set back to 1 for one on the roster")
 j.reference.data.mwcompanionsCollapsed = true         -- knocked out in a cave the player left
 j.reference.cell = { id = "cave", isInterior = true }
 j.reference.mobile = nil

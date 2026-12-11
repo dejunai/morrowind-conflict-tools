@@ -501,6 +501,13 @@ local function known()
     return data.mwcompanionsKnown
 end
 
+-- known companions last seen loaded and not following for 10 s (told to wait): not brought back
+local function waiting()
+    local data = tes3.player.data
+    data.mwcompanionsWaiting = data.mwcompanionsWaiting or {}
+    return data.mwcompanionsWaiting
+end
+
 local offSince = {}   -- known companion id -> os.clock() it was first seen loaded and not following
 
 -- a known companion's reference, loaded or not: by its own id, else by its base id (value saved with it; an
@@ -523,23 +530,38 @@ local function watchFollowers(list)
             known()[ref.id] = ref.baseObject.id
         end
     end
-    -- one seen loaded and not following for 10 s (told to wait, dismissed) or dead is no longer one to bring back;
-    -- a moment off its follow package (just loaded, its own script's teleport) is not enough (Jiub, 2026-12-10)
+    -- the roster (user, 2026-12-10): every loaded NPC with companion = 1 joins it, and stays on it until it dies or
+    -- is disabled; one on it whose companion went back to 0 has it set to 1 again (Jiub was dropped while following)
+    local okList, actors = pcall(function() return tes3.worldController.mobManager.processManager.allMobileActors end)
+    for _, m in ipairs(okList and actors or {}) do
+        local ref = m.reference
+        if ref and not m.isDead and not ref.disabled and not known()[ref.id] and core.companionVar(ref) == 1 then
+            known()[ref.id] = ref.baseObject.id
+            logInfo("[%s] %s joins the companion roster", NAME, ref.id)
+        end
+    end
     local now = os.clock()
     for id, base in pairs(known()) do
         local ref = knownRef(id, base)
         local mob = ref and ref.mobile
-        local why = ref and (ref.disabled and "disabled" or mob and mob.isDead and "dead")
-        if not why and mob and core.followerKind(mob) == 0 and not (ref.data and ref.data.mwcompanionsCollapsed) then
-            offSince[id] = offSince[id] or now
-            if now - offSince[id] >= 10 then why = "not following for 10 s" end
-        else
-            offSince[id] = nil
-        end
-        if why then
-            known()[id] = nil
-            offSince[id] = nil
-            logInfo("[%s] %s is no longer a companion to bring back: %s", NAME, id, why)
+        if ref and (ref.disabled or mob and mob.isDead) then
+            known()[id], waiting()[id], offSince[id] = nil, nil, nil
+            logInfo("[%s] %s leaves the companion roster: %s", NAME, id, ref.disabled and "disabled" or "dead")
+        elseif mob then
+            if core.companionVar(ref) == 0 then
+                pcall(function() ref.context.companion = 1 end)
+                logInfo("[%s] %s: companion set back to 1 (it is on the roster)", NAME, id)
+            end
+            -- told to wait: seen not following for 10 s (a moment off its package, as after a load, is not enough)
+            if core.followerKind(mob) == 0 and not (ref.data and ref.data.mwcompanionsCollapsed) then
+                offSince[id] = offSince[id] or now
+                if now - offSince[id] >= 10 and not waiting()[id] then
+                    waiting()[id] = true
+                    logInfo("[%s] %s waits: not brought back until it follows again", NAME, id)
+                end
+            else
+                offSince[id], waiting()[id] = nil, nil
+            end
         end
     end
     for id, handle in pairs(watched) do
@@ -583,7 +605,7 @@ local function fetchLeftBehind(player, list)
     for id, base in pairs(known()) do
         local ref = knownRef(id, base)
         local mob = ref and ref.mobile
-        if ref and not ref.disabled and not here[id] and not (mob and mob.isDead)
+        if ref and not ref.disabled and not here[id] and not (mob and mob.isDead) and not waiting()[id]
             and not (ref.data and (ref.data.mwcompanionsCollapsed or ref.data.rfuzzo_invincible))
             and not core.isAttendMeCompanion(ref) and core.cellsApart(ref, player) then
             apart[id] = (apart[id] or 0) + 1
@@ -666,7 +688,7 @@ local function warpNow()
         local ref = knownRef(id, base)
         if not ref then logInfo("[%s] Warp Now: %s (%s) not found", NAME, id, tostring(base)) end
         local mob = ref and ref.mobile
-        if ref and not ref.disabled and not (mob and mob.isDead)
+        if ref and not ref.disabled and not (mob and mob.isDead) and not waiting()[id]
             and (core.cellsApart(ref, p) or ref.position:distance(p.position) > config.warpDistance) then
             far[#far + 1] = ref
         end
