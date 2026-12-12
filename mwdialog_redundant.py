@@ -640,7 +640,8 @@ def _changed_fields(body, parent):
 def find_superseded(paths, low, recs, info, versions, gone, why_not, pos, keep_both=(), original_sizes=None,
                     sizes=None):
     """Plugins later plugins replace: [{"plugin", "keep", "records", "itm": 0, "copies": {winner: records},
-    "confidence": "high", "kind": "superseded", "older": bool, "left": [keys it still wins]}], latest first.
+    "confidence": "high" ("medium" for an older build that still wins records), "kind": "superseded", "older": bool,
+    "left": [keys it still wins]}], latest first.
       no effect (older False) - it only changes its masters' objects (one adding objects another plugin adds
               too is two versions of one mod: a choice, never this), and every record of it is won by later plugins
               that change every field it changes
@@ -756,7 +757,9 @@ def find_superseded(paths, low, recs, info, versions, gone, why_not, pos, keep_b
         if not older:
             keep = max(top.items(), key=lambda kv: (kv[1], pos[kv[0]]))[0]
         out.append({"plugin": l, "keep": keep, "records": len(own), "itm": 0, "copies": dict(top), "shared": n,
-                    "confidence": "high", "kind": "superseded", "older": older, "left": sorted(left)})
+                    # an older build that still wins records loses them: asked, never turned off unasked
+                    "confidence": "medium" if older and left else "high", "kind": "superseded", "older": older,
+                    "left": sorted(left)})
         gone.add(l)
     return out
 

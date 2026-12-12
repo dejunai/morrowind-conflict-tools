@@ -327,12 +327,11 @@ def test_not_superseded_when_the_later_plugin_was_made_for_older_masters(tmp_pat
     assert find(df, ["TD.esm", "Old.esp", "New.esp"])["superseded"] == []
 
 
-def test_auto_turns_an_older_build_off_with_its_reason(tmp_path, capsys):
+def test_an_older_build_that_still_wins_records_is_asked_not_turned_off_by_auto(tmp_path):
+    # Price Balance for Tamriel still wins 25 records (Sky_Main's) over Price Balance TR: losing them is a choice
     df = older_game(tmp_path, "installed")
+    assert find(df, ["TD.esm", "Old.esp", "New.esp"])["superseded"][0]["confidence"] == "medium"
     m.write_load_order(str(tmp_path), ["TD.esm", "Old.esp", "New.esp"])
     (tmp_path / "Morrowind.ini").write_text("[Game Files]\n", encoding="cp1252")
     run(tmp_path, "--redundant-auto", "--no-interactive")
-    assert order(tmp_path) == ["TD.esm", "New.esp"]
-    off, _both = m.read_redundant(str(tmp_path))
-    assert off["Old.esp"][0] == "New.esp" and off["Old.esp"][1].startswith("an older build of New.esp's work")
-    assert "1 it still won are lost" in off["Old.esp"][1]
+    assert order(tmp_path) == ["TD.esm", "Old.esp", "New.esp"]

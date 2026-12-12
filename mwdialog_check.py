@@ -64,6 +64,7 @@ import math
 from array import array
 import copy
 import csv
+import itertools
 import os
 import hashlib
 import re
@@ -3110,17 +3111,30 @@ class World:
 
     def _hiders(self, t, order, skip=None):
         """[(hidden key, the Info above that hides it)] in merged order."""
-        above, mod_above, out = [], False, []
+        # a covers b only when each filter field of a is empty or b's own: the responses above are grouped by
+        # those fields, and only the (at most 64) groups that can cover b are searched, not every line above it
+        # (comparing each with all above took 17 minutes a scan on a 900-plugin list)
+        fields = ("actor", "race", "cls", "faction", "cell", "pcfaction")
+        groups, mod_above, out, n = defaultdict(list), False, [], 0
         for key in order:
             b = self._info(t, key, skip)
             if not self._speaks(b):
                 continue
+            sig = tuple(getattr(b, f).lower() for f in fields)
             official = b.source.lower() in OFFICIAL_MASTERS
             if not official or mod_above:                               # official lines among themselves are fine
-                a = next((x for x in above if x.source.lower() != b.source.lower() and self._covers(x, b)), None)
-                if a is not None:
-                    out.append((key, a))
-            above.append(b)
+                src, best = b.source.lower(), None
+                for g in itertools.product(*((("", v) if v else ("",)) for v in sig)):
+                    for i, x in groups.get(g, ()):
+                        if best is not None and i >= best[0]:
+                            break
+                        if x.source.lower() != src and self._covers(x, b):
+                            best = (i, x)
+                            break
+                if best is not None:
+                    out.append((key, best[1]))
+            groups[sig].append((n, b))
+            n += 1
             mod_above = mod_above or not official
         return out
 
@@ -12040,17 +12054,15 @@ def multipatch_aside(args, game_dir):
 
 
 def full_redundant_step(args, common):
-    """--full's redundant-plugins step: in a console, --redundant asks about every group (with the
-    descriptions and the overlap), --yes or not; with --redundant-auto the sure ones go without asking and
-    the rest is asked. With nobody to ask (no console, or --no-interactive) the high-confidence duplicates
-    are turned off and the rest is reported, saying why. --dry-run (in `common`) only reports."""
-    # --yes doesn't answer these: turning a mod off is asked about whenever someone is there to answer;
-    # only --redundant-auto turns the sure ones off without asking in a console
+    """--full's redundant-plugins step: the sure ones (high confidence) are turned off without asking, as
+    --redundant-auto does; in a console the rest is asked (with the descriptions and the overlap), --yes or not.
+    With nobody to ask (no console, or --no-interactive) the rest is reported, saying why. --dry-run (in `common`)
+    only reports."""
+    # --yes doesn't answer the questions: a mod that isn't a sure case is asked about whenever someone can answer
     console, _why = console_interactive()
-    auto = getattr(args, "redundant_auto", False)
     if console and not getattr(args, "no_interactive", False):
-        return ("redundant plugins (asks about each)",
-                ["--redundant"] + (["--redundant-auto"] if auto else []) + [c for c in common if c != "--no-interactive"])
+        return ("redundant plugins (sure ones turned off; asks about the rest)",
+                ["--redundant", "--redundant-auto"] + [c for c in common if c != "--no-interactive"])
     return ("redundant plugins (nobody to ask: sure ones turned off, the rest reported)", ["--redundant-auto"] + common)
 
 
