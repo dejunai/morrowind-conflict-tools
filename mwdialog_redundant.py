@@ -3,6 +3,7 @@ and the pairs where one makes the other redundant.
 """
 from collections import Counter, defaultdict
 import hashlib
+import json
 import os
 import re
 import struct
@@ -444,14 +445,15 @@ def lua_mentions(data_dir):
     """(plugin names, string literals) that MWSE Lua code mentions, lowercase. The plugins come from Lua code and
     mod metadata (tes3.isModActive, *-metadata.toml); the literals from Lua code only: a record id a mod uses
     (tes3.addItem{item = "quest_token"}) without naming its plugin. Settings and caches (MWSE\\config, listing
-    every plugin) and mods set aside in an 'off' folder don't count. An id Lua builds at run time is not seen."""
+    every plugin) and mods set aside in an 'off' folder don't count. A Lua mod's own .json data counts too (Immersive
+    Travel names its boats and lanterns there, and a file's name can be the id). An id built at run time is not seen."""
     names, ids = set(), set()
     pat = re.compile(r'"([^"\n]{1,120}\.(?:esp|esm))"|\'([^\'\n]{1,120}\.(?:esp|esm))\'|\[\[([^\]\n]{1,120}\.(?:esp|esm))\]\]',
                      re.I)
     files = []
     for base, dirs, fns in os.walk(os.path.join(data_dir, "MWSE")):
         dirs[:] = [d for d in dirs if d.lower() not in ("config", "off")]     # settings; turned-off mods
-        files += [os.path.join(base, fn) for fn in fns if fn.lower().endswith(".lua")
+        files += [os.path.join(base, fn) for fn in fns if fn.lower().endswith((".lua", ".json"))
                   or fn.lower().endswith("-metadata.toml")]
     try:
         files += [os.path.join(data_dir, fn) for fn in os.listdir(data_dir) if fn.lower().endswith("-metadata.toml")]
@@ -466,7 +468,27 @@ def lua_mentions(data_dir):
             names.add((mt.group(1) or mt.group(2) or mt.group(3)).lower())
         if path.lower().endswith(".lua"):
             ids.update((a or b).lower() for a, b in _LUA_STRING_RE.findall(text))
+        elif path.lower().endswith(".json"):
+            try:
+                _json_strings(json.loads(text), ids)
+            except ValueError:
+                continue
+            ids.add(os.path.splitext(os.path.basename(path))[0].lower())
     return names, ids
+
+
+def _json_strings(v, out):
+    """Every string in a JSON value (keys too, lowercase, up to 64 characters: the length of an id)."""
+    stack = [v]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, str):
+            if len(x) <= 64:
+                out.add(x.lower())
+        elif isinstance(x, dict):
+            stack += list(x.keys()) + list(x.values())
+        elif isinstance(x, list):
+            stack += x
 
 
 def lua_required_plugins(data_dir):

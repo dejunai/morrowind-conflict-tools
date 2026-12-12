@@ -7230,11 +7230,12 @@ def _conflict_session(args, ranked, name_of, masters, total_new, plugins=(), lab
             got = next((k for k, (w, x, _y, _l) in opts.items() if w == last["do"] and x.lower() == want), "")
             if got and last["do"] == "off" and not synthetic:
                 affected = last.get("affected")
-                planned = set(off_plans[got])
+                # our generated patches come and go with each build and are rebuilt anyway: never part of the match
+                planned = {n for n in off_plans[got] if not is_our_patch(n)}
                 if not isinstance(affected, list) or not all(isinstance(n, str) for n in affected):
                     if len(planned) != 1:
                         return ""
-                elif {n.lower() for n in affected} != planned:
+                elif {n.lower() for n in affected if not is_our_patch(n)} != planned:
                     return ""
             return got
 
@@ -7340,7 +7341,8 @@ def _conflict_session(args, ranked, name_of, masters, total_new, plugins=(), lab
                         print(f"ERROR: could not save that {x} lost to {y}: {e}", file=sys.stderr)
         answered[pair_key] = {"do": what, "plugin": x, "pair": [A, B], "when": time.strftime("%Y-%m-%d %H:%M")}
         if what == "off":
-            answered[pair_key]["affected"] = [active_names.get(n, name_of.get(n, n)) for n in off_plans[ans]]
+            answered[pair_key]["affected"] = [active_names.get(n, name_of.get(n, n)) for n in off_plans[ans]
+                                              if not is_our_patch(n)]
         save_now(pair_key)
         if what == "cell":
             for k in rebuilt(c):
@@ -10212,7 +10214,16 @@ def orphan_why(e):
             "that is used.")
 
 
-def write_unneeded_report(game_dir, res, disabled, kept, dry_run=False):
+UNNEEDED_WHY = "adds only records nothing else uses"     # the reason mwdialog_redundant.txt keeps for them
+
+
+def unneeded_earlier(game_dir, disabled=()):
+    """Plugins an earlier run disabled as unneeded that are still off (mwdialog_redundant.txt), minus `disabled`."""
+    now = {d.lower() for d in disabled}
+    return [n for n, (_k, why) in read_redundant(game_dir)[0].items() if why == UNNEEDED_WHY and n.lower() not in now]
+
+
+def write_unneeded_report(game_dir, res, disabled, kept, dry_run=False, earlier=()):
     """The report of the orphan check, next to the other files --redundant keeps (the tools' generated folder):
     for each plugin disabled as unneeded, or that would be, its name, why, its records by type and the name hint;
     then the orphans that were kept and why. Returns the path."""
@@ -10239,13 +10250,15 @@ def write_unneeded_report(game_dir, res, disabled, kept, dry_run=False):
         out += entry(e, "would be disabled: dry run" if dry_run else "disabled")
     if not disabled:
         out.append("  none")
+    if earlier:
+        out += ["", f"Disabled as unneeded by an earlier run, still off ({len(earlier)}):"] + [f"  {n}" for n in earlier]
     out += ["", f"Kept ({len(kept)}):"]
     for e, why in kept:
         out += entry(e, "kept")
         out.append(f"    kept because: {why}")
     if not kept:
         out.append("  none")
-    out += ["", unneeded_line(0 if dry_run else len(disabled))]
+    out += ["", unneeded_line(0 if dry_run else len(disabled) + len(earlier))]
     with atomic_open(path, encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
     return path
@@ -10265,12 +10278,13 @@ def finish_unneeded(args, game_dir, res, disabled, kept, vroot, paths, dry_run=F
         print(f"\n  Dry run: the report of the plugins disabled as unneeded ({UNNEEDED_REPORT}) was not written.")
         UNNEEDED_RUN = 0
         return
+    earlier = unneeded_earlier(game_dir, [N[e["plugin"]] for e in disabled])
     try:
-        path = write_unneeded_report(game_dir, res, disabled, kept_rows)
+        path = write_unneeded_report(game_dir, res, disabled, kept_rows, earlier=earlier)
         print(f"\n  Report of the plugins disabled as unneeded: {path}")
     except OSError as e:
         print(f"\n  Could not write the report of the plugins disabled as unneeded ({e}).")
-    UNNEEDED_RUN = len(disabled)
+    UNNEEDED_RUN = len(disabled) + len(earlier)         # every plugin off as unneeded now, not only this run's
 
 
 def _run_redundant(args):
@@ -10423,7 +10437,7 @@ def _run_redundant_steps(args):
         print(f"\n  --redundant-auto: the {len(sure)} high-confidence duplicate(s) are turned off without asking; "
               f"asking about the other {len(groups) - len(sure)}.")
     # orphans are disabled in every mode, before any question (a "q" to stop asking doesn't stop it)
-    turn_off = [(g["plugin"], "", "adds only records nothing else uses") for kind, g in groups
+    turn_off = [(g["plugin"], "", UNNEEDED_WHY) for kind, g in groups
                 if kind == "orphan" and not is_master_file(g["plugin"])]
     new_both = set()
     quit_asking = False

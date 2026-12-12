@@ -32,6 +32,9 @@ this rule were tested after release and are marked post-release.
 - **Removing stand-ins says what they were.** `--remove-generated` (and `--full`'s reset) prints "N previously generated file(s) removed: 1200 sounds, 500 textures, ..." instead of a bare count.
 
 ### Fixed
+- **A remembered "turn it off" conflict answer is replayed even when our generated patches name the plugin as a master.** They were counted as dependents, so the answer "no longer fit" and was asked again whenever the patches existed. They are left out of the match and of newly saved answers.
+- **`--redundant` reads an MWSE mod's .json data for the ids it uses.** Immersive Travel names its boats and lanterns there (and a file's name can be the id), so `immersivetravel.esp` was turned off as unused.
+- **The unneeded summary counts plugins an earlier run turned off that are still off.** A second run reported "0 mods disabled as unneeded" while 11 were still off; the report lists them in their own section.
 - **`--fix` reads every plugin's cells once, not twice, before the doubled-plugin check.** The incompatible-plugin check's read is reused when no plugin file changed in between and no merge is active (about 30 seconds per `--fix` on 856 plugins; the same result as a fresh read).
 - **`--full`'s clean-only step no longer scans and reports.** Cleaning the merged list then scanned all plugins for a report (about 2 minutes on 860 plugins) that the last step's scan replaces right after.
 - **`--full`'s reset leaves a plugin off when your replayed conflict answer would turn it off again.** Turning it back on only for the answer to turn it off changed the load order, so `--cell-conflicts` scanned every plugin a second time and set our generated patches aside. Kept off while the plugin it lost to is still in Data Files; `--fresh-answers` turns it back on as before.
