@@ -6681,6 +6681,16 @@ def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, au
     def write_auxiliary():
         if args.dry_run:
             return
+        if IN_FULL and not FULL_FINAL_PASS:
+            # --full's last --fix rewrites all of this from the final load order; only the stranded objects are
+            # needed sooner (Cell Fixes reads them for doors that arrive among them)
+            print("  MWSE suite data (mwcollide, mwfloatfix, distant land, mwperformers, quests): written by --full's "
+                  "last step, from the final load order")
+            try:
+                write_stranded_data(args, order, lost)
+            except (OSError, ValueError) as e:
+                print(f"  (could not write {STRANDED_DATA}: {e})", file=sys.stderr)
+            return
         try:
             write_collide_data(args, order, new_objs, labels, pos, name_of, deps, cells_of)
         except (OSError, ValueError) as e:
