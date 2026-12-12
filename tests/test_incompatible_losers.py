@@ -173,3 +173,16 @@ def test_a_saved_turn_off_answer_against_an_active_plugin_keeps_it_off(tmp_path,
     assert "it also lost to Snow.esm, still active" in " ".join(capsys.readouterr().out.split())
     m.write_load_order(str(tmp_path), ["Other.esp"], "Snow.esm gone too")
     assert m.release_lost_winners(args) == 1 and HIMM in m.read_load_order(args)
+
+
+@pytest.mark.parametrize("replay", [True, False])
+def test_full_reset_keeps_a_loser_off_when_its_answer_is_replayed(tmp_path, replay):
+    """--full replays your answers: himmelryn would be turned off again by the same answer, so the reset leaves it
+    off (turning it on changed the load order, and --cell-conflicts then scanned everything twice). Without the
+    replay (--fresh-answers) it comes back on, to be asked about again."""
+    args = world(tmp_path)
+    lose_to_snow(args, tmp_path)
+    args.use_answers = replay
+    m.full_reset(args, str(tmp_path))
+    assert (HIMM in m.read_load_order(args)) != replay
+    assert (HIMM in m.read_disabled(str(tmp_path))) == replay

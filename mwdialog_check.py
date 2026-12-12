@@ -11699,6 +11699,27 @@ def run_sort(args, plugins):
 # Main
 # --------------------------------------------------------------------------
 
+def full_reset_held(args, game_dir, rec, lookup):
+    """The plugins --cell-conflicts turned off that --full's reset leaves off: your answers are replayed
+    (--use-answers), a remembered answer turned this one off, and the plugin it lost to is in Data Files and stays
+    off the list being turned back on. The replay would turn it off again; turning it on first only changed the
+    load order, which made --cell-conflicts scan every plugin a second time."""
+    if not getattr(args, "use_answers", False):
+        return []
+    off = {(e.get("plugin") or "").lower() for e in read_conflict_answers(game_dir).values()
+           if isinstance(e, dict) and e.get("do") == "off"}
+    names = {n.lower() for n in rec}
+    held = []
+    for n, why in rec.items():
+        mt = WINNER_RE.search(why or "")
+        if not (why or "").startswith("turned off by --cell-conflicts") or not mt or n.lower() not in off:
+            continue
+        w = mt.group("w").strip().lower()
+        if w in lookup and w not in names:
+            held.append(n)
+    return held
+
+
 def full_reset(args, game_dir):
     """--full starts from scratch: undo what earlier runs decided, so this run decides it all again.
     (Restored .bak copies are not part of it: plugins --fix repaired stay repaired.)
@@ -11717,20 +11738,25 @@ def full_reset(args, game_dir):
         with open(gen_path, encoding="utf-8", errors="replace") as f:
             return any(l.strip() and not l.startswith(";") for l in f)
     has_gen = os.path.exists(gen_path) and has_gen_lines()
-    print(f"  plugins turned off by earlier runs, back on: {', '.join(rec) or 'none'}")
+    lookup = index_dir(os.path.abspath(args.data_dir))
+    held = full_reset_held(args, game_dir, rec, lookup)
+    back = [n for n in rec if n not in held]
+    print(f"  plugins turned off by earlier runs, back on: {', '.join(back) or 'none'}")
+    if held:
+        print(f"  kept off (your remembered conflict answer turns them off again, against a plugin still there): "
+              f"{', '.join(held)}")
     print(f"  [Order] rules from earlier --cell-conflicts runs removed: {len(earlier)}")
     print(f"  stand-in files from earlier asset checks removed: {'yes' if has_gen else 'none recorded'}")
     print(f"  rebuilt-interior choices from earlier --cell-conflicts runs removed: {len(read_cell_winners(game_dir))}")
-    lookup = index_dir(os.path.abspath(args.data_dir))
     order = read_load_order(args) or []
     gone = [n for n in order if n.lower() not in lookup]
     print(f"  plugins in the load order but not in Data Files, taken out: {', '.join(gone) or 'none'}")
     if args.dry_run:
         print("  (dry run: nothing changed)")
         return 0
-    if rec:
+    if back:
         a2 = copy.copy(args)
-        a2.reenable = []                     # all of them
+        a2.reenable = back
         run_reenable(a2)
     if earlier:
         shutil.copy2(rules_path, backup_path(rules_path))
