@@ -421,6 +421,25 @@ def test_the_multipatch_moves_a_catch_all_below_the_lines_it_hid_and_keeps_the_m
     assert [m.cstr(m.first_sub(r[16:], b"INAM")) for _d, r in again] == ["9", new]
 
 
+def test_a_response_linked_after_a_moved_one_is_re_linked_to_the_one_before_it(tmp_path):
+    import mwdialog_multipatch as MP
+    # c.esp's 5 names b.esp's catch-all 9 as its previous; the Multipatch deletes 9 to move it, so 5 is saved again
+    # linked to what is above 9 (nothing: the top), where the game already has it
+    a = ("a.esp", ULVIL + [dial("proposal"), info("1", actor="ulvil", text="Mine."),
+                           info("2", prev="1", actor="ulvil", disp=50, text="Mine too.")])
+    b = ("b.esp", [dial("proposal"), info("9", text="Anyone's.")])
+    c = ("c.esp", [dial("proposal"), info("5", prev="9", actor="ulvil", disp=60, text="Mine as well.")])
+    w, _r = load(tmp_path, a, b, c)
+    names = ["a.esp", "b.esp", "c.esp"]
+    entries = []
+    notes = MP.hidden_line_moves(w, [(n, str(tmp_path / n)) for n in names], entries)
+    assert any("'5' (c.esp) re-linked to ''" in n for n in notes)
+    world, report, _p = _patched_world(tmp_path, names, entries)
+    t = world.topics["proposal"]
+    assert not issues(report, "which has been deleted")
+    assert world._merged_order(t)[:3] == ["5", "1", "2"] and MP.moved_id("proposal", "9") in world._merged_order(t)
+
+
 def test_the_game_changes_a_response_where_it_stands_and_puts_one_with_an_unknown_previous_last(tmp_path):
     w, _r = load(tmp_path, ("a.esp", [dial("t"), info("1"), info("2", prev="1"), info("3", prev="2")]),
                  ("b.esp", [dial("t"), info("1", prev="3"), info("7", prev="8"), info("8", prev="2")]))

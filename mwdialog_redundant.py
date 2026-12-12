@@ -607,10 +607,10 @@ def find_orphans(low, recs, info, versions, gone, blocked, why_not, pos, keep_bo
     return out
 
 
-def _bodies(path, keys):
-    """{key: record body} of the records of one plugin with these keys (record_id keys, as plugin_summary's)."""
+def _record_index(path):
+    """{key: (start, end) of the record body} of one plugin (record_id keys, as plugin_summary's)."""
     out = {}
-    for _off, tag, _flags, body in iter_records(read_plugin_bytes(path)):
+    for off, tag, _flags, body in iter_records(read_plugin_bytes(path)):
         if tag in ("TES3", "LTEX"):
             continue
         rid = record_id(tag, body)
@@ -618,8 +618,7 @@ def _bodies(path, keys):
             continue
         if rid[0] != tag:
             rid = (tag,) + tuple(rid[1:])
-        if rid in keys:
-            out[rid] = body
+        out[rid] = (off + 16, off + 16 + len(body))
     return out
 
 
@@ -655,7 +654,7 @@ def find_superseded(paths, low, recs, info, versions, gone, why_not, pos, keep_b
     A plugin with a record merged entry by entry (ENTRY_MERGED), a master, or one why_not protects never is.
     original_sizes: {plugin lower: {master lower: size}} kept from before a size sync rewrote its header."""
     original_sizes, sizes = original_sizes or {}, sizes or {}
-    out, cache = [], {}
+    out, cache, index, closures = [], {}, {}, {}
 
     def made_for(l, m):
         return (original_sizes.get(l) or {}).get(m) or info[l].get("master_sizes", {}).get(m)
@@ -672,7 +671,9 @@ def find_superseded(paths, low, recs, info, versions, gone, why_not, pos, keep_b
         return found
 
     def closure(l):
-        seen, stack = set(), [x.lower() for x in info[l]["masters"]]
+        if l in closures:
+            return closures[l]
+        seen, stack = closures.setdefault(l, set()), [x.lower() for x in info[l]["masters"]]
         while stack:
             x = stack.pop()
             if x not in seen and x in info:
@@ -681,11 +682,17 @@ def find_superseded(paths, low, recs, info, versions, gone, why_not, pos, keep_b
         return seen
 
     def body(x, keys):
+        # each file is indexed once: reading a master (Morrowind.esm) again per record took hours on a big list
         got = cache.setdefault(x, {})
-        miss = set(keys) - got.keys()
+        miss = [k for k in keys if k not in got]
         if miss:
-            got.update(_bodies(paths[x], miss))
-            got.update({k: None for k in miss if k not in got})
+            idx = index.get(x)
+            if idx is None:
+                idx = index[x] = _record_index(paths[x])
+            data = read_plugin_bytes(paths[x]) if any(k in idx for k in miss) else b""
+            for k in miss:
+                at = idx.get(k)
+                got[k] = data[at[0]:at[1]] if at else None
         return got
 
     def parent_in(k, x, before):
@@ -697,17 +704,25 @@ def find_superseded(paths, low, recs, info, versions, gone, why_not, pos, keep_b
     def no_effect(l, winner):
         """Every record of l changes an object of its masters, and every field it changes is changed again by the
         plugin that wins the record."""
-        mine = body(l, winner)
+        plan, need = {}, defaultdict(set)
         for k, w in winner.items():
             p = parent_in(k, l, l)
             if p is None:
                 return False                           # an object it adds: two versions of one mod, a choice
             wp = parent_in(k, w, w)
-            pb, wb = body(p, (k,))[k], body(w, (k,))[k]
+            plan[k] = (p, w, wp)
+            for x in (p, w, wp):
+                if x:
+                    need[x].add(k)
+        for x, keys in need.items():                   # one read per file, not one per record
+            body(x, keys)
+        mine = body(l, winner)
+        for k, (p, w, wp) in plan.items():
+            pb, wb = cache[p][k], cache[w][k]
             if mine.get(k) is None or pb is None or wb is None:
                 return False
             ca = _changed_fields(mine[k], pb)
-            cw = _changed_fields(wb, body(wp, (k,))[k]) if wp else {n for n, _d in iter_subs(wb)}
+            cw = _changed_fields(wb, cache[wp][k]) if wp else {n for n, _d in iter_subs(wb)}
             if ca is None or cw is None or not ca <= cw:
                 return False
         return True

@@ -161,3 +161,14 @@ def test_no_console_at_all(monkeypatch):
     monkeypatch.setattr(sys, "stdout", io.StringIO())
     ok, why = m.console_interactive()
     assert not ok and "output isn't on screen" in why
+
+
+def test_r_keeps_the_plugin_asked_about_and_turns_off_the_other(tmp_path, monkeypatch):
+    # Small.esp doubles Big.esp: [r] keeps Small and turns Big off instead, remembered as the user's choice
+    game(tmp_path, [BASE, ("Small.esp", [misc("a", 7)], MW, ""), ("Big.esp", [misc("a", 7), misc("b", 9)], MW, "")])
+    asked = console(monkeypatch, ["r"])
+    run(tmp_path, "--redundant")
+    assert len(asked) == 1 and "[r] keep it, turn off Big.esp" in asked[0]
+    assert order(tmp_path) == ["Morrowind.esm", "Small.esp"]
+    off, _both = m.read_redundant(str(tmp_path))
+    assert off["Big.esp"][0] == "Small.esp" and "your choice" in off["Big.esp"][1]

@@ -10395,6 +10395,8 @@ def _run_redundant_steps(args):
             else:
                 why_off = "doubles " + N[k] + (" (all ITM)" if g["itm"] == g["records"] else "")
                 keep_text = "keep " + N[k]
+            if k and k in {x for x, _k, _w in turn_off}:   # its kept plugin was just turned off ([r] earlier)
+                continue
             if auto and g["confidence"] == "high" and l.endswith(".esp"):
                 turn_off.append((l, k, why_off))
                 continue
@@ -10403,12 +10405,19 @@ def _run_redundant_steps(args):
             for line in {"covered": redundant_covered_lines, "superseded": redundant_superseded_lines}.get(
                     kind, redundant_exact_lines)(g, res, vroot, paths):
                 print(line)
-            ans = ask(f"\n  [{g['confidence']}] {N[l]}: [o] turn it off ({keep_text})  [k] keep both  "
-                      f"[s] skip (ask again next time)  [q] stop asking > ")
+            # the other way round, when one plugin stands in for it and no other turned-off plugin relies on that one
+            kept_for = {kk for _l, kk, _w in turn_off if kk} | {
+                keeper.lower() for removed, (keeper, _why) in off_rec.items() if keeper and removed.lower() not in paths}
+            swap = kind != "covered" and k and not is_master_file(k) and k not in kept_for
+            ans = ask(f"\n  [{g['confidence']}] {N[l]}: [o] turn it off ({keep_text})  "
+                      + (f"[r] keep it, turn off {N[k]}  " if swap else "")
+                      + "[k] keep both  [s] skip (ask again next time)  [q] stop asking > ")
             if ans is None or ans.startswith("q"):
                 quit_asking = True
                 continue
-            if ans.startswith("o"):
+            if ans.startswith("r") and swap:
+                turn_off.append((k, l, "another version of " + N[l] + " (your choice)"))
+            elif ans.startswith("o"):
                 turn_off.append((l, k, why_off if kind != "exact" else "doubles " + N[k]))
             elif ans.startswith("k"):
                 new_both.add(frozenset((l, k)))
