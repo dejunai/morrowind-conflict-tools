@@ -13239,6 +13239,10 @@ def _main(argv=None):
     only = {o.lower() for o in args.only} if args.only else None
     if args.clean:
         run_clean(args, plugins, only)        # cleaned files are what the checks below see
+        if IN_FULL and not (args.fix or args.multipatch or args.patch_esm):
+            # --full's clean-only step: its last --fix scans, reports and syncs master sizes after every write
+            print("  (--full: no report here; the last step scans the final load order)")
+            return 0
 
     world = scan(args, plugins, bsas, data_dirs, report)
     if FULL_CHECK_SCANS is not None:
