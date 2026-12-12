@@ -412,7 +412,23 @@ def build_compatibility_guard(args, plugins):
     if cell_conflicts_interactive(prompt_args):
         check_args.no_interactive = False
         check_args.defer_follow_up = True
-    return run_cell_conflicts(check_args, plugins, incompatible_only=True)
+    keep = {}
+    rc = run_cell_conflicts(check_args, plugins, incompatible_only=True, keep=keep)
+    # the same read serves --fix's doubled-plugin check, if no plugin changes in between
+    args._guard_ctx = (plugin_stamps(plugins), keep["ctx"]) if "ctx" in keep else None
+    return rc
+
+
+def plugin_stamps(plugins):
+    """Which plugins, in which order, and each file's size and time: equal stamps mean an equal cell read."""
+    out = []
+    for n, p in plugins:
+        try:
+            st = os.stat(p)
+            out.append((n.lower(), st.st_size, st.st_mtime_ns))
+        except OSError:
+            out.append((n.lower(), None, None))
+    return out
 
 
 def off_label(kind):
@@ -6254,12 +6270,14 @@ def write_suite_data(args, plugins, order, ref_hist, land_v, labels, name_of, de
     return 0
 
 
-def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, aux_only=False):
+def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, aux_only=False, keep=None):
     """--cell-conflicts: plugins that don't know about each other (neither is a master of the other)
     but work on the same cells: both add many new objects in the same spot, both change the same
     placed objects differently, or both change the same cell settings. Report only.
     aux_only: only (re)write the MWSE suite's data (mwfloatfix / mwcollide / mwstranded / distant land) from this
-    load order - --fix calls it last, on the final order, so Cell Fixes' moves and deletions are the last word."""
+    load order - --fix calls it last, on the final order, so Cell Fixes' moves and deletions are the last word.
+    keep (with incompatible_only): when none is found, keep["ctx"] gets what collect=True returns, from the same
+    read - only when no recorded merge is active, since collect leaves a merge out and reads what it was built from."""
     if not collect and not incompatible_only and not aux_only:
         print("\n" + "=" * 70 + "\nCELL CONFLICTS\n" + "=" * 70)
     min_new = getattr(args, "conflict_min", 5)
@@ -6608,6 +6626,13 @@ def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, au
             del pairs[(a, b)]
         elif best_n:
             c["patched_some"] = (partial, best_n, len(cells))
+    def cell_ctx():
+        return {"pairs": pairs, "name_of": name_of, "total_new": total_new, "pos": pos, "masters": masters,
+                "doubled": lambda: doubled_objects(args, order, new_objs, pos, name_of, deps, cells_of),
+                "overlaps": lambda: overlap_objects(order, new_objs, pos, name_of, deps, cells_of,
+                                                    doubled_objects(args, order, new_objs, pos, name_of, deps,
+                                                                    cells_of)),
+                "edits": edits, "ref_hist": ref_hist}
     if not collect:
         if master_errors and (incompatible_only or getattr(args, "only_incompatible", False)):
             print("ERROR: cannot check incompatible plugins until unreadable plugins are repaired.",
@@ -6645,6 +6670,9 @@ def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, au
         if incompatible_only:
             incompatible = [(a, b) for (a, b), c in pairs.items() if c.get("incompatible")]
             if not incompatible:
+                merged = OUR.generated_lower(read_merge_record(os.path.dirname(os.path.abspath(args.data_dir))))
+                if keep is not None and not (merged & set(pos)):
+                    keep["ctx"] = cell_ctx()
                 return 0
             if preserve_saves(args) == "strict":
                 print("WARNING: incompatible moved-land plugins are active (--preserve-saves=strict keeps them):",
@@ -6661,12 +6689,7 @@ def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, au
                       file=sys.stderr)
                 return 2
     if collect:
-        return {"pairs": pairs, "name_of": name_of, "total_new": total_new, "pos": pos, "masters": masters,
-                "doubled": lambda: doubled_objects(args, order, new_objs, pos, name_of, deps, cells_of),
-                "overlaps": lambda: overlap_objects(order, new_objs, pos, name_of, deps, cells_of,
-                                                    doubled_objects(args, order, new_objs, pos, name_of, deps,
-                                                                    cells_of)),
-                "edits": edits, "ref_hist": ref_hist}
+        return cell_ctx()
     doors_at, arrivals = defaultdict(list), defaultdict(list)
     for bk, (_pi, ckey, at, dest, to, dele) in door_final.items():
         if dele:
@@ -9720,7 +9743,12 @@ def _fix_doubled(args, plugins):
     game_dir = os.path.dirname(os.path.abspath(args.data_dir))
     print("\n" + "=" * 70 + "\nDOUBLED PLUGINS (the same objects placed twice)\n" + "=" * 70)
     print("  Looking for plugins that place the same objects twice...", file=sys.stderr)
-    ctx = run_cell_conflicts(args, plugins, collect=True)
+    kept = getattr(args, "_guard_ctx", None)
+    args._guard_ctx = None
+    if kept and kept[0] == plugin_stamps(plugins):
+        ctx = kept[1]                              # the incompatible-plugin check just read these same files
+    else:
+        ctx = run_cell_conflicts(args, plugins, collect=True)
     args._cell_ctx = ctx                           # fix_cell_winners deletes the doubled objects from it
     pairs, name_of, total, pos, masters = (ctx["pairs"], ctx["name_of"], ctx["total_new"], ctx["pos"],
                                            ctx["masters"])

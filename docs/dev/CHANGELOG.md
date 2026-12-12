@@ -32,6 +32,7 @@ this rule were tested after release and are marked post-release.
 - **Removing stand-ins says what they were.** `--remove-generated` (and `--full`'s reset) prints "N previously generated file(s) removed: 1200 sounds, 500 textures, ..." instead of a bare count.
 
 ### Fixed
+- **`--fix` reads every plugin's cells once, not twice, before the doubled-plugin check.** The incompatible-plugin check's read is reused when no plugin file changed in between and no merge is active (about 30 seconds per `--fix` on 856 plugins; the same result as a fresh read).
 - **`--full`'s clean-only step no longer scans and reports.** Cleaning the merged list then scanned all plugins for a report (about 2 minutes on 860 plugins) that the last step's scan replaces right after.
 - **`--full`'s reset leaves a plugin off when your replayed conflict answer would turn it off again.** Turning it back on only for the answer to turn it off changed the load order, so `--cell-conflicts` scanned every plugin a second time and set our generated patches aside. Kept off while the plugin it lost to is still in Data Files; `--fresh-answers` turns it back on as before.
 - **`--full`'s cell-conflict step no longer writes MWSE suite data the last step rewrites.** mwcollide, mwfloatfix, the distant-land overrides, mwperformers and the quest data are written once, by the last `--fix`, from the final load order; only mwstranded's list is still written early (Cell Fixes reads it).
