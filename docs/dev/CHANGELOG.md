@@ -32,6 +32,7 @@ this rule were tested after release and are marked post-release.
 - **Removing stand-ins says what they were.** `--remove-generated` (and `--full`'s reset) prints "N previously generated file(s) removed: 1200 sounds, 500 textures, ..." instead of a bare count.
 
 ### Fixed
+- **`--redundant-undo` wipes answers instead of keeping.** It turned plugins back on and remembered each as "keep", so the next `--redundant` (and `--full`) never asked about them again. Now it only turns them back on and forgets `--redundant`'s answers about them (with no name: all of them and every keep-both choice), so the next run decides again.
 - **A remembered "turn it off" conflict answer is replayed even when our generated patches name the plugin as a master.** They were counted as dependents, so the answer "no longer fit" and was asked again whenever the patches existed. They are left out of the match and of newly saved answers.
 - **`--redundant` reads an MWSE mod's .json data for the ids it uses.** Immersive Travel names its boats and lanterns there (and a file's name can be the id), so `immersivetravel.esp` was turned off as unused.
 - **The unneeded summary counts plugins an earlier run turned off that are still off.** A second run reported "0 mods disabled as unneeded" while 11 were still off; the report lists them in their own section.

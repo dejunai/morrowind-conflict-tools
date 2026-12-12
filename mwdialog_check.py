@@ -10622,21 +10622,22 @@ def run_undo_all(args):
 
 
 def run_redundant_undo(args):
-    """--redundant-undo [NAME...]: turn back on what --redundant turned off (all of it, and forget the
-    keep-both choices, with no name)."""
+    """--redundant-undo [NAME...]: turn back on what --redundant turned off and forget its answers about it
+    (with no name: all of it, and every keep-both choice). Not a choice to keep: the next --redundant decides
+    again."""
     data_dir = os.path.abspath(args.data_dir)
     game_dir = os.path.dirname(data_dir)
     off_rec, both = read_redundant(game_dir)
     want = {x.lower() for x in args.redundant_undo} if args.redundant_undo else {n.lower() for n in off_rec}
     todo = [n for n in off_rec if n.lower() in want]
-    if not todo and not (not args.redundant_undo and both):
+    forget = {p for p in both if not args.redundant_undo or p & want}   # a named plugin's answers go too
+    if not todo and not forget:
         print("--redundant-undo: nothing to undo. Turned off by --redundant: " + (", ".join(off_rec) or "none"))
         return 1
     if args.dry_run:
         print("--redundant-undo would turn back on: " + (", ".join(todo) or "nothing")
-              + ("" if args.redundant_undo else f"; and forget {len(both)} keep-both choice(s)"))
+              + (f"; and forget {len(forget)} keep-both choice(s)" if forget else ""))
         return 0
-    new_keep = set()
     if todo:
         lookup = index_dir(data_dir)
         cur = read_load_order(args) or []
@@ -10671,23 +10672,16 @@ def run_redundant_undo(args):
                   + ", ".join(missing))
         todo = [n for n in todo if n not in missing]
     for n in todo:
-        keep = off_rec.pop(n)[0]
-        # your undo is a choice to keep it: --redundant doesn't turn it off again by itself (an orphan, or a
-        # --redundant-auto duplicate of the plugin it was turned off for)
-        new_keep.add(frozenset((n.lower(), keep.lower() if keep else ORPHAN_PARTNER)))
+        off_rec.pop(n)
         fix_log_line(args, game_dir, f"--redundant-undo: turned {n} back on")
     pending = read_merge_rebuild(game_dir)
     if pending and todo:                     # a merge waiting to drop it no longer needs to
         low = {n.lower() for n in todo}
         pending = OrderedDict((k, [i for i in v if i.lower() not in low]) for k, v in pending.items())
         write_merge_rebuild(game_dir, OrderedDict((k, v) for k, v in pending.items() if v))
-    if not args.redundant_undo and both:
-        print(f"  Forgot {len(both)} keep-both choice(s).")
-        both = set()
-    if new_keep:
-        print(f"  Remembered as kept ({REDUNDANT_RECORD}): --redundant won't turn "
-              f"{'it' if len(new_keep) == 1 else 'them'} off again by itself.")
-    write_redundant(game_dir, off_rec, both | new_keep)
+    if forget:
+        print(f"  Forgot {len(forget)} keep-both choice(s).")
+    write_redundant(game_dir, off_rec, both - forget)
     return 0
 
 
@@ -12818,8 +12812,8 @@ def check_parser():
                     help="with --full: skip the redundant-plugins step (by default it runs early, so plugins doing "
                          "nothing another doesn't already do are turned off before anything else reads them)")
     tc.add_argument("--redundant-undo", nargs="*", metavar="NAME",
-                    help="turn back on plugins --redundant turned off (all of them, and forget the keep-both "
-                         "choices, with no name)")
+                    help="turn back on plugins --redundant turned off and forget its answers about them (all of "
+                         "them, and every keep-both choice, with no name); the next --redundant decides again")
     tc.add_argument("--trace", nargs="+", metavar="ID",
                     help="follow object IDs through the load order: who defines, places, deletes or scripts them")
     tc.add_argument("--clean", action="store_true",

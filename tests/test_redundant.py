@@ -152,9 +152,16 @@ def test_auto_turns_off_and_undo_restores(tmp_path, capsys):
     run(tmp_path, "--redundant-undo")
     assert order(tmp_path) == ["Morrowind.esm", "Small.esp", "Big.esp"]
     off, both = m.read_redundant(str(tmp_path))
-    assert off == {} and both == {frozenset(("small.esp", "big.esp"))}     # the undo is remembered as a keep
+    assert off == {} and both == set()                        # the undo is not a keep: its answers are wiped
     run(tmp_path, "--redundant-auto", "--no-interactive")
-    assert "Small.esp" in order(tmp_path)                    # not turned off again by itself
+    assert "Small.esp" not in order(tmp_path)                # decided again
+
+
+def test_a_named_undo_forgets_that_plugins_keep_both_answers(tmp_path):
+    game(tmp_path, SPEC)
+    m.write_redundant(str(tmp_path), {}, {frozenset(("small.esp", "big.esp")), frozenset(("x.esp", "y.esp"))})
+    run(tmp_path, "--redundant-undo", "Small.esp")
+    assert m.read_redundant(str(tmp_path))[1] == {frozenset(("x.esp", "y.esp"))}
 
 
 def test_dry_run_turns_nothing_off(tmp_path):
