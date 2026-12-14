@@ -21,6 +21,9 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.100-beta)
 
+### Fixed
+- **Item transfer guard also covers `tes3.addItem`.** Adding an item to an NPC re-evaluates its equipment, which unequips everything it wears, and the unequipped events can carry freed item data. Drip adds its loot that way as an NPC loads, and Static Set Bonus crashed reading the data (2026-12-13, 10 minutes in). The guard now clears item data for general unequipped listeners during `tes3.addItem` too.
+
 ## [0.100-beta] - 2026-12-13
 
 Tests: 3.15 3293 passed, 44 skipped; 3.9 3330 passed, 7 skipped (also in mwdialog_version.TESTED).
