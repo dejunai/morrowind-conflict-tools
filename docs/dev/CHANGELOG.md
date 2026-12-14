@@ -19,7 +19,11 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.99.3-beta)
+## [Unreleased] (after v0.100-beta)
+
+## [0.100-beta] - 2026-12-13
+
+Tests: 3.15 3293 passed, 44 skipped; 3.9 3330 passed, 7 skipped (also in mwdialog_version.TESTED).
 
 ### Added
 - **Checker: a response another plugin's response always hides is reported.** Mods share a topic by name ("proposal", "Greeting 5"), and the game picks the first matching response in the merged order. When a response from another plugin sits above one and matches wherever it does (no stricter speaker, faction, cell, disposition, rank or conditions), the lower one is never shown. Each is now a WARN naming the response that wins. Official lines among themselves are not checked. Lines filtered on an actor placed nowhere (section markers) are skipped.
