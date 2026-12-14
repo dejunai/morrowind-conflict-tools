@@ -23,6 +23,9 @@ this rule were tested after release and are marked post-release.
 
 ### Fixed
 - **Item transfer guard also covers `tes3.addItem`.** Adding an item to an NPC re-evaluates its equipment, which unequips everything it wears, and the unequipped events can carry freed item data. Drip adds its loot that way as an NPC loads, and Static Set Bonus crashed reading the data (2026-12-13, 10 minutes in). The guard now clears item data for general unequipped listeners during `tes3.addItem` too.
+- **mwcompanions: a companion told to wait is no longer brought back when you leave at once.** One told to wait was only marked waiting after ten seconds of not following, so a door taken sooner left it on the roster as "not waiting" and the left-behind fetch brought it to you. It is now marked as soon as its mobile deactivates or its cell unloads (`mobileDeactivated`, `cellChanged`), if it was seen not following (or its package, read as it goes, is not a follow), and unmarked when a follow package is seen on it again. The ten seconds are now ten sweeps, so time spent in a menu no longer counts. The roster's unused second lookup by base id was removed (found in the v0.100-beta review).
+- **mwinfoloop: the Settings text for the Choice-loop switch said 8 repeats, the limit is 3.** The text is built from `choiceLoopLimit` now, so it cannot drift again. The switch still defaults to off.
+- **Buying Game contraband mark: no longer piles up, and no longer reads a race off a creature merchant.** When Buying Game is detected, the red mark is named `mwpp_contraband`; an existing one is removed before a tile is marked again, and when the item is exempt or not contraband, or the barter is over. Only an NPC merchant is checked for the Khajiit moon sugar exemption (found in the v0.100-beta review).
 
 ## [0.100-beta] - 2026-12-13
 
