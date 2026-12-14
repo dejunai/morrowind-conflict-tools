@@ -715,7 +715,8 @@ def hidden_line_moves(world, plugins, entries):
         return info, None, raw
 
     for t, moves in getattr(world, "hidden_moves", []) or []:
-        dial, new_ids = None, {}
+        dial, new_ids, fetched, done = None, {}, {}, []
+        # 1. every response that can still be moved gets its new id and its original deleted
         for key, target in moves:
             got = fetch(t, key)
             if got is None:
@@ -724,18 +725,33 @@ def hidden_line_moves(world, plugins, entries):
             if dial is None:
                 body = pack_sub("NAME", t.name.encode(_T.ENC, "replace") + b"\0") + pack_sub("DATA", bytes([t.dtype]))
                 dial = b"DIAL" + struct.pack("<III", len(body), 0, 0) + body
-            prev = new_ids.get(target) or world._info(t, target, ours).id
             new_ids[key] = moved_id(t.key, key)
+            fetched[key] = (info, raw)
+            done.append((key, target))
             if k is not None:
                 entries[k] = (entries[k][0], _info_copy(raw, delete=True))
             else:
                 entries.append((dial, _info_copy(raw, delete=True)))
-            entries.append((dial, _info_copy(raw, new_ids[key], prev)))
-            notes.append(f"[{t.name}] '{info.id}' ({info.source}) moved below '{prev}' as '{new_ids[key]}'")
         if not new_ids:
             continue
-        # the responses that followed a moved one: linked to the one before it, as the game already has them
+        # 2. the order the moves leave (replayed on the order without our own copies, as the scan planned them),
+        # and each copy linked to what is right above it there: a response that is itself moved is named by its
+        # new id (its original is deleted), and is saved earlier in the file, so the game has it when this one loads
         order = world._merged_order(t, ours)
+        final = list(order)
+        for key, target in done:
+            if key in final and target in final:
+                final.remove(key)
+                final.insert(final.index(target) + 1, key)
+        for i, key in enumerate(final):
+            if key not in new_ids:
+                continue
+            info, raw = fetched[key]
+            above = final[i - 1] if i else None
+            prev = (new_ids.get(above) or world._info(t, above, ours).id) if above else ""
+            entries.append((dial, _info_copy(raw, new_ids[key], prev)))
+            notes.append(f"[{t.name}] '{info.id}' ({info.source}) moved below '{prev}' as '{new_ids[key]}'")
+        # the responses that followed a moved one: linked to the one before it, as the game already has them
         for key in order:
             if key in new_ids:
                 continue

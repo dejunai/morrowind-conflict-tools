@@ -3102,8 +3102,6 @@ class World:
         ours = MULTI_PATCH_NAME.lower()
         for key, a in self._hiders(t, self._merged_order(t)):
             b = t.infos[key]
-            if b.source.lower() == ours:                # our own moved copy: its original's report covers it
-                continue
             self.r.add("WARN", b.source, t.name, b.id,
                        f"never shown: '{a.id}' from {a.source} sits above it in this topic and matches "
                        f"wherever it does (the game picks the first match)", related_plugins=(a.source,))
@@ -3184,7 +3182,12 @@ class World:
         lines it hid then get their turn and nothing else changes. Applied to pos."""
         by_hider = defaultdict(list)
         for key, a in self._hiders(t, pos, skip):
-            by_hider[a.id.lower()].append(key)
+            # only a line the catch-all strictly covers is moved past: when each covers the other (equal filters:
+            # two mods' unconditional lines) neither is more specific, the order is the load order's, and moving one
+            # below the other would only reverse who answers. Those stay reported (WARN), not moved.
+            b = self._info(t, key, skip)
+            if self._covers(a, b) and not self._covers(b, a):
+                by_hider[a.id.lower()].append(key)
         moves = []
         for a_key in [k for k in pos if k in by_hider]:
             i = pos.index(a_key)
@@ -10144,6 +10147,9 @@ def redundant_orphan_lines(e, res, vroot, paths):
     l, lonely = e["plugin"], e["orphans"]
     out = [f"\n  [{e['confidence']}] {N[l]}  ->  turn off (it adds only records nothing else uses)"]
     out.append("    why: " + orphan_why(e))
+    if e.get("pending"):
+        out.append("    only when " + ", ".join(N[x] for x in e["pending"]) + " is turned off: until then it still "
+                   "uses these records")
     hint = orphan_hint(res, l)
     if hint:
         out.append(f"    {hint}")
@@ -10437,8 +10443,10 @@ def _run_redundant_steps(args):
         print(f"\n  --redundant-auto: the {len(sure)} high-confidence duplicate(s) are turned off without asking; "
               f"asking about the other {len(groups) - len(sure)}.")
     # orphans are disabled in every mode, before any question (a "q" to stop asking doesn't stop it)
-    turn_off = [(g["plugin"], "", UNNEEDED_WHY) for kind, g in groups
-                if kind == "orphan" and not is_master_file(g["plugin"])]
+    # (one whose records are used only by plugins that may still stay on waits for the answers: "pending")
+    orphan_groups = [g for kind, g in groups if kind == "orphan" and not is_master_file(g["plugin"])]
+    orphan_now = [g for g in orphan_groups if not g.get("pending")]
+    turn_off = [(g["plugin"], "", UNNEEDED_WHY) for g in orphan_now]
     new_both = set()
     quit_asking = False
     for kind, g in groups:
@@ -10474,7 +10482,10 @@ def _run_redundant_steps(args):
             # the other way round, when one plugin stands in for it and no other turned-off plugin relies on that one
             kept_for = {kk for _l, kk, _w in turn_off if kk} | {
                 keeper.lower() for removed, (keeper, _why) in off_rec.items() if keeper and removed.lower() not in paths}
-            swap = kind != "covered" and k and not is_master_file(k) and k not in kept_for
+            # the same checks as for any plugin turned off: not one other active plugins need as a master, nor one a
+            # Lua mod asks for by name (the plugins already turned off in this run don't count as users)
+            swap = kind != "covered" and k and not is_master_file(k) and k not in kept_for \
+                and not res["why_not"](k, {x for x, _k, _w in turn_off})
             ans = ask(f"\n  [{g['confidence']}] {N[l]}: [o] turn it off ({keep_text})  "
                       + (f"[r] keep it, turn off {N[k]}  " if swap else "")
                       + "[k] keep both  [s] skip (ask again next time)  [q] stop asking > ")
@@ -10513,16 +10524,30 @@ def _run_redundant_steps(args):
                 turn_off.append((a, b, "another version of " + N[b] + " (your choice)"))
             elif ans.startswith("k"):
                 new_both.add(frozenset((a, b)))
+    # an orphan whose records only plugins found redundant use goes when all of them go; if one stays on (answered
+    # keep, skipped, not asked, or kept as a pair), its records are used, so the orphan stays too
+    off_now = {l for l, _k, _w in turn_off}
+    orphan_kept = list(res.get("orphan_kept", []))
+    for g in orphan_groups:
+        if not g.get("pending"):
+            continue
+        staying = [x for x in g["pending"] if x not in off_now]
+        if staying:
+            orphan_kept.append(dict(g, kept="records it adds are used by " + ", ".join(N[x] for x in staying)
+                                    + ", which stays on"))
+        else:
+            orphan_now.append(g)
+            turn_off.append((g["plugin"], "", UNNEEDED_WHY))
+    orphan_kept.sort(key=lambda e: res["pos"][e["plugin"]])
     if not turn_off and not new_both:
         if not interactive and not auto:
             print("\n  Report only (nothing changed). --redundant in a console asks about each; --redundant-auto "
                   "turns off the high-confidence ones by itself.")
-        finish_unneeded(args, game_dir, res, [], res.get("orphan_kept", []), vroot, paths)
+        finish_unneeded(args, game_dir, res, [], orphan_kept, vroot, paths)
         return 1
     if args.dry_run:
         print("\n  Dry run: would turn off " + (", ".join(N[l] for l, _k, _w in turn_off) or "nothing") + ".")
-        finish_unneeded(args, game_dir, res, [g for kind, g in groups if kind == "orphan"],
-                        res.get("orphan_kept", []), vroot, paths, dry_run=True)
+        finish_unneeded(args, game_dir, res, orphan_now, orphan_kept, vroot, paths, dry_run=True)
         return 1
     turn_off = [(l, k, w) for l, k, w in turn_off if not is_master_file(l)]
     if turn_off:
@@ -10557,7 +10582,7 @@ def _run_redundant_steps(args):
         print("  keeping both: " + " + ".join(N.get(x, x) for x in sorted(pair)) + " (not asked again)")
     done_orphans = {l for l, k, _w in turn_off if not k}
     finish_unneeded(args, game_dir, res, [e for e in orphan if e["plugin"] in done_orphans],
-                    res.get("orphan_kept", []), vroot, paths)
+                    orphan_kept, vroot, paths)
     return 1
 
 
@@ -12312,7 +12337,7 @@ def run_full(args):
     global IN_FULL, FULL_FINAL_PASS, UNNEEDED_RUN
     IN_FULL = True
     UNNEEDED_RUN = None                          # set by the redundant step, if it runs
-    done, stopped = [], None
+    done, stopped, final_ran = [], None, False
     total = len(first) + len(second)
     try:
         for phase, steps in ((1, first), (2, second)):
@@ -12340,6 +12365,8 @@ def run_full(args):
                     break
                 rc = rc or 0
                 done.append((what, rc, time.time() - start))
+                if FULL_FINAL_PASS and rc in (0, 1):
+                    final_ran = True                     # the last --fix rewrote the MWSE suite's data
                 if rc not in (0, 1):
                     stopped = f"'{what}' failed (exit {rc})"
                     break
@@ -12374,6 +12401,9 @@ def run_full(args):
         print("  " + unneeded_line(UNNEEDED_RUN))
     if stopped:
         print(f"\n--full stopped: {stopped}. Fix what the report shows, then run --full again.")
+        if not final_ran and not args.dry_run:
+            print("  The MWSE suite's data (mwcollide, mwfloatfix, distant land, mwperformers, quests) is written by "
+                  "--full's last step, which did not run: it still reflects the previous run, not this load order.")
         return 2
     if args.dry_run:
         return 0

@@ -442,6 +442,7 @@ RULES_REV = 11                 # bump when a rule changes, so cached findings ar
                                # (6: the I1 image-path rule is gone: icons and textures stay as the mod ships them)
                                # (9: HK1, the hotkey menu guard)
                                # (10: A4 activate.activator, and annotated handlers)
+                               # (11: A1 ref.tempData and A8 mobile.animationController guards)
 # console-only commands; replacement suggestions follow the guide's table where it has one
 CONSOLE_ONLY = {"togglepov": "tes3.togglePOV() (or tes3.force1stPerson() / tes3.force3rdPerson())",
                 "tcl": "console only (no script command)", "tai": "console only (no script command)",

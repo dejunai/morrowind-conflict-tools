@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mwdialog_paths as MP  # noqa: E402
@@ -501,8 +502,20 @@ def only_spans_differ(shipped, compiled, spans):
     if len(shipped) != len(compiled):
         return False
     inside = lambda k: any(a <= k < b for a, b in spans)   # noqa: E731
-    return all(x == y or inside(k) for k, (x, y) in enumerate(zip(shipped, compiled))) and \
-        all(sorted(shipped[a:b]) == sorted(compiled[a:b]) for a, b in spans)
+    if not all(x == y or inside(k) for k, (x, y) in enumerate(zip(shipped, compiled))):
+        return False
+    # inside an expression: the same operands in the same order (a digit swap, swapped locals or a reversed
+    # subtraction is not "the same tokens reordered") and the same operators and comparison, only moved
+    for a, b in spans:
+        old, new = _expr_tokens(shipped[a:b]), _expr_tokens(compiled[a:b])
+        if old is None or new is None:                 # not made only of locals, globals, numbers and operators
+            return False
+        operators = ARITH | COMPARE
+        if [t for t in old if t not in operators] != [t for t in new if t not in operators]:
+            return False
+        if Counter(t for t in old if t in operators) != Counter(t for t in new if t in operators):
+            return False
+    return True
 
 
 def script_owners(plugins):
