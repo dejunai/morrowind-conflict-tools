@@ -46,6 +46,7 @@ The suite has three scopes:
 | `mwdialog_lua.py` | Pure-Python Lua 5.1/LuaJIT lexer and parser |
 | `mwdialog_luafix.py` | Rules, KnownBugs and patching for MWSE Lua |
 | `mwdialog_luafix_kb.py` | KnownBugs rules KB23 and KB29-KB50 (data only) |
+| `mwdialog_cellfix.py` | Cell conflict analysis, the conflict session, suite data writers and the Cell Fixes builder (`fix_cell_winners`); used by `mwdialog_check.py` |
 | `mwdialog_footing.py` | 3D collision raycasting, footing rescue, float drops, adrift objects |
 | `mwdialog_crosscell.py` | References moved between outdoor cells |
 | `mwdialog_cellmods.py` | Data files for the in-game suite (`mwcollide`, `mwfloatfix`, `mwstranded`, `mwperformers`) |
@@ -58,6 +59,8 @@ The suite has three scopes:
 | `mwdialog_bsa.py` | Read BSA archive file lists |
 | `mwdialog_media.py` | DDS, NIF and sound checks; placeholders; stand-in files |
 | `mwdialog_assets.py` | Asset checks, texture reduction, dummy rules for staged mods |
+| `mwdialog_dummies.py` | Stand-in files for broken assets (made in code, or core game file copies) and core game file lookups; used by `vortex_tidy.py` |
+| `mwdialog_assetjournal.py` | Keep asset originals before repairs and put them back on `--undo`; used by `vortex_tidy.py` |
 | `mwdialog_staged.py` | Read a Vortex staging folder and its mod files |
 | `mwdialog_offlayout.py` | Off folder layout and reason names |
 | `mwdialog_loadorder.py` | Rule parsing, ini game files, load order file, sort snapshot |
@@ -129,6 +132,8 @@ A topic (`DIAL`) holds responses (`INFO`). Each response has its own ID (`INAM`)
 ## 4. Cell conflicts, land moves and footing
 
 Cell conflicts come in three forms: disagreeing cell attributes (name, region, lighting), moved land by major overhauls, and lost footing for actors and objects.
+
+`mwdialog_cellfix.py` owns this work: `run_cell_conflicts`, the conflict session, `write_suite_data`, `moved_and_replaced` and `fix_cell_winners`. `mwdialog_check.py` imports those names back.
 
 - `run_cell_conflicts` (`--cell-conflicts`) ranks conflicting plugin pairs. It writes the suite data files (`mwcollide_data.json`, `mwfloatfix_data.json`, `mwstranded_data.json`, `mwperformers_data.json`) and asks about hard conflicts in a console. `--only-incompatible`, `--only-new`, `--fresh-answers`, `--use-answers`, `--conflict-min`, `--conflict-top`, `--conflict-all`, `--conflict-all-places`, `--collide-radius` and `--no-interactive` shape this step.
 - `mwdialog_anthology_override.py` finds hard landscape moves by script coordinates (`SetPos`, `PositionCell`) and pathgrids. Incompatible pairs must lose one side.
@@ -211,7 +216,8 @@ The fixed, reported and left cases go to `MWSE\config\mwconditionals_data.json` 
 - **OpenMW content**: OpenMW-only files of a mod that has MWSE Lua go to `Off\<plugin>\OpenMW\`. An `.omwaddon` with no `.esp` or `.esm` and no OpenMW scripts is renamed `.esp`.
 - **OpenMW-only mods**: a mod with `*.omwscripts` and no MWSE Lua of its own is handled by the optional `omw2mwse` converter if it is found on PATH or beside the tools. Nothing ships it. `--convert-omwscripts=normal` or `hardcode` picks the mode; `--no-convert-omwscripts` turns conversion off. The plan shows a preview. `--apply` checks a preview digest and refuses when it changed. A blocked or failed conversion writes nothing and is noted. Without conversion, the whole package moves to `Off\<plugin>\OpenMW\`.
 - **Normal maps**: OpenMW-only normal maps whose diffuse texture exists move to `Off\<plugin>\normal maps\`.
-- **Broken assets**: empty, wrong-format, truncated, crashing or silent files move to `Off\<plugin>\broken\` and a small valid stand-in takes their place, marked `<original>.tidy-dummy`. `--no-coins` chooses the invisible model over the Dwemer coin.
+- **Broken assets**: empty, wrong-format, truncated, crashing or silent files move to `Off\<plugin>\broken\` and a small valid stand-in takes their place, marked `<original>.tidy-dummy`. The stand-in builders and core game file lookups live in `mwdialog_dummies.py`. `--no-coins` chooses the invisible model over the Dwemer coin.
+- **Asset journal**: `mwdialog_assetjournal.py` (`AssetJournal`) keeps every file a repair can change before the repair, and `--undo` puts the originals back.
 - **Lua**: the Lua check runs on staged mods (or only with `--lua-only`); `--no-lua` skips it. See section 10.
 - **Empty bugreports**: an empty `bugreports\` folder that tidy made or emptied in this run is removed at the end.
 - **Safety**: Data Files and the game folder are refused as staging paths. A write over a staged file replaces it, so a Vortex hard link is broken, not written through. `--pack-report` packs logs and generated files into a zip with paths, user name, PC name and SID replaced.

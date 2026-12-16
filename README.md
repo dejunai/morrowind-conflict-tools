@@ -584,6 +584,7 @@ Morrowind\
      +-- vortex_tidy.bat          [Windows batch runner]
      +-- gui\                     [Conflict Tools GUI.bat; source checkout only]
      +-- mwdialog_luafix.py       [MWSE Lua AST hardening tool]
+     +-- mwdialog_*.py            [Helper modules; see docs/MORE_INFO.md for the module map]
      +-- README.md                [This documentation]
      +-- LICENSE
      +-- docs\                    [MORE_INFO.md, QUICK_START.md, MWSUITE-README.md;
