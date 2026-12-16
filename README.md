@@ -107,7 +107,8 @@ Vortex is optional. Without it, the tools scan `Data Files` only. Mod Organizer 
 - Cleans dirty records, Evil GMSTs (such as `sTeleportDisabled`), duplicate object instances, empty CELL records with no references and no `LAND` or `PGRD` record (like TESTool), and identical-to-master junk cells (such as an empty `ToddTest` cell).
 - Fixes references to deleted records, misplaced exterior cell copies, and out-of-order `XSCL` subrecords.
 - Masters (`.esm`) are never rewritten. Master fixes go into `mwdialog_check - ESM fixes.esp`. `--patch-esm` is an old alias of `--fix`.
-- An empty CELL record in a master (no references, no `LAND` or `PGRD` record for that cell in any loaded plugin, and no door or script names it) is deleted in `mwdialog_check - ESM fixes.esp` by `--fix`.
+- An empty CELL record in a third-party master (no references, no header settings besides `NAME`/`DATA`, no region data, no `LAND` or `PGRD` record for that cell in any loaded plugin, not defined by another plugin, and no door or script names it) is deleted in `mwdialog_check - ESM fixes.esp` by `--fix`. The official masters (`Morrowind.esm`, `Tribunal.esm`, `Bloodmoon.esm`) are never cleaned.
+- Removes masters that a plugin header lists but nothing in the plugin uses (no references, overrides or names it defines). `.esp` only; backups are made first. `--full` always does this.
 
 **Dialogue repair (`--fix`)**
 - Scans all `DIAL` topics and `INFO` responses in the active plugins.
@@ -196,6 +197,7 @@ Notes:
 | `--full` | *(flag)* | Run the full pipeline from scratch. See the steps below. |
 | `--all` | *(flag)* | `--clean`, then `--fix`, then `--multipatch`. |
 | `--fix` | *(flag)* | Show a fix plan, then apply it after you confirm. `.esp` files are fixed in place after a backup. Masters (`.esm`) are fixed through `mwdialog_check - ESM fixes.esp`. Also rebuilds Cell Fixes (`mwdialog_check Cell Fixes.esp`), ScriptFix unless `--no-scriptfix`, the MWSE suite data, and `MWSE\config\mwsoundguard_data.json`. |
+| `--remove-unused-masters` | *(flag)* | Remove masters that an `.esp` header lists but nothing in the plugin uses, and renumber its cell references. In place, with a backup first. `--full` always does this. |
 | `--defer-pathgrids` | *(flag)* | With `--fix` or `--all`: skip rebuilding pathgrids and leave the last `mwdialog_pathgrid_fixes.txt` alone. A later `--full` rebuilds them. |
 | `--dry-run` | *(flag)* | Preview the plan and review candidates. No fixes, prompts, reports, cache writes or saved decisions. Refused (exit 2, nothing changed) with `--restore`, `--restore-dates`, `--restore-unused`, `--clean-up-undo`, `--longpaths-undo`, `--merge-plan` and `--update-saves-undo`. `--play` alone is skipped. |
 | `--yes` | *(flag)* | Confirm the automatic repair plan and approved content changes. A console still asks about new content candidates. |
@@ -217,10 +219,11 @@ Notes:
 5. Runs a cell-conflicts report (asks only about hard incompatibilities).
 6. Sorts the load order.
 7. Sets the old Multipatch aside.
-8. Runs clean and fix with the asset check, without Multipatch. Footing and ScriptFix run in `--fix`.
-9. Sorts again. Stops and opens `mwdialog_report.txt` if any ERROR remains.
-10. Runs AutoMerge, sorts, `--all`, sorts again. Stops again on ERROR.
-11. Offers interactive `--cell-conflicts`.
+8. Removes unused masters from plugin headers.
+9. Runs clean and fix with the asset check, without Multipatch. Footing and ScriptFix run in `--fix`.
+10. Sorts again. Stops and opens `mwdialog_report.txt` if any ERROR remains.
+11. Runs AutoMerge, sorts, `--all`, sorts again. Stops again on ERROR.
+12. Offers interactive `--cell-conflicts`.
 
 `--yes` confirms the repair plan; new content decisions still come up in the console. `--add-all-esp` adds every plugin first. `--play` starts the game at the end. With `--preserve-saves=strict`, there is no reset, unmerge or redundant step, and each step holds back what `strict` holds back (the auto-merge stays as it is). `--preserve-saves` / `basic` passes to every step. It prints a step summary and exits 2 when a step fails or an ERROR stops it. A bare `--full` (not `--dry-run`, no `--preserve-saves`) that finds `.ess` saves in the game's `Saves` folder asks `[y/N]` first. `--yes` skips the question. With no console and no `--yes`, it refuses and changes nothing. `--full` keeps its console output short: progress lines, remembered-answer echoes and repeated detail blocks are omitted. Full scan details stay in `mwdialog_report.txt`. The complete cell-conflict list and its resolutions by context or saved answers are written fresh to `generated\mwdialog_cell_conflicts.txt` on each `--cell-conflicts` run, with no backup.
 

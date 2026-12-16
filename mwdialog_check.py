@@ -144,7 +144,7 @@ from mwdialog_console import (  # noqa: E402,F401
 )
 from mwdialog_masters import (  # noqa: E402,F401
     add_master, added_master_in_use, check_masters_for_play, covered_by_patches, FIXABLE_EXT, master_closure,
-    remove_master, write_inplace
+    remove_master, remove_unused_masters, write_inplace
 )
 from mwdialog_patchfile import (  # noqa: E402,F401
     apply_item_fixes, fix_item_body, next_free_date, PATCH_NAME, patch_supports, PLACEHOLDER_CELL, placeholder_cell,
@@ -667,7 +667,8 @@ class World:
         current = None          # Topic currently receiving INFOs
         seen_by_topic = defaultdict(dict)   # topic key -> {info id: offset} in this file, over all its DIAL blocks
         first = True
-        is_master = not name.lower().endswith(FIXABLE_EXT) and not is_our_patch(name)
+        is_master = (not name.lower().endswith(FIXABLE_EXT) and not is_our_patch(name)
+                     and name.lower() not in OFFICIAL_MASTERS)
         empty_cells, linked_cells = [], set()    # masters: CELL records with no references, cells with LAND/PGRD
         try:
             for off, tag, flags, body in iter_records(data):
@@ -696,8 +697,10 @@ class World:
                     self._load_cell(body, name, off, flags)
                     if is_master:
                         key, label = cell_key(body)
+                        # official masters are never cleaned; a cell with region data (RGNN) or settings is kept
                         if key is not None and not (flags & 0x20) and empty_cell(body, off) \
-                                and not has_sub(body, b"DELE"):
+                                and not has_sub(body, b"DELE") and first_sub(body, b"RGNN") is None \
+                                and not any(n not in ("NAME", "DATA") for n, _d in split_cell(body, off)[0]):
                             empty_cells.append((key, label))
                 elif tag == "PGRD":
                     current = None
@@ -2436,21 +2439,32 @@ class World:
                 self.r.add("ERROR", plugin, f"cell {cell}", "", msg + " (in a master; not changed)")
 
     def _check_empty_master_cells(self):
-        """A master's CELL record with no references and no LAND or PGRD record for it (the same empty-cell
-        rule as --clean for .esp files): --fix deletes it through the ESM patch, the master is not changed.
-        A cell any plugin puts references in, or that a door or script names, stays."""
+        """A master's CELL record with no references, no header settings (only NAME and DATA), no region data
+        and no LAND or PGRD record for it (the same empty-cell rule as --clean for .esp files): --fix deletes
+        it through the ESM patch, the master is not changed. Official masters are never cleaned. A cell that
+        another plugin also defines (an override), that any plugin puts references or a LAND/PGRD in, or that
+        a door or script names, stays."""
         r = self.r
         has_refs = {key for _i, _p, key, _n, nrefs in self.cell_loads if nrefs}
+        owners = defaultdict(set)
+        for _i, pl, key, _n, _refs in self.cell_loads:
+            if not is_our_patch(pl):
+                owners[key].add(pl.lower())
         by_key = {}
         for plugin, cells in self.master_empty_cells.items():
             for key, label in cells:
                 if key in has_refs or key in self.land_pgrd_keys:
+                    continue
+                if owners.get(key) != {plugin.lower()}:   # overridden or defined by another plugin too
                     continue
                 if key[0] == "i" and (key[1] in self.door_dest or key[1] in self.script_cells):
                     continue
                 by_key[key] = (plugin, label)          # the master that loads last has the cell's last copy
         rank = {n.lower(): i for i, n in enumerate(self.loaded)}
         for key, (plugin, label) in sorted(by_key.items(), key=lambda kv: rank.get(kv[1][0].lower(), 0)):
+            if any(f.get("delete_in_patch") and f.get("key") == key and f["plugin"] == plugin
+                   for f in self.item_fixes):
+                continue
             msg = f"cell '{label}': no references and no LAND or PGRD record"
             r.add("INFO", plugin, "", label, msg + f"; --fix deletes it in {PATCH_NAME}")
             self.item_fixes.append({"plugin": plugin, "tag": "CELL", "id": label, "key": key,
@@ -6083,6 +6097,60 @@ def clean_targets(plugins, only):
         yield name, path
 
 
+def run_remove_unused_masters(args, plugins, only=None):
+    """Remove masters a .esp header lists but nothing in the plugin uses (never edits an .esm; .bak first,
+    date kept). Reports every kept master and why."""
+    lookup = index_dir(os.path.abspath(args.data_dir))
+    targets = list(clean_targets(plugins, only))
+    print(f"\nUNUSED MASTERS: checking {len(targets)} plugin(s)...", file=sys.stderr)
+    plans = {}
+    for name, path in targets:
+        try:
+            rows = remove_unused_masters(path, lookup, apply=False)
+        except Exception as e:
+            print(f"  {name}: NOT checked ({type(e).__name__}: {e})")
+            continue
+        todo = [m for m, out, _r in rows if out == "would remove"]
+        kept = [(m, r) for m, out, r in rows if out == "kept" and r]
+        if not todo and not kept:
+            continue
+        print(f"  {name}:")
+        for m in todo:
+            print(f"    - {m}: unused (nothing in the plugin refers to it, overrides it or uses a name it defines)")
+        for m, r in kept:
+            print(f"    - {m}: kept ({r})")
+        if todo:
+            plans[name] = (path, todo)
+    if not plans:
+        print("  Nothing to remove.")
+        return {}
+    if args.dry_run:
+        print("Dry run: no files were changed.")
+        return {}
+    if not (args.yes or IN_FULL):
+        if not sys.stdin.isatty() or input(f"\nRemove unused masters from {len(plans)} plugin(s)? Each is "
+                                           f"backed up first and keeps its date. [y/N] ").strip().lower() not in ("y", "yes"):
+            print("  Nothing changed.")
+            return {}
+    import datetime
+    done = {}
+    with MT.open_log(args.fix_log, "a", encoding="utf-8") as f:
+        f.write(f"\n==== {datetime.datetime.now():%Y-%m-%d %H:%M:%S} unused masters ====\n")
+        for name, (path, todo) in plans.items():
+            try:
+                remove_unused_masters(path, lookup, apply=True)
+            except Exception as e:
+                print(f"  {name}: NOT changed ({type(e).__name__}: {e})")
+                continue
+            for m in todo:
+                f.write(f"{name}: removed unused master {m}\n")
+            done[name] = todo
+    for name, todo in done.items():
+        print(f"  {name}: removed {', '.join(todo)}")
+    print(f"  Removed unused masters from {len(done)} plugin(s); each backed up first; details in {args.fix_log}")
+    return done
+
+
 def run_clean(args, plugins, only):
     """tes3cmd clean, in place: duplicate instances, AMBI/WHGT, duplicate records, Evil GMSTs, junk cells."""
     lookup = {n.lower(): p for n, p in plugins}
@@ -9704,6 +9772,7 @@ def full_steps(args, game_dir, common):
         # The Multipatch is built once, after the auto-merge (which ignores this tool's patches): before it,
         # the old one is set aside and only clean + fix (+ the asset check) run on the unmerged order.
         ("set the old Multipatch aside (rebuilt after the auto-merge)", "multipatch_aside"),
+        ("remove unused masters", ["--remove-unused-masters"]),
         ("clean and fix with the asset check (no Multipatch yet)", ["--clean", "--fix", "--asset-check"]),
         # the fixes can change the plugin list (a plugin turned back on or off): sort again, without the
         # follow-up (it would rebuild the patches, which the second half does)
@@ -10287,6 +10356,9 @@ def check_parser():
     tc.add_argument("--clean", action="store_true",
                     help="clean .esp plugins like 'tes3cmd clean': duplicate object instances, redundant AMBI/WHGT, "
                          "records duplicated from masters, Evil GMSTs, junk cells")
+    tc.add_argument("--remove-unused-masters", action="store_true",
+                    help="remove masters a plugin header lists but nothing in the plugin uses (in place: .esp "
+                         "only, backed up first; --full always does this)")
     fx.add_argument("--no-placeholders", action="store_true",
                     help="with --fix: don't add stand-in gold coins for objects that scripts name but no mod defines")
     fx.add_argument("--restore-all", action="store_true",
@@ -10741,6 +10813,9 @@ def _main(argv=None):
         return 2
 
     only = {o.lower() for o in args.only} if args.only else None
+    if getattr(args, "remove_unused_masters", False):
+        if run_remove_unused_masters(args, plugins, only) and not args.dry_run:
+            plugins, bsas, data_dirs = resolve(args, Report())
     if args.clean:
         run_clean(args, plugins, only)        # cleaned files are what the checks below see
         if IN_FULL and not (args.fix or args.multipatch or args.patch_esm):

@@ -1,7 +1,8 @@
 # Removing unused masters from a plugin (plan)
 
-Status: plan only, not built. Master helpers already exist in `mwdialog_masters.py` (`add_master`,
-`_refs_use_master`, `remove_master`, `write_inplace`).
+Status: built. Implemented in `mwdialog_masters.py` (`master_usage`, `unused_masters`, `remap_master_refs`,
+`remove_unused_masters`), run by `--remove-unused-masters` and automatically in every `--full` run
+(`run_remove_unused_masters` in `mwdialog_check.py`). Tests: `tests/test_unused_masters.py`.
 
 ## Goal
 
