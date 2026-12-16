@@ -59,6 +59,16 @@ def test_safe_write_bytes_does_not_write_through_a_planted_temp_link(tmp_path):
     assert outside.read_bytes() == b"safe"
 
 
+def test_safe_write_bytes_in_place_removes_its_temp_and_keeps_the_hard_link(tmp_path):
+    target = tmp_path / "thing.dds"
+    target.write_bytes(b"old")
+    other = tmp_path / "other_link"
+    os.link(target, other)
+    T3.safe_write_bytes(str(target), b"new")
+    assert target.read_bytes() == b"new" and other.read_bytes() == b"new"
+    assert not [n for n in os.listdir(tmp_path) if n.endswith(".mwdtmp")]
+
+
 def test_safe_write_bytes_refuses_a_symlinked_target(tmp_path):
     outside = tmp_path / "outside.bin"
     outside.write_bytes(b"safe")

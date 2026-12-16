@@ -247,6 +247,8 @@ def safe_write_bytes(path, data, validate=None, keep_times=None):
                 f.truncate()
                 f.flush()
                 os.fsync(f.fileno())
+        if os.path.exists(tmp):                 # in place: the temporary copy is done
+            os.remove(tmp)
         forget_cached(path)
         if keep_times is not None:
             os.utime(path, ns=(keep_times.st_atime_ns, keep_times.st_mtime_ns))
