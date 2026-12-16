@@ -3653,7 +3653,11 @@ def summary_lines(args, moves, lres, ares, done=None):
                                                                           for k, n in rows]
 
 
+NOTHING_TO_FIX = False              # a plan run that ended with "Nothing to fix." (the console pause skips it)
+
+
 def plan_main(args):
+    global NOTHING_TO_FIX
     text, _parts, moves, lres, ares = fresh_plan(args)
     PF.write_atomic(PLAN, text)
     print("\n".join(summary_lines(args, moves, lres, ares)))
@@ -3665,6 +3669,7 @@ def plan_main(args):
     if moves or REVIEW or CONVERT or (lres and lres["n_ok"]) or assets_pending(ares) or due:
         print("\nNothing changed. Review the plan, run again with --apply, then Deploy in Vortex.")
     else:
+        NOTHING_TO_FIX = True
         print("\nNothing to fix.")
     if lres and lres.get("n_medium"):
         print(f"{lres['n_medium']} Lua script(s) have medium-confidence repairs, not patched at the default level: "
@@ -3882,11 +3887,21 @@ def _journal_stagings():
 
 def _main_with_notice():
     try:
-        return main()
+        rc = main()
     finally:
         ah = sys.modules.get("mwdialog_assets")
         if ah is not None:
             ah.broken_models_notice()
+    # started from Explorer or a shortcut (the batch file says so): keep the window open when there is an
+    # error or a plan to read, but not when the output is redirected (nobody would see the prompt) or the
+    # plan run ended with "Nothing to fix.": then the process ends cleanly
+    if (os.environ.get("VORTEX_TIDY_PAUSE") and sys.stdout.isatty() and sys.stdin.isatty()
+            and ((rc or 0) != 0 or not NOTHING_TO_FIX)):
+        try:
+            input("\nPress Enter to close this window.")
+        except (EOFError, KeyboardInterrupt):
+            pass
+    return rc
 
 
 if __name__ == "__main__":
