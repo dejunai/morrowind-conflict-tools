@@ -83,10 +83,11 @@ def dev_dirs():
 
 
 def _pick(base, depth=3):
-    """A tes3conv program at base (a file) or below it (a folder, searched a few levels down), newest folder first."""
+    """A tes3conv program at base (a file) or below it (a folder, searched a few levels down), newest folder first.
+    Always an absolute path: a selection like ./tes3conv is not looked up on PATH again when it runs."""
     base = Path(base)
     if base.is_file():
-        return base
+        return base.resolve()
     if not base.is_dir():
         return None
     hits = []
@@ -95,7 +96,7 @@ def _pick(base, depth=3):
             dirs[:] = []
         for n in files:
             if n.lower() in _exe_names():
-                hits.append(Path(root) / n)
+                hits.append((Path(root) / n).resolve())
     return sorted(hits, reverse=True)[0] if hits else None
 
 
@@ -119,7 +120,7 @@ def find_tes3conv(explicit=None, environ=None, search_dirs=None, which=None, ven
             return hit
     found = (which or shutil.which)("tes3conv")
     if found:
-        return Path(found)
+        return Path(found).resolve()
     for d in (dev_dirs() if search_dirs is None else search_dirs):
         hit = _pick(d)
         if hit:

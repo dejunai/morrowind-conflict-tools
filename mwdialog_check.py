@@ -3970,6 +3970,28 @@ SAY_SOUND_RE = re.compile(r'\b(?:say|playsound|playsoundvp|playsound3d|playsound
                           r'playloopsound3dvp)\b\s*,?\s*"([^"\n]+\.(?:mp3|wav))"', re.I)
 
 
+def _sound_ref_rel(ref):
+    """Sound-relative path for a sound name from a plugin, or None when it is unsafe: empty,
+    absolute, drive-qualified, UNC, holding a colon or a parent ('..') component."""
+    s = (ref or "").strip().replace("/", "\\")
+    if not s or s.startswith("\\") or re.match(r"^[A-Za-z]:", s) or ":" in s:
+        return None
+    parts = [x for x in s.split("\\") if x not in ("", ".")]
+    if not parts or any(x == ".." for x in parts):
+        return None
+    return os.path.join("Sound", *parts)
+
+
+def _inside_dir(path, root):
+    """True when the resolved `path` (symlinks and junctions followed) is `root` or inside it."""
+    try:
+        p = os.path.normcase(os.path.realpath(path))
+        b = os.path.normcase(os.path.realpath(root))
+        return p == b or p.startswith(b.rstrip("\\/") + os.sep)
+    except (OSError, ValueError):
+        return False
+
+
 def run_repair_sounds(args):
     """--repair-sounds: sound files that plugins play (dialogue, sound records, scripts) and the game can hang
     or crash on, re-saved with the same name: WAVs as 16-bit PCM, MP3s without their damaged or oversized
@@ -3997,16 +4019,24 @@ def run_repair_sounds(args):
                 v = first_sub(b, b"FNAM")
             elif tag == "SCPT":
                 for x in SAY_SOUND_RE.findall((first_sub(b, b"SCTX") or b"").decode(ENC, MW_ERRORS)):
-                    used[os.path.join("Sound", x.strip().replace("/", os.sep))].add(n)
+                    rel = _sound_ref_rel(x)
+                    if rel:
+                        used[rel].add(n)
                 continue
             else:
                 continue
             if v:
-                used[os.path.join("Sound", cstr(v).strip().replace("/", os.sep))].add(n)
+                rel = _sound_ref_rel(cstr(v))
+                if rel:
+                    used[rel].add(n)
     print(f"  {len(used)} sound file(s) named by the active plugins; checking them...", file=sys.stderr)
     fixed, failed = [], []
+    sound_root = os.path.join(data_dir, "Sound")
     for rel, who in sorted(used.items()):
         full = os.path.join(data_dir, rel)
+        if not _inside_dir(full, sound_root) or not _inside_dir(full, data_dir):
+            print(f"  skipped {rel}: the reference leaves the Sound folder")
+            continue
         if not os.path.isfile(full):
             continue                                 # in a BSA, or missing (--asset-check reports those)
         prob = sound_file_problem(rel.lower())
@@ -4034,6 +4064,11 @@ def run_repair_sounds(args):
             continue
         backup = backup_asset_original(data_dir, rel, plugin=sorted(who)[0],
                                        feature=REPAIR_SOUND_BACKUP_FEATURE)
+        if os.path.exists(backup) and os.path.samefile(backup, full):
+            os.remove(tmp)
+            failed.append(rel)
+            print(f"  FAILED {rel} ({prob}): the backup would be the file itself")
+            continue
         replace_asset_in_place(full, open(tmp, "rb").read())
         os.remove(tmp)
         _SOUND_PROBLEMS.pop(rel.lower(), None)
@@ -4648,6 +4683,8 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
         pl = fx["plugin"]
         if only is not None and pl.lower() not in only:
             continue
+        if only is not None and (fx.get("longpath") or fx.get("longpaths")):
+            continue                                 # its asset move is skipped by --only
         if pl.lower() in world.unfixable:
             if pl not in skipped:
                 print(f"  SKIP {pl}: {world.unfixable[pl.lower()]}")
@@ -4690,7 +4727,8 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
     health = list(getattr(world, "asset_health", [])) if only is None else []
     if not esp_plans and not esm_plans and not placeholders and not placements and not early and not early_placed \
             and not item_esp and not item_esm and not generated and not shrink and not keyfix and not health \
-            and not (only is None and getattr(world, "longpath_plan", None)) \
+            and not (only is None and (getattr(world, "longpath_plan", None)
+                                       or getattr(world, "longpath_nifs", None))) \
             and not getattr(args, "_cell_deletes", None) and not refresh_patches:
         print("  Nothing approved to repair.")
         print("  " + dangling_summary_line(world, pending=mp_pending))
@@ -4866,12 +4904,12 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
         except Exception as e:                       # one plugin's problem never stops the others halfway
             print(f"  {plugin}: NOT changed ({type(e).__name__}: {e})")
 
-    if lp_plan or getattr(world, "longpath_nifs", None):
+    if only is None and (lp_plan or getattr(world, "longpath_nifs", None)):
         failed = longpaths_module().apply(world, sys.modules[__name__], os.path.abspath(args.data_dir), log)
         if failed:                                    # a file that didn't move keeps its records' old path
             for group in (item_esp, item_esm):
                 for pl in list(group):
-                    group[pl] = [fx for fx in group[pl] if fx.get("longpath") not in failed]
+                    group[pl] = [fx for fx in group[pl] if not (set(longpaths_module().deps(fx)) & failed)]
                     if not group[pl]:
                         del group[pl]
         print(f"  Long paths: {len(lp_plan) - len(failed)} file(s) in Data Files moved to a short path"
@@ -6462,6 +6500,14 @@ NO_ID_TAGS = {"CELL", "DIAL", "INFO", "TES3", "LAND", "PGRD", "GMST", "SCPT", "S
               "SKIL", "MGEF", "BSGN"}
 
 
+def _unsafe_mesh_path(path):
+    """True when a model path from a plugin is rooted, drive-qualified, UNC, or has a '..' component."""
+    s = (path or "").replace("/", "\\")
+    if not s or s.startswith("\\") or re.match(r"^[A-Za-z]:", s):
+        return True
+    return any(part == ".." for part in s.split("\\"))
+
+
 def _short_mesh(path):
     """A path for `path` (relative to Meshes) that fits in 31 characters: same folder and the start of the
     file name, plus a short hash of the full path so two long names can't end up the same."""
@@ -6521,7 +6567,7 @@ def fix_long_names(args, plugins, bsas):
                 ids.setdefault(cstr(nm).lower(), (cstr(nm), name, tag))
             if tag in LIMITED_MODEL_TAGS:
                 for sn, d in iter_subs(body):
-                    if sn == "MODL" and len(cstr(d)) > 31:
+                    if sn == "MODL" and len(cstr(d)) > 31 and not _unsafe_mesh_path(cstr(d)):
                         models.append((name, tag, cstr(nm or b""), cstr(d)))
     if not models and not ids:
         return 0
@@ -6549,10 +6595,13 @@ def fix_long_names(args, plugins, bsas):
     for name, tag, rid, mpath in models:
         if not name.lower().endswith(FIXABLE_EXT) or (only and name.lower() not in only):
             continue
-        key = mpath.lower().replace("/", "\\")
+        mrel = mpath.replace("/", "\\")
+        if _unsafe_mesh_path(mrel):
+            continue
+        key = mrel.lower()
         if key in renames:
             continue
-        renames[key] = _short_mesh(mpath.replace("/", "\\"))
+        renames[key] = _short_mesh(mrel)
     new_ids = {}
     prefixes = Counter(idl[:31] for idl in ids)
     for idl, (orig, by, tag) in ids.items():
@@ -6582,9 +6631,14 @@ def fix_long_names(args, plugins, bsas):
         return 0
     # the short meshes
     made, verified = [], {}
+    mesh_root = os.path.join(data_dir, "Meshes")
     for longp, short in renames.items():
-        dst = os.path.join(data_dir, "Meshes", short)
-        src = os.path.join(data_dir, "Meshes", longp)
+        dst = os.path.join(mesh_root, short)
+        src = os.path.join(mesh_root, longp)
+        if _unsafe_mesh_path(longp) or _unsafe_mesh_path(short) \
+                or not _inside_dir(src, mesh_root) or not _inside_dir(dst, mesh_root):
+            print(f"  Meshes/{short}: unsafe model path; original record kept")
+            continue
         try:
             if os.path.isfile(src):
                 blob = read_plugin_bytes(src)
@@ -7948,6 +8002,9 @@ def run_redundant_undo(args):
     """--redundant-undo [NAME...]: turn back on what --redundant turned off and forget its answers about it
     (with no name: all of it, and every keep-both choice). Not a choice to keep: the next --redundant decides
     again."""
+    if preserve_saves(args) == "strict" and not args.dry_run:
+        print("--redundant-undo: refused (--preserve-saves=strict keeps the active plugins as they are)")
+        return 2
     data_dir = os.path.abspath(args.data_dir)
     game_dir = os.path.dirname(data_dir)
     off_rec, both = read_redundant(game_dir)
@@ -8042,7 +8099,8 @@ def unfinished_writes(data_dir):
 def release_redundant(args):
     """A plugin --redundant turned off comes back on when the plugin kept in its place (for a covered one, any of
     the plugins covering it) is gone (not in Data Files, or no longer active)."""
-    if getattr(args, "plugins", None) or getattr(args, "openmw_cfg", None) or args.dry_run:
+    if getattr(args, "plugins", None) or getattr(args, "openmw_cfg", None) or args.dry_run \
+            or preserve_saves(args) == "strict":
         return 0
     data_dir = os.path.abspath(args.data_dir)
     game_dir = os.path.dirname(data_dir)
@@ -10487,7 +10545,7 @@ def _main(argv=None):
                 except (OSError, UnicodeError, FormatError) as e:
                     print(f"(could not check {DOUBLED_DELETED_FILE}: {e})", file=sys.stderr)
         if getattr(args, "data_dir", None) and os.path.isdir(args.data_dir) and args.redundant_undo is None \
-                and not play_run:
+                and not play_run and preserve_saves(args) != "strict":
             try:
                 release_redundant(args)
             except (OSError, UnicodeError) as e:
@@ -10889,10 +10947,14 @@ def _main(argv=None):
               f"they are carried over when the patch is rebuilt.)")
 
     if args.csv and not args.dry_run:
+        def csv_text(v):
+            """Spreadsheet-safe text: a leading formula trigger (= + - @ tab CR LF) gets a single quote first."""
+            s = "" if v is None else str(v)
+            return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r", "\n") else s
         with open(args.csv, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["severity", "plugin", "topic", "response_id", "message"])
-            w.writerows(issues)
+            w.writerows([csv_text(c) for c in row] for row in issues)
         print(f"CSV written to {args.csv}")
     if args.csv and args.dry_run:
         print(f"Dry run: CSV not written to {args.csv}.")

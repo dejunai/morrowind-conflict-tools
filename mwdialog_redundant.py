@@ -154,6 +154,9 @@ USE_OBJ_TAGS = {"ACTI", "ALCH", "APPA", "ARMO", "BOOK", "CLOT", "CONT", "CREA", 
 _OBJECT_USE = {}
 
 
+MAX_HEADER_BODY = 64 * 1024 * 1024        # a TES3 header is a few KB; a larger declared body is malformed
+
+
 def read_checked_masters(path):
     """Read a complete TES3 header or fail instead of treating a damaged plugin as masterless."""
     with open(path, "rb") as f:
@@ -161,6 +164,12 @@ def read_checked_masters(path):
         if len(head) != 16 or head[:4] != b"TES3":
             raise FormatError("missing or truncated TES3 header")
         size = struct.unpack_from("<I", head, 4)[0]
+        try:
+            total = os.fstat(f.fileno()).st_size
+        except OSError:
+            total = None
+        if size > MAX_HEADER_BODY or (total is not None and 16 + size > total):
+            raise FormatError("truncated TES3 header body")
         body = f.read(size)
         if len(body) != size:
             raise FormatError("truncated TES3 header body")
@@ -345,18 +354,23 @@ def _text_words(text):
     return {(q or w).lower() for q, w in SCRIPT_REF_RE.findall(text)}
 
 
+MAX_CELL_ID = 64        # Morrowind ids are 31 characters + NUL; anything larger is not a reference name
+
+
 def _cell_uses(body, out):
     """Objects a cell places (every FRMR's NAME), and the records they name (key, trap, owner, soul...): raw names added to `out`
-    (a set of bytes; decoded once per plugin, since a cell repeats the same few ids over and over)."""
+    (a set of bytes; decoded once per plugin, since a cell repeats the same few ids over and over). A length field
+    larger than MAX_CELL_ID, or one that runs past the cell body, is ignored: it is not a real reference field."""
     n = len(body)
-    for mo in _CELL_REF_RE.finditer(body):
-        p = mo.end()
-        if p + 4 <= n:
-            out.add(body[p + 4:p + 4 + struct.unpack_from("<I", body, p)[0]])
-    for mo in _CELL_KEY_RE.finditer(body):
-        p = mo.end()
-        if p + 4 <= n:
-            out.add(body[p + 4:p + 4 + struct.unpack_from("<I", body, p)[0]])
+    for pattern in (_CELL_REF_RE, _CELL_KEY_RE):
+        for mo in pattern.finditer(body):
+            p = mo.end()
+            if p + 4 > n:
+                continue
+            ln = struct.unpack_from("<I", body, p)[0]
+            end = p + 4 + ln
+            if ln <= MAX_CELL_ID and end <= n:
+                out.add(body[p + 4:end])
 
 
 def _record_uses(tag, body, own):

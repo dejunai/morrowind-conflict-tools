@@ -446,6 +446,17 @@ def beast_bones(read):
             and nd["name"].lower() not in human}
 
 
+def _safe_pose_model(model):
+    """True when a MODL value is a plain relative path under Meshes: no drive, no root, no parent ('..')
+    component. Such a value is the only kind the generated pose copy may be named after."""
+    raw = (model or "").strip().replace("/", "\\")
+    if not raw or raw.startswith("\\") or ":" in raw:
+        return False
+    if any(part in ("", ".", "..") for part in raw.split("\\")):
+        return False
+    return bool(model_key(raw))
+
+
 def beast_pose_copy_name(model):
     """The Multipatch's copy of pose model `model` for beast-race NPCs: BEAST_POSE_DIR\\<its folder>\\<name>
     BEAST_POSE_SUFFIX.nif (its x-file and .kf named to match, see actor_model_names)."""
@@ -471,7 +482,10 @@ def beast_pose_fixes(poses, read):
     for p in poses:
         k = model_key(p["before"])
         if k not in plans:
-            plans[k] = _beast_pose_plan(k, read, ref, need)
+            if _safe_pose_model(p["before"]):
+                plans[k] = _beast_pose_plan(k, read, ref, need)
+            else:
+                plans[k] = ({}, {}, [], "model path refused (not a plain path under Meshes)")
             report[k] = {"npcs": 0, "lacks": plans[k][2], "note": plans[k][3]}
         report[k]["npcs"] += 1
     out = []
@@ -528,8 +542,16 @@ def write_beast_pose_files(data_dir, fixes):
         for rel, data in f["files"].items():
             want["meshes\\" + rel] = data
     made = []
+    pose_root = os.path.normcase(os.path.abspath(os.path.join(data_dir, "Meshes", BEAST_POSE_DIR)))
     for rel, data in sorted(want.items()):
-        full = os.path.join(data_dir, rel)
+        full = os.path.abspath(os.path.join(data_dir, rel))
+        try:
+            inside = os.path.normcase(full).startswith(pose_root + os.sep) and os.path.commonpath(
+                [os.path.normcase(full), pose_root]) == pose_root
+        except ValueError:
+            inside = False
+        if not inside:
+            continue                                 # never write outside the generated pose folder
         try:
             with open(full, "rb") as fh:
                 if fh.read() == data:

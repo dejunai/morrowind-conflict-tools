@@ -887,6 +887,33 @@ def _converter_cmd(path):
     return [path]
 
 
+BATCH_EXT = (".cmd", ".bat")
+_BATCH_UNSAFE_CHARS = set('&|<>^%!"\r\n\x00')
+
+
+def _is_batch_command(cmd):
+    """True when `cmd` runs a Windows batch file (.cmd/.bat): cmd.exe parses its arguments even when Python
+    passes them as a list (shell=False), so shell syntax inside an argument becomes a command."""
+    return bool(cmd) and os.path.splitext(str(cmd[0]))[1].lower() in BATCH_EXT
+
+
+def _batch_arg_problem(cmd, argv):
+    """None when `argv` is safe to pass to `cmd`, else one sentence saying what is wrong. A .cmd/.bat converter
+    must never get & | < > ^ % ! " or a control character (a mod folder name, Vortex title or author could carry
+    them), because cmd.exe treats them as syntax. Ordinary arguments are allowed."""
+    if not _is_batch_command(cmd):
+        return None
+    for a in argv:
+        text = str(a)
+        bad = [c for c in text if c in _BATCH_UNSAFE_CHARS or ord(c) < 32]
+        if bad:
+            chars = ", ".join(repr(c) for c in dict.fromkeys(bad))
+            return (f"an argument contains command-shell character(s) {chars}, which a .cmd/.bat converter "
+                    "would run as commands; use an .exe or .py omw2mwse, or remove these characters from the "
+                    "mod folder name, title and author")
+    return None
+
+
 def find_converter(home=None):
     """(command, env, where) for omw2mwse, or (None, None, "") when it isn't there. Looked for on PATH, then as
     a sibling tool beside these tools (in this folder, its tools\\ folder or the folder above), as an
@@ -1249,10 +1276,14 @@ def run_converter(mod_dir, mode, dry_run=False):
         if converter_target_problem(os.path.dirname(result)) or MS.in_staging(result) \
                 or MP._is_under(result, os.path.abspath(mod_dir)):
             return None, None, f"no safe place for omw2mwse's result file ({result})"
+        argv = converter_argv(mod_dir, mode, result, dry_run)
+        unsafe = _batch_arg_problem(CONVERTER["cmd"], argv)
+        if unsafe:
+            return None, None, f"not handed to omw2mwse: {unsafe}"
         if not dry_run:
             MS.detach_tree(mod_dir)
         try:
-            r = subprocess.run(converter_argv(mod_dir, mode, result, dry_run), stdout=subprocess.PIPE,
+            r = subprocess.run(argv, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, env=CONVERTER["env"], timeout=CONVERTER_TIMEOUT)
         except (OSError, subprocess.SubprocessError) as e:
             return None, None, f"could not run omw2mwse ({e})"
@@ -1709,9 +1740,12 @@ def converter_rollback(mod_dir):
         return True, ""
     if not CONVERTER.get("cmd"):
         return False, "omw2mwse is not available to roll back its unfinished run"
+    argv = list(CONVERTER["cmd"]) + ["recover", mod_dir, "--rollback", "--json"]
+    unsafe = _batch_arg_problem(CONVERTER["cmd"], argv)
+    if unsafe:
+        return False, f"omw2mwse rollback refused: {unsafe}"
     try:
-        r = subprocess.run(list(CONVERTER["cmd"]) + ["recover", mod_dir, "--rollback", "--json"],
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=CONVERTER["env"],
+        r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=CONVERTER["env"],
                            timeout=CONVERTER_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as e:
         return False, f"could not run omw2mwse recover ({e})"
@@ -2330,17 +2364,65 @@ def _read_text(path):
         return None
 
 
+def _path_link_reason(path, root):
+    """Why a move or list write at `path` must be refused under `root` ("" when it may go ahead): `path` must
+    be inside `root`, and no existing folder between `root` and `path` may be a symbolic link or junction (nor
+    resolve elsewhere), so a staged directory link cannot redirect the change outside staging or a recovery
+    folder. Compared by real path, so a link above `root` is not counted against `path`."""
+    if not root:
+        return ""
+    p = os.path.abspath(path)
+    r = os.path.abspath(root)
+    np, nr = os.path.normcase(p), os.path.normcase(r)
+    if not (np == nr or np.startswith(nr.rstrip("\\/") + os.sep)):
+        return f"{path} is outside {root}"
+    rr = os.path.realpath(r)
+    isjunction = getattr(os.path, "isjunction", None)
+    cur, expect = r, rr
+    for part in os.path.relpath(p, r).split(os.sep):
+        if part in ("", "."):
+            continue
+        cur = os.path.join(cur, part)
+        expect = os.path.join(expect, part)
+        if os.path.islink(cur) or (isjunction is not None and isjunction(cur)):
+            return f"{cur} is a symbolic link or junction"
+        if os.path.exists(cur) and os.path.normcase(os.path.realpath(cur)) != os.path.normcase(expect):
+            return f"{cur} is a symbolic link or junction (it resolves elsewhere)"
+    rp = os.path.realpath(p)
+    nrr = os.path.normcase(rr)
+    if not (os.path.normcase(rp) == nrr or os.path.normcase(rp).startswith(nrr.rstrip("\\/") + os.sep)):
+        return f"{path} resolves outside {root} ({rp})"
+    return ""
+
+
 def _put_text(path, text):
-    """Make `path` hold `text` (None: remove it); the text's lines end the way Windows' do."""
+    """Make `path` hold `text` (None: remove it); the text's lines end the way Windows' do. The staged write
+    guard applies. A write goes to a fresh, exclusively created temporary file in the same folder and then
+    replaces `path`: a hard link (for example from Data Files) is broken, never written through, and an entry
+    already sitting at a temporary name cannot redirect the write."""
+    target = _xp(path)
+    MS.check_write(path)
     if text is None:
         try:
-            os.remove(_xp(path))
+            os.remove(target)
         except FileNotFoundError:
             pass
         return
-    os.makedirs(_xp(os.path.dirname(path)), exist_ok=True)
-    with open(_xp(path), "w", encoding="utf-8", newline="") as f:
-        f.write(text.replace("\r\n", "\n").replace("\n", "\r\n"))
+    folder = os.path.dirname(target)
+    os.makedirs(_xp(folder), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".ctlist-", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(text.replace("\r\n", "\n").replace("\n", "\r\n"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _write_list(j, path, progress, i):
@@ -2370,7 +2452,13 @@ def apply(moves, staging, progress=None, head_extra=None, renamed=None):
         for i, (src, dst, why) in enumerate(moves):
             try:
                 if dst is None:
+                    why = _path_link_reason(src, staging)
+                    if why:
+                        raise OSError(f"refusing to remove folders: {why}")
                     for base, dirs, fns in os.walk(src, topdown=False):   # only empty folders go
+                        why = _path_link_reason(base, staging)
+                        if why:
+                            raise OSError(f"refusing to remove {base}: {why}")
                         if not os.listdir(base):
                             os.rmdir(base)
                             j.write(json.dumps({"rmdir": base}) + "\n")
@@ -2379,9 +2467,15 @@ def apply(moves, staging, progress=None, head_extra=None, renamed=None):
                         progress.append(i)
                     continue
                 if src == dst:                                   # a max_path_too_long.txt list (written or removed)
+                    why = _path_link_reason(src, staging)
+                    if why:
+                        raise OSError(f"refusing to write the list: {why}")
                     _write_list(j, src, progress, i)
                     done += 1
                     continue
+                why = _path_link_reason(src, staging) or _path_link_reason(dst, staging)
+                if why:
+                    raise OSError(f"refusing to move: {why}")
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 # journaled (on disk) before the move: a crash between the two never leaves a move --undo can't see
                 j.write(json.dumps({"src": src, "dst": dst}) + "\n")
@@ -2525,6 +2619,7 @@ def undo(force=False):
     out_runs = []
     for r in reversed(group):
         left = []                                     # ops not undone: kept in the journal for another try
+        top = r["head"].get("staging")                # an old journal without it: no path check, no folder removal
         for op in reversed(r["ops"]):
             if _is_asset_op(op):
                 if keep_assets:
@@ -2540,6 +2635,11 @@ def undo(force=False):
                     left.append(op)
                 continue
             if "write" in op:                         # a max_path_too_long.txt: back to what it was (or removed)
+                why = _path_link_reason(op["write"], top) if top else ""
+                if why:
+                    print(f"  not put back ({why}): {op['write']}", file=sys.stderr)
+                    left.append(op)
+                    continue
                 cur = _read_text(op["write"])
                 if cur != op.get("after") and not force:
                     print(f"  not put back (changed since vortex_tidy wrote it; --undo --force overwrites): "
@@ -2559,12 +2659,18 @@ def undo(force=False):
                 continue
             try:
                 if "rmdir" in op:
+                    why = _path_link_reason(op["rmdir"], top) if top else ""
+                    if why:
+                        raise OSError(f"refusing to recreate the folder: {why}")
                     os.makedirs(op["rmdir"], exist_ok=True)
                 elif os.path.exists(op["dst"]):
                     if os.path.exists(op["src"]):
                         print(f"  not put back (something is at {op['src']} already): {op['dst']}", file=sys.stderr)
                         left.append(op)
                         continue
+                    why = (_path_link_reason(op["src"], top) or _path_link_reason(op["dst"], top)) if top else ""
+                    if why:
+                        raise OSError(f"refusing to put it back: {why}")
                     os.makedirs(os.path.dirname(op["src"]), exist_ok=True)
                     os.rename(op["dst"], op["src"])
                     back += 1
