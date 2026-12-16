@@ -113,7 +113,8 @@ from mwdialog_loadorder import (  # noqa: E402,F401
     write_load_order, write_sort_snapshot
 )
 from mwdialog_records import (  # noqa: E402,F401
-    block_digest, block_key, clean_cell, defined_names, extract_record, height_at, index_masters, land_heights,
+    block_digest, block_key, cell_owner_keys, clean_cell, defined_names, empty_cell, extract_record, height_at,
+    index_masters, land_heights,
     merge_fields, merge_levlist, parse_levlist, plugin_references, record_refs, remap_frmr, rewrite_cell_refs,
     split_cell, unresolved_refs, late_scales, misplaced_duplicates, drop_cell_refs, deleted_refs_cell,
     CELL_REF_FIELDS, DANGLING_FIELDS, DANGLING_TAGS, dangling_values
@@ -634,6 +635,8 @@ class World:
         self.door_dest = defaultdict(set)  # lowercase interior name a door leads to -> plugins with that door
         self.teleport_doors = {}           # reference identity -> winning placed door and destination
         self.cell_records = {}             # cell key -> (winning plugin, deleted?)
+        self.master_empty_cells = {}       # master name -> [(cell key, label)]: its CELL records with no references
+        self.land_pgrd_keys = set()        # cell keys that any plugin gives a LAND or PGRD record
         self.authored_cells = {}           # same history, excluding our generated overrides
         self.npc_links = {}                # NPC id -> links in its winning record
         self.land_edges = {}               # exterior grid -> (load index, plugin, west/east/south/north heights)
@@ -664,6 +667,8 @@ class World:
         current = None          # Topic currently receiving INFOs
         seen_by_topic = defaultdict(dict)   # topic key -> {info id: offset} in this file, over all its DIAL blocks
         first = True
+        is_master = not name.lower().endswith(FIXABLE_EXT) and not is_our_patch(name)
+        empty_cells, linked_cells = [], set()    # masters: CELL records with no references, cells with LAND/PGRD
         try:
             for off, tag, flags, body in iter_records(data):
                 if first:
@@ -676,6 +681,10 @@ class World:
                 n_records += 1
                 if self.trace:
                     self._trace_record(name, tag, flags, body)
+                if tag in ("LAND", "PGRD"):
+                    keys = cell_owner_keys(tag, body)
+                    linked_cells |= keys
+                    self.land_pgrd_keys |= keys
 
                 if tag == "DIAL":
                     current = self._load_dial(body, flags, name, off)
@@ -685,6 +694,11 @@ class World:
                 elif tag == "CELL":
                     current = None
                     self._load_cell(body, name, off, flags)
+                    if is_master:
+                        key, label = cell_key(body)
+                        if key is not None and not (flags & 0x20) and empty_cell(body, off) \
+                                and not has_sub(body, b"DELE"):
+                            empty_cells.append((key, label))
                 elif tag == "PGRD":
                     current = None
                     self._check_pathgrid(body, flags, name, off)
@@ -696,6 +710,10 @@ class World:
             self.unfixable.setdefault(name.lower(), "the file is corrupt or truncated")
         else:
             self.real_count[name] = n_records
+            if is_master and empty_cells:
+                left = [(k, l) for k, l in empty_cells if k not in linked_cells]
+                if left:
+                    self.master_empty_cells[name] = left
         self.missing_placed += [x for x in self.pending_placed if x[4].lower() not in self.all_ids]
         self.pending_placed = []
         self.loaded.append(name.lower())
@@ -2417,6 +2435,28 @@ class World:
             else:
                 self.r.add("ERROR", plugin, f"cell {cell}", "", msg + " (in a master; not changed)")
 
+    def _check_empty_master_cells(self):
+        """A master's CELL record with no references and no LAND or PGRD record for it (the same empty-cell
+        rule as --clean for .esp files): --fix deletes it through the ESM patch, the master is not changed.
+        A cell any plugin puts references in, or that a door or script names, stays."""
+        r = self.r
+        has_refs = {key for _i, _p, key, _n, nrefs in self.cell_loads if nrefs}
+        by_key = {}
+        for plugin, cells in self.master_empty_cells.items():
+            for key, label in cells:
+                if key in has_refs or key in self.land_pgrd_keys:
+                    continue
+                if key[0] == "i" and (key[1] in self.door_dest or key[1] in self.script_cells):
+                    continue
+                by_key[key] = (plugin, label)          # the master that loads last has the cell's last copy
+        rank = {n.lower(): i for i, n in enumerate(self.loaded)}
+        for key, (plugin, label) in sorted(by_key.items(), key=lambda kv: rank.get(kv[1][0].lower(), 0)):
+            msg = f"cell '{label}': no references and no LAND or PGRD record"
+            r.add("INFO", plugin, "", label, msg + f"; --fix deletes it in {PATCH_NAME}")
+            self.item_fixes.append({"plugin": plugin, "tag": "CELL", "id": label, "key": key,
+                                    "set": {}, "npco": set(), "drop_record": True, "delete_in_patch": True,
+                                    "msgs": [(msg, f"deleted in {PATCH_NAME} (empty cell)")]})
+
     def _master_guard(self):
         """Patches made for a different master than the installed one (mwdialog_mastercheck): their header size
         is not synced and references are not remapped or moved (that would hide the mismatch, or guess wrong).
@@ -2954,6 +2994,7 @@ class World:
         self._restore_blanked_cells()
         self._check_cell_kind_clash()
         self._check_leveled()
+        self._check_empty_master_cells()
         if self.assets is not None:
             self._check_models()
         self._check_refs()
@@ -6086,6 +6127,10 @@ def run_clean(args, plugins, only):
         data = read_plugin_bytes(path)
         masters_l = [m.lower() for m in masters]         # MAST order: what FRMR master numbers count
         by_load = sorted(masters_l, key=lambda x: load_pos.get(x, -1))   # load order: the last one wins
+        linked = set()                                   # cells with a LAND or PGRD record in this plugin
+        for _o, _t, _f, _b in iter_records(data):
+            if _t in ("LAND", "PGRD"):
+                linked |= cell_owner_keys(_t, _b)
         out, stats, details = [], Counter(), []
         for off, tag, flags, body in iter_records(data):
             raw = data[off:off + 16 + len(body)]
@@ -6108,20 +6153,24 @@ def run_clean(args, plugins, only):
                     stats["duplicate record"] += 1
                     details.append(f"duplicate record {tag} {rid[1] if tag != 'CELL' else cell_key(body)[1]}")
                     continue
-            if tag == "CELL" and masters_l and preserve_saves(args) != "strict":
+            if tag == "CELL" and preserve_saves(args) != "strict":
                 key, label = cell_key(body)
-                infos = [cells[m][key] for m in by_load if key in cells.get(m, {})]
-                if infos:
-                    nb, what = clean_cell(body, off, masters_l, name.lower(), infos, persistent)
-                    for w in what:
-                        stats["duplicate instance" if w.startswith("duplicate object instance")
-                              else "junk cell" if w.startswith("junk") else w] += 1
-                        details.append(f"[cell {label}] {w}")
-                    if nb is None:
-                        continue
-                    if what:
-                        out.append(b"CELL" + struct.pack("<I", len(nb)) + data[off + 8:off + 16] + nb)
-                        continue
+                infos = [cells[m][key] for m in by_load if key in cells.get(m, {})] if masters_l else []
+                nb, what = clean_cell(body, off, masters_l, name.lower(), infos, persistent) \
+                    if infos and masters_l else (body, [])
+                for w in what:
+                    stats["duplicate instance" if w.startswith("duplicate object instance")
+                          else "junk cell" if w.startswith("junk") else w] += 1
+                    details.append(f"[cell {label}] {w}")
+                if nb is None:
+                    continue
+                if key and key not in linked and empty_cell(nb):
+                    stats["empty cell"] += 1
+                    details.append(f"[cell {label}] empty cell (no references, no LAND or PGRD record)")
+                    continue
+                if what:
+                    out.append(b"CELL" + struct.pack("<I", len(nb)) + data[off + 8:off + 16] + nb)
+                    continue
             out.append(raw)
         if stats:
             results[name] = (path, out, stats, details, content_id(data))

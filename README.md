@@ -104,9 +104,10 @@ Vortex is optional. Without it, the tools scan `Data Files` only. Mod Organizer 
 `mwdialog_check.py` works on the active load order and `Data Files`. Run single steps or the full pipeline (`--full`).
 
 **Cleaning and fixes (`--clean`, `--fix`)**
-- Cleans dirty records, Evil GMSTs (such as `sTeleportDisabled`), duplicate object instances, and identical-to-master junk cells (such as an empty `ToddTest` cell).
+- Cleans dirty records, Evil GMSTs (such as `sTeleportDisabled`), duplicate object instances, empty CELL records with no references and no `LAND` or `PGRD` record (like TESTool), and identical-to-master junk cells (such as an empty `ToddTest` cell).
 - Fixes references to deleted records, misplaced exterior cell copies, and out-of-order `XSCL` subrecords.
 - Masters (`.esm`) are never rewritten. Master fixes go into `mwdialog_check - ESM fixes.esp`. `--patch-esm` is an old alias of `--fix`.
+- An empty CELL record in a master (no references, no `LAND` or `PGRD` record for that cell in any loaded plugin, and no door or script names it) is deleted in `mwdialog_check - ESM fixes.esp` by `--fix`.
 
 **Dialogue repair (`--fix`)**
 - Scans all `DIAL` topics and `INFO` responses in the active plugins.
@@ -122,7 +123,7 @@ Vortex is optional. Without it, the tools scan `Data Files` only. Mod Organizer 
 
 **Patch generation**
 - **AutoMerge (`--auto-merge`)**: merges active `.esp` plugins that have no cell, land or pathgrid edits, when merging does not change what wins against another plugin. The output is `mwdialog_check AutoMerge.esp` (or `--merge-name`). The inputs are turned off.
-- **Multipatch (`--multipatch`)**: builds `mwdialog_check Multipatch.esp` like tes3cmd multipatch: merged leveled lists, fog fix (fog density 0 becomes 0.01), and kept exterior cell names. It also merges objects that several mods change, field by field, unless `--no-merge-objects` is passed.
+- **Multipatch (`--multipatch`)**: builds `mwdialog_check Multipatch.esp` like tes3cmd multipatch: merged leveled lists, fog fix (fog density 0 becomes 0.01), kept exterior cell names, and known summoned creatures flagged persistent in their `CREA` record (the tes3cmd/TES3Merge list) when the last plugin's record lacks the persistent flag. It also merges objects that several mods change, field by field, unless `--no-merge-objects` is passed.
   - For a merged NPC, the race and female flag come from the last plugin that changed them. Head and hair come from the last plugin whose parts fit that race and sex. A second wearable item for one slot that only the merge produced is dropped.
   - Beast-race NPCs (the winning race's beast flag) with no model or a humanoid skeleton (`base_anim.nif`, `base_anim_female.nif`) get the beast skeleton `base_animkna.nif`, unless `--no-beast-skeleton`. So do those whose pose model lacks the beast bones (toes, tail); they get a copy of the pose with the bones added.
   - Dangling references to records that do not exist (enchantment, script, inventory or leveled-list entry, spell, faction, head or hair, sound, AI package target, and a placed reference's owner, key, trap or soul) are removed with override records that keep the record. The mods are not changed. `--fix` lists them. A placed reference in a master whose object does not exist is deleted in a CELL override. Both steps end with `N dangling reference(s) removed in M record(s); K report-only`.

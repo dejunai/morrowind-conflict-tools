@@ -426,6 +426,33 @@ def clean_cell(body, off, masters_l, own, infos, persistent):
     return b"".join(pack_sub(n, d) for n, d in out), what
 
 
+def cell_owner_keys(tag, body):
+    """The cell keys (cell_key form) a LAND or PGRD record belongs to, for keeping an empty CELL record
+    that carries landscape or a pathgrid: LAND's INTV grid; PGRD's DATA grid and NAME (interior cell)."""
+    out = set()
+    if tag == "LAND":
+        iv = first_sub(body, b"INTV")
+        if iv is not None and len(iv) >= 8:
+            out.add(("e",) + struct.unpack_from("<ii", iv))
+    elif tag == "PGRD":
+        d = first_sub(body, b"DATA")
+        if d is not None and len(d) >= 8:
+            out.add(("e",) + struct.unpack_from("<ii", d))
+        nm = first_sub(body, b"NAME")
+        if nm is not None and cstr(nm):
+            out.add(("i", cstr(nm).lower()))
+    return out
+
+
+def empty_cell(body, off=0):
+    """True when a CELL body holds no references at all (no persistent or temporary blocks, and no NAM0
+    count): the TESTool 'empty cell' check."""
+    _head, pers, nam0, temp = split_cell(body, off)
+    if pers or temp:
+        return False
+    return nam0 is None or len(nam0) < 4 or struct.unpack_from("<I", nam0)[0] == 0
+
+
 SPEAKER_SUBS = {"ONAM": "speaker", "RNAM": "race", "CNAM": "class", "FNAM": "faction", "ANAM": "cell",
                 "DNAM": "PC faction"}
 

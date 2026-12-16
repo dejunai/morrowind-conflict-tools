@@ -98,10 +98,11 @@ Morrowind plugins hold records (`CELL`, `INFO`, `ACTI`...) with subrecords. Dirt
 `mwdialog_tes3.py` reads and writes plugin bytes without loss. Strings use a CP1252 codec that round-trips any byte. `mwdialog_records.py` holds the record checks. `mwdialog_patchfile.py` writes fixes for masters.
 
 - `.esm` files are never rewritten. Master fixes go to `mwdialog_check - ESM fixes.esp`.
-- `run_clean` (`--clean`, `--all`, `--full`): removes evil GMSTs, duplicate references, duplicate records, redundant `AMBI`/`WHGT`, ITM junk cells (such as `ToddTest`).
+- `run_clean` (`--clean`, `--all`, `--full`): removes evil GMSTs, duplicate references, duplicate records, redundant `AMBI`/`WHGT`, empty CELL records that have no references and no `LAND` or `PGRD` record in the plugin (like TESTool), and ITM junk cells (such as `ToddTest`). `--preserve-saves=strict` keeps them.
 - `clean_cell`, `rewrite_cell_refs`, `drop_cell_refs`, `misplaced_duplicates`: cell-level clean and duplicate handling in `mwdialog_records.py`.
 - `late_scales`: moves out-of-order `XSCL` scale subrecords back to their legal place.
 - `write_patch`: writes `mwdialog_check - ESM fixes.esp` for master-level problems.
+- `_check_empty_master_cells` (`--fix`): the same empty-cell rule for masters. A master's CELL record with no references and no `LAND` or `PGRD` record for that cell in any loaded plugin (and not named by a door or script) gets an `item_fixes` entry with `delete_in_patch`; `apply_item_fixes` adds a CELL record to `mwdialog_check - ESM fixes.esp` that holds the cell's `NAME`/`DATA` header and `DELE`. The master is not changed.
 - `apply_item_fixes`: fixes broken item models in place. For records that do not exist it only collects corrected copies for the Multipatch (`dangling_overrides`).
 - `read_td_renames`: reads Tamriel Data `Translation.txt` and follows old IDs.
 - `_check_headers`: syncs master sizes only. A wrong record count is INFO and is fixed only when the plugin is rewritten for a real repair.
@@ -155,7 +156,7 @@ Morrowind loads at most 255 plugins; MWSE and MGE XE load at most 1024. A list o
 - **`--merge`** (`run_merge`, `build_merge`): merges named inputs into one output plugin. `--merge-all` and `--merge-with` adjust the checks.
 - **`--merge-plan`** (`mwdialog_mergeplan.py`): suggests merges for plugins with cells, land or pathgrids. Writes `mwdialog_merge_plan.txt` and `.json`. `--plan-size` sets the group limit.
 - **`--unmerge`**: turns the merged inputs back on and removes the merged plugin. Refused with `--preserve-saves=strict`.
-- **Multipatch** (`run_multipatch`, `--multipatch`, `--all`, `--full`): builds `mwdialog_check Multipatch.esp`. It merges leveled lists, sets fog density 0 to 0.01, keeps exterior cell names, and merges objects field by field unless `--no-merge-objects`.
+- **Multipatch** (`run_multipatch`, `--multipatch`, `--all`, `--full`): builds `mwdialog_check Multipatch.esp`. It merges leveled lists, sets fog density 0 to 0.01, keeps exterior cell names, flags known summoned creatures persistent (`summon_persist_fixes`: the tes3cmd/TES3Merge list, when the winning `CREA` record lacks the persistent flag), and merges objects field by field unless `--no-merge-objects`.
 - NPC merges keep the race and sex from the last plugin that changed them and take a head and hair that fit that race and sex. A second item for one slot that the merge alone produced is dropped.
 - Beast-race NPCs with no model or a humanoid skeleton get the beast skeleton `base_animkna.nif` (`beast_skeleton_fixes`). Beast-race NPCs with a pose model lacking beast bones get a copy with the bones grafted (`beast_pose_fixes`). `--no-beast-skeleton` turns both off.
 - Dangling references (an enchantment, script, item, spell, faction, head, hair, sound, owner, key, trap or soul that no plugin defines) are removed by override records in Multipatch. `--fix` lists them.
