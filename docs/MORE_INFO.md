@@ -219,6 +219,7 @@ The fixed, reported and left cases go to `MWSE\config\mwconditionals_data.json` 
 - **Broken assets**: empty, wrong-format, truncated, crashing or silent files move to `Off\<plugin>\broken\` and a small valid stand-in takes their place, marked `<original>.tidy-dummy`. The stand-in builders and core game file lookups live in `mwdialog_dummies.py`. `--no-coins` chooses the invisible model over the Dwemer coin.
 - **Asset journal**: `mwdialog_assetjournal.py` (`AssetJournal`) keeps every file a repair can change before the repair, and `--undo` puts the originals back.
 - **Lua**: the Lua check runs on staged mods (or only with `--lua-only`); `--no-lua` skips it. See section 10.
+- **Console output**: progress stays short: one line per mod for moves and asset repairs, one line for the normal-map note, and one heading with one line per Lua file. Lua findings print by degree and rule (`reported 2 [A3], 1 [G5]`; then `reported-serious`, `medium ...`, `high ...`). `high` findings are patched by `--apply`; `medium` findings need medium confidence (`--lua-level medium`); the rest are reports. `Lua findings by rule` and the patch count print above the summary block, which ends with plain-English lines. Full details stay in the plan file.
 - **Empty bugreports**: an empty `bugreports\` folder that tidy made or emptied in this run is removed at the end.
 - **Safety**: Data Files and the game folder are refused as staging paths. A write over a staged file replaces it, so a Vortex hard link is broken, not written through. `--pack-report` packs logs and generated files into a zip with paths, user name, PC name and SID replaced.
 - **After MWSE update**: `--after-mwse-update <code>` with `--mwse-version-before` re-applies the core KnownBugs patches only when the update succeeded and `mwse-version.txt` changed. A hand update is noticed on the next run through `vortex_tidy_mwse_version.txt`.
@@ -227,7 +228,7 @@ The fixed, reported and left cases go to `MWSE\config\mwconditionals_data.json` 
 
 ## 10. Lua analysis and KnownBugs
 
-`mwdialog_luafix.py` parses each `.lua` under `MWSE\mods` with `mwdialog_lua.py` (a real tokenizer and parser, not regexes). Each finding has a confidence: `high` is patched by `--apply`, `medium` only with `--level medium`, the rest are reported. A patch is a few token edits; encoding, line endings and line numbers stay the same. A patched file is written only when LuaJIT (or `luac`, or `lupa`) compiles it. Results are cached by content (`--no-cache` reads again).
+`mwdialog_luafix.py` parses each `.lua` under `MWSE\mods` with `mwdialog_lua.py` (a real tokenizer and parser, not regexes). Each finding has a confidence: `high` is patched by `--apply`, `medium` only with `--level medium`, the rest are reported. The console groups each file's findings by degree and rule: reported, reported-serious, medium and high, with counts in brackets. A patch is a few token edits; encoding, line endings and line numbers stay the same. A patched file is written only when LuaJIT (or `luac`, or `lupa`) compiles it. Results are cached by content (`--no-cache` reads again).
 
 - `--staging`, `--luajit`, `--no-syntax-check`, `--diff`, `--json`, `--all`, `--include-own`, `--log-shim-always`, `--lua-log` shape the run.
 - `--core-only [FOLDER]` checks and patches only the MWSE core files named by a KnownBugs rule (KB3 and KB4 in `exclusionspage.lua`). It uses no plan file and returns one status per file: `applied`, `already-patched`, `no-match`, `partial` or `refused`. Exit codes: 0 done, 1 lock held, 2 refused, 3 partial, 4 no such folder.
@@ -299,7 +300,7 @@ The log shim (F1) wraps `print` and `mwse.log`. A mod's routine lines past its a
 - `compute_order`, `run_sort`, `content_rules`, `run_update_rules` live in `mwdialog_check.py`. `--update-rules` comments out contradicted mlox steps in a copy, with backups, and never edits your own file.
 - `--add-all-esp` turns on every plugin in Data Files except MGE XE grass plugins, merged-away plugins and plugins turned off by `--fix` or `--redundant`.
 - `--restore-dates` undoes the last sort's dates.
-- **Follow-ups**: when a sort changes which version of a record wins, and after `--auto-merge` or `--unmerge`, `--fix --multipatch` runs. `--no-follow-up` / `--no-follow-fix` skips it. `mwdialog_sortcheck.py` decides whether a swap matters.
+- **Follow-ups**: when a sort changes which version of a record wins, and after `--auto-merge` or `--unmerge`, `--fix --multipatch` runs. `--no-follow-up` / `--no-follow-fix` skips it. `mwdialog_sortcheck.py` decides whether a swap matters. Inside `--full`, sorts carry `--no-follow-up`; when swapped plugins change the same record, the sort lists them and prints `--fix and --multipatch are deferred to the end of --full.`
 
 **`--play`** starts `Morrowind.exe` directly, skipping the launcher, after any other steps, or alone:
 

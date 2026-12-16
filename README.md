@@ -86,6 +86,11 @@ Vortex is optional. Without it, the tools scan `Data Files` only. Mod Organizer 
 - Nothing in `Data Files` is read or written before deploy, except the base game's archives and masters and `MWSE\config\mwguard.json`. A write over a staged file replaces it, so a Vortex hard link is never written through. `Data Files` keeps the old file until Vortex deploys again.
 - When `mwse-version.txt` changed since tidy last patched MWSE core files (an MWSE update by hand), the plan says so. `--apply` re-applies those patches the same way as `--after-mwse-update`.
 
+**Console output**
+- Tidy keeps progress lines short: one line per mod for moves and asset repairs, one line for the normal-map note, and one mod heading with one line per Lua file.
+- Lua findings are grouped by degree and rule, for example `reported 1 [G5], 1 [G7]`. Other lines are `reported-serious`, `medium ...` (medium-confidence fixes) and `high ...` (patched by `--apply`). Findings marked `reported` are report-only.
+- The `Lua findings by rule` block and the `N Lua file(s) to patch` count print above the `vortex_tidy summary` block. The summary ends with plain-English lines for checked mods, the Lua check and the result. Full details stay in the plan file.
+
 **Safety**
 - Uses the plan-then-apply model with `plans\vortex_tidy_plan.txt`. `--apply` reworks the plan and refuses, changing nothing, if any action differs.
 - A Lua file changed since it was checked is not patched. A patched file is written only when LuaJIT or luac compiles it.
@@ -131,7 +136,7 @@ Vortex is optional. Without it, the tools scan `Data Files` only. Mod Organizer 
 - Adds patch-after-mod rules and dialogue cell-filter rules (`mwdialog_cellorder.py`), unless `--no-content-order` is passed.
 - Writes the order to `generated\mwdialog_load_order.txt`. Plugin dates are set one day apart from 2000-01-01.
 - A run that changes the list writes it into `Morrowind.ini`'s `[Game Files]` when it ends normally. `--play` writes it again before the game starts. This avoids a cut at Windows' 32,767-character limit in Vortex's own rewrite. See [Load Order and Starting the Game](#load-order-and-starting-the-game).
-- After a sort, `--fix --multipatch` runs only when two swapped plugins change the same record in different ways. Swaps of unrelated plugins, or of identical copies, keep the patches. `--no-follow-up` skips the rebuild.
+- After a sort, `--fix --multipatch` runs only when two swapped plugins change the same record in different ways. Swaps of unrelated plugins, or of identical copies, keep the patches. `--no-follow-up` skips the rebuild. In `--full`, sorts carry `--no-follow-up`: when swapped plugins change the same record, the sort names them and print `--fix and --multipatch are deferred to the end of --full.`
 
 **Assets (`--asset-check`)**
 - Checks model, texture and sound references in active plugins against loose files and loaded BSA archives (`mwdialog_bsa.py`).
