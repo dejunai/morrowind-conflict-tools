@@ -2827,9 +2827,13 @@ CORE_KEY = "MWSE core (Data Files\\MWSE\\core)"   # lua_check()'s entry for MWSE
 
 
 def lua_console_lines(reps):
-    """Compact console output for the Lua check: mod heading, then one line per file with its fix counts
-    by rule (for example ``requires 2 G5 fixes, 1 H3 fix``), not one line for every finding."""
+    """Compact console output for the Lua check: mod heading, then one line per file and degree, with
+    counts for each rule in brackets (for example ``reported 2 [G5], 1 [G7]``)."""
     out = []
+    degrees = (("report", "reported", ""),
+               ("report-serious", "reported-serious", ""),
+               ("medium", "medium", " (fix with --level=medium)"),
+               ("high", "high", " (will be fixed with --apply)"))
     for d, rep in reps:
         block = []
         for _p, e in sorted(rep.files.items(), key=lambda x: (x[1]["mod"].lower(), x[1]["rel"].lower())):
@@ -2837,26 +2841,27 @@ def lua_console_lines(reps):
             if e.get("error"):
                 block.append(f"    {rel} could not be checked ({e['error']})")
                 continue
-            fs = [f for f in e["findings"] if f["conf"] not in ("info", "shimmed")]
-            counts = {}
-            for f in fs:
-                counts[f["rule"]] = counts.get(f["rule"], 0) + 1
-            pt = e.get("patch")
-            if counts:
-                parts = ", ".join(f"{n} {rule} fix" + ("" if n == 1 else "es")
-                                  for rule, n in sorted(counts.items()))
-                note = ""
-                if pt:
-                    note = " (patch ready)" if pt.get("ok") else f" (not patched: {pt.get('why')})"
-                block.append(f"    {rel} requires {parts}{note}")
-            elif pt and pt.get("ok"):
-                rules = ", ".join(pt.get("rules") or [])
-                block.append(f"    {rel} requires a patch ({rules})")
+            by = {}
+            for f in e["findings"]:
+                if f["conf"] in ("report", "report-serious", "medium", "high"):
+                    rules = by.setdefault(f["conf"], {})
+                    rules[f["rule"]] = rules.get(f["rule"], 0) + 1
+            if by:
+                block.append(f"    {rel}")
+                for conf, label, note in degrees:
+                    rules = by.get(conf)
+                    if not rules:
+                        continue
+                    parts = ", ".join(f"{n} [{rule}]" for rule, n in sorted(rules.items()))
+                    block.append(f"      {label} {parts}{note}")
+            elif e.get("patch") and e["patch"].get("ok"):
+                block.append(f"    {rel}")
+                rules = ", ".join(e["patch"].get("rules") or [])
+                block.append(f"      patch ready: {rules} (will be fixed with --apply)")
         if block:
             out.append(d)
             out += block
     return out
-
 
 def lua_check(args):
     """mwdialog_luafix on each mod's MWSE Lua files (nothing written): {"reps", "merged", "body" (the plan's Lua
