@@ -2163,11 +2163,33 @@ def moves_as_lines(moves, staging):
     return out
 
 
+def move_console_lines(moves, staging):
+    """One console line per mod with a change: how many files it needs to move, not every path."""
+    out, groups = [], {}
+    relative = MP.relative_to(staging)
+    for mv in moves:
+        rel = relative(mv[0])
+        d = rel.split(os.sep)[0] if not rel.startswith("..") else os.path.dirname(mv[0])
+        groups.setdefault(d, []).append(mv)
+    for d, res in groups.items():
+        moved = sum(1 for src, dst, _why in res if dst is not None and src != dst)
+        other = len(res) - moved
+        bits = []
+        if moved:
+            bits.append(f"{moved} file" + ("" if moved == 1 else "s") + " to move")
+        if other:
+            bits.append(f"{other} other change" + ("" if other == 1 else "s"))
+        if bits:
+            out.append(f"  {d} requires " + " and ".join(bits))
+    return out
+
+
 def run_plan(args):
     mods = sorted(d for d in os.listdir(args.staging) if os.path.isdir(os.path.join(args.staging, d))
                   and d.lower() != "off")                       # your own Off folder is never touched
     if args.only:
         mods = [d for d in mods if any(fnmatch.fnmatch(d.lower(), pat.lower()) for pat in args.only)]
+    args._mods_checked = len(mods)
     lines, all_moves, skipped, touched = [], [], [], 0
     ORPHAN_NORMALS.clear()
     NORMAL_PACKS.clear()
@@ -2288,10 +2310,14 @@ def run_plan(args):
     args._moves_text = "\n".join(head + lines) + "\n"
     if getattr(args, "_write_plan", True):
         PF.write_atomic(PLAN, args._moves_text)
-    print("\n".join(head))
-    print("\n".join(lines[:200]))
-    if len(lines) > 200:
-        print(f"... ({len(lines) - 200} more lines in {PLAN})")
+    console_head = [ln for ln in head if "normal map(s) with no diffuse texture anywhere" not in ln]
+    print("\n".join(console_head))
+    if ORPHAN_NORMALS:
+        print(f"  - {len(ORPHAN_NORMALS)} textures that might be normal maps were left in place: "
+              f"no diffuse map was located for them")
+    compact = move_console_lines(all_moves, args.staging)
+    if compact:
+        print("\n".join(compact))
     print(f"\nFull plan: {PLAN}")
     return all_moves
 
@@ -2800,6 +2826,38 @@ def _luafix():
 CORE_KEY = "MWSE core (Data Files\\MWSE\\core)"   # lua_check()'s entry for MWSE's own core files
 
 
+def lua_console_lines(reps):
+    """Compact console output for the Lua check: mod heading, then one line per file with its fix counts
+    by rule (for example ``requires 2 G5 fixes, 1 H3 fix``), not one line for every finding."""
+    out = []
+    for d, rep in reps:
+        block = []
+        for _p, e in sorted(rep.files.items(), key=lambda x: (x[1]["mod"].lower(), x[1]["rel"].lower())):
+            rel = e["rel"]
+            if e.get("error"):
+                block.append(f"    {rel} could not be checked ({e['error']})")
+                continue
+            fs = [f for f in e["findings"] if f["conf"] not in ("info", "shimmed")]
+            counts = {}
+            for f in fs:
+                counts[f["rule"]] = counts.get(f["rule"], 0) + 1
+            pt = e.get("patch")
+            if counts:
+                parts = ", ".join(f"{n} {rule} fix" + ("" if n == 1 else "es")
+                                  for rule, n in sorted(counts.items()))
+                note = ""
+                if pt:
+                    note = " (patch ready)" if pt.get("ok") else f" (not patched: {pt.get('why')})"
+                block.append(f"    {rel} requires {parts}{note}")
+            elif pt and pt.get("ok"):
+                rules = ", ".join(pt.get("rules") or [])
+                block.append(f"    {rel} requires a patch ({rules})")
+        if block:
+            out.append(d)
+            out += block
+    return out
+
+
 def lua_check(args):
     """mwdialog_luafix on each mod's MWSE Lua files (nothing written): {"reps", "merged", "body" (the plan's Lua
     section), "n_ok", "checker"}, or None when mwdialog_luafix.py is missing."""
@@ -2851,11 +2909,9 @@ def lua_check(args):
     # at --lua-level high, medium-confidence repairs are planned but not patched: count them so the summary says so
     n_medium = 0 if getattr(args, "lua_level", "high") != "high" else sum(
         1 for _d, r in reps for e in r.files.values() if any(f["conf"] == "medium" for f in e.get("findings", ())))
-    print("\n".join(out[:300]))
-    if len(out) > 300:
-        print(f"    ... ({len(out) - 300} more lines in {PLAN})")
-    print("\n  Lua findings by rule:")
-    print("\n".join(lf.summary_lines(total, "    ")) or "    none")
+    compact = lua_console_lines(reps)
+    if compact:
+        print("\n".join(compact))
     try:
         import mwdialog_assets as ah
         ah.shared_cache(game_dir).flush()
@@ -2864,9 +2920,8 @@ def lua_check(args):
     merged = lf.Report()
     for _d, rep in reps:
         merged.files.update(rep.files)
-    print(f"  {n_ok} Lua file(s) to patch" + ("" if args.apply else " (run with --apply)"))
     return {"reps": reps, "merged": merged, "body": "\n".join(out + lf.summary_lines(total)), "n_ok": n_ok,
-            "n_medium": n_medium, "checker": checker, "done": [], "lf": lf}
+            "n_medium": n_medium, "counts": total, "checker": checker, "done": [], "lf": lf}
 
 
 def lua_pending(lres):
@@ -3189,11 +3244,11 @@ def assets_check(args):
         acts = asset_action_lines(ent)
         total_issue += len(issues)
         total_fix += len(acts)
-        print(f"\n{d}")
-        for sev, rel, msg in issues[:12]:
-            print(f"    {sev:5} {rel}: {msg}")
-        if len(issues) > 12:
-            print(f"    ... and {len(issues) - 12} more")
+        if acts:
+            print(f"  {d} requires {len(acts)} asset fix" + ("" if len(acts) == 1 else "es"))
+        else:
+            print(f"  {d}: {len(issues)} asset issue" + ("" if len(issues) == 1 else "s")
+                  + " (no automatic fix)")
         body.append(f"\n{d}")
         body += [f"    {a}" for a in acts]
         body += [f"      issue: {sev} {rel}: {msg}" for sev, rel, msg in issues]
@@ -3216,10 +3271,8 @@ def assets_check(args):
     if st.get("no_dummy"):
         print(f"  broken files left as they are, no safe dummy for: {', '.join(sorted(st['no_dummy']))}")
     if st.get("mips_skipped"):
-        print(f"  {st['mips_skipped']} texture(s) without mipmaps left alone: no world model of their own "
-              f"mod draws them (menu / MCM / icon / effect pictures, or a texture pack; mwdialog_check's asset "
-              f"check judges texture packs against the models that are deployed). Patterns: "
-              f"{ah.MIP_EXEMPT_RECORD}")
+        print(f"  {st['mips_skipped']:,} textures without mipmaps were left in place: no 3D model in the "
+              f"same mod uses them (menu, icon or texture-pack pictures). Patterns: {ah.MIP_EXEMPT_RECORD}")
     res["body"] = "\n".join(body + [summary])
     _prune_asset_cache(args, res)
     return res
@@ -3649,8 +3702,54 @@ def summary_lines(args, moves, lres, ares, done=None):
     if plan and lres and lres.get("n_medium"):
         rows.append(("Lua scripts with medium fixes", lres["n_medium"]))
     w = max(len(k) for k, _n in rows)
-    return ["", f"vortex_tidy summary ({'plan' if plan else 'done'}):"] + [f"  {k + ':':<{w + 1}} {n:>6,}"
-                                                                          for k, n in rows]
+    lines = ["", "=" * 70, f"vortex_tidy summary ({'plan' if plan else 'done'}):", "=" * 70]
+    lines += [f"  {k + ':':<{w + 1}} {n:>6,}" for k, n in rows]
+    if lres:
+        lf = lres.get("lf")
+        counts = lres.get("counts") or {}
+        if counts and lf is not None:
+            lines.append("")
+            lines.append("  Lua findings by rule:")
+            lines += lf.summary_lines(counts, "    ") or ["    none"]
+        lines.append(f"  {lres.get('n_ok', 0)} Lua file(s) to patch"
+                     + ("" if getattr(args, "apply", False) else " (run with --apply)"))
+    plain = []
+    nmods = getattr(args, "_mods_checked", None)
+    if nmods is None:
+        try:
+            staging = getattr(args, "staging", None)
+            if staging and os.path.isdir(staging):
+                nmods = sum(1 for d in os.listdir(staging) if os.path.isdir(os.path.join(staging, d))
+                            and d.lower() != "off")
+        except OSError:
+            nmods = None
+    if nmods:
+        plain.append(f"Checked {nmods:,.0f} mod" + ("" if nmods == 1 else "s") + ".")
+    if lres and lres.get("counts"):
+        counts = lres["counts"]
+        shimmed = sum(n for (_r, c), n in counts.items() if c == "shimmed")
+        reports = sum(n for (_r, c), n in counts.items() if c in ("report", "report-serious"))
+        infos = sum(n for (_r, c), n in counts.items() if c == "info")
+        bits = []
+        if shimmed:
+            bits.append(f"{shimmed:,} log shim notes already covered")
+        if reports:
+            bits.append(f"{reports:,} warnings")
+        if infos:
+            bits.append(f"{infos:,} info notes")
+        if bits:
+            plain.append("Lua check: " + ", ".join(bits) + ".")
+    if plan:
+        if len(moved) or len(acts) or (lres and lres.get("n_ok")) or CONVERT or REVIEW:
+            plain.append("Result: review the plan, then run again with --apply.")
+        else:
+            plain.append("Result: nothing to fix.")
+    else:
+        plain.append("Result: done.")
+    if plain:
+        lines.append("")
+        lines += ["  " + x for x in plain]
+    return lines
 
 
 NOTHING_TO_FIX = False              # a plan run that ended with "Nothing to fix." (the console pause skips it)
