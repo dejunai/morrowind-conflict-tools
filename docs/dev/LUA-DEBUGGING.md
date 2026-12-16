@@ -1,286 +1,152 @@
 # Morrowind MWSE Lua Debugging & Repair Guide
 
-A practical reference for diagnosing, inspecting, and resolving common Lua errors, UI lifecycle pitfalls, dialogue freezes, and mod conflicts in the Morrowind Script Extender (MWSE) environment.
+A short guide to the common MWSE Lua errors and freezes. Each section gives the symptom, the cause,
+and the fix or tool that handles it.
 
----
+## 1. Where to look
 
-## 1. Diagnostic Locations & Log Hierarchy
-
-When an error occurs, consult log files in this order:
-
-| Log File | Path | Typical Contents |
+| File | Location | What it shows |
 | :--- | :--- | :--- |
-| **`MWSE.log`** | `Morrowind\MWSE.log` | Lua stack traces, runtime errors, MCM registrations, mod initialization banners. |
-| **`Warnings.txt`** | `Morrowind\Warnings.txt` | Engine-level animation note problems, missing textures/meshes, broken script commands. |
-| **`mwhangwatch.log`** | `Data Files\MWSE\logs\mwhangwatch.log` | Frame rate drops, memory usage, open UI menus at the exact moment of a freeze. |
-| **Mod Logs** | `Data Files\MWSE\logs\<Mod>.log` (previous session: `<Mod>.old.log`) | Dedicated debug traces for redirected mods, and for mods that keep their own log (Graphic Herbalism, Enchantment Animation, etc.). New in each game session. |
+| `MWSE.log` | `Morrowind\` | Lua stack traces, runtime errors, MCM and mod start-up lines. |
+| `Warnings.txt` | `Morrowind\` | Engine warnings: missing meshes or textures, script errors, animation notes. |
+| `mwhangwatch.log` | `Data Files\MWSE\logs\` | Memory use, frame rate, and the open menus at the moment of a freeze. |
+| `mwsoundguard.log` | `Data Files\MWSE\logs\` | Repeated 3D loop starts and blocked restarts. |
+| Mod logs | `Data Files\MWSE\logs\<mod>.log` | Extra detail from mods that log a lot. The previous session is kept as `<mod>.old.log`. |
 
----
+Start with `MWSE.log`. Copy it before you start the game again, because a new session overwrites it.
 
-## 2. Common Error Categories & Applied Fixes
+## 2. Error categories
 
-### Category A: Nil-Indexing & Unsafe Reference Access
+### A. Nil access and unsafe reference data
 
-#### Symptom & Stack Trace
-```text
-mwfloatfix\main.lua:156: attempt to index field 'data' (a nil value)
-```
-or
-```text
-attempt to index a nil value (field 'keyCode')
-```
+**Symptom:** `attempt to index field 'data' (a nil value)`, `attempt to index a nil value (field 'keyCode')`,
+or `sol: received nil for self`.
 
-#### Underlying Cause
-* **`ref.data` on Non-Persistent Objects:** In MWSE, persistent custom Lua data (`ref.data`) is only supported on references that persist in save games (containers, NPCs, creatures, items). Accessing `.data` on statics, doors, or landscape objects can throw a nil-indexing error.
-* **Missing Target Checks:** Probing targets (e.g. lockpicking, raycasts, dialogue actors) without verifying whether `e.target`, `mobile`, or `baseObject` exists.
-* **Malformed Keybinds:** Accessing `keyCombo.keyCode` when an action is unbound or nil in MCM config tables.
+**Cause:**
+- `ref.data` exists only on references that can store Lua data (actors, containers, items). Static and plain references cannot hold it.
+- Code reads a lookup result (`getObject`, `getReference`, `getCurrentWeather`) without a nil check.
+- Event fields such as `e.attacker`, `e.target` or `e.reference` can be nil. So can `cell.region`, an NPC's `head` or `hair`, and `mobile.animationController`.
+- Keybind tables have nil fields when no key is set.
 
-#### Pattern & Fix
-```lua
--- BAD
-local customVal = ref.data.myKey
-
--- GOOD: Guard with supportsLuaData
-if ref.supportsLuaData and ref.data then
-    local customVal = ref.data.myKey
-end
-```
+**Fix:** Check before use. Test `supportsLuaData` before `ref.data`. Check `e.passes` or the target before using it.
 
 ```lua
--- SAFE GETTER / SETTER PATTERN
-local function getRefData(ref)
-    if not ref or not ref.supportsLuaData then
-        return nil
-    end
-    return ref.data
+if ref and ref.supportsLuaData and ref.data then
+    local value = ref.data.myKey
 end
 
-local function setRefData(ref, key, val)
-    if not ref or not ref.supportsLuaData then
-        return
-    end
-    ref.data[key] = val
+local function isBound(key)
+    if not key then return false end
+    return key.keyCode ~= nil or key.mouseButton ~= nil or key.mouseWheel ~= nil
 end
 ```
+
+**Handled by:** luafix rules `A1`-`A8` add nil guards.
+Rule `F3` wraps booleans in `tostring` for log text.
+Rule `R1` adds safe handles for references held by timers.
+Known Bugs `KB1`, `KB8`-`KB17`, `KB19`, `KB23`, `KB29`-`KB50`, `KB52`, `KR1`-`KR3` cover specific mod bugs (see [LUA_MOD_BUGS.md](LUA_MOD_BUGS.md)).
+
+### B. UI lifecycle and destroyed elements
+
+**Symptom:** `sol: 'self' argument is lua_nil` after closing, rebuilding or filtering a menu.
+
+**Cause:** Destroying a UI element frees its pointer at once. Any later read of the element or its `.parent` fails.
+The same happens when a handler updates a menu that is already gone.
+
+**Fix:** Cache parent or other elements before destroying children. Unregister handlers in the element's destroy callback.
 
 ```lua
--- SAFE KEYBIND CHECK (Binder.lua pattern)
-function isUnbound(keyCombo)
-    if not keyCombo then return true end
-    local keyBound = (keyCombo.keyCode ~= false and keyCombo.keyCode ~= nil)
-    local buttonBound = (keyCombo.mouseButton ~= false and keyCombo.mouseButton ~= nil)
-    local wheelBound = (keyCombo.mouseWheel ~= false and keyCombo.mouseWheel ~= nil)
-    return not (keyBound or buttonBound or wheelBound)
-end
-```
-
----
-
-### Category B: UI Lifecycle & Element Destruction Traps
-
-#### Symptom & Stack Trace
-```text
-MWSE\core\mcm\components\pages\exclusionspage.lua:227: sol: 'self' argument is lua_nil
-```
-
-#### Underlying Cause
-* In MWSE's UI framework, destroying an element invalidates its C++ pointer immediately.
-* Iterating over a child list and calling `:destroy()` while referencing `element.parent`, or calling `:destroy()` on elements during an event callback that later attempts to update layout on those same elements, results in `sol: 'self' argument is lua_nil`.
-
-#### Pattern & Fix
-```lua
--- BAD: Accessing parent after destroying child
-for _, child in ipairs(container.children) do
-    child:destroy()
-end
-container.parent:updateLayout() -- If container was invalidated, crash
-
--- GOOD: Cache parent reference first
 local parent = element.parent
 element:destroy()
-if parent then
-    parent:updateLayout()
-end
+if parent then parent:updateLayout() end
+
+element:registerAfter(tes3.uiEvent.destroy, function()
+    event.unregister(tes3.event.preUpdate, onPreUpdate)
+end)
 ```
 
-> [!TIP]
-> Always unregister recurring events (`preUpdate`, `update`, `keyDown`) inside the element's `destroy` callback using `e.element:registerAfter(tes3.uiEvent.destroy, cleanupCallback)`.
+**Handled by:** luafix rule `B1` reports use after destroy. `KB3` fixes the MWSE ExclusionsPage crash.
 
----
+### C. Engine console commands sent as legacy scripts
 
-### Category C: Engine Console Commands vs. Legacy Script Commands
+**Symptom:** `Script command "TogglePOV" not found on line 1` from `runLegacyScript`.
 
-#### Symptom & Stack Trace
-```text
-Script command "TogglePOV" not found on line 1.
-[C]: in function 'runLegacyScript'
-.\Data Files\MWSE\mods\basicchargenaie\main.lua:81
-```
+**Cause:** `tes3.runLegacyScript` goes to the Morrowind script compiler. Console commands such as `TogglePOV` or `TCL` are not script commands.
 
-#### Underlying Cause
-* `tes3.runLegacyScript({ command = "..." })` submits text directly to the Morrowind Script Compiler (the legacy Morrowind `.esp` script engine).
-* Commands like `TogglePOV`, `TCL`, `TAI`, `TFOW`, and `TM` are **engine console commands**, not script commands recognized by the compiler. Calling them via `runLegacyScript` causes a compilation error at runtime.
+**Fix:** Use the MWSE API instead.
 
-#### Pattern & Fix
-Use MWSE's native Lua API methods instead of legacy scripts:
-
-| Legacy Script Attempt | Native MWSE Replacement |
+| Instead of this | Use this |
 | :--- | :--- |
-| `tes3.runLegacyScript({ command = "TogglePOV" })` | `tes3.setThirdPerson({ enabled = not tes3.is3rdPerson() })` |
-| `tes3.runLegacyScript({ command = "MenuMode 1" })` | `tes3ui.enterMenuMode()` |
-| `tes3.runLegacyScript({ command = "EnableInventoryMenu" })` | `tes3.enableInventoryMenu()` |
+| `runLegacyScript({ command = "TogglePOV" })` | `tes3.setThirdPerson({ enabled = not tes3.is3rdPerson() })` |
+| `runLegacyScript({ command = "MenuMode 1" })` | `tes3ui.enterMenuMode()` |
+| `runLegacyScript({ command = "EnableInventoryMenu" })` | `tes3.enableInventoryMenu()` |
 
----
+**Handled by:** luafix rule `C1` reports it.
 
-### Category D: Dialogue Linked-List Cycles (The Silent Freeze)
+### D. Dialogue freezes: a real loop or a slow search
 
-#### Symptom
-* The game freezes completely when speaking to an NPC.
-* The CPU is not racing (only 1 CPU thread is pinned, showing ~4–6% total CPU on modern multi-core systems).
-* `MWSE.log` ends abruptly at `[Animated Dialogue] Dialogue started with '...'` or `uiActivated: MenuDialog`.
-* `mwhangwatch.log` records `menu: MenuDialog` on its final line.
+**Symptom:** The game freezes when you talk to an NPC. Only one CPU core is busy. `MWSE.log` stops at
+`MenuDialog`, and `mwhangwatch.log` ends with the menu open.
 
-#### Underlying Cause
-* In Morrowind, dialogue topics (`DIAL`) contain a doubly linked list of responses (`INFO` records): `INAM` is a response's ID, `PNAM` the one before it, `NNAM` the one after it.
-* When multiple mods modify the same dialogue entries (e.g. two conflicting alternate start mods modifying `Greeting 1` or `duties`), the links can form a circle, so the list built in memory never ends:
-  $$\text{Node A} \rightarrow \text{Node B} \rightarrow \text{Node A}$$
-* When `MenuDialog` opens, the engine traverses the linked list to find a matching greeting. It enters an infinite `while (info) { info = info->next }` loop in native C++ memory, locking the game before the UI can render.
+**Cause 1: a PNAM/NNAM loop.** Each topic has a linked list of responses: `INAM` (id), `PNAM` (previous) and `NNAM` (next).
+Mods that edit the same greetings can form a circle in the links. The engine then walks the list forever.
 
-```mermaid
-flowchart LR
-    A["Node 1413190883195815218\n(TR Alt Start)"] --> B["Node 103402350204808451\n(TR Alt Start)"]
-    B --> C["Node 202936709238129583\n(Alt Main Quest Start)"]
-    C --> B
-    style C fill:#ff6666,stroke:#990000,stroke-width:2px
-    style B fill:#ff6666,stroke:#990000,stroke-width:2px
-```
+**Check:** Look for conflicting plugins on that topic's `DIAL` and `INFO` records.
+`mwdialog_check.py --fix` breaks loops made of one plugin's own `PNAM` links. It also relinks links that point to deleted or missing responses.
+`mwinfoloop` checks every topic at start-up and logs real loops. `mwdialogtrace` shows which response the game picks and why.
 
-#### Diagnostic & Fix Procedure
-1. Identify all active plugins touching the relevant `DIAL` record (`Greeting 1`, `Greeting 5`, etc.).
-2. Inspect the `INAM`, `PNAM`, and `NNAM` subrecords using an ESP parser.
-3. Remove conflicting mods (e.g. disabling `Alternate Main Quest Start.ESP` when using `Tamriel Rebuilt - Alternate Start.esp`).
-4. Re-link the broken node so the links form a straight chain:
-  $$\text{Node 1} \longleftrightarrow \text{Node 2} \longleftrightarrow \text{Node 3}$$
-   `--fix` does this from `PNAM`: a `PNAM` that points to itself, to a missing or deleted response, or a loop made of one plugin's own `PNAM` links is re-linked. A broken `NNAM` is only reported (a self-pointing one is cleared), and links to responses `--fix` deletes are re-pointed in both directions.
+**Cause 2: a slow `infoFilter`.** The list is fine, but an `infoFilter` handler reads `e.info.text` for every response the engine tries.
+Each read loads text from the plugin file. Thousands of reads in one frame look like a freeze.
+The same happens with other costly work in `infoFilter`.
 
----
-
-#### Second Cause: Not a Loop, Just Extremely Slow (MWSE `infoFilter` reading text)
-Same symptoms, different cause: the dialogue list is fine, but an MWSE mod makes the greeting search crawl.
-
-* **How the engine picks a greeting:** each greeting topic (`Greeting 0`-`9`) is one long list, checked top to bottom for every NPC until a response passes. There is no index by speaker, so an NPC whose lines sit far down the list walks past thousands of others first (e.g. *Ineone the Buoyant Armiger* puts 4,800 greetings at the top, all filtered to its own NPC).
-* **What makes it crawl:** an `infoFilter` handler that reads `e.info.text` for every response the engine tries. `info.text` is not kept in memory; each read loads it from the plugin file on disk. Thousands of disk reads in one frame = minutes of "frozen" game (FPS 0; audio may keep playing).
-* **Seen with:** `FriendsAndFrensJiubDelay` while talking to Ilav Imbrex (TR Alternate Start captain).
-* **How to tell it apart from a real cycle:** `mwinfoloop` (MWSE mod) walks every topic at startup and logs real cycles (`0 with a loop` = not this); its live trace shows the search still advancing, one response after another.
+**Fix:** Return early until the response has passed your handler.
 
 ```lua
--- BAD: reads text (a disk read) for every response the engine tries
-local function onInfoFilter(e)
-    local text = e.info.text
-    if not string.find(text, "some line") then return end
-    ...
-end
-
--- GOOD: only look at responses that already passed, and only the dialogue types you care about
 local function onInfoFilter(e)
     if not e.passes then return end
-    local t = e.dialogue and e.dialogue.type
-    if t ~= tes3.dialogueType.topic and t ~= tes3.dialogueType.greeting then return end
+    -- Check ids or types before reading text.
     local text = e.info.text
-    ...
 end
 ```
-> [!TIP]
-> Check `e.passes`, `e.dialogue.id`, `e.info.id` or `e.reference` first; read `e.info.text` last, and only when you must.
 
----
+**Handled by:** luafix rule `D1` adds the `e.passes` guard. `mwinfoloop` also stops loops at run time.
 
-### Category E: Base Record Hijacking vs. Cell References
+### E. Base record changes and dummy models
 
-#### Symptom
-* A world object (such as the Prison Ship in Teyn) is invisible and has no collision, dumping the player into the ocean.
+**Symptom:** A world object (for example a ship) is invisible and has no collision.
 
-#### Underlying Cause
-* Some overhaul mods (e.g. `RR_Better_Ships_n_Boats_Eng.esp`) replace world models by modifying the **base object** (`ACTI chargen boat`) to use a 0-polygon dummy mesh (`RR\ex_dummy.nif`), rather than deleting or disabling specific cell references.
-* When another mod places `chargen boat` elsewhere (e.g. Teyn harbor), that instance inherits the dummy mesh.
-* Merged patch tools (Testool, tes3cmd, Multipatch) merge the base record change into `mwdialog_check Multipatch.esp`, placing the dummy at the end of the load order.
+**Cause:** A mod points a shared base record at a dummy model. Every placed copy then uses the dummy.
+Merge tools can copy that change into the Multipatch.
 
-#### Pattern & Fix
-1. **Never alter vanilla base records to dummy models in shared plugins:**
-   Rename the dummy activator to a unique ID (e.g. `rr_dummyboat`) and reassign the local cell reference in Seyda Neen to use `rr_dummyboat`.
-2. **Multipatch Hygiene:**
-   Ensure the multipatch does not contain overrides pointing to dummy models:
-   ```text
-   Morrowind.esm:               chargen boat -> MODL = x\Ex_DE_ship.NIF
-   Tamriel Rebuilt - Alt Start: chargen boat -> MODL = x\Ex_DE_ship.NIF
-   Multipatch.esp:              chargen boat -> MODL = x\Ex_DE_ship.NIF
-   ```
+**Fix:** Give the dummy its own record id and point only the local placed reference at it.
+Keep dummy models out of merged base records.
 
----
+### F. Log spam
 
-### Category F: Log Spam & Clean Startup Redirection
+**Symptom:** `MWSE.log` fills with hundreds of lines and real errors are pushed out.
 
-#### Symptom
-* `MWSE.log` is flooded with hundreds of lines of autodetected records or event registrations on every launch, obscuring real warnings and errors.
+**Fix:** Write verbose detail to a mod log and send one summary line to `MWSE.log`.
+Open the mod log with `"w"`, not `"a"`, so it stays one session long. Copy that pattern from `suitelog.lua`.
 
-#### Fix Architecture: Dedicated Logger Pattern
-Add a scoped file logger that writes verbose diagnostic output to `Data Files\MWSE\logs\<ModName>.log` while emitting only a single summary line to `MWSE.log`:
+**Handled by:** luafix rule `F1` adds a log shim. Lines past the allowance go to `Data Files\MWSE\logs\<mod>.log`, with rotation.
+Errors and lifecycle lines still reach `MWSE.log`. Rule `F2` lowers a logger created at DEBUG level to INFO.
 
-```lua
-local MOD_NAME = "MyMod"
-local LOG_DIR = "Data Files\\MWSE\\logs"
-local LOG_PATH = LOG_DIR .. "\\" .. MOD_NAME .. ".log"
-local logFile
+### G. Per-frame work, odd priorities and jobs that never stop
 
-local function log(message, ...)
-    local formatted = select("#", ...) > 0 and string.format(message, ...) or tostring(message)
-    if not logFile then
-        pcall(function() lfs.mkdir(LOG_DIR) end)
-        logFile = io.open(LOG_PATH, "w")   -- "w": a new log each game session, like MWSE.log ("a" would grow forever)
-    end
-    if logFile then
-        logFile:write(string.format("[%s] [%s] %s\n", os.date("%Y-%m-%d %H:%M:%S"), MOD_NAME, formatted))
-        logFile:flush()
-    end
-end
+**Symptom:** Low or uneven FPS, stutter that grows over a session, or Lua memory that climbs.
 
--- In MWSE.log: single line only
-mwse.log("[%s] Initialized Version %s", MOD_NAME, VERSION)
+**Cause:**
+- Work runs in `simulate`, `enterFrame`, `update` or `preUpdate`, more than 60 times a second.
+- A timer repeats every 0.01 seconds, which is every frame in disguise.
+- A priority such as `1000000` or `-1000000` fights other mods for no reason.
+- A one-time job never unregisters its handler or cancels its timer.
 
--- Verbose registration/blacklist lines:
-log("Container '%s' added to blacklist.", id)
-```
-
----
-
-### Category G: Runaway Per-Frame Work, Absurd Priorities & Jobs That Never Stop
-
-#### Symptom
-* Low or uneven FPS with many MWSE mods installed, stutter that grows over a session, Lua memory climbing
-  every second (`mwhangwatch.log` shows it), even though no single mod looks broken.
-
-#### Underlying Cause
-* **Every-frame handlers:** `event.register(tes3.event.simulate | enterFrame | update | preUpdate, ...)` runs
-  60+ times a second. Most mods that do it only need to check something a few times a second.
-* **Tight repeating timers:** `timer.start({ duration = 0.01, iterations = -1, ... })` is every frame in disguise.
-* **Absurd priorities:** `{ priority = 1000000 }` (or `-1000000`) to be "first". Priorities only order handlers
-  of the same event; a huge number fights every other mod for nothing and can skip their blocking/filters.
-* **One-shot jobs that never stop:** a mod that fixes something once (patches records at load, waits for a
-  global to change, places an object) but keeps its handler or timer running for the rest of the session.
-
-#### Pattern & Fix
-* **Rule: at least 0.35 s between repeating calls**, unless the work truly must happen every frame.
-* **Exceptions (leave per-frame):** camera control (`cameraControl`), movement/physics that must be smooth,
-  UI animation/drag, input that must react the same frame, `calcMoveSpeed`-style per-actor events.
+**Fix:** Do the work at most every 0.35 seconds unless it must be smooth.
+Keep per-frame work for camera, movement, drag, animation and input.
+Use small priorities, and stop the job when it is done.
 
 ```lua
--- BAD: every frame
-event.register(tes3.event.simulate, function() checkStuff() end)
-
--- GOOD: a repeating timer at 0.35 s (or more)
-timer.start({ type = timer.simulate, duration = 0.35, iterations = -1, callback = checkStuff })
-
--- GOOD (if it must stay on simulate): throttle inside
+-- Throttle inside a per-frame handler.
 local acc = 0
 event.register(tes3.event.simulate, function(e)
     acc = acc + e.delta
@@ -288,297 +154,91 @@ event.register(tes3.event.simulate, function(e)
     acc = 0
     checkStuff()
 end)
-```
 
-```lua
--- BAD: absurd priority
-event.register(tes3.event.activate, onActivate, { priority = 1000000 })
--- GOOD: default priority (0), or a small, documented offset when ordering really matters
-event.register(tes3.event.activate, onActivate, { priority = 10 })
-```
-
-```lua
--- BAD: does its job once, keeps running forever
-event.register(tes3.event.simulate, function()
-    if not done and tes3.getGlobal("SomeQuest") >= 50 then fixThing(); done = true end
-end)
--- GOOD: stop when done
+-- Stop a one-time job.
 local function waitForQuest()
     if tes3.getGlobal("SomeQuest") >= 50 then
         fixThing()
-        event.unregister(tes3.event.simulate, waitForQuest)   -- or t:cancel() for a timer
+        event.unregister(tes3.event.simulate, waitForQuest)
     end
 end
-event.register(tes3.event.simulate, waitForQuest)
 ```
-> [!TIP]
-> Timers started with `iterations = -1` should keep the timer handle (`local t = timer.start{...}`) so they
-> can `t:cancel()` themselves when the job is finished. Re-register on `loaded` if the job must run once per save.
 
----
+**Handled by:** luafix rules `G2`, `G2S`, `H2`, `M1`, `HK1`, `U1`, `T1` and `P1` cover many cases.
+Luafix also compresses very large priorities and keeps their order.
+For measurements, use the `mwguard` Lua profiler and `mwhangwatch` memory log.
 
-### Category H: Image Format Conversions (.tga vs .dds), Hardcoded Paths & Loading Screen D3D Pitfalls
+### H. Images, splash screens and loading-screen crashes
 
-#### Symptom & Stack Trace
+**Symptom:** `Unable to dereference` for a splash image, blank icons, or a crash during a cell change.
+
+**Cause:**
+- `tes3.loadTexture`, `element:createImage{ path = ... }` and `contentPath` use the exact file name.
+  A `.tga` path does not find a `.dds` file.
+- Hard-coded `%.tga$` filters skip `.dds` files when both formats are used.
+- TGA stores width at bytes 13-14 and height at 15-16. DDS starts with `DDS ` and stores height at 13-16 and width at 17-20.
+  Reading one format as the other gives wrong sizes.
+- On 32-bit Morrowind, a large splash during a nearly full address space can fail to allocate.
+  A hardware access violation is not catchable by `pcall`.
+- Calling `menu:updateLayout()` inside `uiActivated` or from a fast repeating timer can lock the renderer.
+
+**Fix:** Support both `.dds` and `.tga`, and check the header by format.
+Do splash layout once, not in a timer. Skip custom splash work when memory is nearly full
+(`mwse.getVirtualMemoryUsage()`).
+
+**Handled by:** asset checks in `vortex_tidy` and `mwdialog_check`, plus the history notes in [LUA_MOD_BUGS.md](LUA_MOD_BUGS.md).
+
+### I. 3D sound loops on non-actors
+
+**Symptom:** Audio crackle, lost channels or stutter. `mwsoundguard.log` shows `RUNAWAY loop` entries such as:
+
 ```text
-Class: : Unable to dereference
-String: "Data Files\Splash\01_Morrowind_Basegame\Morrowind.tga"
-Name: CustomRegionSplash_bg
-MiniDump creation failed. Error: 0x8007001F
+RUNAWAY loop: Cave Drip (3 restarts within 1.0 s) on Sound_Cave_Drip00 in cell Addamasartus
 ```
-or missing UI texture boxes, blank icons in MCM / quickloot, or crash `0xC0000409` (`__fastfail`) during cell transitions.
 
-#### Underlying Cause
-* **NetImmerse Missing Direct Fallbacks:** In 3D `.nif` meshes, the engine can swap `.tga` for `.dds` automatically. However, when textures are directly loaded by path in Lua via `tes3.loadTexture`, `element:createImage{ path = ... }`, or `element.contentPath`, NetImmerse checks the exact filename. If code requests `.tga` but the texture was re-encoded or deployed as `.dds`, the engine returns `nil` or leaves an invalid texture pointer.
-* **Format-Specific Directory Scanners:** Code using hardcoded filters like `if file:lower():match("%.tga$") then` skips `.dds` files completely when users convert splashes or icons.
-* **DDS Header Layout Differences:** When pre-validating image dimensions to guard against 32-bit OOM, TGA stores width/height as 16-bit uints at bytes 13–16. DDS files start with magic `"DDS "` and store height at bytes 13–16 and width at bytes 17–20 as 32-bit uints. Treating a DDS as a TGA produces garbage dimension reads.
-* **Loading Screen D3D Device Lockup:** Calling `menu:updateLayout()` inside a high-frequency real-time timer (e.g. 0.25 s) while `MenuLoading` is visible causes DirectX 9 device resource contention during cell streaming, resulting in `0x8007001F` (`ERROR_GEN_FAILURE`) and CTD.
+**Cause:** Morrowind often answers "not playing" from `GetSoundPlaying` or `tes3.getSoundPlaying` for a 3D loop on a door, activator, light or container.
+Code that restarts the loop when that answer is false starts a new copy on every tick.
 
-#### Pattern & Fix
+**Fix:** Track the loops you start, or use a flag, and do not ask the engine about non-actors.
 
 ```lua
--- BAD: Only scans for .tga; misses .dds completely
-for file in lfs.dir(path) do
-    if file:lower():match("%.tga$") then
-        table.insert(images, file)
-    end
-end
+local loops = setmetatable({}, { __mode = "k" })
 
--- GOOD: Scans both .dds and .tga, prioritizing .dds when both exist
-local candidates = {}
-for file in lfs.dir(path) do
-    local lower = file:lower()
-    local isDds = lower:match("%.dds$")
-    local isTga = lower:match("%.tga$")
-    if isDds or isTga then
-        local base = lower:gsub("%.dds$", ""):gsub("%.tga$", "")
-        if not candidates[base] or isDds then
-            candidates[base] = file
-        end
-    end
-end
-for _, file in pairs(candidates) do
-    table.insert(images, file)
+local function startLoop(ref, sound)
+    if loops[ref] == sound then return end
+    loops[ref] = sound
+    tes3.playLoopSound3D({ sound = sound, reference = ref })
 end
 ```
 
-```lua
--- SAFE DUAL-FORMAT DIMENSION CHECK (TGA + DDS)
-local function isSafeImage(relPath)
-    local f = io.open("Data Files\\" .. relPath, "rb")
-    if not f then return false end
-    local hdr = f:read(24)
-    f:close()
-    if not hdr or #hdr < 18 then return false end
+For MWScript plans that poll `GetSoundPlaying`, `--scriptfix` adds a state flag and recompiles the script into the MWScriptFix patch.
 
-    local w, h
-    if #hdr >= 20 and hdr:sub(1, 4) == "DDS " then
-        h = hdr:byte(13) + hdr:byte(14) * 256 + hdr:byte(15) * 65536 + hdr:byte(16) * 16777216
-        w = hdr:byte(17) + hdr:byte(18) * 256 + hdr:byte(19) * 65536 + hdr:byte(20) * 16777216
-    else
-        w = hdr:byte(13) + hdr:byte(14) * 256
-        h = hdr:byte(15) + hdr:byte(16) * 256
-    end
+**Handled by:** luafix rule `S1` reports this pattern. It does not patch it, because only the mod knows where it stops the sound.
+`mwsoundguard` limits repeated starts at run time. `KB14`-`KB17` and `KB19` fix specific mods.
 
-    -- Skip oversized textures (>2560x1440) that exhaust 32-bit address space
-    return (w <= 2560 and h <= 1440)
-end
+### J. Long UI lists drawn all at once
+
+**Symptom:** Opening a mod's menu or window freezes for seconds on a large load order. No error is logged.
+
+**Cause:** The mod builds one UI element per object of a kind (cells, items, classes) the moment the page opens.
+Each element is a native C++ object. A few thousand of them can exhaust the 32-bit heap.
+
+**Fix:** Draw a page at a time, with a "show the next N" entry or Previous/Next buttons.
+Filter and search over the full list, not over the drawn elements.
+
+**Handled by:** `KB4` pages MWSE's ExclusionsPage (100 items per column).
+Luafix rule `U1` pages loops that build UI elements from a list made in the same file.
+Loops with `break`, `return`, `goto` or `...` are only reported and need a manual fix.
+
+## 3. Vortex staging and hard links
+
+Vortex uses NTFS hard links from its staging folder into `Data Files`. Editing a file in `Data Files` can break the link,
+or change the shared file. On the next Deploy, Vortex can overwrite your change.
+
+- Change the file in the Vortex staging folder, or make sure both paths share the same file.
+- `vortex_tidy.py --apply` writes through the same file handle, so the link stays intact.
+- Check a file's links with:
+
+```powershell
+fsutil hardlink list "Data Files\ModName.esp"
 ```
-
-```lua
--- BAD: Repetitive real-time timer forcing layout draws during background cell streaming
-timer.start({
-    duration = 0.25,
-    iterations = -1,
-    callback = function()
-        m:findChild("MenuLoading_progressBar"):bringToFront()
-        m:updateLayout() -- Direct3D 9 lockup hazard (0x8007001F)
-    end
-})
-
--- GOOD: Layer UI elements once in uiActivated, without per-frame or repeating timers
-local pb = menu:findChild(tes3ui.registerID("MenuLoading_progressBar"))
-if pb then
-    pb.absolutePosAlignX = 0.5
-    pb.absolutePosAlignY = 0.9
-    pb:bringToFront()
-end
-menu:updateLayout()
-```
-
----
-
-### Category I: 3D Audio Loop Runaways & Non-Actor GetSoundPlaying Engine Traps
-
-#### Symptom & Diagnostic Evidence
-* Frame stutter, audio crackling, channel exhaustion, and runaway log entries in `Data Files\MWSE\logs\mwsoundguard.log`:
-  ```text
-  RUNAWAY loop: Cave Drip (3 restarts within 1.0 s) on Sound_Cave_Drip00 in cell Addamasartus; engine says playing: no; 4 start(s) in 0.02 s
-  Sound_Cave_Drip00|Cave Drip: 22788 blocked
-  RUNAWAY loop: IE_tav_imp_1 on ex_common_door_01 in cell Seyda Neen (-2, -9); engine says playing: no; 5 start(s) in 2.01 s
-  ```
-
-#### Underlying Cause (Engine Bug)
-* Morrowind's 3D audio engine (Miles Sound System) does not properly track or report active 3D looping sound emitters on **non-actor references** (doors, activators, lights, statics, containers) when queried via `GetSoundPlaying` (MWScript) or `tes3.getSoundPlaying{ sound = ..., reference = ref }` (MWSE).
-* Even while a 3D sound loop is actively playing on a door or activator, the engine query consistently answers `0` / `false` ("not playing").
-* Any script (MWScript or MWSE Lua) that checks `if not getSoundPlaying(...) then playLoopSound(...)` in a per-frame event (`simulate`, `enterFrame`) or a repeating timer will falsely believe the sound is not playing and launch a new loop on every single tick.
-* Without a runtime blocker like `mwsoundguard`, tens of thousands of duplicate audio channels are requested, exhausting DirectX/Miles sound channels and causing severe frame drops, audio stutter, and CTDs.
-
-#### Locating Runaway Sound Scripts
-1. **Runtime Verification**:
-   - Check `Data Files\MWSE\logs\mwsoundguard.log` after a play session. Any entry under `RUNAWAY loop` or entries in the summary with high block counts (`> 10 blocked`) pinpoint the exact reference, sound file, and owning script.
-2. **Static Lua Detection**:
-   - `mwdialog_luafix.py` reports these as rule **S1** (report only, never patched: a safe rewrite has to know where each mod stops its sound, and a blanket "non-actors are always playing" answer would stop AURA's door wind and weather loops from ever starting).
-   - Search MWSE mods for references to `getSoundPlaying` combined with `playLoopSound3D` on non-actor references:
-     - `tes3.getSoundPlaying` called inside a repeating timer callback or `simulate`/`enterFrame` handler.
-     - The target reference is a door, activator, static, or generic reference without an actor check (`objType == tes3.objectType.npc or objType == tes3.objectType.creature`).
-3. **Static MWScript Detection**:
-   - Search compiled and decompiled scripts in plugins for:
-     ```mwscript
-     if ( GetSoundPlaying "<SoundID>" == 0 )
-         PlayLoopSound3DVP "<SoundID>", ...
-     ```
-     running unconditionally in object scripts (such as `Cave Drips.ESP`, `Yet Another Better Sounds Patch.esp`, or Expanded Sounds `Float`).
-
-#### Safe Patterns
-
-```lua
--- BAD: Relies on engine getSoundPlaying on non-actors (doors, statics, activators)
-function updateDoorAudio(door, soundTrack)
-    if not tes3.getSoundPlaying{ sound = soundTrack, reference = door } then
-        tes3.playLoopSound3D{ sound = soundTrack, reference = door } -- SPAMS EVERY TICK!
-    end
-end
-
--- GOOD: Track started loops in Lua state or reference tempData
-local activeDoorLoops = setmetatable({}, { __mode = "k" })
-
-function updateDoorAudioSafe(door, soundTrack)
-    if activeDoorLoops[door] == soundTrack then
-        return -- Already playing; do not ask engine
-    end
-    activeDoorLoops[door] = soundTrack
-    tes3.playLoopSound3D{ sound = soundTrack, reference = door }
-end
-
-function stopDoorAudioSafe(door, soundTrack)
-    if activeDoorLoops[door] then
-        activeDoorLoops[door] = nil
-        tes3.removeSound{ sound = soundTrack, reference = door }
-    end
-end
-```
-
-```lua
--- SAFE GET-TRACK HELPER (AURA / Ambient Mod Pattern)
-function getTrackPlayingSafe(track, ref)
-    if not track or not ref then return nil end
-    local obj = ref.object
-    local objType = obj and obj.objectType
-    -- If non-actor, bypass engine check and rely on Lua tempData tracking
-    if objType ~= tes3.objectType.npc and objType ~= tes3.objectType.creature then
-        if ref.tempData and ref.tempData.currentTrack == track then
-            return track
-        end
-        return nil
-    end
-    -- Actors correctly report playing state to the engine
-    if tes3.getSoundPlaying{ sound = track, reference = ref } then
-        return track
-    end
-    return nil
-end
-```
-
-```mwscript
-; SAFE MWSCRIPT PATTERN (Object Scripts on Activators/Statics/Lights)
-; BAD:
-; if ( GetSoundPlaying "Cave Drip" == 0 )
-;     PlayLoopSound3DVP "Cave Drip", 1.0, 1.0
-; endif
-
-; GOOD: Use state variable gated on CellChanged
-short soundStarted
-
-if ( CellChanged == 1 )
-    set soundStarted to 0
-endif
-
-if ( soundStarted == 0 )
-    PlayLoopSound3DVP "Cave Drip", 1.0, 1.0
-    set soundStarted to 1
-endif
-```
-
----
-
-### Category J: Lists of Every Object Drawn at Once (Unpaged UI)
-
-#### Symptom
-Opening a mod's config menu or one of its windows freezes the game for seconds, or for good on a large load order
-(Tamriel Rebuilt and Tamriel Data add thousands of cells, items and NPCs). `mwhangwatch.log` shows the hitch with the
-menu open; nothing is logged as an error.
-
-#### Underlying Cause
-The mod builds a list of every object of a kind (`tes3.iterateObjects(...)`, `tes3.dataHandler.nonDynamicData.cells`
-/ `.classes` / ...) and then makes one UI element per entry, usually in a scroll pane, often with two or three event
-handlers on each. Every element is made and laid out the moment the page opens. MWSE's own `ExclusionsPage` did the
-same; KB4 pages it (100 per column), so every mod using the core page (directly, or through EasyMCM, now only an
-alias of `mwse.mcm`) is covered. Mods with their own list code are not:
-
-| Mod | Where | What it drew |
-| :--- | :--- | :--- |
-| Map Icons | `Spammer\Map Icons\config.lua` and `main.lua` (`exclusionList` -> `toggleList`) | every interior cell, three lists |
-| Tooltips Complete | `Tooltips Complete\mcm.lua` (`getSortedObjectList` -> `distribute`) | every object of a type, two panes |
-| Companion Leveler | `companionLeveler\menus\classChange.lua` (with its all-classes option) | every class |
-
-#### Detection & Fix (luafix rule U1)
-U1 is a fingerprint, not a list of mods: a `for ... in ipairs/pairs(X) do` loop whose own body makes UI elements
-(`:createLabel`, `:createTextSelect`, `:createBlock`, ...) on an element made outside the loop, where `X` can hold
-every object of a kind:
-
-- `X` reads `nonDynamicData` (or `tes3.iterateObjects`) itself;
-- `X` is a call to a function of the same file that builds its list from them and returns it;
-- `X` is a local set from such a call (or `table.keys` of one);
-- `X` is a parameter, and some call in the file passes such a list to it.
-
-The loop becomes a call to a one-line helper (`localpatch_pages`, added beside luafix's marker, so line numbers stay):
-
-```lua
--- before
-for _, cell in ipairs(list) do
-    local label = pane:createLabel { id = cell, text = cell }
-end
--- after
-localpatch_pages(list, {pane}, function(_, cell)
-    local label = pane:createLabel { id = cell, text = cell }
-end, false)
-```
-
-`localpatch_pages` draws the first 100 entries, then puts a `Show the next N (M more)...` entry at the end of each
-list the loop draws into; clicking it draws the next 100 and lays the menu out again. `pairs` lists keep their order
-(`true` as the last argument). A list of 100 or fewer looks exactly as before, so a false match costs nothing. A
-loop nested in another such loop is left to the outer one.
-
-Limits:
-- The loop body becomes a function, so a body with `break`, `return`, `goto` or `...` is only reported (Companion
-  Leveler's second and third class lists): page it by hand.
-- A mod's own search or "toggle all" over the pane's children (Map Icons) only sees what has been drawn; the rest
-  appears as you page on.
-- Only lists built in the same file are recognised; a list handed in from another file is not.
-
----
-
-## 3. Vortex Staging & Hardlink Safeguards
-
-> [!WARNING]
-> If a mod is managed by Vortex, its files in `Data Files` are NTFS hard links pointing to its configured staging folder.
-
-* Editing a file in `Data Files` via some text editors or file writers breaks the hard link by writing a new file with a new inode.
-* When Vortex subsequently runs "Deploy", it overwrites `Data Files` with the unpatched staging copy.
-* **Safe Practice:**
-  1. Always update or overwrite the file in the **Vortex staging folder** simultaneously.
-  2. Verify hardlink parity using Windows `fsutil`:
-     ```powershell
-     fsutil hardlink list "Data Files\ModName.esp"
-     ```

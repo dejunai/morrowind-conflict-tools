@@ -1,9 +1,12 @@
-# Changelog (DRAFT, rebuilt 2026-11-29)
+# Changelog
 
 Morrowind Conflict Tools: mwdialog_check, mwdialog_luafix, vortex_tidy, `--play`, and the mw* MWSE Lua suite.
 By dej (dejunai).
 
-This is a reconstruction, not a log kept at the time. It was rebuilt from the git history, the GitHub
+> Note: entries before 2026-11-29 were rebuilt from an incomplete change log. The changelog has been
+> maintained since then: each shipping change gets an entry.
+
+Entries before 2026-11-29 are a reconstruction, not a log kept at the time. They were rebuilt from the git history, the GitHub
 release pages, the fix archive (`conflict-tools\backups\fixes.archive.txt`), the sort undo log
 (`generated\mwdialog_loadorder_undo.txt`), the legacy script backups (`backups\legacy\scripts\*.bak_*`),
 the deploy backups (`_deploy_backups\`, beside the project folder) and file dates in the Steam install. Short hashes are
