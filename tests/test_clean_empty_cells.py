@@ -18,6 +18,19 @@ def ref(i, name, x=0.0):
     return sub("FRMR", struct.pack("<I", i)) + sub("NAME", z(name)) + sub("DATA", struct.pack("<6f", x, 0, 0, 0, 0, 0))
 
 
+def dialogue(cell=None, scvr=None):
+    body = sub("INAM", z("1")) + sub("PNAM", z("")) + sub("NNAM", z(""))
+    if cell is not None:
+        body += sub("ANAM", z(cell))
+    if scvr is not None:
+        body += sub("SCVR", scvr)
+    return rec("DIAL", sub("NAME", z("Greeting 1")) + sub("DATA", b"\x01")) + rec("INFO", body)
+
+
+def script(text):
+    return rec("SCPT", sub("SCTX", z(text)))
+
+
 def clean(tmp_path, recs, masters=(), preserve=None):
     df = tmp_path / "Data Files"
     df.mkdir(exist_ok=True)
@@ -63,6 +76,33 @@ def test_cell_emptied_by_duplicate_cleanup_is_removed(tmp_path):
     args = argparse.Namespace(dry_run=False, yes=True, fix_log=str(tmp_path / "log.txt"))
     m.run_clean(args, [("Morrowind.esm", str(mw)), ("Mod.esp", str(pe))], None)
     assert [t for _o, t, _f, _b in records_of(pe)] == ["TES3"]
+
+
+def test_empty_cell_named_by_dialogue_filter_stays(tmp_path):
+    recs, _p = clean(tmp_path, [interior("FilterRoom"), dialogue(cell="FilterRoom")])
+    assert recs.count("CELL") == 1
+
+
+def test_empty_cell_named_by_not_cell_condition_stays(tmp_path):
+    recs, _p = clean(tmp_path, [interior("CondRoom"), dialogue(scvr=b"0BLX0CondRoom")])
+    assert recs.count("CELL") == 1
+
+
+def test_empty_cell_named_by_script_stays(tmp_path):
+    recs, _p = clean(tmp_path, [interior("ScriptRoom"), script('GetPCCell "ScriptRoom"')])
+    assert recs.count("CELL") == 1
+    recs, _p = clean(tmp_path, [interior("ItemRoom"), script('PlaceItemCell "thing" "ItemRoom" 0 0 0')])
+    assert recs.count("CELL") == 1
+
+
+def test_empty_cell_another_plugin_filters_on_stays(tmp_path):
+    df = tmp_path / "Data Files"
+    df.mkdir()
+    plugin(str(df / "Base.esm"), [], [dialogue(cell="SharedRoom")])
+    plugin(str(df / "Mod.esp"), [("Base.esm", (df / "Base.esm").stat().st_size)], [interior("SharedRoom")])
+    args = argparse.Namespace(dry_run=False, yes=True, fix_log=str(tmp_path / "log.txt"))
+    m.run_clean(args, [("Base.esm", str(df / "Base.esm")), ("Mod.esp", str(df / "Mod.esp"))], None)
+    assert [t for _o, t, _f, _b in records_of(df / "Mod.esp")].count("CELL") == 1
 
 
 def test_preserve_saves_strict_keeps_empty_cells(tmp_path):

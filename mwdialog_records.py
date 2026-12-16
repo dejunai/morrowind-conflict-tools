@@ -3,6 +3,7 @@ renumbering references, leveled-list and object merging, and what a plugin defin
 """
 from collections import Counter, defaultdict
 import os
+import re
 import struct
 import sys
 
@@ -458,6 +459,53 @@ SPEAKER_SUBS = {"ONAM": "speaker", "RNAM": "race", "CNAM": "class", "FNAM": "fac
 
 COND_KINDS = {"4": "journal", "5": "item", "6": "dead", "7": "not id", "8": "not faction", "9": "not class",
               "A": "not race", "B": "not cell"}
+
+
+SCRIPT_CELL_RE = re.compile(r'\b(GetPCCell|PositionCell|PlaceItemCell|AIFollowCell|AIEscortCell|CenterOnCell|COC)\b'
+                            r'[^"\n;]*"([^"\n]+)"', re.I)
+
+
+def script_cell_refs(text):
+    """(function, cell name) pairs from a script source that look a cell up by name."""
+    out = []
+    for line in text.splitlines():
+        code = line.split(";", 1)[0]
+        for mo in SCRIPT_CELL_RE.finditer(code):
+            cell = mo.group(2).strip()
+            if mo.group(1).lower() == "placeitemcell":     # PlaceItemCell "obj" "cell" ...
+                m2 = re.match(r'\s*,?\s*"([^"\n]+)"', code[mo.end():])
+                if not m2:
+                    continue
+                cell = m2.group(1).strip()
+            if cell:
+                out.append((mo.group(1), cell))
+    return out
+
+
+def plugin_cell_names_used(data):
+    """Lowercase cell names a plugin's dialogue or scripts look up by name: INFO cell filters (ANAM),
+    'not cell' conditions (SCVR 'B'), and script cell functions. A CELL record whose name one of these uses
+    is not junk: without it the game warns 'Cell not found', or a script stops with 'Unable to find cell id'."""
+    names = set()
+    for off, tag, _flags, body in iter_records(data):
+        if tag == "INFO":
+            for n, d in iter_subs(body, off):
+                if n == "ANAM":
+                    v = cstr(d).strip().lower()
+                    if v:
+                        names.add(v)
+                elif n == "SCVR":
+                    raw = d.decode(_T.ENC, MW_ERRORS)
+                    if len(raw) > 5 and raw[1] == "B":
+                        v = raw[5:].split("\0")[0].strip().lower()
+                        if v:
+                            names.add(v)
+        elif tag == "SCPT":
+            tx = first_sub(body, b"SCTX")
+            if tx:
+                for _func, cell in script_cell_refs(tx.decode(_T.ENC, MW_ERRORS)):
+                    names.add(cell.lower())
+    return names
 
 
 def plugin_references(data):

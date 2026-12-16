@@ -104,10 +104,10 @@ Vortex is optional. Without it, the tools scan `Data Files` only. Mod Organizer 
 `mwdialog_check.py` works on the active load order and `Data Files`. Run single steps or the full pipeline (`--full`).
 
 **Cleaning and fixes (`--clean`, `--fix`)**
-- Cleans dirty records, Evil GMSTs (such as `sTeleportDisabled`), duplicate object instances, empty CELL records with no references and no `LAND` or `PGRD` record (like TESTool), and identical-to-master junk cells (such as an empty `ToddTest` cell).
+- Cleans dirty records, Evil GMSTs (such as `sTeleportDisabled`), duplicate object instances, empty CELL records with no references, no `LAND` or `PGRD` record and no dialogue, `not cell` condition, door or script that names the cell (like TESTool), and identical-to-master junk cells (such as an empty `ToddTest` cell).
 - Fixes references to deleted records, misplaced exterior cell copies, and out-of-order `XSCL` subrecords.
 - Masters (`.esm`) are never rewritten. Master fixes go into `mwdialog_check - ESM fixes.esp`. `--patch-esm` is an old alias of `--fix`.
-- An empty CELL record in a third-party master (no references, no header settings besides `NAME`/`DATA`, no region data, no `LAND` or `PGRD` record for that cell in any loaded plugin, not defined by another plugin, and no door or script names it) is deleted in `mwdialog_check - ESM fixes.esp` by `--fix`. The official masters (`Morrowind.esm`, `Tribunal.esm`, `Bloodmoon.esm`) are never cleaned.
+- An empty CELL record in a third-party master (no references, no header settings besides `NAME`/`DATA`, no region data, no `LAND` or `PGRD` record for that cell in any loaded plugin, not defined by another plugin, and no dialogue cell filter, `not cell` condition, door or script names it) is deleted in `mwdialog_check - ESM fixes.esp` by `--fix`. The official masters (`Morrowind.esm`, `Tribunal.esm`, `Bloodmoon.esm`) are never cleaned.
 - Removes masters that a plugin header lists but nothing in the plugin uses (no references, overrides or names it defines). `.esp` only; backups are made first. `--full` always does this.
 
 **Dialogue repair (`--fix`)**

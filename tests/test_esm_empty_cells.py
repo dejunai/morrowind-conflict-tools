@@ -24,6 +24,19 @@ def door(i, dest):
             + sub("DATA", struct.pack("<6f", 0, 0, 0, 0, 0, 0)) + sub("DNAM", z(dest)))
 
 
+def dialogue(cell=None, scvr=None):
+    body = sub("INAM", z("1")) + sub("PNAM", z("")) + sub("NNAM", z(""))
+    if cell is not None:
+        body += sub("ANAM", z(cell))
+    if scvr is not None:
+        body += sub("SCVR", scvr)
+    return rec("DIAL", sub("NAME", z("Greeting 1")) + sub("DATA", b"\x01")) + rec("INFO", body)
+
+
+def script(text):
+    return rec("SCPT", sub("SCHD", z("test_script").ljust(32, b"\0") + bytes(20)) + sub("SCTX", z(text)))
+
+
 def game(tmp_path):
     df = tmp_path / "Data Files"
     df.mkdir()
@@ -40,12 +53,18 @@ def game(tmp_path):
         exterior(3, 4), land,                        # empty, but a LAND record is there
         exterior(5, 6),                              # empty, nothing uses it
         exterior(7, 8, extra=sub("RGNN", z("Wilderness"))),   # empty, but has region data
+        interior("FilterRoom"),                       # empty, but dialogue filters on it
+        interior("CondRoom"),                         # empty, but a 'not cell' condition names it
+        interior("ScriptRoom"),                       # empty, but a script looks it up
     ]
     plugin(df / "Base.esm", [], base)
     size = (df / "Base.esm").stat().st_size
     plugin(df / "Mod.esp", [("Base.esm", size)], [
         interior("ModRoom", ref(1, "thing")),
         interior("HeaderOverride"),
+        dialogue(cell="FilterRoom"),
+        dialogue(scvr=b"0BLX0CondRoom"),
+        script('GetPCCell "ScriptRoom"'),
     ])
     (tmp_path / "Morrowind.ini").write_text(
         "[Game Files]\nGameFile0=Base.esm\nGameFile1=Mod.esp\n", encoding="utf-8")

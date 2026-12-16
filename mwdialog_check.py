@@ -115,7 +115,8 @@ from mwdialog_loadorder import (  # noqa: E402,F401
 from mwdialog_records import (  # noqa: E402,F401
     block_digest, block_key, cell_owner_keys, clean_cell, defined_names, empty_cell, extract_record, height_at,
     index_masters, land_heights,
-    merge_fields, merge_levlist, parse_levlist, plugin_references, record_refs, remap_frmr, rewrite_cell_refs,
+    merge_fields, merge_levlist, parse_levlist, plugin_cell_names_used, plugin_references, record_refs, remap_frmr,
+    rewrite_cell_refs, script_cell_refs,
     split_cell, unresolved_refs, late_scales, misplaced_duplicates, drop_cell_refs, deleted_refs_cell,
     CELL_REF_FIELDS, DANGLING_FIELDS, DANGLING_TAGS, dangling_values
 )
@@ -1055,35 +1056,25 @@ class World:
         lost = self._lost_cell_names()
         done = self.restored_cells
         self.script_cells = set()
-        pat = re.compile(r'\b(GetPCCell|PositionCell|PlaceItemCell|AIFollowCell|AIEscortCell|CenterOnCell|COC)\b'
-                         r'[^"\n;]*"([^"\n]+)"', re.I)
         for sid, (plugin, sname, text) in self.script_src.items():
             seen = set()
-            for line in text.splitlines():
-                code = line.split(";", 1)[0]
-                for m in pat.finditer(code):
-                    cell = m.group(2).strip()
-                    if m.group(1).lower() == "placeitemcell":     # PlaceItemCell "obj" "cell" ...
-                        m2 = re.match(r'\s*,?\s*"([^"\n]+)"', code[m.end():])
-                        if not m2:
-                            continue
-                        cell = m2.group(1).strip()
-                    low = cell.lower()
-                    if low:
-                        self.script_cells.add(low)
-                    if not low or low in seen or low in final:
-                        continue
-                    seen.add(low)
-                    if low in lost:
-                        self._restore_cell_name(lost[low], f"script {sname} ({plugin})", done)
-                    elif low in ever:
-                        self.r.add("WARN", plugin, f"script {sname}", "",
-                                   f"{m.group(1)} names cell '{cell}', but a later plugin renamed that cell; "
-                                   f"the game stops with 'Unable to find cell id' when this runs")
-                    else:
-                        self.r.add("INFO", plugin, f"script {sname}", "",
-                                   f"{m.group(1)} names cell '{cell}', which no plugin has (often unused "
-                                   f"or test code; the game errors only if that line runs)")
+            for func, cell in script_cell_refs(text):
+                low = cell.lower()
+                if low:
+                    self.script_cells.add(low)
+                if not low or low in seen or low in final:
+                    continue
+                seen.add(low)
+                if low in lost:
+                    self._restore_cell_name(lost[low], f"script {sname} ({plugin})", done)
+                elif low in ever:
+                    self.r.add("WARN", plugin, f"script {sname}", "",
+                               f"{func} names cell '{cell}', but a later plugin renamed that cell; "
+                               f"the game stops with 'Unable to find cell id' when this runs")
+                else:
+                    self.r.add("INFO", plugin, f"script {sname}", "",
+                               f"{func} names cell '{cell}', which no plugin has (often unused "
+                               f"or test code; the game errors only if that line runs)")
         if lost:
             ordered, known = sorted(final), {}     # "some name starts with c": a binary search, once per filter
             for t in self.topics.values():
@@ -2446,6 +2437,15 @@ class World:
         a door or script names, stays."""
         r = self.r
         has_refs = {key for _i, _p, key, _n, nrefs in self.cell_loads if nrefs}
+        used = set(self.door_dest) | set(self.script_cells)      # names dialogue, doors or scripts look up
+        used |= {c.strip().lower() for _i, _p, _t, _id, c in self.info_cells if c and c.strip()}
+        for t in self.topics.values():
+            for inf in t.infos.values():
+                for raw, _v in inf.conditions:
+                    if len(raw) > 5 and raw[1] == "B":
+                        v = raw[5:].split("\0")[0].strip().lower()
+                        if v:
+                            used.add(v)
         owners = defaultdict(set)
         for _i, pl, key, _n, _refs in self.cell_loads:
             if not is_our_patch(pl):
@@ -2457,7 +2457,8 @@ class World:
                     continue
                 if owners.get(key) != {plugin.lower()}:   # overridden or defined by another plugin too
                     continue
-                if key[0] == "i" and (key[1] in self.door_dest or key[1] in self.script_cells):
+                nm = key[1] if key[0] == "i" else re.sub(r" \(-?\d+, -?\d+\)$", "", label).strip().lower()
+                if nm in used:
                     continue
                 by_key[key] = (plugin, label)          # the master that loads last has the cell's last copy
         rank = {n.lower(): i for i, n in enumerate(self.loaded)}
@@ -6155,6 +6156,12 @@ def run_clean(args, plugins, only):
     """tes3cmd clean, in place: duplicate instances, AMBI/WHGT, duplicate records, Evil GMSTs, junk cells."""
     lookup = {n.lower(): p for n, p in plugins}
     targets = list(clean_targets(plugins, only))
+    used_cells = set()                                # cell names dialogue or scripts look up, any plugin
+    for _n, p in plugins:
+        try:
+            used_cells |= plugin_cell_names_used(read_plugin_bytes(p))
+        except (OSError, FormatError):
+            pass
     print(f"\nCLEAN: checking {len(targets)} plugin(s) against their masters...", file=sys.stderr)
     set_title("mwdialog_check - clean")
     needs, info = defaultdict(lambda: (set(), set())), {}
@@ -6232,7 +6239,9 @@ def run_clean(args, plugins, only):
                     details.append(f"[cell {label}] {w}")
                 if nb is None:
                     continue
-                if key and key not in linked and empty_cell(nb):
+                nm = first_sub(nb, b"NAME")
+                cell_name = cstr(nm).strip().lower() if nm is not None else ""
+                if key and key not in linked and empty_cell(nb) and cell_name not in used_cells:
                     stats["empty cell"] += 1
                     details.append(f"[cell {label}] empty cell (no references, no LAND or PGRD record)")
                     continue
