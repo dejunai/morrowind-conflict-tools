@@ -324,7 +324,7 @@ The log shim (F1) wraps `print` and `mwse.log`. A mod's routine lines past its a
 - **Run lock**: `mwdialog_paths.py` takes `mwdialog.lock`. MWManager passes its lock token through `MWMANAGER_DELEGATED_LOCKS`.
 - **Undo switches**: `--undo-all` runs `--restore-all`, `--redundant-undo`, `--reenable`, `--remove-generated` and `--restore-textures`, then `vortex_tidy --undo` once per journaled apply. Others: `--restore`, `--unmerge`, `--scriptfix-undo`, `--clean-up` / `--clean-up-undo` (prunes old `.bak` files, journaled), `--longpaths-undo`, `--update-saves-undo`, `--undo-lua-prune`.
 - **Start-of-run clean-ups**: each run drops added masters that are gone, turns back on a plugin whose winner is gone, and rebuilds Cell Fixes when a rival mod is gone.
-- **Logs and reports**: `mwdialog_fixes.log` records dated fixes and is trimmed at 20 MB into `backups\fixes.archive.txt`. `mwdialog_report.txt` holds the last scan report.
+- **Logs and reports**: `mwdialog_fixes.log` records dated fixes and is trimmed at 20 MB into `backups\fixes.archive.txt`. `mwdialog_report.txt` holds the last scan report. `--full` trims progress lines, remembered-answer echoes and repeated detail blocks from the console only. `mwdialog_cell_conflicts.txt` holds the complete cell-conflict list and its resolutions by context or saved answers; each `--cell-conflicts` run overwrites it with no backup.
 
 ---
 
@@ -357,7 +357,7 @@ When the tools sit in `<game>\conflict-tools\`, records, caches, journals and re
 | `generated\mwdialog_conflict_answers.json`, `mwdialog_new_conflicts.txt` | `--cell-conflicts` | Saved answers; unanswered pairs |
 | `generated\mwdialog_check.conflict.blacklist.txt`, `mwdialog_incompatible_losers.txt` | `--cell-conflicts` | Always-loses list; incompatible losers |
 | `generated\mwdialog_auto-merge.blacklist.txt`, `companion_copies.txt` | created if missing; you edit | Never-merge list; copy/voice rules |
-| `generated\mwdialog_cell_winners.txt`, `mwdialog_cell_fixes.txt`, `mwdialog_doubled_deleted.txt`, `mwdialog_door_owners.txt`, `mwdialog_copies_removed.txt` | `--cell-conflicts`, `--fix` | Cell Fixes decisions and reports |
+| `generated\mwdialog_cell_winners.txt`, `mwdialog_cell_fixes.txt`, `mwdialog_doubled_deleted.txt`, `mwdialog_door_owners.txt`, `mwdialog_copies_removed.txt`, `mwdialog_cell_conflicts.txt` | `--cell-conflicts`, `--fix` | Cell Fixes decisions and reports; full cell-conflict list and answers (fresh each run) |
 | `generated\mwdialog_pathgrid_fixes.txt`, `mwdialog_pathgrid_cache.json` | `--fix` | Pathgrid repairs and cache |
 | `generated\mwdialog_play_hashes.json` | `--play`, patch writers, `--rebaseline-hashes` | SHA-256 of core files and our patches |
 | `generated\mwdialog_patch_inputs.json` | `--fix` | Plugins each patch was built with |

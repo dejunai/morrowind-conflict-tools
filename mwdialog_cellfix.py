@@ -92,7 +92,7 @@ def write_suite_data(args, plugins, order, ref_hist, land_v, labels, name_of, de
     return 0
 
 
-def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, aux_only=False, keep=None):
+def _run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, aux_only=False, keep=None):
     """--cell-conflicts: plugins that don't know about each other (neither is a master of the other)
     but work on the same cells: both add many new objects in the same spot, both change the same
     placed objects differently, or both change the same cell settings. Report only.
@@ -735,6 +735,61 @@ NEW_CONFLICTS_FILE = "mwdialog_new_conflicts.txt"     # pairs the last --use-ans
 
 POSTPONED = []                                       # pairs postponed ([s]) in this session
 
+
+
+CELL_CONFLICTS_FILE = "mwdialog_cell_conflicts.txt"   # full --cell-conflicts list and answers; rewritten each run
+_CELL_CONFLICT_LOGGING = False
+
+
+class _ConflictTee:
+    """Write to the console (or --full's filter) and to the fresh cell-conflicts file."""
+    def __init__(self, primary, log):
+        self._primary = primary
+        self._log = log
+
+    def write(self, text):
+        n = self._primary.write(text)
+        self._log.write(text)
+        return n
+
+    def flush(self):
+        self._primary.flush()
+        self._log.flush()
+
+    def __getattr__(self, name):
+        return getattr(self._primary, name)
+
+
+def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, aux_only=False, keep=None):
+    """--cell-conflicts. A full run also writes its complete list and answers to CELL_CONFLICTS_FILE,
+    overwriting the old file each time; --full's console filter does not touch the file."""
+    global _CELL_CONFLICT_LOGGING
+    if collect or incompatible_only or aux_only or _CELL_CONFLICT_LOGGING:
+        return _run_cell_conflicts(args, plugins, collect=collect, incompatible_only=incompatible_only,
+                                   aux_only=aux_only, keep=keep)
+    game_dir = os.path.dirname(os.path.abspath(args.data_dir))
+    path = MP.state_path(game_dir, CELL_CONFLICTS_FILE)
+    try:
+        log = open(path, "w", encoding="utf-8", errors="replace", newline="")
+    except OSError as e:
+        print(f"  WARNING: could not write {CELL_CONFLICTS_FILE}: {e}", file=sys.stderr)
+        return _run_cell_conflicts(args, plugins, collect=collect, incompatible_only=incompatible_only,
+                                   aux_only=aux_only, keep=keep)
+    old = sys.stdout
+    sys.stdout = _ConflictTee(old, log)
+    _CELL_CONFLICT_LOGGING = True
+    try:
+        return _run_cell_conflicts(args, plugins, collect=collect, incompatible_only=incompatible_only,
+                                   aux_only=aux_only, keep=keep)
+    finally:
+        sys.stdout = old
+        _CELL_CONFLICT_LOGGING = False
+        try:
+            log.flush()
+            log.close()
+        except OSError:
+            pass
+        print(f"  Full cell conflict list and answers: {path}")
 
 def conflict_rule_backup_path(rules_path):
     return _host().stamped_backup(rules_path)

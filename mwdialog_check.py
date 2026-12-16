@@ -9281,6 +9281,213 @@ FULL_CHECK_SCANS = None         # a list while --full's error check runs: (repor
 FULL_FINAL_PASS = False         # --full's last --fix --multipatch: all generated patches are built on this pass
 
 
+
+class _FullConsoleFilter:
+    def __init__(self):
+        self.drop_block = False
+        self.drop_section = False
+        self.section_wait_close = False
+        self.drop_indented = False
+        self.drop_fixplan = False
+        self.in_objmerge = False
+        self.seen = set()
+        self.last_blank = False
+        self.buf = None
+        self.buf_echo = False
+        self.drop_merge = False
+        self.merge_keep = False
+
+    def feed(self, line):
+        raw = line.rstrip('\r\n'); st = raw.strip()
+        out = []
+        if self.buf is not None:
+            if raw[:1].isspace() or st.startswith(('>', '->')):
+                self.buf.append(line)
+                if re.match(r'^>\s*\d+\s+\(last time.s answer\)', st):
+                    self.buf_echo = True
+                return []
+            out += self._flush()
+        if re.match(r'^\[\d+/\d+\]\s', st) and not re.match(r'^\[\d+/\d+\]\s+reading ', st):
+            self.buf = [line]; self.buf_echo = False
+            return out
+        if self.keep(line, raw, st):
+            out.append(line)
+        return out
+
+    def _flush(self):
+        buf, echo = self.buf, self.buf_echo
+        self.buf = None; self.buf_echo = False
+        if echo:
+            return []
+        return [l for l in buf if self.keep(l, l.rstrip('\r\n'), l.strip())]
+
+    def finish(self):
+        if self.buf is None:
+            return []
+        return self._flush()
+
+    def keep(self, line, raw, st):
+        if self.drop_merge:
+            if st.startswith('#####'):
+                self.drop_merge = False; self.merge_keep = False
+                return self.normal(st)
+            if self.merge_keep:
+                if not st or st.startswith(('+ ', 'object merge:', 'Reading objects')):
+                    self.merge_keep = False
+                    if not st:
+                        return self.normal(st)
+                    if st.startswith(('object merge:', 'Reading objects')):
+                        return False
+                    return False
+                return True
+            if st.startswith('859 plugin(s) left as they are:'):
+                return True
+            if st.startswith(('182 plugin(s)', 'Merging ', '118 object(s)', '-> mwdialog_check AutoMerge',
+                              'mwdialog_check AutoMerge.esp: byte for byte', 'Wrote ',
+                              'mwdialog_load_order.txt:', 'Recorded in mwdialog_merged.txt',
+                              'Rebuild this tool')):
+                self.merge_keep = True
+                return True
+            return False
+        if self.drop_section:
+            if self.section_wait_close:
+                if re.match(r'^={20,}$', st):
+                    self.section_wait_close = False
+                return True
+            if re.match(r'^={20,}$', st):
+                self.drop_section = False; self.last_blank = False
+                return True
+            if st.startswith(('Fix log appended', 'Final check', 'Loaded ', 'Found ', 'Bug reports:',
+                              'Patches in the load order')) or st.startswith('  Bug reports:'):
+                self.drop_section = False
+                return self.normal(st)
+            return False
+        if self.drop_block:
+            if not st:
+                self.drop_block = False
+            return False
+        if self.drop_indented:
+            if not st or raw[:1].isspace():
+                return False
+            self.drop_indented = False
+        if self.drop_fixplan:
+            if st.startswith(('Fix log appended', 'Final check')):
+                self.drop_fixplan = False
+                return self.normal(st)
+            if self.plan_summary(st):
+                return self.normal(st)
+            return False
+        return self.normal(st)
+
+    def plan_summary(self, st):
+        return (st.startswith(('Files to put in Data Files', 'Missing files:', 'ESM / placeholder patches:',
+                               'Script-fix patch, Multipatch', '(Re-scans after'))
+                or (st.startswith('mwdialog_check ') and ': written' in st)
+                or (st.startswith('mwdialog_check ') and 'ERROR(s) remaining' in st))
+
+    def normal(self, st):
+        if not st:
+            if self.last_blank:
+                return False
+            self.last_blank = True
+            return True
+        self.last_blank = False
+        if re.match(r'^\[\d+(?:/\d+)?\]\s+reading ', st):
+            return False
+        if re.match(r'^\[\d+(?:\.\d+)?s\] Asset health:', st):
+            if re.search(r'(?:textures|models|sounds) \d+/\d+\.\.\.', st):
+                return False
+            if 'reading textures, models, sounds' in st or 'mipmaps of the textures world models use' in st:
+                return False
+            return True
+        if re.match(r'^\[\d+(?:\.\d+)?s\] ', st):
+            return True
+        if st.startswith(('indexing master ', 'Reading cells in ', 'Reading plugins to find',
+                          'Reading objects several', 'Working through rearranged',
+                          'Indexing meshes, textures', 'Searching ')):
+            return False
+        if st.startswith('Reading ') and st.endswith('plugins...'):
+            return False
+        if re.match(r'^sound cache: \d+ sounds measured', st):
+            return False
+        if st.startswith(('Vortex staging:', 'Vortex downloads:')):
+            return False
+        if st.startswith('Load order from '):
+            if 'load' in self.seen:
+                return False
+            self.seen.add('load')
+        if 'mwdialog_fixes.log' in st and ('--encoding' in st or st.startswith('Fix log')):
+            return False
+        if self.in_objmerge:
+            if st.startswith('118 object(s)') or st.startswith('-> mwdialog') or st.startswith('mwdialog_check AutoMerge'):
+                self.in_objmerge = False
+            else:
+                return False
+        if st.startswith('object merge:'):
+            self.in_objmerge = True; return False
+        if st.startswith(('REARRANGED INTERIORS:', 'WARNINGS:', 'ALREADY DECIDED BY YOUR RULES:', 'CELL FIXES:')):
+            self.drop_section = True; self.section_wait_close = True
+            return True
+        if st == 'FIX PLAN (ERRORs only)':
+            self.drop_fixplan = True; return True
+        if st.startswith('AUTO-MERGE into '):
+            self.drop_merge = True; self.merge_keep = False
+            return True
+        if st.startswith('Turned off earlier ('):
+            self.drop_block = True; return False
+        if re.match(r'^=== .+ ===$', st):
+            self.drop_block = True; return False
+        if st.startswith('References filed as persistent/temporary differently'):
+            self.drop_indented = True; return False
+        if re.match(r'^\d+ -> \d+\s+', st):
+            return False
+        if st.startswith('  ['):
+            return False
+        if re.match(r'^WARN\s', st) or re.match(r'^ERROR\s', st):
+            return False
+        return True
+
+
+class _FullConsoleFilterStream:
+    """Line-by-line wrapper around sys.stdout during --full's nested steps."""
+    def __init__(self, stream):
+        self._stream = stream
+        self._filter = _FullConsoleFilter()
+        self._buf = ''
+        self._full_filter = True
+
+    def write(self, text):
+        if not isinstance(text, str):
+            text = str(text)
+        self._buf += text
+        out = []
+        while '\n' in self._buf:
+            line, self._buf = self._buf.split('\n', 1)
+            out += self._filter.feed(line + '\n')
+        if out:
+            self._stream.write(''.join(out))
+        return len(text)
+
+    def flush(self):
+        if self._buf:
+            self._stream.write(self._buf)
+            self._buf = ''
+        self._stream.flush()
+
+    def close_out(self):
+        if self._buf:
+            out = self._filter.feed(self._buf)
+            self._buf = ''
+            if out:
+                self._stream.write(''.join(out))
+        out = self._filter.finish()
+        if out:
+            self._stream.write(''.join(out))
+        self._stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
 def defer_generated_fixes(args=None):
     """True during --full before the last --fix --multipatch: skip Cell Fixes, ESM/place patches,
     scriptfix, Multipatch, and the MWSE aux/sound cache. A standalone --fix / --all still builds them.
@@ -9523,18 +9730,28 @@ def run_full(args):
                       + (f"\n#   mwdialog_check {' '.join(extra)}" if isinstance(extra, list) else "")
                       + "\n" + "#" * 70)
                 start = time.time()
+                old_stdout = sys.stdout
+                filtered = None
+                if not getattr(old_stdout, "_full_filter", False):
+                    filtered = _FullConsoleFilterStream(old_stdout)
+                    sys.stdout = filtered
                 try:
-                    if extra is None:
-                        rc = full_reset(args, game_dir)
-                    elif extra == "multipatch_aside":
-                        rc = multipatch_aside(args, game_dir)
-                    elif extra and extra[0] in ("--redundant", "--redundant-auto", "--cell-conflicts"):
-                        rc = main([args.data_dir] + extra)       # carries its own copy of the common flags
-                    else:
-                        rc = main([args.data_dir] + extra + common)
-                except KeyboardInterrupt:
-                    stopped = "stopped (Ctrl+C)"
-                    break
+                    try:
+                        if extra is None:
+                            rc = full_reset(args, game_dir)
+                        elif extra == "multipatch_aside":
+                            rc = multipatch_aside(args, game_dir)
+                        elif extra and extra[0] in ("--redundant", "--redundant-auto", "--cell-conflicts"):
+                            rc = main([args.data_dir] + extra)       # carries its own copy of the common flags
+                        else:
+                            rc = main([args.data_dir] + extra + common)
+                    except KeyboardInterrupt:
+                        stopped = "stopped (Ctrl+C)"
+                        break
+                finally:
+                    if filtered is not None:
+                        sys.stdout = old_stdout
+                        filtered.close_out()
                 rc = rc or 0
                 done.append((what, rc, time.time() - start))
                 if FULL_FINAL_PASS and rc in (0, 1):
