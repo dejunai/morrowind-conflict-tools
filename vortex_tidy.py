@@ -3702,8 +3702,7 @@ def summary_lines(args, moves, lres, ares, done=None):
     if plan and lres and lres.get("n_medium"):
         rows.append(("Lua scripts with medium fixes", lres["n_medium"]))
     w = max(len(k) for k, _n in rows)
-    lines = ["", "=" * 70, f"vortex_tidy summary ({'plan' if plan else 'done'}):", "=" * 70]
-    lines += [f"  {k + ':':<{w + 1}} {n:>6,}" for k, n in rows]
+    lines = []
     if lres:
         lf = lres.get("lf")
         counts = lres.get("counts") or {}
@@ -3713,6 +3712,8 @@ def summary_lines(args, moves, lres, ares, done=None):
             lines += lf.summary_lines(counts, "    ") or ["    none"]
         lines.append(f"  {lres.get('n_ok', 0)} Lua file(s) to patch"
                      + ("" if getattr(args, "apply", False) else " (run with --apply)"))
+    lines += ["", "=" * 70, f"vortex_tidy summary ({'plan' if plan else 'done'}):", "=" * 70]
+    lines += [f"  {k + ':':<{w + 1}} {n:>6,}" for k, n in rows]
     plain = []
     nmods = getattr(args, "_mods_checked", None)
     if nmods is None:
