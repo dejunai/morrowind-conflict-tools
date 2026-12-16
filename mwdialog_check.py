@@ -8903,19 +8903,17 @@ def run_sort(args, plugins):
     # the follow-up (--fix --multipatch) runs only for a standalone --sort: --full's sorts and --auto-merge's
     # internal sort carry --no-follow-up. Say "--fix and --multipatch run" only when it will.
     follow_up = not getattr(args, "no_follow_fix", False)
-    if follow_up:
-        runs = ", so --fix and --multipatch run"
-    elif IN_FULL:
-        runs = "; --fix and the Multipatch run once, at the end of --full"
-    else:
-        runs = ""
+    deferred = IN_FULL and not follow_up
+    runs = ", so --fix and --multipatch run" if follow_up else ""
     if not moved:
         print("  The order itself is the same (only dates changed)"
               + (", so --fix and --multipatch aren't needed." if follow_up else "."))
     else:
         found = SORTCHECK.clashes(current, order, paths)
         if found is None:
-            print("  A plugin that moved couldn't be read" + (runs + " to be safe." if follow_up else runs + "."))
+            print("  A plugin that moved couldn't be read" + (" to be safe." if follow_up else "."))
+            if deferred:
+                print("  --fix and --multipatch are deferred to the end of --full.")
         elif not found:
             args.sort_changed = False
             print("  No two plugins that change the same thing swapped places: the same versions win"
@@ -8926,6 +8924,8 @@ def run_sort(args, plugins):
                 print(f"    {b} now before {a}: {SORTCHECK.describe(keys)}")
             if len(found) > 10:
                 print(f"    ... and {len(found) - 10} more")
+            if deferred:
+                print("  --fix and --multipatch are deferred to the end of --full.")
 
 
 # --------------------------------------------------------------------------
