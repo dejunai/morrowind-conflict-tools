@@ -22,7 +22,21 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.100-beta)
+## [Unreleased] (after v0.100.1-beta)
+
+## [0.100.1-beta] - 2026-12-16
+
+Tests: 3.15 3429 passed, 44 skipped; 3.9 3466 passed, 7 skipped (also in mwdialog_version.TESTED).
+
+### Added
+- **Multipatch: known summoned creatures are persistent.** The Multipatch flags summoned creatures it knows as persistent references.
+- **Empty CELL records are cleaned.** `--clean` removes empty CELL records from ESP files. The ESM fixes patch deletes an empty CELL record in a third-party master only when no plugin defines the cell, it has no region or header settings, and nothing references or names it. Official masters are left alone.
+- **Unused masters are removed.** `--remove-unused-masters` takes a master a plugin no longer uses off its master list, and `--full` runs it as a step.
+- **`generated\mwdialog_cell_conflicts.txt`.** Each `--cell-conflicts` run (not a dry run) writes the complete cell-conflict list and its answers, replacing the last one (no backup).
+
+### Changed
+- **Shorter `--full` console.** Progress lines, remembered-answer echoes and repeated detail blocks are left out of the console; the full details stay in `generated\mwdialog_report.txt`. Inside `--full`, a sort says its `--fix` and `--multipatch` follow-up is deferred to the final pass.
+- **Shorter Tidy console.** Tidy prints counts per mod and per file instead of every line, Lua findings by degree and rule, and a plain-English summary at the end. The plan file keeps every detail. `vortex_tidy.bat` pauses only when there is an error or a plan to read.
 
 ### Security
 - **Hardening from the 2026-12-16 CodeRabbit review (38 of 39 findings fixed; F-019 is vendored LuaJIT and dismissed).** Paths and names from plugins, models, archives and staging packages are now checked before any write: ASCII renames, sound and mesh repairs, generated stand-ins, beast-pose files and shortened names must stay inside their own folder, and the generated-file record now stores a sha256 that cleanup checks before deleting. In-place writes still keep Vortex hard links, but refuse symbolic links and junctions, check the file identity on the open handle, and use fresh temporary files instead of predictable `.mwdtmp`/`.ctstmp` names. Untrusted input has limits: TGA decode memory, DDS mip counts, ZIP/7-Zip and BSA reads, script-command regexes (linear parsing), guard analysis work, cell-scanner slice lengths, archive alias parsing and save local padding. The CSV report prefixes formula characters, redundancy recovery and undo respect `--preserve-saves=strict`, and a `.cmd`/`.bat` omw2mwse converter refuses arguments with cmd.exe metacharacters.
