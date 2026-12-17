@@ -53,7 +53,7 @@ Morrowind Conflict Tools started as a dialogue repair utility and has grown a lo
 
 ## Compatibility patches
 
-Open **Patches** and turn on its main switch. Each patch heading names the mod it works with and says whether that mod was detected. Existing choices are saved. On the **Quests**, **Startup**, **Interface**, **Gameplay** and **Performance** pages, a row of tabs along the top shows one mod at a time, in alphabetical order. Fixes not tied to one mod are under **Suite Fixes**. A mod that is not installed keeps its tab. Typo Fixes has its own **Typos** page after Quests. Restart Morrowind after you change a patch setting.
+Open **Patches** and turn on its main switch. Each patch heading names the mod it works with and says whether that mod was detected. A patch runs only when its mod is detected; without the mod it does nothing. Existing choices are saved. On the **Quests**, **Startup**, **Interface**, **Gameplay** and **Performance** pages, a row of tabs along the top shows one mod at a time, in alphabetical order. Fixes not tied to one mod are under **Suite Fixes**. A mod that is not installed keeps its tab. Typo Fixes has its own **Typos** page after Quests. Restart Morrowind after you change a patch setting.
 
 - **Quests:** Changes to dialogue, quest timing, rewards and starting gear. Includes:
   - Friends & Frens: Jiub Delayer, Dialogue, Every Cliff Racer Counts, and Jiub Joined Journal.
@@ -62,7 +62,7 @@ Open **Patches** and turn on its main switch. Each patch heading names the mod i
   - Shipyards of Vvardenfell: Thelas Tomb Door.
   - Trainer Log: Auto-Unlock Topics.
   - Seyda Neen Coast Guard: Contraband.
-  - Clean Tales of Seyda Neen: Dazagh.
+  - Clean Tales of Seyda Neen: Dazagh. When Clean Tales of Seyda Neen is detected, den_dazagh is disabled out of your sight once the russula quest is finished.
   - Personal Effects: Census and Excise.
   - Ahead of the Classes: Starting Gear.
   - Ruins'n'Relics: Old Journal.
@@ -83,7 +83,7 @@ Open **Patches** and turn on its main switch. Each patch heading names the mod i
   - Companion Leveler: Innate Abilities and Powers.
   - Skyrim Style Quest Notifications: Missing Icons.
   - Seph's Enemy Bars: Knocked-Out Companions Show 1 Health.
-  - Etheral Ghosts: Ghosts Turn Solid at Low Health.
+  - Etheral Ghosts: Ghosts Turn Solid at Low Health. When Etheral Ghosts is detected, a ghost stays ethereal in combat and turns solid below 15% of its health (a setting) and when it dies, so its body does not sink through a wall.
   - Keep This: Marked Sales.
   - Mechanics Remastered: Map Fast Travel.
   - Improved Global Map Markers: Fast Travel from Icons.
@@ -106,7 +106,7 @@ Open **Patches** and turn on its main switch. Each patch heading names the mod i
   - NPC Birthsigns: Script Instance Guard.
   - Hidden Robe Armor: All Pauldron Parts.
   - More QuickLoot: Empty Scripted Corpses.
-  - Abot's Water Life: Fishing Rod.
+  - Abot's Water Life: Fishing Rod. It runs only when Abot's Water Life is detected: a fishing pole you get becomes Abot's fishing rod, the only item its fish react to. You carry one rod at most.
   - Intruder: Keyholders Are Welcome.
   - Animated Containers: MWCA Interop.
   - HUD Companion Health Bar: Same Blacklist as mwcompanions.

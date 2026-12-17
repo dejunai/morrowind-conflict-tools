@@ -9466,6 +9466,9 @@ FULL_FINAL_PASS = False         # --full's last --fix --multipatch: all generate
 
 
 
+_AUTO_MERGE_STEM = OUR.AUTO_MERGE_NAME.rsplit('.', 1)[0]   # 'mwdialog_check AutoMerge'
+
+
 class _FullConsoleFilter:
     def __init__(self):
         self.drop_block = False
@@ -9511,6 +9514,10 @@ class _FullConsoleFilter:
         return self._flush()
 
     def keep(self, line, raw, st):
+        if 'later in this run' in st or 'dangling reference(s)' in st:
+            # a deferred follow-up is always announced (--full runs it last), and so is the dangling summary
+            self.last_blank = False
+            return True
         if self.drop_merge:
             if st.startswith('#####'):
                 self.drop_merge = False; self.merge_keep = False
@@ -9524,12 +9531,12 @@ class _FullConsoleFilter:
                         return False
                     return False
                 return True
-            if st.startswith('859 plugin(s) left as they are:'):
+            if re.match(r'^\d[\d,]* plugin\(s\) left as they are:', st):
                 return True
-            if st.startswith(('182 plugin(s)', 'Merging ', '118 object(s)', '-> mwdialog_check AutoMerge',
-                              'mwdialog_check AutoMerge.esp: byte for byte', 'Wrote ',
-                              'mwdialog_load_order.txt:', 'Recorded in mwdialog_merged.txt',
-                              'Rebuild this tool')):
+            if (re.match(r'^\d[\d,]* (?:plugin|object)\(s\)', st)
+                    or st.startswith(('Merging ', '-> ' + _AUTO_MERGE_STEM, OUR.AUTO_MERGE_NAME + ': byte for byte',
+                                      'Wrote ', 'mwdialog_load_order.txt:', 'Recorded in mwdialog_merged.txt',
+                                      'Rebuild this tool'))):
                 self.merge_keep = True
                 return True
             return False
@@ -9603,7 +9610,7 @@ class _FullConsoleFilter:
         if 'mwdialog_fixes.log' in st and ('--encoding' in st or st.startswith('Fix log')):
             return False
         if self.in_objmerge:
-            if st.startswith('118 object(s)') or st.startswith('-> mwdialog') or st.startswith('mwdialog_check AutoMerge'):
+            if re.match(r'^\d[\d,]* object\(s\)', st) or st.startswith('-> mwdialog') or st.startswith(_AUTO_MERGE_STEM):
                 self.in_objmerge = False
             else:
                 return False
@@ -9917,7 +9924,8 @@ def run_full(args):
                 start = time.time()
                 old_stdout = sys.stdout
                 filtered = None
-                if not getattr(old_stdout, "_full_filter", False):
+                if not getattr(old_stdout, "_full_filter", False) and not getattr(args, "dry_run", False):
+                    # a dry run writes no report, so its console keeps every detail
                     filtered = _FullConsoleFilterStream(old_stdout)
                     sys.stdout = filtered
                 try:

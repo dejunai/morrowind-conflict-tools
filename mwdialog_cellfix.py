@@ -758,9 +758,9 @@ class _ConflictTee:
 
 def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, aux_only=False, keep=None):
     """--cell-conflicts. A full run also writes its complete list and answers to CELL_CONFLICTS_FILE,
-    overwriting the old file each time; --full's console filter does not touch the file."""
+    overwriting the old file each time; --full's console filter does not touch the file. A dry run writes nothing."""
     global _CELL_CONFLICT_LOGGING
-    if collect or incompatible_only or aux_only or _CELL_CONFLICT_LOGGING:
+    if collect or incompatible_only or aux_only or _CELL_CONFLICT_LOGGING or getattr(args, "dry_run", False):
         return _run_cell_conflicts(args, plugins, collect=collect, incompatible_only=incompatible_only,
                                    aux_only=aux_only, keep=keep)
     game_dir = os.path.dirname(os.path.abspath(args.data_dir))

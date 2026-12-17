@@ -340,6 +340,88 @@ The suite is in `lua tools\MWSE\mods\mwsuite\` (163 Lua files, 22 modules) with 
 - Patches hook other mods from outside. They do not edit the other mod's files.
 - Settings are under **Mod Config -> MW Conflict Tools**, one tab per module. The suite's own mods log to `Data Files\MWSE\logs\` and are listed in `ownmods.json`.
 
+### mwpluginpatches patch files
+
+A patch for a mod runs only when that mod is detected. A suite fix runs in any load order. Each file is `lua tools\MWSE\mods\mwsuite\mwpluginpatches\patches\<name>.lua`.
+
+| Patch | Works with | What it does |
+| --- | --- | --- |
+| `abotFishingRod` | Abot's Water Life | A fishing pole you get becomes Abot's fishing rod, the only item its fish react to (one rod at most). |
+| `affreshShippingLog` | AFFresh | Any book named Warehouse Shipping Log counts for Raflod's fetch-a-book quest. |
+| `aheadOfTheClassesEquip` | Ahead of the Classes | Starting gear. |
+| `aiVoicesConsole` | Voices of Vvardenfell | Hides its routine console lines. |
+| `alchemyChanceRefresh` | Visible Alchemy Success Chance | The shown success chance is refreshed when Alchemy, Intelligence or Luck changes while the Alchemy menu is open. |
+| `alchemySearch` | UI Expansion | The ingredient search matches all four effects. |
+| `animatedDialogueCamera` | Animated Dialogue | Blocked close-up camera in cramped rooms. |
+| `animatedDialogueGuard` | Animated Dialogue | Drops particle controllers and lights that left the scene, so a torch put away mid-greeting does not crash the game. |
+| `attendMeRays` | Attend Me | The command wheel shares one eye ray per frame. |
+| `attendMeRecruitLabel` | Attend Me | The recruit label refreshes every third frame. |
+| `autoStartup` | Morrowind Comes Alive, Ebonheart Underworks | Answers their startup questions. |
+| `bardicInstruments` | Bardic Inspiration | Which items count as musical instruments. |
+| `cleanTalesDazagh` | Clean Tales of Seyda Neen | den_dazagh is disabled out of sight once the russula quest is finished. |
+| `coastGuardContraband` | Seyda Neen Coast Guard | Bulk contraband turn-in. |
+| `commandHandOff` | Any (suite fix) | An actor a script took over while commanded is not sent back to where the command found it. |
+| `companionLevelerInnate` | Companion Leveler | Innate abilities and powers in its ability list. |
+| `contrabandIcon` | Buying Game | Items the merchant would report get a red mark while you barter. |
+| `diseasesRestoredStats` | Diseases Restored | A diseased creature's bonus is applied once. |
+| `emptyBarterHide` | Any (suite fix) | Hides Barter when the speaker has no barter gold and nothing to sell. |
+| `enchantingRealismSpells` | Enchanting Realism | No paralysis from enchanters. |
+| `essentialAttackerFilter` | Essential Indicators | The prophecy warning only for the player's own hits. |
+| `etheralGhostsSolid` | Etheral Ghosts | A ghost turns solid at low health and when it dies. |
+| `fakeGoldCoin` | Quests for Clans and Vampire Legends | Fake gold coin fix. |
+| `friendsAndFrensLore` | Friends & Frens | Restores generic dialogue for converted vanilla NPCs. |
+| `g7ContainersLinkCache` | MWSE Containers Extended | Finds each linked container once. |
+| `gitdWindowLights` | Glow in the Dahrk | Interior window lights are kept to one per window. |
+| `graphicHerbalismRespawn` | Graphic Herbalism | Multi-day herb respawn delay. |
+| `hiddenRobeArmorParts` | Hidden Robe Armor | Hides every pauldron and bracer part under a robe. |
+| `hudCompanionMirror` | HUD Companion Health Bar | Its blacklist and mwcompanions' never-followers list are kept the same. |
+| `immersiveTravelAutosave` | Immersive Travel | The cannot-save-while-travelling message is hidden for autosaves only. |
+| `immersiveTravelBubble` | Immersive Travel | Safe trips: actors near the mount or hostile to you get Fight 0 until the trip ends. |
+| `immersiveTravelHours` | Immersive Travel | When the Travel service check refuses the speaker (any Service Refusal info), Take me to... gives the same refusal. |
+| `immersiveTravelPassengers` | Immersive Travel | Corpses are not picked as passengers. |
+| `intruderKeyholder` | Intruder | You are not a trespasser in a room while you carry a key to it. |
+| `jiubCliffRacers` | Friends & Frens | Every cliff racer kind counts for Jiub's hunt. |
+| `jiubDelay` | Friends & Frens | Jiub companion delayer. |
+| `jiubJoinedJournal` | Friends & Frens | Jiub's quest advances once he has joined. |
+| `keepThisSale` | Keep This | Marked items stay out of a barter offer. |
+| `kegDripCadence` | Keg Drip | Refreshes every 3 seconds instead of every second. |
+| `killMertaFix` | Guild of Vampire Hunters | The rumor stage of Kill Merta does not finish the quest. |
+| `koCompanionBars` | Seph's Enemy Bars, HUD Companion Health Bar | A knocked-out companion's bar shows 1 health. |
+| `lostHeirDelay` | The Lost Heir | Delayer: people and creatures wait until Mehra Milo vanishes. |
+| `ltbdRebuiltCells` | Let There Be Darkness | Interiors Cell Fixes rebuilt keep their own lighting. |
+| `mabrDist` | Mabrigash Distribution | Startup pop-up suppression. |
+| `magicantMenuGuard` | Magican't | The fill-bar check pauses while a menu is open. |
+| `mapFastTravel` | Mechanics Remastered, Improved Global Map Markers | Map fast travel only to visited places, and from map icons. |
+| `mcaSitters` | Morrowind Comes Alive | Bar sitters keep their facing and seat; an NPC sitting on nothing is moved onto a free seat. |
+| `mwcaInterop` | Animated Containers Rewritten | MWCA interop stub. |
+| `npcBirthsignsContextGuard` | NPC Birthsigns | Script instance guard. |
+| `pandsfixes` | Privileges & Services | Guard and topic fixes. |
+| `partyAlchemyModuleBox` | Party Alchemy | Hides the Switched to module message. |
+| `personalEffects` | Personal Effects | Its Census and Excise scripts run in Lua. |
+| `plantLights` | Graphic Herbalism | A glowing plant group's light dims as you pick it. |
+| `potionDrinkSound` | Any (suite fix) | Drinking a potion plays a gulp. |
+| `qcvlSemperioHello` | Quests for Clans and Vampire Legends | Semperio says his Hello as soon as you are in range. |
+| `questTidy` | Any quest plugin (suite fix) | Topics and journal entries of finished or unfinishable quests are tidied. |
+| `quickLootScriptedCorpses` | More QuickLoot | No QuickLoot menu on an empty corpse whose script has an OnActivate block. |
+| `readBooksTake` | Book Worm | Read books go straight to the inventory. |
+| `robenHoodCompanions` | Robe-n-Hood | Leaves companions alone. |
+| `robenHoodHelmets` | Robe-n-Hood | Keeps given helmets. |
+| `ruinesRelicsJournal` | Ruins'n'Relics | The Old Journal is on Oris Palius instead of a pop-up. |
+| `scriptedItemStacks` | Any (suite fix) | Scripted items with no variables stack in the inventory. |
+| `shipyardsTombDoor` | Shipyards of Vvardenfell | Thelas tomb door. |
+| `shrineMenus` | Any (suite fix) | Shrine blessing boxes get a Cancel button and spell tooltips. |
+| `ssqnIcons` | Skyrim Style Quest Notifications | Missing icons. |
+| `stAlchemyMossWebs` | ST Alchemy | Hanging moss and spider webs always become ingredients. |
+| `storeEntranceChimesExit` | Store Entrance Chimes | Leaving a chimed shop rings the chime once. |
+| `stuckCreatureGuard` | Any (suite fix) | A creature stuck in the ceiling or off the floor is moved to a clear spot. |
+| `textFixes` | Any plugin (suite fix) | Typo fixes from the typo list. |
+| `trainerLogUnlock` | Trainer Log | Auto-unlocks training topics. |
+| `transferUnequipGuard` | Any (suite fix) | Item transfers do not hand freed item data to unequip handlers (Static Set Bonus crash). |
+| `uiExpansionStatDamage` | UI Expansion | Tooltips list stat damage no active spell explains. |
+| `uiExpansionTopics` | UI Expansion | Topic colors wait until the topic list exists. |
+| `wtsMetadataLog` | Watch the Skies | Missing metadata is logged instead of stopping the mod. |
+| `ysmirShield` | YARR | Ysmir combat shield only while fighting. |
+
 ---
 
 ## 14. Files, exit codes and environment
