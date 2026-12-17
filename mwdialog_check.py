@@ -77,7 +77,7 @@ from collections import Counter, OrderedDict, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mwdialog_paths as MP  # noqa: E402
 import mwdialog_version  # noqa: E402
-from mwdialog_tes3 import check_unchanged, content_id  # noqa: E402
+from mwdialog_tes3 import check_unchanged, content_id, record_at  # noqa: E402
 from mwdialog_cellorder import WHY as CELL_WHY, cell_filter_rules, lost_cell_filter  # noqa: E402
 import mwdialog_text as MT  # noqa: E402
 import mwdialog_hashes as MH  # noqa: E402  (registers the patch-hash hook)

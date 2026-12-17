@@ -606,11 +606,7 @@ def _run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, a
     shown = ranked if args.conflict_all else ranked[:args.conflict_top]
     remembered = _host().read_conflict_answers(os.path.dirname(os.path.abspath(args.data_dir)))
     _rp = MP.state_path(os.path.dirname(os.path.abspath(args.data_dir)), _host().RULES_FILE)
-    try:                                           # every [Order]/[Exact]/[Near*] rule in the rules file
-        _rt = open(_rp, encoding="cp1252", errors="replace").read() if os.path.exists(_rp) else ""
-        _rules = _host().ordering_rules(_host().parse_rules(_rp, _rt)[0])
-    except Exception:
-        _rules = []
+    _rules = ordering_rules_or_warn(_rp)          # every [Order]/[Exact]/[Near*] rule in the rules file
 
     def ruled_first(a, b):
         """The plugin your rules load first of the two, or None."""
@@ -1402,8 +1398,49 @@ def _where(key):
     return key[1] if key[0] == "i" else f"#{key[1]},{key[2]}"
 
 
+def ordering_rules_or_warn(rules_path):
+    """The [Order] rules from the rules file. An unreadable or broken file is reported and gives [] (never a
+    silent 'nothing is ruled')."""
+    try:
+        text = open(rules_path, encoding="cp1252", errors="replace").read() if os.path.exists(rules_path) else ""
+        return _host().ordering_rules(_host().parse_rules(rules_path, text)[0])
+    except Exception as e:
+        print(f"  WARNING: could not read the rules in {os.path.basename(rules_path)} ({e}); "
+              f"your conflict rules are ignored", file=sys.stderr)
+        return []
+
+
+def _reread(path, plugin, snapshot, what="fixes"):
+    """Read a plugin again for offsets from the earlier scan. None (with a warning) if it changed since then."""
+    try:
+        data = _host().read_plugin_bytes(path)
+    except OSError:
+        return None
+    try:
+        _host().check_unchanged(snapshot, plugin.lower(), data)
+    except OSError as e:
+        print(f"  WARNING: {plugin}: {e}; its {what} are left out", file=sys.stderr)
+        return None
+    return data
+
+
+MAX_PATCH_MASTERS = 255
+
+
+def patch_masters(needed, lookup, pos):
+    """The master file names for the Cell Fixes patch, in load order. Warns and names any left out past 255."""
+    masters = [os.path.basename(lookup[m]) for m in sorted(needed, key=lambda m: pos.get(m, -1)) if m in lookup]
+    if len(masters) > MAX_PATCH_MASTERS:
+        left = masters[MAX_PATCH_MASTERS:]
+        print(f"  WARNING: the fixes touch objects of {len(masters)} plugins, more than a plugin can name as "
+              f"masters ({MAX_PATCH_MASTERS}); left out: {', '.join(left[:5])}"
+              + (f" and {len(left) - 5} more" if len(left) > 5 else ""))
+        masters = masters[:MAX_PATCH_MASTERS]
+    return masters
+
+
 def moved_and_replaced(order, ctx, cells, out, heads, out_heads, put, edit_blocks, knows, ext_recs, int_recs,
-                       masters_of, name_of):
+                       masters_of, name_of, snapshot=None):
     """A placed object one mod moved (same object, another spot) and another mod that isn't built on it
     replaced in place (another object, the original spot): whichever loads last undoes the other. Its last
     version is written with the replacement's object at the mover's spot. The mover's own copies of the
@@ -1469,9 +1506,8 @@ def moved_and_replaced(order, ctx, cells, out, heads, out_heads, put, edit_block
         offs = [off for rpi, off in recs if rpi == pi]
         if pi is None or not offs:
             continue
-        try:
-            data = _host().read_plugin_bytes(order[pi][1])
-        except OSError:
+        data = _reread(order[pi][1], mover, snapshot, "moved-and-replaced fixes")
+        if data is None:
             continue
         ms = masters_of.get(mover, [])
         hist = ctx["ref_hist"].get(key, {})
@@ -1552,6 +1588,7 @@ def fix_cell_winners(args, plugins, report=None):
     ltex_names = defaultdict(dict)               # plugin index -> {LTEX index: id}: its land's texture numbers
     ltex_last = {}                               # LTEX id -> the body that wins (for land the patch writes)
     ext_recs = defaultdict(list)                 # (x, y) -> [(plugin index, offset)] of exterior CELL records
+    snapshot = {}                                # plugin lower -> content id of the bytes its offsets came from
     print("  Reading every plugin's cells, doors and pathgrids...", file=sys.stderr)
     actor_ids, cont_ids, loser_text = set(), set(), defaultdict(list)
     npc_class, npc_name, npc_refs = {}, {}, {}  # NPC id -> class / name; ref key -> (cell key, NPC id) placed
@@ -1593,6 +1630,7 @@ def fix_cell_winners(args, plugins, report=None):
             recs = list(_host().iter_records(data))
         except (OSError, _host().FormatError):
             continue
+        snapshot[low] = _host().content_id(data)
         masters_of[low] = ms
         for off, tag, fl, body in recs:
             if tag in ("NPC_", "RACE", "DIAL", "INFO"):
@@ -1994,9 +2032,8 @@ def fix_cell_winners(args, plugins, report=None):
             low = n.lower()
             if low not in by_plugin:
                 continue
-            try:
-                data = _host().read_plugin_bytes(p)
-            except OSError:
+            data = _reread(p, n, snapshot, "moved-piece fixes")
+            if data is None:
                 continue
             ms = masters_of.get(low, [])
             for c in by_plugin[low]:
@@ -2057,9 +2094,8 @@ def fix_cell_winners(args, plugins, report=None):
         if g not in old_moved_land:
             by_plugin[vs[-1][0]].append((g, vs[-1][2]))
     for pi, todo in by_plugin.items():
-        try:
-            data = _host().read_plugin_bytes(order[pi][1])
-        except OSError:
+        data = _reread(order[pi][1], order[pi][0], snapshot, "terrain-seam land")
+        if data is None:
             continue
         for g, off in todo:
             size = struct.unpack_from("<I", data, off + 4)[0]
@@ -2142,9 +2178,8 @@ def fix_cell_winners(args, plugins, report=None):
         land_h = {}                              # (plugin index, grid) -> heights
         refs = {}                                # ref key -> (plugin, group, block, cell key): latest version
         for pi in sorted(need):
-            try:
-                data = _host().read_plugin_bytes(order[pi][1])
-            except OSError:
+            data = _reread(order[pi][1], order[pi][0], snapshot, "contested-land fixes")
+            if data is None:
                 continue
             ms = masters_of.get(names[pi], [])
             for kind, g, off in need[pi]:
@@ -2332,7 +2367,7 @@ def fix_cell_winners(args, plugins, report=None):
 
     ctx = getattr(args, "_cell_ctx", None) or _host().run_cell_conflicts(args, plugins, collect=True)
     merged_rows = moved_and_replaced(order, ctx, cells, out, heads, out_heads, put, edit_blocks, knows,
-                                     ext_recs, int_recs, masters_of, name_of)
+                                     ext_recs, int_recs, masters_of, name_of, snapshot)
     if merged_rows:
         print(f"  Moved and replaced: {len(merged_rows)} object(s) one mod moved and another replaced in place, "
               f"put together (the replacement where the mover put it):")
@@ -2414,7 +2449,10 @@ def fix_cell_winners(args, plugins, report=None):
     if moves:
         print(f"  Footing: {len(moves)} people whose footing was taken away moved to footing beside it:")
         for bk, ck, _grp, blk in moves[:20]:
-            x, y, z = struct.unpack_from("<3f", next(d for s_, d in blk if s_ == "DATA"))
+            dd = next((d for s_, d in blk if s_ == "DATA" and len(d) >= 12), None)
+            if dd is None:
+                continue
+            x, y, z = struct.unpack_from("<3f", dd)
             print(f"      {name_in(blk)} in #{ck[1]},{ck[2]}: to {x:.0f}, {y:.0f}, {z:.0f}")
     if left:
         print(f"  Footing: {len(left)} people over water left as they are, to check (all in MWSE\\config\\{_host().RESCUE_DATA}):")
@@ -2845,11 +2883,7 @@ def fix_cell_winners(args, plugins, report=None):
     needed = used | {w for _c, w, _l in cells.values()} | losers \
         | {world.names[ext_pathgrids[g][0]].lower() for g in new_pgrds}
     needed.discard(_host().CELL_WINNER_PATCH.lower())     # its own new references (--cross-cell-moves) need no master
-    masters = [os.path.basename(lookup[m]) for m in sorted(needed, key=lambda m: pos.get(m, -1)) if m in lookup]
-    if len(masters) > 250:
-        print(f"  WARNING: the fixes touch objects of {len(masters)} plugins, more than a plugin can name as "
-              f"masters (255); the rest are left out")
-        masters = masters[:250]
+    masters = patch_masters(needed, lookup, pos)
     midx = {m.lower(): i + 1 for i, m in enumerate(masters)}
     recs, count = b"", 0
     for lid, idx in sorted(ltex_new.items(), key=lambda t: t[1]):   # the textures its own land (seams) uses

@@ -629,10 +629,11 @@ def dangling_overrides(world, plugins, recs):
         try:
             if (pl, c["off"]) not in split_of:         # one split and FRMR index per source cell record
                 if pl not in data_of:
-                    data_of[pl] = read_plugin_bytes(path_of[pl])
+                    data = read_plugin_bytes(path_of[pl])
+                    _T.check_unchanged(getattr(world, "file_sha", None), pl, data)
+                    data_of[pl] = data
                 data = data_of[pl]
-                size = struct.unpack_from("<I", data, c["off"] + 4)[0]
-                body = data[c["off"] + 16:c["off"] + 16 + size]
+                _t, body = _T.record_at(data, c["off"], b"CELL")
                 head, pers, _n0, temp = split_cell(body)
                 refs = {}
                 for t, blocks in ((False, pers), (True, temp)):
@@ -787,12 +788,23 @@ def hidden_line_moves(world, plugins, entries):
         path = paths.get(info.source.lower())
         if path is None or info.off is None:
             return None
-        data = cache.get(path) or cache.setdefault(path, read_plugin_bytes(path))
-        if info.off + 16 > len(data):
-            return None
-        size = struct.unpack_from("<I", data, info.off + 4)[0]
-        raw = data[info.off:info.off + 16 + size]
-        if raw[:4] != b"INFO" or cstr(first_sub(raw[16:], b"INAM") or b"").lower() != key:
+        data = cache.get(path)
+        if data is None:
+            try:
+                data = read_plugin_bytes(path)
+            except OSError:
+                return None
+            try:
+                _T.check_unchanged(getattr(world, "file_sha", None), info.source.lower(), data)
+            except OSError:
+                return None                  # the plugin changed since the scan: left for the next run
+            cache[path] = data
+        try:
+            _t, body = _T.record_at(data, info.off, b"INFO")
+        except FormatError:
+            return None                      # offset past the end or another record: left for next run
+        raw = data[info.off:info.off + 16 + len(body)]
+        if cstr(first_sub(body, b"INAM") or b"").lower() != key:
             return None                      # the plugin changed since the scan (an in-place --fix): left for next run
         return info, None, raw
 

@@ -95,7 +95,7 @@ Other files: `.bat` launchers run the Python tools. `tests\` holds the pytest su
 
 Morrowind plugins hold records (`CELL`, `INFO`, `ACTI`...) with subrecords. Dirty edits are common: evil GMSTs, identical-to-master records, duplicate placements, junk cells and out-of-order `XSCL` subrecords.
 
-`mwdialog_tes3.py` reads and writes plugin bytes without loss. Strings use a CP1252 codec that round-trips any byte. `mwdialog_records.py` holds the record checks. `mwdialog_patchfile.py` writes fixes for masters.
+`mwdialog_tes3.py` reads and writes plugin bytes without loss. Strings use a CP1252 codec that round-trips any byte. `mwdialog_records.py` holds the record checks. `mwdialog_patchfile.py` writes fixes for masters. `record_at` and `check_unchanged` refuse a stale offset when a plugin changed after the scan: Cell Fixes and Multipatch use them before slicing saved offsets, so a redeploy mid-run gives a warning and leaves that plugin's fixes out instead of writing a wrong record. Cell Fixes writes at most 255 masters and names any left out; a rules file it cannot read prints a warning.
 
 - `.esm` files are never rewritten. Master fixes go to `mwdialog_check - ESM fixes.esp`.
 - `run_clean` (`--clean`, `--all`, `--full`): removes evil GMSTs, duplicate references, duplicate records, redundant `AMBI`/`WHGT`, empty CELL records that have no references, no `LAND` or `PGRD` record in the plugin and whose name no dialogue cell filter, `not cell` condition or script looks up (like TESTool), and ITM junk cells (such as `ToddTest`). `--preserve-saves=strict` keeps them.
@@ -205,6 +205,7 @@ The fixed, reported and left cases go to `MWSE\config\mwconditionals_data.json` 
 - Models with no model or a broken model get the Dwemer coin from `Morrowind.bsa`, or an empty model made in code (`--no-coins`), or always when the coin is missing. A one-time warning says when core game files are altered.
 - `mwdialog_mip_exempt.txt` lets the user exempt textures or meshes from mipmap checks. `mwdialog_longpaths.json` records paths shortened to fit MAX_PATH (`--longpaths-undo`).
 - Bug reports: `--bug-reports` writes `<plugin>.bugreport.txt`; `--no-bug-reports` turns them off.
+- A failed actor-model or mipmap pass is a WARN in the report, not a silent gap. Asset repairs journal a move before it is made (`--restore-unused` still finds it after a crash); the `broken` repair keeps a dated copy when a mod update puts a new file over the first kept original; an unknown repair kind is left as it is.
 
 ---
 
@@ -289,7 +290,7 @@ KnownBugs are exact text replacements for a named third-party mod or MWSE core f
 
 luafix reads its defaults, then `Data Files\MWSE\config\mwguard.json` (shared keys and its `luafix` section), then `generated\mwdialog_luafix.json`. Keys include `priorityLimit`, `priorityMode`, `priorityClampTo`, `minInterval`, `messageInterval`, `exemptMods`, `enabled`, `logSpamGuard`, `logShimWhenMwguard`, `skipKnown`, `skipRules` and the `log` table (`scope`, `perSecond` 25, `maxMB` 2, `keepOld` 1, `flushSeconds` 2, `lifecycleMax` 5, `keepPatterns`).
 
-The log shim (F1) wraps `print` and `mwse.log`. A mod's routine lines past its allowance go to `Data Files\MWSE\logs\<mod>.log`, which starts new each session (the last one is kept as `<mod>.old.log`). Errors and lifecycle lines still reach `MWSE.log`. The shim is version 8.
+The log shim (F1) wraps `print` and `mwse.log`. A mod's routine lines past its allowance go to `Data Files\MWSE\logs\<mod>.log`, which starts new each session (the last one is kept as `<mod>.old.log`). Errors and lifecycle lines still reach `MWSE.log`. The shim is version 8. Lua files are read as bytes, so CRLF line endings stay as the mod shipped them.
 
 ---
 

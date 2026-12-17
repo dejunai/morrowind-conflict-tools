@@ -601,3 +601,26 @@ def test_a_moved_copy_that_is_still_hidden_is_reported_under_the_multipatch(tmp_
     world, report, _p = _patched_world(tmp_path, ["a.esp", "b.esp"], entries)
     hidden = issues(report, "never shown")
     assert any(i[1] == MP.MULTI_PATCH_NAME for i in hidden), report.issues
+
+
+def test_a_plugin_changed_after_the_scan_leaves_its_hidden_response_alone(tmp_path):
+    import mwdialog_multipatch as MP
+    a = ("a.esp", ULVIL + [dial("proposal"), info("1", actor="ulvil", text="Mine."),
+                           info("2", prev="1", actor="ulvil", disp=50, text="Mine too.")])
+    b = ("b.esp", [dial("proposal"), info("9", text="Anyone's.")])
+    w, _r = load(tmp_path, a, b)
+    plugin(tmp_path / "b.esp", [], [dial("proposal"), info("9", text="Changed.")])   # rewritten after the scan
+    entries = []
+    assert MP.hidden_line_moves(w, [(n, str(tmp_path / n)) for n in ("a.esp", "b.esp")], entries) == []
+
+
+def test_a_response_offset_past_a_truncated_plugin_is_left_alone(tmp_path):
+    import mwdialog_multipatch as MP
+    a = ("a.esp", ULVIL + [dial("proposal"), info("1", actor="ulvil", text="Mine."),
+                           info("2", prev="1", actor="ulvil", disp=50, text="Mine too.")])
+    b = ("b.esp", [dial("proposal"), info("9", text="Anyone's.")])
+    w, _r = load(tmp_path, a, b)
+    w.file_sha.pop("b.esp", None)                    # pretend the scan did not record the hash
+    plugin(tmp_path / "b.esp", [], [dial("proposal")])   # the response at its old offset is gone
+    entries = []
+    assert MP.hidden_line_moves(w, [(n, str(tmp_path / n)) for n in ("a.esp", "b.esp")], entries) == []

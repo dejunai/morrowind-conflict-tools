@@ -270,6 +270,21 @@ def content_id(data):
     return hashlib.sha1(data, usedforsecurity=False).hexdigest()
 
 
+def record_at(data, off, tag=None):
+    """(record tag, body) of the record at off in data. Raise FormatError if off and its record size do not fit
+    data, or if tag is given and the record there is another type: an offset kept from an earlier read of the
+    file gives a clean error when the file changed since."""
+    if off < 0 or off + 16 > len(data):
+        raise FormatError(f"record offset {off} does not fit the file ({len(data)} bytes)")
+    t = bytes(data[off:off + 4])
+    size = struct.unpack_from("<I", data, off + 4)[0]
+    if off + 16 + size > len(data):
+        raise FormatError(f"record {t!r} at offset {off} runs past the end of the file")
+    if tag is not None and t != tag:
+        raise FormatError(f"record at offset {off} is {t!r}, not {tag!r}: the file changed since it was read")
+    return t, data[off + 16:off + 16 + size]
+
+
 AFTER_PLUGIN_WRITE = []    # callables (path, data) run after each plugin write_plugin_bytes finishes (mwdialog_hashes)
 
 

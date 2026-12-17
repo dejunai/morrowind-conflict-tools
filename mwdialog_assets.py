@@ -1526,6 +1526,17 @@ def sound_job(top, info):
     return job
 
 
+def _pass_or_warn(report, label, run, empty):
+    """Run one optional asset pass. If it fails, keep the run going, but say so on stderr and in the report."""
+    try:
+        return run()
+    except Exception as e:
+        print(f"Asset health: {label} skipped ({e})", file=sys.stderr)
+        report.add("WARN", "Data Files", "", "",
+                   f"{label} did not run ({e}); the problems it would find are not in this report")
+        return empty
+
+
 def check(world, m):
     """Runs the checks for World `world` (module `m` = mwdialog_check). Stores world.asset_health (fix list)."""
     import builtins, time as _time
@@ -1718,23 +1729,21 @@ def check(world, m):
             used.update(A.bsa_facts(bsa).get("stems", ()))
     cache.flush()
     # --- creature and NPC models whose Bounding Box makes a hit crash the game (spawnBloodParticle)
-    try:
-        box_found, box_fixes = actor_box_check(world, A, data_dir, cache, getattr(world, "ini_path", None),
-                                               tree.stat if tree is not None else os.stat, generated)
-    except Exception as e:                       # never stop the pass for this check
-        print(f"Asset health: actor model check skipped ({e})", file=sys.stderr)
-        box_found, box_fixes = [], []
+    box_found, box_fixes = _pass_or_warn(       # never stop the pass for this check, but never hide it either
+        r, "actor model check",
+        lambda: actor_box_check(world, A, data_dir, cache, getattr(world, "ini_path", None),
+                                tree.stat if tree is not None else os.stat, generated),
+        ([], []))
     for sev, rel, msg in box_found:
         r.add(sev, "Data Files", "", "", f"{rel}: {msg}")
     fixes += box_fixes
     # --- mipmaps, per pair: each winning world model and the winning texture it draws (loose or BSA)
     print("Asset health: mipmaps of the textures world models use...", file=sys.stderr)
-    try:
-        mip_loose, mip_bsa, mst = mip_pairs(A, tree, data_dir, m, cache, generated,
-                                            getattr(world, "ini_path", None), os.path.dirname(data_dir))
-    except Exception as e:                       # never stop the pass for this check
-        print(f"Asset health: mipmap check skipped ({e})", file=sys.stderr)
-        mip_loose, mip_bsa, mst = [], [], {}
+    mip_loose, mip_bsa, mst = _pass_or_warn(
+        r, "mipmap check",
+        lambda: mip_pairs(A, tree, data_dir, m, cache, generated,
+                          getattr(world, "ini_path", None), os.path.dirname(data_dir)),
+        ([], [], {}))
     tex_jobs = {f[1]: f[3] for f in fixes if f[0] == "tex"}
     for rel, full, users in mip_loose:
         more = f" (+{len(users) - 1})" if len(users) > 1 else ""
@@ -1926,9 +1935,14 @@ def apply(fixes, data_dir, game_dir, m, log, dry=False):
     ff = find_ffmpeg()
     done = {"tex": 0, "abs": 0, "snd": 0, "unused": 0, "broken": 0, "orphan": 0, "actorbox": 0}
     skipped = []
-    moves = []
     tmp = os.path.join(game_dir, "mwdialog_tmp_assets")
     shutil.rmtree(tmp, ignore_errors=True)            # left over from a run that stopped early
+
+    def note_move(rel, dest, why):
+        """Journal a move before it is made, so --restore-unused finds a file moved before a crash."""
+        with open(MP.state_path(game_dir, UNUSED_RECORD), "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{rel}\t{dest}\t{why}\n")
+
     for kind, full, rel, job in fixes:
         if dry:
             done[kind] += 1
@@ -1980,6 +1994,7 @@ def apply(fixes, data_dir, game_dir, m, log, dry=False):
                 if mod:
                     dest = broken_dest(mod, rel, "orphaned", _pl)
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    note_move(rel, dest, job)
                     stage = os.path.join(mod, rel)
                     if os.path.exists(stage) and not os.path.exists(dest):
                         os.replace(stage, dest)
@@ -1988,8 +2003,8 @@ def apply(fixes, data_dir, game_dir, m, log, dry=False):
                 else:
                     dest = os.path.join(MB.backup_root(game_dir), "asset_originals", "orphaned", rel)
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    note_move(rel, dest, job)
                     os.replace(full, dest)
-                moves.append((rel, dest, job))
                 done["unused"] += 1
                 log.append(("Data Files", f"'{rel}' ({job})", f"moved to {dest}"))
                 continue
@@ -1998,6 +2013,7 @@ def apply(fixes, data_dir, game_dir, m, log, dry=False):
                 if mod:                                # Vortex deployed it: its mod's Off\<plugin>\broken\
                     dest = _free_dest(broken_dest(mod, rel, "broken", _pl))
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    note_move(rel, dest, job)
                     stage = os.path.join(mod, rel)
                     if os.path.exists(stage):
                         os.replace(stage, dest)        # the staging copy (the hard link's other name)
@@ -2008,30 +2024,27 @@ def apply(fixes, data_dir, game_dir, m, log, dry=False):
                 else:
                     dest = _free_dest(os.path.join(MB.backup_root(game_dir), "asset_originals", "broken", rel))
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    note_move(rel, dest, job)
                     os.replace(full, dest)
-                moves.append((rel, dest, job))
                 done["actorbox"] += 1
                 log.append(("Data Files", f"'{rel}' ({job})", f"moved to {dest}: the next mod's copy (after Deploy "
                                                               f"in Vortex) or a BSA's is used"))
                 continue
             elif kind == "broken":                     # keep the broken file in Off, a stand-in in its place
-                mod, _pl = m.asset_owner_folder(data_dir, rel)
-                dest = broken_dest(mod, rel, "broken", _pl) if mod else \
-                    os.path.join(MB.backup_root(game_dir), "asset_originals", "broken", rel)
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
-                if not os.path.exists(dest):
-                    shutil.copy2(full, dest)
+                bak = m.backup_asset_original(data_dir, rel, feature="broken")
                 m.replace_asset_in_place(full, m.stand_in_bytes(rel))
                 done.setdefault("broken", 0)
                 done["broken"] += 1
-                log.append(("Data Files", f"'{rel}' ({job})", f"broken file kept in {dest}; stand-in put in its place"))
+                log.append(("Data Files", f"'{rel}' ({job})",
+                            f"broken file kept in {bak}; stand-in put in its place"))
                 continue
-            else:                                      # unused / empty: move out of Data Files
+            elif kind in ("unused", "empty"):         # move out of Data Files
                 mod, _pl = m.asset_owner_folder(data_dir, rel)
                 if mod:
                     dest = broken_dest(mod, rel, "unused", _pl)
                     src_stage = os.path.join(mod, rel)
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    note_move(rel, dest, job)
                     if os.path.exists(src_stage) and not os.path.exists(dest):
                         os.replace(src_stage, dest)    # the staging copy moves into Off (never deployed)
                     if os.path.exists(full) and not os.path.exists(dest):
@@ -2041,10 +2054,13 @@ def apply(fixes, data_dir, game_dir, m, log, dry=False):
                 else:
                     dest = os.path.join(MB.backup_root(game_dir), "asset_originals", "unused", rel)
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    note_move(rel, dest, job)
                     os.replace(full, dest)
-                moves.append((rel, dest, job))
                 log.append(("Data Files", f"'{rel}' ({job})", f"moved to {dest}"))
                 done["unused"] += 1
+                continue
+            elif kind not in ("tex", "abs", "snd"):
+                skipped.append(f"{rel} ({kind}: unknown repair kind, left as it is)")
                 continue
             bak = m.backup_asset_original(data_dir, rel, feature=FEATURE_OF.get(kind, OL.REPAIRED))
             m.replace_asset_in_place(full, new)
@@ -2052,10 +2068,6 @@ def apply(fixes, data_dir, game_dir, m, log, dry=False):
             log.append(("Data Files", f"'{rel}' ({kind})", f"repaired (original: {bak})"))
         except OSError as e:
             skipped.append(f"{rel} ({e})")
-    if moves:
-        with open(MP.state_path(game_dir, UNUSED_RECORD), "a", encoding="utf-8") as f:
-            for rel, dest, why in moves:
-                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{rel}\t{dest}\t{why}\n")
     shutil.rmtree(tmp, ignore_errors=True)
     msg = (f"{done.get('broken', 0)} broken file(s) replaced by stand-ins (kept in Off\\...\\broken\\), "
            f"{done['actorbox']} actor model(s) with a crashing Bounding Box moved to Off\\...\\broken\\, "
@@ -3138,7 +3150,9 @@ def apply_folder(root, fixes, m, game_dir, plugin_name, data_dir=None, run_id=No
             if kind == "broken":
                 dest = broken_dest(root, rel, "broken", plugin_name)
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
-                if not os.path.exists(dest):
+                if os.path.exists(dest):
+                    m.keep_new_original(dest, full)   # a new original (mod update) is kept beside the first
+                else:
                     shutil.copy2(full, dest)
                 m.replace_asset_in_place(full, m.stand_in_bytes(rel))
                 done += 1

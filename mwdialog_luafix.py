@@ -5157,8 +5157,8 @@ def check_paths(paths, cfg, include_own=False, checker=None, level="high", data_
             own_rules = set(OWN_FIX_RULES) if include_own and \
                 key.split("/", 1)[0].lower() in own_mod_names(cfg) else None
             if log_exempt(cfg, key):
-                with open(p, encoding="latin-1") as fh:
-                    old_text = unbrand(fh.read())
+                with open(p, "rb") as fh:            # bytes: keep the file's own line endings (CRLF stays)
+                    old_text = unbrand(fh.read().decode("latin-1"))
                 new_text = remove_log_shim(old_text)
                 if new_text is not None:
                     ent["patch"] = verify_patch(old_text, new_text, ["F1"], checker, key, rel, cfg, level, own_rules)
