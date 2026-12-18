@@ -181,3 +181,35 @@ def test_dialogue_cell_filter_prefix_keeps_master(tmp_path):
 
 def test_dialogue_cell_filter_that_starts_no_master_cell_still_removes(tmp_path):
     assert _talk_and_place(tmp_path, "Elsewhere") == [("Place.esm", "would remove")]
+
+
+def _talk_uses(tmp_path, records):
+    df = tmp_path / "Data Files"
+    df.mkdir()
+    glob = rec("GLOB", sub("NAME", z("place_global")) + sub("FNAM", b"s") + sub("FLTV", struct.pack("<f", 0)))
+    plugin(df / "Place.esm", [], [rec("CELL", sub("NAME", z("Exampleport, Inn"))
+                                      + sub("DATA", struct.pack("<Iif", 1, 0, 0.0))), misc("place_sword"), glob])
+    plugin(df / "Talk.esp", sizes(df, "Place.esm"), records)
+    rows = MM.remove_unused_masters(str(df / "Talk.esp"), {"place.esm": str(df / "Place.esm")}, apply=False)
+    return [(n, out) for n, out, _r in rows]
+
+
+def _info(extra):
+    return [rec("DIAL", sub("NAME", z("rumors")) + sub("DATA", b"\0")),
+            rec("INFO", sub("INAM", z("1")) + sub("PNAM", z("")) + sub("NNAM", z("")) + sub("DATA", b"\0" * 12)
+                + sub("NAME", z("hi")) + extra)]
+
+
+def test_result_script_item_keeps_master(tmp_path):
+    assert _talk_uses(tmp_path, _info(sub("BNAM", b"Player->AddItem place_sword 1"))) == [("Place.esm", "kept")]
+
+
+def test_global_variable_condition_keeps_master(tmp_path):
+    assert _talk_uses(tmp_path, _info(sub("SCVR", b"02sX0place_global") + sub("INTV", struct.pack("<i", 1)))) \
+        == [("Place.esm", "kept")]
+
+
+def test_script_cell_prefix_keeps_master(tmp_path):
+    scpt = rec("SCPT", sub("SCHD", z("talk_s").ljust(32, b"\0") + b"\0" * 20)
+               + sub("SCTX", b'begin talk_s\nif ( GetPCCell "Exampleport" )\nendif\nend'))
+    assert _talk_uses(tmp_path, [scpt]) == [("Place.esm", "kept")]

@@ -29,6 +29,12 @@ this rule were tested after release and are marked post-release.
   dialogue cell filter by prefix ("Exampleport" matches "Exampleport, Inn"), but `--full`'s unused-master
   pass compared names exactly and removed the master that defines the cell. Cell and not-cell filters
   now match the master's cells by prefix, as `unresolved_refs` already did. (Reported 2026-12-18.)
+- **`--clean` keeps an empty cell that changes the cell's settings.** A CELL override with no references but
+  its own lighting, region, water or other settings (an interior lighting mod) was deleted as an empty cell.
+  An override is now removed only when its settings match the master's version. (Since 0.100.1-beta.)
+- **Unused-master removal sees more uses.** Dialogue result scripts (BNAM) are read like scripts, every
+  dialogue condition's name counts (a global variable, for one), and cell names in scripts (`GetPCCell`)
+  match the master's cells by prefix.
 
 ## [0.100.1-beta] - 2026-12-16
 

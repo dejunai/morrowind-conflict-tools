@@ -314,6 +314,14 @@ def split_cell(body, off=0):
     return head, pers, nam0, temp
 
 
+def cell_head(body, off=0):
+    """A CELL's settings (the subrecords before its references): {name: first value}."""
+    hd = {}
+    for n, d in split_cell(body, off)[0]:
+        hd.setdefault(n, bytes(d))
+    return hd
+
+
 def block_key(block, masters_l, own):
     """(owner file, reference index) of a reference block, or None for a moved reference."""
     if block[0][0] != "FRMR" or len(block[0][1]) < 4:
@@ -349,10 +357,8 @@ def index_masters(needs, lookup):
             if rid in want_recs:
                 r[rid] = (digest(body), flags)
             if tag == "CELL" and rid[1] in want_cells:
-                head, pers, _nam0, temp = split_cell(body, off)
-                hd = {}
-                for n, d in head:
-                    hd.setdefault(n, bytes(d))
+                _head, pers, _nam0, temp = split_cell(body, off)
+                hd = cell_head(body, off)
                 refs = {}
                 for b in pers + temp:
                     bk = block_key(b, mmasters, m)

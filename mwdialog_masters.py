@@ -197,7 +197,7 @@ def _plugin_scan(path):
     masters = [cstr(d) for n, d in iter_subs(recs[0][3]) if n == "MAST"]
     refs, malformed = set(), False
     ids, cells, cell_keys, topics, used, texts = set(), set(), set(), set(), set(), []
-    from mwdialog_records import plugin_references     # local: avoids an import cycle
+    from mwdialog_records import plugin_references, script_cell_refs     # local: avoids an import cycle
     for off, tag, _flags, body in recs:
         if tag == "TES3":
             continue
@@ -245,12 +245,22 @@ def _plugin_scan(path):
             tx = first_sub(body, b"SCTX") or first_sub(body, b"SCDT")
             if tx:
                 texts.append(tx.decode(_T.ENC, MW_ERRORS).lower())
+        elif tag == "INFO":
+            for sname, sdata in iter_subs(body, off):
+                if sname == "BNAM":                         # the response's result script
+                    texts.append(sdata.decode(_T.ENC, MW_ERRORS).lower())
+                elif sname == "SCVR" and len(sdata) > 5:    # any condition's name: global, item, journal...
+                    v = cstr(sdata[5:]).lower()
+                    if v:
+                        used.add(v)
     cell_filters = set()
     for kind, name in plugin_references(data):
         if name:
             used.add(name.lower())
             if kind in ("cell", "not cell"):
                 cell_filters.add(name.lower())
+    for tx in texts:                                    # GetPCCell "x" and the like also match by prefix
+        cell_filters |= {cell.lower() for _func, cell in script_cell_refs(tx)}
     used |= cells | topics | {i for _t, i in ids}
     return {"masters": masters, "ref": refs, "malformed": malformed, "ids": ids, "cells": cells,
             "cell_keys": cell_keys, "topics": topics, "used": used, "cell_filters": tuple(cell_filters),

@@ -108,3 +108,23 @@ def test_empty_cell_another_plugin_filters_on_stays(tmp_path):
 def test_preserve_saves_strict_keeps_empty_cells(tmp_path):
     recs, _p = clean(tmp_path, [interior("EmptyRoom")], preserve="strict")
     assert recs.count("CELL") == 1
+
+
+def _override(tmp_path, mine):
+    df = tmp_path / "Data Files"
+    df.mkdir()
+    mw, pe = df / "Morrowind.esm", df / "Mod.esp"
+    plugin(str(mw), [], [interior("Room", extra=sub("AMBI", struct.pack("<4If", 1, 2, 3, 4, 0.5)))])
+    plugin(str(pe), [("Morrowind.esm", mw.stat().st_size)], [interior("Room", extra=mine)])
+    args = argparse.Namespace(dry_run=False, yes=True, fix_log=str(tmp_path / "log.txt"))
+    m.run_clean(args, [("Morrowind.esm", str(mw)), ("Mod.esp", str(pe))], None)
+    return [t for _o, t, _f, _b in records_of(pe)]
+
+
+def test_empty_override_that_changes_the_cell_settings_stays(tmp_path):
+    # a lighting mod's cell: no references, only new AMBI data
+    assert _override(tmp_path, sub("AMBI", struct.pack("<4If", 9, 9, 9, 9, 0.9))) == ["TES3", "CELL"]
+
+
+def test_empty_override_identical_to_the_master_is_removed(tmp_path):
+    assert _override(tmp_path, sub("AMBI", struct.pack("<4If", 1, 2, 3, 4, 0.5))) == ["TES3"]

@@ -113,7 +113,7 @@ from mwdialog_loadorder import (  # noqa: E402,F401
     write_load_order, write_sort_snapshot
 )
 from mwdialog_records import (  # noqa: E402,F401
-    block_digest, block_key, cell_owner_keys, clean_cell, defined_names, empty_cell, extract_record, height_at,
+    block_digest, block_key, cell_head, cell_owner_keys, clean_cell, defined_names, empty_cell, extract_record, height_at,
     index_masters, land_heights,
     merge_fields, merge_levlist, parse_levlist, plugin_cell_names_used, plugin_references, record_refs, remap_frmr,
     rewrite_cell_refs, script_cell_refs,
@@ -6279,7 +6279,9 @@ def run_clean(args, plugins, only):
                     continue
                 nm = first_sub(nb, b"NAME")
                 cell_name = cstr(nm).strip().lower() if nm is not None else ""
-                if key and key not in linked and empty_cell(nb) and cell_name not in used_cells:
+                # an override that changes the cell's settings (lighting, region, water...) is not empty
+                if key and key not in linked and empty_cell(nb) and cell_name not in used_cells \
+                        and (not infos or cell_head(nb) == infos[-1]["head"]):
                     stats["empty cell"] += 1
                     details.append(f"[cell {label}] empty cell (no references, no LAND or PGRD record)")
                     continue
