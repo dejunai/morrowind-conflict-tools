@@ -24,6 +24,12 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.100.1-beta)
 
+### Fixed
+- **Unused-master removal keeps a master a dialogue cell filter points into.** The game matches a
+  dialogue cell filter by prefix ("Exampleport" matches "Exampleport, Inn"), but `--full`'s unused-master
+  pass compared names exactly and removed the master that defines the cell. Cell and not-cell filters
+  now match the master's cells by prefix, as `unresolved_refs` already did. (Reported 2026-12-18.)
+
 ## [0.100.1-beta] - 2026-12-16
 
 Tests: 3.15 3429 passed, 44 skipped; 3.9 3466 passed, 7 skipped (also in mwdialog_version.TESTED).

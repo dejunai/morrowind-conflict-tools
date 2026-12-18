@@ -245,12 +245,16 @@ def _plugin_scan(path):
             tx = first_sub(body, b"SCTX") or first_sub(body, b"SCDT")
             if tx:
                 texts.append(tx.decode(_T.ENC, MW_ERRORS).lower())
-    for _kind, name in plugin_references(data):
+    cell_filters = set()
+    for kind, name in plugin_references(data):
         if name:
             used.add(name.lower())
+            if kind in ("cell", "not cell"):
+                cell_filters.add(name.lower())
     used |= cells | topics | {i for _t, i in ids}
     return {"masters": masters, "ref": refs, "malformed": malformed, "ids": ids, "cells": cells,
-            "cell_keys": cell_keys, "topics": topics, "used": used, "text": "\n".join(texts)}
+            "cell_keys": cell_keys, "topics": topics, "used": used, "cell_filters": tuple(cell_filters),
+            "text": "\n".join(texts)}
 
 
 def _master_defs(path):
@@ -295,6 +299,8 @@ def _usage_for(scan, master, idx, lookup):
                   for k in sorted(scan["cell_keys"] & md["cell_keys"], key=repr)]
     overrides += [f"topic {t}" for t in sorted(scan["topics"] & md["topics"])]
     hits = set(scan["used"] & md["names"])
+    if scan["cell_filters"]:                     # the game matches dialogue cell filters by prefix
+        hits |= {c for c in md["cells"] if c.startswith(scan["cell_filters"])}
     blob = scan["text"]
     if blob:
         hits |= set(re.findall(r"[a-z0-9_'\-]+", blob)) & md["names"]

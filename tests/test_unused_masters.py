@@ -159,3 +159,25 @@ def test_standalone_switch_and_full_step(tmp_path):
         m.IN_FULL = False
     assert rc in (0, 1)
     assert headers(mod) == ["Base.esm"]
+
+
+def _talk_and_place(tmp_path, cell_filter):
+    df = tmp_path / "Data Files"
+    df.mkdir()
+    plugin(df / "Place.esm", [], [rec("CELL", sub("NAME", z("Exampleport, Inn"))
+                                      + sub("DATA", struct.pack("<Iif", 1, 0, 0.0))), misc("x")])
+    dial = rec("DIAL", sub("NAME", z("rumors")) + sub("DATA", b"\0"))
+    info = rec("INFO", sub("INAM", z("1")) + sub("PNAM", z("")) + sub("NNAM", z(""))
+               + sub("DATA", b"\0" * 12) + sub("ANAM", z(cell_filter)) + sub("NAME", z("hi")))
+    plugin(df / "Talk.esp", sizes(df, "Place.esm"), [dial, info])
+    rows = MM.remove_unused_masters(str(df / "Talk.esp"), {"place.esm": str(df / "Place.esm")}, apply=False)
+    return [(n, out) for n, out, _r in rows]
+
+
+def test_dialogue_cell_filter_prefix_keeps_master(tmp_path):
+    # The game matches a dialogue cell filter by prefix: "Exampleport" matches "Exampleport, Inn".
+    assert _talk_and_place(tmp_path, "Exampleport") == [("Place.esm", "kept")]
+
+
+def test_dialogue_cell_filter_that_starts_no_master_cell_still_removes(tmp_path):
+    assert _talk_and_place(tmp_path, "Elsewhere") == [("Place.esm", "would remove")]
