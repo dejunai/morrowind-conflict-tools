@@ -22,7 +22,11 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.100.1-beta)
+## [Unreleased] (after v0.100.2-beta)
+
+## [0.100.2-beta] - 2026-12-19
+
+Tests: 3.15 3436 passed, 44 skipped; 3.9 3473 passed, 7 skipped (also in mwdialog_version.TESTED).
 
 ### Fixed
 - **Unused-master removal keeps a master a dialogue cell filter points into.** The game matches a
