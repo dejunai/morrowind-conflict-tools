@@ -439,7 +439,7 @@ def gui():
         except OSError as e:
             show_result("This could not start.", [str(e)], "problem", str(e))
             return
-        state["console"] = proc
+        state["console"], state["shown"] = proc, 0
         watch(proc, before, {}, tool)
 
     def start_job(tool, script, args):
@@ -451,7 +451,7 @@ def gui():
         except OSError as e:
             show_result("This could not start.", [str(e)], "problem", str(e))
             return
-        state["job"], state["noted"] = job, time.time()
+        state["job"], state["noted"], state["shown"] = job, time.time(), 0    # the pane shows this job's text
         stop_btn.configure(command=job.stop)
         show_busy(run_summary.PATIENT)
         poll(job, tool, before)

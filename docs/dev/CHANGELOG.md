@@ -22,7 +22,56 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.100.3-beta)
+## [Unreleased] (after v0.100.4-beta)
+
+## [0.100.4-beta] - 2026-12-20
+
+### Fixed
+- `--preserve-saves=strict` changed active plugins: `--clean` still removed Evil GMSTs and duplicate records,
+  the master-size sync rewrote MAST sizes, `.omwaddon` masters were renamed, and the ESM patch deleted empty
+  master cells. Each now only reports under strict, and every in-place plugin write refuses a plugin these tools
+  did not generate.
+- `--clean` deleted a plugin's own new cell that has a region, lighting or other settings, and an empty cell
+  whose LAND or PGRD record is in another plugin. Both stay.
+- `--clean` removed a record that copies its master's version on purpose, undoing a plugin that loads between
+  them (Base -> Change -> Restore). It is kept now.
+- luafix: the log-shim action failed on file names outside Latin-1, and a plan made with `--all` was refused
+  when applied without it. Vortex Tidy's Lua console lists log shims as a count too.
+- `--full` hid a cell-conflict question until after it was answered; it shows before the prompt now.
+- A leftover `<plugin>.<random>.mwdtmp` was always reported as "the plugin is missing"; it names the plugin.
+- Vortex Tidy `--apply` no longer loses the no-diffuse warning.
+- Lua: the Animated Dialogue camera patch passes `computeTarget`'s result on; mwscriptfix pairs a player loop
+  sound with its own flag; mwteleportguard leaves `FakePlayer->PositionCell` (another actor) alone.
+- Save Guard (off by default): a deferred autosave no longer ends the retry of a held-back manual save, two saves
+  in one frame each keep their own watch, a deferred save waits out a settling window that opened after it was
+  asked for, and one the game refuses is tried again.
+- mwcompanions: a companion off its follow package for a single sweep, then left behind on a cell change, is
+  fetched again (two sweeps now mark it waiting).
+- Stuck Creature Guard forgets a strike once the creature is free, so a much later flag moves it, not disables it.
+- ST Alchemy moss and webs: Dynamic Object Replacer's table is checked only for moss and web references, not on
+  every reference of every cell. The LTBD rebuilt-cells trace is off.
+- The Multipatch's summoned-creature fix uses the last loaded version, a merge plugin's (Merged Objects) included.
+- The unused-master check counts AI escort, follow and activate targets.
+- A failing write to the cell-conflicts file no longer stops the conflict session.
+- Vortex Tidy: a mod with an unreadable FOMOD no longer stops the splash step, and a Vortex-managed mod whose
+  deployment can't be checked is kept, not offered for deletion.
+- GUI: a new job's pane no longer shows the previous job's text.
+- Lua: four patches unregister their handlers after the event instead of inside it; mwguard's report timer is
+  never doubled; the Fake Gold Coin fix checks the coin's state, not disable()'s return value.
+- `--fix` under `--preserve-saves=strict` no longer plans edits of active ESPs (they are listed as skipped).
+- MCA Sitters leaves a posed NPC alone when anything is just under it (a throne, bed, crate), not only an object
+  named a seat; such NPCs were moved onto the nearest chair for good.
+- Plugin patch settings still at their "is that mod installed?" default are no longer saved on the first MCM close,
+  so installing or removing the mod later still switches the patch.
+- Item transfer guard: only the unequips of the actor a transfer, removal or addition works on (and, for a transfer
+  or removal, of the moved item) lose their item data; the player's and other actors' keep it.
+- Exit Guard: its own confirmation is not hooked twice, and the vanilla one closes before the exit save, so a
+  failed save asks in a box of its own.
+- Lost Heir delay: the actors it held back come back on the journal update, a load or a cell change, also in the
+  cell the player is in.
+- Teleport Guard: commands after the teleport that place or move things by the player (PlaceAtPC, MoveToPC,
+  SetPos...) run after the move, at the new place.
+- Save Guard waits out a settling window only for a transition after the request, and never past 30 s.
 
 ## [0.100.3-beta] - 2026-12-19
 
