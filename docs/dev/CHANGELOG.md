@@ -24,6 +24,17 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.100.2-beta)
 
+### Fixed
+- **`--preserve-saves=strict` no longer removes unused masters.** `--remove-unused-masters` (and the `--full`
+  step) rewrote an active ESP's header in strict mode; it now only lists what it would remove. (Reported
+  2026-12-19.)
+
+### Changed
+- **Lua reports count log shims instead of listing them.** The luafix and Tidy plans no longer list each F1
+  finding the log shim handles; one `log shim: N file(s)` line counts them, and patches that only add the shim
+  are one action with a combined checksum (`--apply` still compares it). An F1 the shim cannot reach is still
+  listed.
+
 ## [0.100.2-beta] - 2026-12-19
 
 Tests: 3.15 3436 passed, 44 skipped; 3.9 3473 passed, 7 skipped (also in mwdialog_version.TESTED).
