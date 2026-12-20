@@ -22,7 +22,11 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.100.2-beta)
+## [Unreleased] (after v0.100.3-beta)
+
+## [0.100.3-beta] - 2026-12-19
+
+Tests: 3.15 3439 passed, 44 skipped; 3.9 3476 passed, 7 skipped (also in mwdialog_version.TESTED).
 
 ### Fixed
 - **`--preserve-saves=strict` no longer removes unused masters.** `--remove-unused-masters` (and the `--full`
