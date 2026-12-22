@@ -10,6 +10,7 @@ Usage:
 Credit: dej (dejunai).
 """
 import datetime
+import hashlib
 import json
 import os
 import shutil
@@ -159,21 +160,72 @@ def shipped_inputs_dirty():
     return git("status", "--porcelain", "--untracked-files=all", "--", *specs)
 
 
-def write_provenance(dirty, version=None):
-    version = version or mwdialog_version.__version__
+EXE_NAMES = ("conflict-tools.exe", "ConflictToolsGUI.exe")
+
+
+def provenance_path():
+    return os.path.join(DIST_DIR, PROVENANCE_NAME)
+
+
+def remove_provenance():
+    """Drop any earlier stamp, so a build that fails or races never leaves a stamp for an older build."""
     try:
-        commit = git("rev-parse", "HEAD")
+        os.remove(provenance_path())
+    except FileNotFoundError:
+        pass
+
+
+def git_state():
+    """(HEAD commit, shipped-input dirty lines); (None, 'unknown ...') when git cannot answer."""
+    try:
+        head = git("rev-parse", "HEAD")
     except (OSError, subprocess.CalledProcessError):
-        commit = None
+        head = None
+    try:
+        dirty = shipped_inputs_dirty()
+    except (OSError, subprocess.CalledProcessError):
+        dirty = "unknown (git status failed)"
+    return head, dirty
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def race_problems(before, after):
+    """Why the source changed while PyInstaller ran ([] when HEAD and the shipped-input dirty state are
+    the same before and after). A build that started from a dirty tree and stayed exactly that dirty is
+    still stamped (dirty: true); release.py refuses to package it."""
+    head_before, dirty_before = before
+    head_after, dirty_after = after
+    out = []
+    if head_before is None or head_after is None:
+        out.append("could not read git HEAD")
+    elif head_before != head_after:
+        out.append(f"HEAD moved during the build ({head_before[:12]} -> {head_after[:12]})")
+    if dirty_before != dirty_after:
+        out.append("shipped inputs changed during the build:\n  before: "
+                   + (dirty_before.replace("\n", "\n  ") or "(clean)") + "\n  after:  "
+                   + (dirty_after.replace("\n", "\n  ") or "(clean)"))
+    return out
+
+
+def write_provenance(dirty, version=None, commit=None, exe_sha256=None):
+    version = version or mwdialog_version.__version__
     stamp = {
         "git_commit": commit,
         "version": version,
         "dirty": bool(dirty),
+        "exe_sha256": dict(exe_sha256 or {}),
         "built_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
         "python": sys.version.split()[0],
     }
     os.makedirs(DIST_DIR, exist_ok=True)
-    path = os.path.join(DIST_DIR, PROVENANCE_NAME)
+    path = provenance_path()
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(stamp, f, indent=2)
         f.write("\n")
@@ -208,10 +260,8 @@ def _dir_stats(path):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     clean = "--clean" in argv
-    try:
-        dirty_before = shipped_inputs_dirty()
-    except (OSError, subprocess.CalledProcessError):
-        dirty_before = "unknown (git status failed)"
+    before = git_state()
+    remove_provenance()
     write_version_info()
     if not os.path.isfile(SPEC):
         raise SystemExit(f"build_exe.py: missing spec file: {SPEC}")
@@ -231,8 +281,21 @@ def main(argv=None):
         raise SystemExit("build_exe.py: expected build outputs missing: " + ", ".join(missing))
     licenses = copy_third_party_licenses()
     print(f"  {LICENSES_DIR}: " + (", ".join(licenses) or "no license texts found"))
-    stamp = write_provenance(dirty_before)
-    print(f"  provenance: {stamp}" + (" (shipped inputs were dirty)" if dirty_before else ""))
+    after = git_state()
+    problems = race_problems(before, after)
+    hashes = {name: sha256_file(os.path.join(OUT_DIR, name)) for name in EXE_NAMES}
+    final = git_state()
+    problems += [p for p in race_problems(after, final) if p not in problems]
+    if problems:
+        remove_provenance()
+        print("build_exe.py: the source changed while building, so no provenance stamp was written:",
+              file=sys.stderr)
+        for p in problems:
+            print("  " + p, file=sys.stderr)
+        print("  rebuild with build_exe.py --clean", file=sys.stderr)
+        return 1
+    stamp = write_provenance(final[1], commit=final[0], exe_sha256=hashes)
+    print(f"  provenance: {stamp}" + (" (shipped inputs were dirty)" if final[1] else ""))
     n_files, n_bytes = _dir_stats(OUT_DIR)
     print(f"Built {OUT_DIR}: {n_files} files, {n_bytes / (1024 * 1024):.1f} MB")
     print(f"  conflict-tools.exe:   {os.path.getsize(cli_exe):,} bytes")

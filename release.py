@@ -12,6 +12,7 @@ r"""release.py - build the beta zips players download under dist\:
 
 Python 3.9+, standard library only. Credit: dej (dejunai).
 """
+import hashlib
 import json
 import os
 import re
@@ -101,6 +102,38 @@ def check_provenance(version, exe_dir):
         out.append(f"the build is version {stamp.get('version')}, but the release is {version}; {hint}")
     if stamp.get("dirty"):
         out.append(f"the build was made from a tree with uncommitted changes; commit them, then {hint}")
+    out += check_exe_hashes(stamp, exe_dir)
+    return out
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def check_exe_hashes(stamp, exe_dir):
+    """Problems when the EXEs in exe_dir are not the ones build_exe.py stamped ([] when both SHA-256 match)."""
+    hint = "run build_exe.py --clean"
+    recorded = stamp.get("exe_sha256")
+    if not isinstance(recorded, dict) or not recorded:
+        return [f"the build provenance stamp records no EXE SHA-256 hashes; {hint}"]
+    out = []
+    for name in EXE_DIR_FILES:
+        want = recorded.get(name)
+        if not isinstance(want, str) or not want:
+            out.append(f"the build provenance stamp records no SHA-256 for {name}; {hint}")
+            continue
+        path = os.path.join(exe_dir, name)
+        if not os.path.isfile(path):
+            out.append(f"missing compiled build output: {path}; {hint}")
+            continue
+        got = sha256_file(path)
+        if got != want.strip().lower():
+            out.append(f"{name} does not match the SHA-256 recorded by build_exe.py "
+                       f"(the EXE was changed or replaced after the build); {hint}")
     return out
 
 
