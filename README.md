@@ -2,12 +2,13 @@
 
 A maintenance and conflict-resolution suite for **The Elder Scrolls III: Morrowind**. It is written in Python with the standard library only. It handles plugin conflicts, dirty records, broken dialogue, cell conflicts, load order, assets, and MWSE Lua bugs.
 
-The suite is made for large mod lists (hundreds of plugins, tens of thousands of assets). It has two main tools, one Lua checker, and an in-game MWSE suite:
+The suite is made for large mod lists (hundreds of plugins, tens of thousands of assets). It has two main tools, one Lua checker, a graphical interface, and an in-game MWSE suite:
 
 - **`vortex_tidy.py`**: cleans mod folders in Vortex's staging area. It sorts files, repairs assets, and patches Lua before deployment.
 - **`mwdialog_check.py`**: cleans and fixes plugins in `Data Files`. It resolves cell conflicts, builds patches, sorts the load order, and starts the game.
 - **`mwdialog_luafix.py`**: parses MWSE Lua mods and fixes known bad code. Tidy runs it for you.
 - **MWSE suite** (`lua tools\`): in-game modules with menus under **Options -> Mod Config -> MW Conflict Tools**.
+- **GUI** (`gui\conflict_tools_gui.py`, or `ConflictToolsGUI.exe` from 0.101-beta): a window with preset buttons and Advanced options for the tools above.
 
 New here? Read the [Quick Start guide](docs/QUICK_START.md) first. For module details, see [MORE_INFO.md](docs/MORE_INFO.md).
 
@@ -22,8 +23,32 @@ New here? Read the [Quick Start guide](docs/QUICK_START.md) first. For module de
 
 Vortex is optional. Without it, the tools scan `Data Files` only. Mod Organizer 2 is not supported, because its mods are not in `Data Files`.
 
+Current release: [v0.100.8-beta](https://github.com/dejunai/morrowind-conflict-tools/releases/tag/v0.100.8-beta) is a scripts-only pre-release (`conflict-tools-v0.100.8-beta.zip`), installed as above.
+
+### Compiled programs (0.101-beta, upcoming)
+
+0.101-beta adds compiled Windows programs, so no Python install is needed. They are built with PyInstaller in onedir mode on Python 3.14: two programs share one `_internal\` folder that holds the Python runtime and libraries.
+
+- **`ConflictToolsGUI.exe`**: the graphical interface. It opens on a simple view of preset buttons in the Quick Start's order, with a **Saved games** choice for `--preserve-saves`; **Advanced options** shows a tab per tool with every switch. Every run, including live ones (Apply, Fix, Undo), stays inside the window: no console window opens, and the tools' questions appear in the window as buttons and a text entry. It starts the sibling `conflict-tools.exe` for each run.
+- **`conflict-tools.exe`**: one command-line program for all the tools. Bare switches (or no switch) run `mwdialog_check`, for example `conflict-tools.exe --dry-run` or `conflict-tools.exe --full`. The subcommands `tidy`, `luafix` and `paths` run `vortex_tidy`, `mwdialog_luafix` and `mwdialog_paths`. `check` names `mwdialog_check` explicitly, and `logcapture` is the internal log watcher that `--play --capture-logs` starts. `conflict-tools.exe --help` lists the subcommands.
+
+Both programs carry the custom Conflict Tools icon. Put the `conflict-tools\` folder beside `Morrowind.exe`, as with the scripts. Keep `conflict-tools.exe`, `ConflictToolsGUI.exe` and `_internal\` together.
+
+**Two downloads, on GitHub and Nexus, starting with 0.101-beta:**
+
+| Download | File | For |
+| :--- | :--- | :--- |
+| Main File | `conflict-tools-<version>.zip` | The compiled programs (`conflict-tools.exe`, `ConflictToolsGUI.exe`, `_internal\`) with the docs, bundled tools and `lua tools\`. No Python needed. |
+| Optional File | `conflict-tools-<version>-scripts.zip` | The Python scripts, `.bat` launchers and `gui\` (without `gui/tests/`), for power users who run Python. Needs Python 3.9 or newer. |
+
+The individual `.py` scripts stay fully supported: `mwdialog_check.py`, `vortex_tidy.py`, `mwdialog_luafix.py`, `mwdialog_paths.py` and `gui/conflict_tools_gui.py`. Every switch in this README works the same in the scripts and in `conflict-tools.exe`.
+
+**Unsigned programs.** The 0.101-beta programs are not code-signed. Windows SmartScreen or Microsoft Defender may warn about an unknown publisher when you start them the first time. That is expected for an unsigned beta. To check a download, compare its SHA-256 with the digest GitHub shows for the release asset, or use the Python scripts zip instead.
+
 ## Contents
 
+- [Install (beta)](#install-beta)
+  - [Compiled programs (0.101-beta, upcoming)](#compiled-programs-0101-beta-upcoming)
 - [Core Tools Overview](#core-tools-overview)
 - [Switch Reference](#switch-reference)
   - [vortex_tidy switches](#vortex_tidy-switches)
@@ -552,6 +577,7 @@ Recent suite work:
 - **mwhangwatch**: has no Mod Config tab of its own. Its settings are on the **MW Suite: Guard & Hang Watch** page that mwguard registers, on page *Memory & Hang Log*. Closing the menu saves them to `mwhangwatch.json`, next to `mwguard.json`. The low-memory warning (address space at `memLimit`, 80% by default, 70-99 in the MCM) is a non-modal toast and is opt-in (`memWarn` defaults to false). Hang watch (`enabled`) stays off until you turn it on.
 - **mwfloatfix / `mwdialog_check --fix`**: `write_float_data` stamps `mwfloatfix_data.json` with the size and an FNV-1a content hash of Cell Fixes, not the plugin's file date. `--fix` also runs an exterior z pass (`find_float_drops`) into Cell Fixes; interiors are checked in game.
 - **mwsoundguard**: when a repeating sound comes from an object whose id is only a number, the log also records the mesh, name, source mod and Lua caller when there is one.
+- **mwpluginpatches**: the **New Patches** heading on the first Patches page is gone. Its three settings moved to their own pages, with switches, defaults and detection unchanged: **Immersive Travel: No Corpses as Passengers** (when Immersive Travel is detected) to Gameplay under the Immersive Travel tab, **Buying Game: Contraband Marked While Bartering** (when Buying Game is detected) to Gameplay under the Buying Game tab, and **Item Transfers: Guard General Unequip Listeners** (a suite fix for any load order) to Gameplay in **MW Suite: Suite Fixes**.
 - **mwguard**: its Mod Config menu is **MW Suite: Guard & Hang Watch**, with pages *Memory & Hang Log* and *Lua Profiler*. `EnableLogTimestamps` (off by default; changing it needs a restart) prefixes every `MWSE.log` line written through `print` / `mwse.log` with a time. `logTimestampMode` is `wallclock` (default, `[HH:MM:SS]`) or `elapsed` (whole seconds since launch, `[000042]`). These are on *Memory & Hang Log* as **Timestamp MWSE.log Lines** and **MWSE.log Timestamp Style**, not on the Lua Profiler page.
 
 Other suite modules: `mwcollide`, `mwstranded`, `mwperformers`, `mwinfoloop`, `mwcriminal`, `mwcompanions`, `mwexitguard`, `mwpluginpatches`, and the other folders under `mwsuite`.
@@ -576,7 +602,7 @@ The `.bat` files are the usual way in:
 - `vortex_tidy.bat` passes its arguments to `vortex_tidy.py`.
 - `Play Morrowind.bat` runs `mwdialog_check.bat --play`. It checks masters, writes the load order into `Morrowind.ini`, updates the Lua tools, then starts `Morrowind.exe` without the launcher. It keeps its window open only if that ends with an error code. It works from `conflict-tools\` or copied into the Morrowind folder. Add steps before `--play` in it (for example `--sort --yes --play`) to run them every time.
 
-**GUI (source checkout only).** `gui\Conflict Tools GUI.bat` opens a window of preset buttons in the Quick Start's order: Check my game, Plan and Apply the tidy (Vortex), Preview the fixes and Fix everything (`--full`), Play Morrowind, the two Undo buttons and Make a bug report. A **Saved games** choice adds `--preserve-saves` or `--preserve-saves=strict` to the fixes; it starts on Mid-playthrough when the `Saves` folder holds a saved game. Previews run inside the window and show a short summary (Show details has the full output). A button that changes the game asks first, then runs in its own console window, where the tools ask their questions as usual (Play asks nothing and keeps its console open only on a failure). **Advanced options** shows a tab per tool (`mwdialog_check`, `vortex_tidy`, `mwdialog_luafix`) with every switch, read from the tool itself; ticking `--all` or `--full` ticks and locks the switches they run. Its tests are in `gui\tests\` (`python -m pytest gui/tests`).
+**GUI.** `gui\Conflict Tools GUI.bat` (or `py -3 gui\conflict_tools_gui.py`; `ConflictToolsGUI.exe` in the compiled 0.101-beta) opens a window of preset buttons in the Quick Start's order: Check my game, Plan and Apply the tidy (Vortex), Preview the fixes and Fix everything (`--full`), Play Morrowind, the two Undo buttons and Make a bug report. A **Saved games** choice adds `--preserve-saves` or `--preserve-saves=strict` to the fixes; it starts on Mid-playthrough when the `Saves` folder holds a saved game. Previews run inside the window and show a short summary (Show details has the full output). A button that changes the game asks first, then runs inside the window, where the tools' questions appear as buttons and a text entry (Play asks nothing). No console window opens. **Advanced options** shows a tab per tool (`mwdialog_check`, `vortex_tidy`, `mwdialog_luafix`) with every switch, read from the tool itself; ticking `--all` or `--full` ticks and locks the switches they run. Its tests are in `gui\tests\` (`python -m pytest gui/tests`).
 
 ```text
 Morrowind\
@@ -591,7 +617,8 @@ Morrowind\
      +-- Play Morrowind.bat       [One click: mwdialog_check --play]
      +-- vortex_tidy.py           [Vortex staging organizer and sanitizer]
      +-- vortex_tidy.bat          [Windows batch runner]
-     +-- gui\                     [Conflict Tools GUI.bat; source checkout only]
+     +-- gui\                     [GUI: Conflict Tools GUI.bat, conflict_tools_gui.py]
+     +-- conflict_tools_cli.py     [Unified command line; source of conflict-tools.exe]
      +-- mwdialog_luafix.py       [MWSE Lua AST hardening tool]
      +-- mwdialog_*.py            [Helper modules; see docs/MORE_INFO.md for the module map]
      +-- README.md                [This documentation]
@@ -613,7 +640,7 @@ When the tools are not inside the game folder, their records go in the game fold
 
 ## Requirements and Bundled Binaries
 
-- **Python 3.9 or newer**, standard library only. Tested on 3.9 and the latest 3.x.
+- **Python 3.9 or newer**, standard library only. Tested on 3.9 and the latest 3.x. Not needed for the compiled programs in 0.101-beta.
 - `lupa` is optional. Luafix uses it as a last-resort syntax checker when no LuaJIT or luac is found. The luafix tests that use `lupa` run on 3.14 and are skipped when it is not installed.
 - Run tests with `python -m pytest tests` (or `pytest tests`). Always name the `tests` folder: a plain `pytest` also collects old copies under `_backup\...\tests` and fails on duplicate test names.
 - **Windows** is required (Win32 process management, MAX_PATH handling, Vortex integration).
@@ -666,7 +693,7 @@ A local developer script on this machine, not part of the package. It is in `.gi
 
 ### release.py
 
-`python release.py [VERSION]` builds `dist\conflict-tools-<VERSION>.zip` for a GitHub release. The zip holds a `conflict-tools\` folder with what `deploy.py` ships, taken from the last commit (`git archive`, so `.bat` files are CRLF and other files LF). Paths in `RELEASE_EXCLUDE` are left out (the GUI in `gui/` stays out until tested). `dist\Release Notes vX.Y[.Z] Beta.md` goes at the zip root; the build fails if it is missing. `VERSION` defaults to `git describe --tags --always`. It warns when shipped files have uncommitted changes. It is never deployed.
+`python release.py [VERSION]` builds `dist\conflict-tools-<VERSION>.zip` for a GitHub release. The zip holds a `conflict-tools\` folder with what `deploy.py` ships, taken from the last commit (`git archive`, so `.bat` files are CRLF and other files LF). Paths in `RELEASE_EXCLUDE` are left out (the GUI in `gui/` is left out of this legacy zip; the scripts zip includes it). `dist\Release Notes vX.Y[.Z] Beta.md` goes at the zip root; the build fails if it is missing. `VERSION` defaults to `git describe --tags --always`. It warns when shipped files have uncommitted changes. It is never deployed.
 
 ```text
 python release.py [VERSION]
