@@ -86,6 +86,79 @@ def game_dir():
     return TOOLS
 
 
+# ---- the Morrowind folder the GUI works on (USE-01) ----------------------------------------------------------
+# The folder picked with "Find Morrowind" / "Change folder"; None means "use what the tools' location implies".
+CHOSEN_GAME_DIR = None
+NO_GAME_TEXT = "No verified Morrowind folder is selected. Use Find Morrowind to choose your Morrowind folder."
+NOT_GAME_TEXT = "That folder is not a verified Morrowind folder (it needs Morrowind.ini or Morrowind.exe, and " \
+                "Data Files)."
+
+
+def _has_entry(folder, name, directory=False):
+    """True when folder holds an entry called name (any case); directory=True also requires it to be a folder."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return False
+    for n in names:
+        if n.lower() == name.lower():
+            return not directory or os.path.isdir(os.path.join(folder, n))
+    return False
+
+
+def validate_game_dir(path):
+    """True only for a verified Morrowind install: a folder holding Data Files and Morrowind.ini or Morrowind.exe.
+    A tools folder, a Data Files folder, or a folder with only one of the two is not a Morrowind install."""
+    if not path:
+        return False
+    try:
+        if not os.path.isdir(path):
+            return False
+    except (OSError, TypeError, ValueError):
+        return False
+    return _has_entry(path, "Data Files", directory=True) and (
+        _has_entry(path, "Morrowind.ini") or _has_entry(path, "Morrowind.exe"))
+
+
+def chosen_game_dir(path):
+    """The Morrowind folder a picked path stands for: the path itself, or its parent when the user picked its
+    Data Files folder. Returned even when it does not verify, so the caller can say so."""
+    if not path:
+        return None
+    path = os.path.normpath(path)
+    if not validate_game_dir(path) and os.path.basename(path).lower() == "data files":
+        parent = os.path.dirname(path)
+        if validate_game_dir(parent):
+            return parent
+    return path
+
+
+def set_game_dir(path):
+    """Remember the folder the user picked (None: back to the detected one)."""
+    global CHOSEN_GAME_DIR
+    CHOSEN_GAME_DIR = os.path.normpath(path) if path else None
+
+
+def active_game_dir():
+    """The verified Morrowind folder in use (the picked one, else the detected one), or None when neither is a
+    verified Morrowind install."""
+    cand = CHOSEN_GAME_DIR or game_dir()
+    return cand if validate_game_dir(cand) else None
+
+
+def run_cwd():
+    """The working folder of every tool run: the verified Morrowind folder, so the tools find that install even
+    when the GUI runs from somewhere else; else the folder the tools' launchers would use."""
+    return active_game_dir() or game_dir()
+
+
+def game_folder_text(gdir):
+    """The header line for the Morrowind folder."""
+    if gdir:
+        return "Morrowind folder: " + gdir
+    return NO_GAME_TEXT
+
+
 def tools():
     """[(tab name, script, parser, {layered switch: switches it runs}, switches ticked at start)]"""
     import mwdialog_check
@@ -98,36 +171,66 @@ def tools():
 
 
 SAVES = "{saves}"                  # in a preset's switches: the "Saved games" choice of the simple view
-SAVES_CHOICES = [("Starting a new game", ""),
-                 ("Mid-playthrough", "--preserve-saves"),
-                 ("Mid-playthrough, most careful", "--preserve-saves=strict")]
+SAVES_QUESTION = "Are you continuing an existing character?"
+SAVES_CHOICES = [("No, I'm starting a new game", ""),
+                 ("Yes, protect my saved games", "--preserve-saves"),
+                 ("Yes, use maximum protection", "--preserve-saves=strict")]
+SAVES_TRADEOFFS = {
+    "": "Allow the full range of repairs, including plugin-list and load-order changes.",
+    "--preserve-saves": "Skip repairs that could cause problems for an existing character.",
+    "--preserve-saves=strict": "Also keep my active plugin selection unchanged. Some problems may remain.",
+}
+SAVES_NOTES = {
+    "found": "Saved games were found in this Morrowind folder, so saved-game protection is selected automatically. "
+             "You can change this.",
+    "confirmed_empty": "No saved games were found in this Morrowind folder, so new-game repairs are selected. "
+                       "You can change this.",
+    "unknown": "Could not check your Saves folder, so saved-game protection is on by default. You can change this.",
+}
 
-# The simple view, in the Quick Start's order: (section, button, tool, switches, what it does). A preset that only
-# previews runs at one click; one that changes anything asks first (except Play Morrowind), and all run inside
-# the GUI window with inline prompts when the tool asks a question.
+# The simple view, in the Quick Start's order: (key, section, button, tool, switches, what it does). The key names
+# the action for confirmation skipping, next-step hints and the confirmation button, so renaming a button never
+# changes what it does. A preset that only previews runs at one click; one that changes anything asks first (except
+# Play Morrowind), and all run inside the GUI window with inline prompts when the tool asks a question.
+SECTION_CHECK = "1. Check your game"
+SECTION_VORTEX = "2. Prepare Vortex mods"
+SECTION_REPAIR = "3. Fix everything"
+SECTION_PLAY = "4. Play"
+SECTION_UNDO = "Undo"
+SECTION_HELP = "Something went wrong?"
+VORTEX_NOTE = "Not using Vortex? Skip this section."
 PRESETS = [
-    ("1. Look", "Check my game", "mwdialog_check", ["--dry-run"],
+    ("check", SECTION_CHECK, "Check my game", "mwdialog_check", ["--dry-run"],
      "Scans your plugins and lists their problems. Changes nothing."),
-    ("2. Tidy your mods (Vortex users only)", "Plan the tidy", "vortex_tidy", [],
+    ("vortex_preview", SECTION_VORTEX, "Preview Vortex changes", "vortex_tidy", [],
      "Makes a plan for tidying the mods in Vortex's staging folder. Changes nothing."),
-    ("2. Tidy your mods (Vortex users only)", "Apply the tidy", "vortex_tidy", ["--apply"],
+    ("vortex_apply", SECTION_VORTEX, "Apply Vortex changes", "vortex_tidy", ["--apply"],
      "Does exactly what the plan says. Deploy in Vortex afterwards."),
-    ("3. Fix everything", "Preview the fixes", "mwdialog_check", ["--full", "--dry-run", SAVES],
-     "Shows what Fix everything would do. Changes nothing."),
-    ("3. Fix everything", "Fix everything", "mwdialog_check", ["--full", SAVES],
+    ("repair_preview", SECTION_REPAIR, "Preview repairs", "mwdialog_check", ["--full", "--dry-run", SAVES],
+     "Shows what Apply recommended repairs would do. Changes nothing."),
+    ("repair_apply", SECTION_REPAIR, "Apply recommended repairs...", "mwdialog_check", ["--full", SAVES],
      "Cleans, fixes, sorts, merges and patches your plugins, with backups first. It may ask you which mod "
      "should win a conflict, and remembers your answers."),
-    ("4. Play", "Play Morrowind", "mwdialog_check", ["--play"],
+    ("play", SECTION_PLAY, "Play Morrowind", "mwdialog_check", ["--play"],
      "Checks the load order, then starts the game without the launcher."),
-    ("Undo", "Undo the tidy", "vortex_tidy", ["--undo"],
+    ("vortex_undo", SECTION_UNDO, "Undo Vortex changes", "vortex_tidy", ["--undo"],
      "Puts back everything the last tidy changed. Deploy in Vortex afterwards."),
-    ("Undo", "Undo all fixes", "mwdialog_check", ["--undo-all"],
+    ("restore_files", SECTION_UNDO, "Restore previous files...", "mwdialog_check", ["--undo-all"],
      "Puts every changed plugin back and turns back on the plugins that were turned off."),
-    ("Something went wrong?", "Make a bug report", "vortex_tidy", ["--pack-report"],
+    ("support_report", SECTION_HELP, "Create a support report", "vortex_tidy", ["--pack-report"],
      "Packs the report and logs into one zip, with your folder and Windows user names removed. Changes nothing."),
 ]
-NO_QUESTION = {"Play Morrowind"}    # writes only Morrowind.ini and the Lua tools, as every start of the game does
-NEXT = {"Make a bug report": "Next: open the reports folder and attach the new zip to an issue on the GitHub page."}
+PRESET_LABELS = {p[0]: p[2] for p in PRESETS}
+PRESET_BUTTON_WIDTH = max(28, max(len(p[2]) for p in PRESETS) + 2)   # characters; never clips a preset label
+NO_QUESTION = {"play"}              # writes only Morrowind.ini and the Lua tools, as every start of the game does
+NO_GAME_OK = {"support_report"}     # usable while no verified Morrowind folder is selected
+PRIMARY = {"check", "repair_apply", "play"}
+NEXT = {"support_report": "Next: open the reports folder and attach the new zip to an issue on the GitHub page."}
+
+
+def preset_switches(key):
+    """The switches of the preset with this key."""
+    return list(next(p[4] for p in PRESETS if p[0] == key))
 
 
 def preset_args(switches, saves):
@@ -135,7 +238,7 @@ def preset_args(switches, saves):
     return [saves if s == SAVES else s for s in switches if s != SAVES or saves]
 
 
-UNKNOWN_SAVES_NOTE = "Could not check your Saves folder, so saved-game protection is on by default."
+UNKNOWN_SAVES_NOTE = SAVES_NOTES["unknown"]
 
 
 def saves_state(gdir=None):
@@ -504,7 +607,7 @@ def plan_files():
     import glob
     import mwdialog_paths as MP
     out = {}
-    for d in {MP.PLANS_DIR, MP.GENERATED_DIR, game_dir()}:
+    for d in {MP.PLANS_DIR, MP.GENERATED_DIR, run_cwd()}:
         for p in glob.glob(os.path.join(d, "*_plan.txt")):
             try:
                 out[p] = os.path.getmtime(p)
@@ -663,6 +766,112 @@ def _close_stream(stream):
             pass
 
 
+# ---- the confirmation before a run that changes the game (USE-04) -------------------------------------------
+TAB_TITLES = {"vortex_tidy": "Vortex mods", "mwdialog_check": "Plugin tools", "mwdialog_luafix": "MWSE Lua tools"}
+CONFIRM_LABELS = {
+    ("vortex_tidy", "apply"): "Apply Vortex changes",
+    ("vortex_tidy", "undo"): "Undo Vortex changes",
+    ("vortex_tidy", "after_mwse_update"): "Apply Vortex changes",
+    ("mwdialog_check", "undo_all"): "Restore files",
+    ("mwdialog_check", "undo"): "Restore files",
+    ("mwdialog_check", "play"): "Play Morrowind",
+    ("mwdialog_luafix", "apply"): "Apply Lua fixes",
+    ("mwdialog_luafix", "core_apply"): "Apply Lua fixes",
+    ("mwdialog_luafix", "undo"): "Undo Lua fixes",
+}
+SAVES_MODE_TEXT = {
+    "": "No, I'm starting a new game: full repairs, including plugin-list and load-order changes",
+    "--preserve-saves": "Yes, protect my saved games (--preserve-saves)",
+    "--preserve-saves=strict": "Yes, use maximum protection (--preserve-saves=strict)",
+}
+
+
+def saves_mode_of(tool, args):
+    """The --preserve-saves mode a mwdialog_check run uses: "", "--preserve-saves" or "--preserve-saves=strict";
+    None for other tools."""
+    if tool != "mwdialog_check":
+        return None
+    mode = ""
+    for flag, group in split_check_args(args):
+        if flag != "--preserve-saves":
+            continue
+        value = group[0].partition("=")[2] if "=" in group[0] else (group[1] if len(group) > 1 else "basic")
+        mode = "--preserve-saves=strict" if value == "strict" else "--preserve-saves"
+    return mode
+
+
+def confirm_label_for(tool, args, preview=False):
+    """The action-specific label of the confirmation's primary button."""
+    act = run_summary.infer_action(tool, args, preview)
+    flags = {a.split("=", 1)[0] for a in args if isinstance(a, str)}
+    if tool == "mwdialog_check" and flags & {"--update-saves", "--update-saves-undo"}:
+        return "Update saves" if "--update-saves" in flags else "Restore files"
+    return CONFIRM_LABELS.get((tool, act), "Apply repairs" if tool == "mwdialog_check" else "Make changes")
+
+
+def build_confirmation_summary(what, does, tool, args, game_folder=None, label=None):
+    """(title, body, confirm_label) for the confirmation shown before a run that changes the game: the verified
+    Morrowind folder, the saved-game protection (mwdialog_check runs), and what the action will do."""
+    title = "Confirm: " + what
+    lines = ["Morrowind folder: " + (game_folder or "none verified")]
+    mode = saves_mode_of(tool, args)
+    if mode is not None:
+        lines.append("Saved games: " + SAVES_MODE_TEXT[mode])
+    lines.append("")
+    lines.append(what + (": " + does if does else ""))
+    lines.append("")
+    lines.append("This changes your game files. If the tool has questions, they will appear right in this window. "
+                 "It keeps backups where it can.")
+    return title, "\n".join(lines), label or confirm_label_for(tool, args)
+
+
+def ask_live_confirm(parent, title, body, confirm_label, ico=None):
+    """A modal confirmation in the window's colours. Cancel is focused by default; Escape and closing cancel;
+    Return presses whichever button has focus. Returns True only when the action button was pressed."""
+    import tkinter as tk
+    from tkinter import ttk
+    from mwmanager_theme import COLORS
+
+    answer = {"ok": False}
+    win = tk.Toplevel(parent)
+    win.title(title)
+    win.configure(background=COLORS["surface"])
+    win.transient(parent)
+    win.resizable(False, False)
+    if ico:
+        try:
+            win.iconbitmap(ico)
+        except tk.TclError:
+            pass
+    tk.Label(win, text=body, justify="left", anchor="w", wraplength=560, background=COLORS["surface"],
+             foreground=COLORS["text"], padx=16, pady=12).pack(fill="both", expand=True)
+    row = tk.Frame(win, background=COLORS["surface"])
+    row.pack(fill="x", padx=16, pady=(0, 12))
+
+    def close(ok):
+        answer["ok"] = ok
+        win.destroy()
+
+    cancel = ttk.Button(row, text="Cancel", command=lambda: close(False))
+    go = ttk.Button(row, text=confirm_label, style="Primary.TButton", command=lambda: close(True))
+    go.pack(side="right")
+    cancel.pack(side="right", padx=(0, 8))
+    win.protocol("WM_DELETE_WINDOW", lambda: close(False))
+    win.bind("<Escape>", lambda _e: close(False))
+    win.bind("<Return>", lambda _e: (win.focus_get().invoke() if isinstance(win.focus_get(), ttk.Button) else None))
+    win.update_idletasks()
+    try:
+        x = parent.winfo_rootx() + max(0, (parent.winfo_width() - win.winfo_width()) // 2)
+        y = parent.winfo_rooty() + max(0, (parent.winfo_height() - win.winfo_height()) // 3)
+        win.geometry("+%d+%d" % (x, y))
+    except tk.TclError:
+        pass
+    win.grab_set()
+    cancel.focus_set()
+    parent.wait_window(win)
+    return answer["ok"]
+
+
 def confirm_stop_job(job, preview, ask_yes_no):
     """Stop policy (GUI-02): read-only previews stop immediately; live/mutating jobs require confirmation."""
     if job is None or job.finished():
@@ -686,7 +895,7 @@ class Job:
     """A tool run inside the GUI window (no console black box): stdout and stderr are captured together for the
     summary and "Show details", and interactive runs bridge prompts via stdin/stdout."""
 
-    def __init__(self, script, args, interactive=False):
+    def __init__(self, script, args, interactive=False, cwd=None):
         self.script = script
         self.args = list(args)
         self.interactive = bool(interactive)
@@ -702,7 +911,7 @@ class Job:
         self.rc = None
         self.proc = subprocess.Popen(
             self.argv,
-            cwd=game_dir(),
+            cwd=cwd or run_cwd(),
             env=env,
             stdin=stdin_mode,
             stdout=subprocess.PIPE,
@@ -860,6 +1069,35 @@ def report_gui_error(exc_type, exc, tb):
     return path
 
 
+
+ACTION_LABELS = {
+    ("vortex_tidy", "pack_report"): "Create a support report",
+    ("vortex_tidy", "undo"): "Undo Vortex changes",
+    ("vortex_tidy", "apply"): "Apply Vortex changes",
+    ("vortex_tidy", "plan"): "Preview Vortex changes",
+    ("mwdialog_check", "play"): "Play Morrowind",
+    ("mwdialog_check", "undo_all"): "Restore previous files",
+    ("mwdialog_check", "undo"): "Restore previous files",
+    ("mwdialog_check", "full_preview"): "Preview repairs",
+    ("mwdialog_check", "full"): "Apply recommended repairs",
+    ("mwdialog_check", "check"): "Check my game",
+}
+
+
+def action_label_for(tool, args, preview=True):
+    """A plain name for a run started from Advanced options, for the "Last result" header (USE-10)."""
+    flags = {a.split("=", 1)[0] for a in args if isinstance(a, str)}
+    if tool == "mwdialog_check" and "--update-saves" in flags:
+        return "Update saves"
+    if tool == "mwdialog_check" and "--update-saves-undo" in flags:
+        return "Undo saved-game updates"
+    act = run_summary.infer_action(tool, args, preview)
+    if (tool, act) in ACTION_LABELS:
+        return ACTION_LABELS[(tool, act)]
+    tab = TAB_TITLES.get(tool, tool)
+    return tab + (" (preview)" if preview else "")
+
+
 def gui():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -896,18 +1134,35 @@ def gui():
     ttk.Label(header, text="Morrowind Conflict Tools", font="TkHeadingFont").pack(side="left")
     view_btn = ttk.Button(header, style="Toolbar.TButton")
     view_btn.pack(side="right")
-    ttk.Label(root, text="Game folder: " + game_dir(), style="Muted.TLabel").pack(side="top", fill="x", padx=10)
+    folder_row = ttk.Frame(root)
+    folder_row.pack(side="top", fill="x", padx=10)
+    folder_btn = ttk.Button(folder_row, style="Toolbar.TButton")
+    folder_btn.pack(side="right", padx=(6, 0))
+    folder_label = ttk.Label(folder_row, text="", style="Muted.TLabel", wraplength=760, justify="left")
+    folder_label.pack(side="left", fill="x", expand=True)
     footer = ttk.Frame(root)
     footer.pack(side="bottom", fill="x", padx=6, pady=6)
     body = ttk.Frame(root)
     body.pack(side="top", fill="both", expand=True)
     simple = ttk.Frame(body)
+    simple_canvas = tk.Canvas(simple, highlightthickness=0, background=COLORS["canvas"], height=200)
+    simple_bar = ttk.Scrollbar(simple, orient="vertical", command=simple_canvas.yview)
+    simple_inner = ttk.Frame(simple_canvas)
+    simple_win = simple_canvas.create_window((0, 0), window=simple_inner, anchor="nw")
+    simple_inner.bind("<Configure>", lambda _e: simple_canvas.configure(scrollregion=simple_canvas.bbox("all")))
+    simple_canvas.bind("<Configure>", lambda e: simple_canvas.itemconfigure(simple_win, width=e.width))
+    simple_canvas.configure(yscrollcommand=simple_bar.set)
+    simple_bar.pack(side="right", fill="y")
+    simple_pinned = ttk.Frame(simple)                    # Undo and support stay in view while the rest scrolls
+    simple_pinned.pack(side="bottom", fill="x")
+    simple_canvas.pack(side="left", fill="both", expand=True)
     adv_view = ttk.Frame(body)
 
     # ---- the result of a run: a plain summary, inline prompts, and full output behind "Show details" ------------
     tabbar = ttk.Frame(adv_view)
     book = ttk.Notebook(adv_view, style="Bare.TNotebook")
     results = ttk.LabelFrame(root, text="Result")
+    details_frame = ttk.LabelFrame(root, text="Technical details")
     headline = ttk.Label(results, text="", wraplength=880, justify="left", font="TkHeadingFont")
     summary = ttk.Label(results, text="", wraplength=880, justify="left")
 
@@ -951,12 +1206,13 @@ def gui():
         lambda e: [w.configure(wraplength=max(300, e.width - 36)) for w in (headline, summary, prompt_ctx, prompt_q)],
     )
     buttons = ttk.Frame(results)
-    details_btn = ttk.Button(buttons, text="Show details")
+    details_btn = ttk.Button(buttons, text="Show technical details")
     plan_btn = ttk.Button(buttons, text="Read the plan")
     stop_btn = ttk.Button(buttons, text="Stop")
-    details = ttk.Frame(results)
+    details = ttk.Frame(details_frame)
+    details.pack(fill="both", expand=True, padx=8, pady=(4, 8))
     details_bar = ttk.Scrollbar(details, orient="vertical")
-    details_box = tk.Text(details, wrap="none", height=12, font="TkFixedFont", background=COLORS["field"],
+    details_box = tk.Text(details, wrap="none", height=6, width=40, font="TkFixedFont", background=COLORS["field"],
                           foreground=COLORS["text"], yscrollcommand=details_bar.set)
     details_bar.configure(command=details_box.yview)
     headline.pack(fill="x", padx=8, pady=(6, 0))
@@ -966,7 +1222,58 @@ def gui():
     details_bar.pack(side="right", fill="y")
     details_box.pack(fill="both", expand=True)
     state = {"job": None, "preview": True, "text": "", "plans": [], "open": False, "noted": 0.0,
-             "prompt_open": False, "prompt_end": -1}
+             "prompt_open": False, "prompt_end": -1, "action_label": None, "result_shown": False,
+             "details_wanted": False}
+    scroll_areas = []                                    # [(outer widget, canvas or text)] filled as views are built
+
+    def wheel_target(widget):
+        while widget is not None:
+            for outer, target in scroll_areas:
+                if widget is outer or widget is target:
+                    return target
+            widget = getattr(widget, "master", None)
+        return None
+
+    def on_wheel(ev):
+        try:
+            under = root.winfo_containing(ev.x_root, ev.y_root)
+        except (tk.TclError, KeyError):
+            return None
+        target = wheel_target(under)
+        if target is None:
+            return None
+        step = int(-ev.delta / 120) or (-1 if ev.delta > 0 else 1)
+        first, last = target.yview()
+        if (step < 0 and first <= 0.0) or (step > 0 and last >= 1.0):
+            return None                                  # already at the end: nothing to scroll
+        target.yview_scroll(step, "units")
+        return "break"
+
+    root.bind_all("<MouseWheel>", on_wheel)
+    scroll_areas.append((simple, simple_canvas))
+    scroll_areas.append((details, details_box))
+
+    def fit_details():
+        """Keep the result, Undo, support and prompt controls on screen: the technical details get at most what is
+        left of the window once those have their room (USE-02)."""
+        if not state["open"]:
+            return
+        root.update_idletasks()
+        h = root.winfo_height()
+        if h <= 1:
+            return
+        used = (header.winfo_reqheight() + folder_row.winfo_reqheight() + footer.winfo_reqheight()
+                + results.winfo_reqheight() + simple_pinned.winfo_reqheight() + 60)
+        avail = h - used - 40                            # the details frame's own title, padding and borders
+        lines = avail // 16
+        if lines < 3:                                    # no room beside the controls: hide details, keep them
+            details_frame.pack_forget()
+            state["open"] = False
+            details_btn.configure(text="Show technical details")
+            return
+        details_box.configure(height=min(14, lines))
+
+    root.bind("<Configure>", lambda e: fit_details() if e.widget is root else None, add="+")
     level_color = {"ok": COLORS["teal"], "attention": COLORS["gold"], "problem": COLORS["red"]}
 
     def set_details(text):
@@ -984,19 +1291,31 @@ def gui():
         details_box.configure(state="disabled")
         details_box.see("end")
 
-    def toggle_details():
-        state["open"] = not state["open"]
-        if state["open"]:
+    def result_title():
+        label = state["action_label"]
+        return "Last result: " + label if label else "Result"
+
+    def set_details_open(want):
+        state["details_wanted"] = want
+        state["open"] = want
+        if want:
             job = state["job"]
             if job is not None:
                 text = job.snapshot_display() if hasattr(job, "snapshot_display") else job.text()
             else:
                 text = state["text"]
             set_details(text)
-            details.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+            if results.winfo_manager() == "pack":
+                details_frame.pack(side="bottom", fill="x", padx=6, pady=(0, 4), before=results)
+            else:                                # no result yet: results is not packed, so no "before" anchor
+                details_frame.pack(side="bottom", fill="x", padx=6, pady=(0, 4), after=footer)
+            fit_details()
         else:
-            details.pack_forget()
-        details_btn.configure(text="Hide details" if state["open"] else "Show details")
+            details_frame.pack_forget()
+        details_btn.configure(text="Hide technical details" if state["open"] else "Show technical details")
+
+    def toggle_details():
+        set_details_open(not state["open"])
 
     details_btn.configure(command=toggle_details)
 
@@ -1064,7 +1383,13 @@ def gui():
         details_btn.configure(state="normal")
         if state["open"]:
             set_details(text)
-        results.pack(side="bottom", fill="x", padx=6, pady=(0, 4), after=footer)
+        results.configure(text=result_title())
+        state["result_shown"] = True
+        if details_frame.winfo_manager() == "pack":   # keep the details below the result
+            results.pack(side="bottom", fill="x", padx=6, pady=(0, 4), before=details_frame)
+        else:
+            results.pack(side="bottom", fill="x", padx=6, pady=(0, 4), after=footer)
+        fit_details()
 
     def show_busy(text):
         hide_prompt()
@@ -1074,7 +1399,13 @@ def gui():
         plan_btn.pack_forget()
         details_btn.configure(state="normal")
         stop_btn.pack(side="left", padx=6)
-        results.pack(side="bottom", fill="x", padx=6, pady=(0, 4), after=footer)
+        results.configure(text=result_title())
+        state["result_shown"] = True
+        if details_frame.winfo_manager() == "pack":   # keep the details below the result
+            results.pack(side="bottom", fill="x", padx=6, pady=(0, 4), before=details_frame)
+        else:
+            results.pack(side="bottom", fill="x", padx=6, pady=(0, 4), after=footer)
+        fit_details()
 
     def real_plans(before):
         """The plans written since 'before' that hold something to read."""
@@ -1120,9 +1451,10 @@ def gui():
 
     root.protocol("WM_DELETE_WINDOW", on_close)
 
-    def start_job(tool, script, args, next_line=None, preview=True, action=None):
+    def start_job(tool, script, args, next_line=None, preview=True, action=None, label=None):
         if busy():
             return
+        state["action_label"] = label or action_label_for(tool, args, preview)
         before = plan_files()
         try:
             job = Job(script, args, interactive=not preview)
@@ -1163,10 +1495,11 @@ def gui():
                 lines = [next_line if ln.startswith("Next:") else ln for ln in lines]
             show_result(head, lines, level, job.display_cmd + "\n\n" + text, real_plans(before))
             state["job"] = None
-            if should_prompt_update_saves(tool, job_args, job.rc, saves_state(), gui_result=gui_res,
+            if should_prompt_update_saves(tool, job_args, job.rc, saves_state(active_game_dir()), gui_result=gui_res,
                                           cancelled=cancelled, preview=preview, summary_level=level) \
                     and messagebox.askyesno(UPDATE_SAVES_TITLE, UPDATE_SAVES_QUESTION):
-                start_job("mwdialog_check", "mwdialog_check.py", update_saves_args(job_args), preview=False)
+                start_job("mwdialog_check", "mwdialog_check.py", update_saves_args(job_args), preview=False,
+                          label="Update saves")
             return
         prompt = job.pending_prompt()
         if prompt is not None and prompt["end"] != state["prompt_end"]:
@@ -1187,59 +1520,66 @@ def gui():
                 set_details(job.text())
         root.after(100, poll, job, tool, before, preview, next_line, action)
 
-    def confirm(what, does):
-        return messagebox.askokcancel(
-            what,
-            f"{what}: {does}\n\nThis changes your game files. If the tool has questions, they will appear right in "
-            "this window. It keeps backups where it can.\n\nContinue?",
-            icon="warning",
-            default="cancel",
-        )
+    def confirm(what, does, tool, args, label=None):
+        title, body, go = build_confirmation_summary(what, does, tool, args, active_game_dir(), label)
+        return ask_live_confirm(root, title, body, go, ico)
 
-    init_saves_state = saves_state()
+    game = {"dir": active_game_dir()}
+    init_saves_state = saves_state(game["dir"]) if game["dir"] else "unknown"
     saves = tk.StringVar(value=default_saves_choice(init_saves_state))
 
-    def run_preset(label, tool, switches, does):
+    def run_preset(key, label, tool, switches, does):
+        if key not in NO_GAME_OK and not game["dir"]:
+            messagebox.showinfo("Find Morrowind", NO_GAME_TEXT)
+            return
         a = preset_args(switches, saves.get())
         preview_run = is_preview(tool, a)
         action = run_summary.infer_action(tool, a, preview_run)
         if preview_run:
-            start_job(tool, tool + ".py", a, NEXT.get(label), preview=True, action=action)
-        elif label in NO_QUESTION:
-            start_job(tool, tool + ".py", a, NEXT.get(label), preview=False, action=action)
-        elif not busy() and confirm(label, does):
-            start_job(tool, tool + ".py", a, NEXT.get(label), preview=False, action=action)
+            start_job(tool, tool + ".py", a, NEXT.get(key), preview=True, action=action, label=label)
+        elif key in NO_QUESTION:
+            start_job(tool, tool + ".py", a, NEXT.get(key), preview=False, action=action, label=label)
+        elif not busy() and confirm(label.rstrip("."), does, tool, a):
+            start_job(tool, tool + ".py", a, NEXT.get(key), preview=False, action=action, label=label)
 
     # ---- the simple view: the presets, in the Quick Start's order ---------------------------------------------------
     sections = {}
-    for section, label, tool, switches, does in PRESETS:
+    preset_buttons = []                                  # [(key, button)]
+    saves_note = None
+    for key, section, label, tool, switches, does in PRESETS:
         if section not in sections:
-            sections[section] = ttk.LabelFrame(simple, text=section)
-            sections[section].pack(fill="x", padx=8, pady=4)
-            if section.startswith("3."):                     # the Saved games choice goes with the fixes
-                row = ttk.Frame(sections[section])
-                row.pack(fill="x", padx=6, pady=(4, 2))
-                ttk.Label(row, text="Saved games:").pack(side="left", padx=(0, 6))
+            # Play, Undo and support stay in view under the scrolling part, so no section is ever cut in half
+            parent = simple_pinned if section in (SECTION_UNDO, SECTION_HELP) else simple_inner
+            sections[section] = ttk.LabelFrame(parent, text=section)
+            sections[section].pack(fill="x", padx=8, pady=2)
+            if section == SECTION_VORTEX:
+                ttk.Label(sections[section], text=VORTEX_NOTE, style="Muted.TLabel").pack(
+                    fill="x", padx=6, pady=(4, 0), anchor="w")
+            if section == SECTION_REPAIR:                # the saved-games choice goes with the repairs (USE-03)
+                ttk.Label(sections[section], text=SAVES_QUESTION, font="TkHeadingFont").pack(
+                    fill="x", padx=6, pady=(6, 2), anchor="w")
                 for text, value in SAVES_CHOICES:
-                    ttk.Radiobutton(row, text=text, variable=saves, value=value).pack(side="left", padx=(0, 10))
-                if init_saves_state == "unknown":
-                    ttk.Label(
-                        sections[section],
-                        text=UNKNOWN_SAVES_NOTE,
-                        style="Muted.TLabel",
-                        wraplength=760,
-                        justify="left",
-                    ).pack(fill="x", padx=6, pady=(0, 4))
+                    choice = ttk.Frame(sections[section])
+                    choice.pack(fill="x", padx=6, pady=1)
+                    ttk.Radiobutton(choice, text=text, variable=saves, value=value, width=30).pack(
+                        side="left", anchor="n")
+                    ttk.Label(choice, text=SAVES_TRADEOFFS[value], style="Muted.TLabel", wraplength=520,
+                              justify="left").pack(side="left", fill="x", padx=10)
+                saves_note = ttk.Label(sections[section], text=SAVES_NOTES[init_saves_state], style="Muted.TLabel",
+                                       wraplength=760, justify="left")
+                saves_note.pack(fill="x", padx=6, pady=(2, 4))
         row = ttk.Frame(sections[section])
-        row.pack(fill="x", padx=6, pady=3)
-        primary = label in ("Check my game", "Fix everything", "Play Morrowind")
-        ttk.Button(row, text=label, width=20, style="Primary.TButton" if primary else "TButton",
-                   command=lambda a=(label, tool, switches, does): run_preset(*a)).pack(side="left", anchor="n")
-        ttk.Label(row, text=does, style="Muted.TLabel", wraplength=620, justify="left").pack(
+        row.pack(fill="x", padx=6, pady=2)
+        btn = ttk.Button(row, text=label, width=PRESET_BUTTON_WIDTH, style="Primary.TButton" if key in PRIMARY else "TButton",
+                         command=lambda a=(key, label, tool, switches, does): run_preset(*a))
+        btn.pack(side="left", anchor="n")
+        preset_buttons.append((key, btn))
+        ttk.Label(row, text=does, style="Muted.TLabel", wraplength=580, justify="left").pack(
             side="left", fill="x", padx=10)
-    ttk.Label(simple, text="Buttons that change your game ask first (Play Morrowind starts at once). "
-                           "For every switch of every tool, use "
-                           "Advanced options at the top right.", style="Muted.TLabel").pack(fill="x", padx=10, pady=4)
+    ttk.Label(simple_pinned, text="Buttons that change your game ask first (Play Morrowind starts at once). "
+                                  "For every switch of every tool, use "
+                                  "Advanced options at the top right.", style="Muted.TLabel").pack(
+        fill="x", padx=10, pady=0)
 
     tabbar.pack(fill="x", padx=6, pady=(6, 0))
     tab = tk.IntVar(value=0)
@@ -1249,9 +1589,11 @@ def gui():
     def page(name, script, parser, includes, start):
         frame = ttk.Frame(book)
         book.add(frame, text=name)
-        ttk.Radiobutton(tabbar, text=name, variable=tab, value=len(pages), style="Tab.Toolbutton",
-                        command=lambda: book.select(tab.get())).pack(
-            side="right" if name == "mwdialog_luafix" else "left", padx=(0, 2))
+        tab_cell = ttk.Frame(tabbar)
+        tab_cell.pack(side="right" if name == "mwdialog_luafix" else "left", padx=(0, 6))
+        ttk.Radiobutton(tab_cell, text=TAB_TITLES.get(name, name), variable=tab, value=len(pages),
+                        style="Tab.Toolbutton", command=lambda: book.select(tab.get())).pack()
+        ttk.Label(tab_cell, text=script, style="Muted.TLabel").pack()
         groups = fields(parser)
         top = ttk.Frame(frame)
         top.pack(fill="x", padx=4, pady=4)
@@ -1266,9 +1608,7 @@ def gui():
         canvas.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         canvas.pack(side="left", fill="both", expand=True)
-        canvas.bind("<Enter>", lambda e: canvas.bind_all(
-            "<MouseWheel>", lambda ev: canvas.yview_scroll(int(-ev.delta / 120), "units")))
-        canvas.bind("<Leave>", lambda e: canvas.unbind_all("<MouseWheel>"))
+        scroll_areas.append((frame, canvas))
 
         vars_, widgets, rows_of, own = {}, {}, [], {}
         exclusive = {}
@@ -1457,9 +1797,11 @@ def gui():
     def run():
         script, args, _c, name = current()
         a = args()
-        if is_preview(name, a):
+        if is_preview(name, a) and (game["dir"] or "--pack-report" in a):
             start_job(name, script, a, preview=True)
-        elif not busy() and confirm("This run", cmd.get()):
+        elif not game["dir"]:
+            messagebox.showinfo("Find Morrowind", NO_GAME_TEXT)
+        elif not busy() and confirm(TAB_TITLES.get(name, name), "", name, a):
             start_job(name, script, a, preview=False)
 
     ttk.Button(bottom, text="Copy", command=copy).pack(side="left")
@@ -1478,13 +1820,58 @@ def gui():
         os.startfile(path)                               # Explorer
 
     import mwdialog_paths as MP
-    ttk.Button(footer, text="Open the reports folder",
+    ttk.Button(footer, text="View reports",
                command=lambda: open_path(os.path.join(MP.TOOL_DIR, "reports"))).pack(side="left")
     guide = os.path.join(TOOLS, "docs", "QUICK_START.md")
     if os.path.isfile(guide):
         ttk.Button(footer, text="Quick Start guide", command=lambda: os.startfile(guide)).pack(side="left", padx=6)
+    # ---- the Morrowind folder: header, enabled actions, save state (USE-01) ------------------------------------
+    def clear_results():
+        """Forget the last result, so a result from another Morrowind folder is never shown."""
+        if state["job"] is not None and not state["job"].finished():
+            return
+        hide_prompt()
+        state["text"], state["plans"], state["action_label"] = "", [], None
+        state["result_shown"] = False
+        plan_btn.pack_forget()
+        set_details_open(False)
+        results.pack_forget()
+
+    def refresh_game(reset_saves):
+        gdir = game["dir"]
+        folder_label.configure(text=game_folder_text(gdir))
+        folder_btn.configure(text="Change folder" if gdir else "Find Morrowind")
+        for key, btn in preset_buttons:
+            btn.configure(state="normal" if gdir or key in NO_GAME_OK else "disabled")
+        st = saves_state(gdir) if gdir else "unknown"
+        saves_note.configure(text=SAVES_NOTES[st] if gdir else
+                             "No verified Morrowind folder is selected, so saved-game protection is on by default.")
+        if reset_saves:
+            saves.set(default_saves_choice(st))
+        preview()
+
+    def choose_folder():
+        if busy():
+            return
+        picked = filedialog.askdirectory(title="Choose your Morrowind folder", parent=root, mustexist=True)
+        if not picked:
+            return
+        folder = chosen_game_dir(picked)
+        if not validate_game_dir(folder):
+            messagebox.showwarning("Find Morrowind", NOT_GAME_TEXT)
+            return
+        if os.path.normcase(folder) == os.path.normcase(game["dir"] or ""):
+            return
+        set_game_dir(folder)
+        game["dir"] = active_game_dir()
+        clear_results()
+        refresh_game(True)
+        simple_canvas.yview_moveto(0)
+
+    folder_btn.configure(command=choose_folder)
+
     show_view(False)
-    preview()
+    refresh_game(False)
     root.mainloop()
     return 0
 

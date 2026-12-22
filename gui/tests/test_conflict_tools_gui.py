@@ -13,11 +13,53 @@ from unittest import mock
 GUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [GUI, os.path.dirname(GUI)]              # gui/ and the tools beside it
 
+import tkinter as _tk
+_tk_init = _tk.Tk.__init__
+
+
+def _hidden_init(self, *a, **k):          # automated tests never show a window on the desktop
+    _tk_init(self, *a, **k)
+    self.withdraw()
+
+
+_tk.Tk.__init__ = _hidden_init
+
+_tk_toplevel_init = _tk.Toplevel.__init__
+
+
+def _hidden_toplevel_init(self, *a, **k):
+    _tk_toplevel_init(self, *a, **k)
+    self.withdraw()
+
+
+# Toplevels stay unmapped while their withdrawn parent is withdrawn
+
 import conflict_tools_gui as G
 import grades as GR
 import mwdialog_check as C
 import prompt_bridge as PB
 import run_summary as RS
+
+
+FAKE_MW = tempfile.mkdtemp(prefix="ctg_fake_mw_")
+os.makedirs(os.path.join(FAKE_MW, "Data Files"))
+os.makedirs(os.path.join(FAKE_MW, "Saves"))
+with open(os.path.join(FAKE_MW, "Morrowind.ini"), "w") as _fh:
+    _fh.write("[General]\n")
+with open(os.path.join(FAKE_MW, "Saves", "quicksave.ess"), "wb") as _fh:
+    _fh.write(b"x")
+G.set_game_dir(FAKE_MW)                   # window tests run with a verified Morrowind folder that has a saved game
+
+
+def make_mw(root, ini=True, exe=False, data=True):
+    os.makedirs(root, exist_ok=True)
+    if ini:
+        open(os.path.join(root, "Morrowind.ini"), "w").close()
+    if exe:
+        open(os.path.join(root, "Morrowind.exe"), "wb").close()
+    if data:
+        os.makedirs(os.path.join(root, "Data Files"), exist_ok=True)
+    return root
 
 
 def values_of(groups, **over):
@@ -42,7 +84,7 @@ class ToolsGui(unittest.TestCase):
 
     def test_presets_parse_with_every_saves_choice(self):
         checks = {"mwdialog_check": C.parse_check_argv, "vortex_tidy": lambda a: G.tools()[0][2].parse_args(a)}
-        for _section, label, tool, switches, _does in G.PRESETS:
+        for _key, _section, label, tool, switches, _does in G.PRESETS:
             self.assertTrue(os.path.isfile(os.path.join(G.TOOLS, tool + ".py")), label)
             for _text, value in G.SAVES_CHOICES:
                 checks[tool](G.preset_args(switches, value))       # the switches parse
@@ -212,17 +254,17 @@ class Grades(unittest.TestCase):
 
 class Macros(unittest.TestCase):
     def test_previews_run_free_and_changes_ask(self):
-        pre = [p for p in G.PRESETS if G.is_preview(p[2], G.preset_args(p[3], ""))]
-        live = {p[1] for p in G.PRESETS} - {p[1] for p in pre}
-        for _s, label, _tool, sw, _d in pre:            # a one-click preset never carries a changing switch
+        pre = [p for p in G.PRESETS if G.is_preview(p[3], G.preset_args(p[4], ""))]
+        live = {p[0] for p in G.PRESETS} - {p[0] for p in pre}
+        for _k, _s, label, _tool, sw, _d in pre:        # a one-click preset never carries a changing switch
             self.assertFalse({"--apply", "--fix", "--play", "--undo", "--undo-all"} & set(sw), label)
             self.assertTrue("--dry-run" in sw or _tool == "vortex_tidy", label)
-        self.assertEqual({p[1] for p in pre}, {"Check my game", "Plan the tidy", "Preview the fixes", "Make a bug report"})
-        self.assertEqual(G.NO_QUESTION, {"Play Morrowind"})
-        self.assertLessEqual(G.NO_QUESTION | set(G.NEXT), live | {p[1] for p in pre})
+        self.assertEqual({p[0] for p in pre}, {"check", "vortex_preview", "repair_preview", "support_report"})
+        self.assertEqual(G.NO_QUESTION, {"play"})
+        self.assertLessEqual(G.NO_QUESTION | set(G.NEXT), live | {p[0] for p in pre})
 
     def test_saves_choice_fills_the_fix_presets(self):
-        full = next(p[3] for p in G.PRESETS if p[1] == "Fix everything")
+        full = G.preset_switches("repair_apply")
         self.assertEqual(G.preset_args(full, ""), ["--full"])
         self.assertEqual(G.preset_args(full, "--preserve-saves=strict"), ["--full", "--preserve-saves=strict"])
         self.assertEqual(G.preset_args(["--dry-run"], "--preserve-saves"), ["--dry-run"])   # only where asked for
@@ -273,7 +315,7 @@ class Results(unittest.TestCase):
         self.assertIn("Nothing was changed", text)
         self.assertIn("2 errors, 1 warning found", text)
         self.assertIn("Alpha.esp: 2 errors", text)
-        self.assertIn("Fix everything", text)
+        self.assertIn("Apply recommended repairs...", text)
         self.assertEqual(level, "attention")
         self.assertNotIn("C:\\", text)
         self.assertNotIn("bad link", text)
@@ -288,7 +330,7 @@ class Results(unittest.TestCase):
         self.assertIn("Files to move: 12", text)
         self.assertIn("Lua scripts to patch: 3", text)
         self.assertNotIn("Assets to repair", text)               # zero rows are left out
-        self.assertIn("Apply the tidy", text)
+        self.assertIn("Apply Vortex changes", text)
         self.assertNotIn("Morrowind", text)
         text, _l = self.joined("vortex_tidy", True, 0, "\nvortex_tidy summary (plan):\n  Files to move: 0\n")
         self.assertIn("Nothing to tidy", text)
@@ -298,7 +340,7 @@ class Results(unittest.TestCase):
         text, level = self.joined("vortex_tidy", False, 2, raw)
         self.assertIn("stopped before it finished", text)
         self.assertIn("REFUSED: the plan was made by an older tool.", text)
-        self.assertIn("Show details", text)
+        self.assertIn("Show technical details", text)
         self.assertNotIn("Traceback", text)
         self.assertEqual(level, "problem")
 
@@ -560,7 +602,7 @@ class WindowBuilds(unittest.TestCase):
         finally:
             tk.Tk.mainloop = old
         text = seen["text"]
-        for section, label, _tool, _sw, does in G.PRESETS:
+        for _key, section, label, _tool, _sw, does in G.PRESETS:
             for want in (section, label, does):
                 self.assertIn(want, text)
         for want, _value in G.SAVES_CHOICES:
@@ -595,19 +637,19 @@ class OneJobAtATime(unittest.TestCase):
                     yield from walk(c)
             def button(text):
                 return next(c for c in walk(root) if "text" in c.keys() and str(c.cget("text")) == text)
-            button("Fix everything").invoke()                    # a live interactive run
+            button("Apply recommended repairs...").invoke()      # a live interactive run
             button("Check my game").invoke()                     # then a preview
             root.destroy()
 
-        saved = (tk.Tk.mainloop, G.Job, messagebox.askokcancel, messagebox.showinfo)
+        saved = (tk.Tk.mainloop, G.Job, G.ask_live_confirm, messagebox.showinfo)
         tk.Tk.mainloop = fake_loop
         G.Job = make_job
-        messagebox.askokcancel = lambda *a, **k: True
+        G.ask_live_confirm = lambda *a, **k: True
         messagebox.showinfo = lambda *a, **k: seen.__setitem__("info", seen["info"] + 1)
         try:
             G.gui()
         finally:
-            tk.Tk.mainloop, G.Job, messagebox.askokcancel, messagebox.showinfo = saved
+            tk.Tk.mainloop, G.Job, G.ask_live_confirm, messagebox.showinfo = saved
         return seen
 
     def test_a_preview_waits_for_a_live_run(self):
@@ -716,7 +758,7 @@ class AuditRegressions(unittest.TestCase):
         raw = '[[GUI_RESULT]] {"tool": "vortex_tidy", "status": "incomplete", "reason": "interrupted_recovery", "deployment_required": false}\n'
         text, level = self.joined("vortex_tidy", False, 1, raw)
         self.assertEqual(level, "problem")
-        self.assertIn("Plan the tidy", text)
+        self.assertIn("Preview Vortex changes", text)
         self.assertNotIn("Deploy in Vortex", text)
 
         # 4. failed
@@ -732,7 +774,7 @@ class AuditRegressions(unittest.TestCase):
         text, level = self.joined("mwdialog_check", True, 1, raw)
         self.assertEqual(level, "attention")
         self.assertIn("2 errors, 3 warnings found", text)
-        self.assertIn("Fix everything", text)
+        self.assertIn("Apply recommended repairs...", text)
 
         # 6. completed_ok (with deployment_required=true and false)
         raw_dep = '[[GUI_RESULT]] {"tool": "vortex_tidy", "status": "completed_ok", "changes_applied": true, "deployment_required": true}\n'
@@ -772,7 +814,7 @@ class AuditRegressions(unittest.TestCase):
         recovery_msg = "Nothing else was done this run: run vortex_tidy again to plan, review, then --apply.\n"
         text, level = self.joined("vortex_tidy", False, 1, recovery_msg)
         self.assertEqual(level, "problem")
-        self.assertIn("Plan the tidy", text)
+        self.assertIn("Preview Vortex changes", text)
         self.assertNotIn("Deploy in Vortex", text)
 
     def test_fallback_uncertain_outcomes_never_claim_success(self):
@@ -915,7 +957,8 @@ class AuditRegressions(unittest.TestCase):
                 for c in w.winfo_children():
                     yield c
                     yield from walk(c)
-            btn = next(c for c in walk(root) if "text" in c.keys() and str(c.cget("text")) == "Fix everything")
+            btn = next(c for c in walk(root) if "text" in c.keys()
+                       and str(c.cget("text")) == "Apply recommended repairs...")
             btn.invoke()
             close_cmd = root.protocol("WM_DELETE_WINDOW")
             self.assertTrue(close_cmd)
@@ -931,15 +974,15 @@ class AuditRegressions(unittest.TestCase):
             root.tk.call(close_cmd)
             destroyed["after_yes"] = still_open()
 
-        saved = (tk.Tk.mainloop, G.Job, messagebox.askokcancel, messagebox.askyesno)
+        saved = (tk.Tk.mainloop, G.Job, G.ask_live_confirm, messagebox.askyesno)
         tk.Tk.mainloop = fake_loop
         G.Job = lambda s, a, interactive=False: (created.append(RunningJob()) or created[-1])
-        messagebox.askokcancel = lambda *a, **k: True
+        G.ask_live_confirm = lambda *a, **k: True
         messagebox.askyesno = lambda *a, **k: next(ask_results)
         try:
             G.gui()
         finally:
-            tk.Tk.mainloop, G.Job, messagebox.askokcancel, messagebox.askyesno = saved
+            tk.Tk.mainloop, G.Job, G.ask_live_confirm, messagebox.askyesno = saved
 
         self.assertEqual(len(created), 1)
         self.assertTrue(destroyed["after_no"])
@@ -992,11 +1035,13 @@ class AuditRegressions(unittest.TestCase):
 
         tk.Tk.mainloop = fake
         try:
-            with mock.patch.object(G, "saves_state", return_value="unknown"):
+            with mock.patch.object(G, "saves_state", return_value="unknown"), \
+                    mock.patch.object(G, "active_game_dir", return_value=FAKE_MW):
                 G.gui()
         finally:
             tk.Tk.mainloop = old
         self.assertIn(G.UNKNOWN_SAVES_NOTE, seen["text"])
+        self.assertEqual(G.UNKNOWN_SAVES_NOTE, G.SAVES_NOTES["unknown"])
 
     # ---- GUI-05: Incremental output parsing & append-only delta draining ----
     def test_incremental_output_stream_deltas_and_split_markers(self):
@@ -1214,6 +1259,468 @@ class UpdateSavesPrompt(unittest.TestCase):
                                 C.check_parser())
         self.assertEqual(ns.data_dir, "Some Dir")
         self.assertEqual(ns.plugins, ["a.esp", "b.esp"])
+
+
+def walk_widgets(w):
+    for c in w.winfo_children():
+        yield c
+        yield from walk_widgets(c)
+
+
+def widgets_with_text(root, text):
+    return [c for c in walk_widgets(root) if "text" in c.keys() and str(c.cget("text")) == text]
+
+
+class UsabilityAudit(unittest.TestCase):
+    """Regression tests for the usability audit USE-01..05, USE-07/08, USE-10 and USE-12."""
+
+    def setUp(self):
+        self.saved_dir = G.CHOSEN_GAME_DIR
+        G.set_game_dir(FAKE_MW)
+
+    def tearDown(self):
+        G.set_game_dir(self.saved_dir)
+
+    def display(self):
+        try:
+            import tkinter as tk
+            tk.Tk().destroy()
+        except Exception as e:
+            self.skipTest(str(e))
+
+    def build(self, during, geometry=None):
+        """Build the window hidden, run during(root) instead of mainloop, and return its result."""
+        import tkinter as tk
+        out = {}
+        errors = []
+
+        def fake(root, n=0):
+            root.report_callback_exception = lambda *a: errors.append(a[1])
+            if geometry:
+                root.geometry(geometry)
+            root.attributes("-alpha", 0.0)
+            root.deiconify()       # mapped for geometry checks, invisible on the desktop
+            root.update()
+            try:
+                out["value"] = during(root)
+            finally:
+                root.withdraw()
+                root.destroy()
+
+        old = tk.Tk.mainloop
+        tk.Tk.mainloop = fake
+        try:
+            G.gui()
+        finally:
+            tk.Tk.mainloop = old
+        out["errors"] = errors
+        return out
+
+    # ---- USE-01 ----
+    def test_validate_game_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(G.validate_game_dir(d))                       # empty folder
+            make_mw(os.path.join(d, "tools"), ini=False, data=False)
+            self.assertFalse(G.validate_game_dir(os.path.join(d, "tools")))
+            self.assertFalse(G.validate_game_dir(make_mw(os.path.join(d, "ini_only"), data=False)))
+            self.assertFalse(G.validate_game_dir(make_mw(os.path.join(d, "data_only"), ini=False)))
+            self.assertTrue(G.validate_game_dir(make_mw(os.path.join(d, "ini"))))
+            self.assertTrue(G.validate_game_dir(make_mw(os.path.join(d, "exe"), ini=False, exe=True)))
+            self.assertFalse(G.validate_game_dir(os.path.join(d, "ini", "Data Files")))
+            self.assertEqual(G.chosen_game_dir(os.path.join(d, "ini", "Data Files")), os.path.join(d, "ini"))
+            self.assertFalse(G.validate_game_dir(None))
+            self.assertFalse(G.validate_game_dir(os.path.join(d, "missing")))
+        self.assertFalse(G.validate_game_dir(G.TOOLS) and not os.path.isdir(os.path.join(G.TOOLS, "Data Files")))
+
+    def test_active_game_dir_and_run_cwd_follow_the_choice(self):
+        with tempfile.TemporaryDirectory() as d:
+            other = make_mw(os.path.join(d, "Other MW"))
+            G.set_game_dir(other)
+            self.assertEqual(G.active_game_dir(), other)
+            self.assertEqual(G.run_cwd(), other)
+            bad = os.path.join(d, "not mw")
+            os.makedirs(bad)
+            G.set_game_dir(bad)
+            self.assertIsNone(G.active_game_dir())
+            self.assertEqual(G.run_cwd(), G.game_dir())
+        self.assertIn(other, G.game_folder_text(other))
+        self.assertEqual(G.game_folder_text(None), G.NO_GAME_TEXT)
+
+    def test_job_runs_in_the_verified_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            other = make_mw(os.path.join(d, "Other MW"))
+            G.set_game_dir(other)
+            script = os.path.join(d, "cwd_tool.py")
+            with open(script, "w", encoding="utf-8") as fh:
+                fh.write("import os\nprint(os.getcwd())\n")
+            old = G.TOOLS
+            G.TOOLS = d
+            try:
+                job = G.Job("cwd_tool.py", [])
+                for _ in range(200):
+                    if job.finished():
+                        break
+                    time.sleep(0.05)
+                job.close()
+            finally:
+                G.TOOLS = old
+            self.assertEqual(os.path.normcase(os.path.realpath(job.text().strip())),
+                             os.path.normcase(os.path.realpath(other)))
+
+    def test_header_buttons_and_disabled_actions_without_a_verified_folder(self):
+        self.display()
+        G.set_game_dir(None)
+        with mock.patch.object(G, "game_dir", return_value=os.path.join(tempfile.gettempdir(), "no_mw_here_ctg7")):
+            def check(root):
+                texts = [str(c.cget("text")) for c in walk_widgets(root) if "text" in c.keys()]
+                states = {p[2]: str(widgets_with_text(root, p[2])[0].cget("state")) for p in G.PRESETS}
+                return texts, states
+            out = self.build(check)
+        texts, states = out["value"]
+        self.assertIn(G.NO_GAME_TEXT, texts)
+        self.assertIn("Find Morrowind", texts)
+        self.assertNotIn("Change folder", texts)
+        for label, st in states.items():
+            self.assertEqual(st, "normal" if label == "Create a support report" else "disabled", label)
+        self.assertIn("View reports", texts)
+        self.assertEqual(out["errors"], [])
+
+    def test_switching_folder_refreshes_saves_and_clears_results(self):
+        self.display()
+        from tkinter import filedialog, messagebox
+        with tempfile.TemporaryDirectory() as d:
+            empty = make_mw(os.path.join(d, "Fresh MW"))
+            os.makedirs(os.path.join(empty, "Saves"))
+
+            def check(root):
+                info = {}
+                info["before_btn"] = bool(widgets_with_text(root, "Change folder"))
+                info["before_folder"] = any(FAKE_MW in str(c.cget("text")) for c in walk_widgets(root)
+                                            if "text" in c.keys())
+                with mock.patch.object(filedialog, "askdirectory", return_value=os.path.join(d, "nope")), \
+                        mock.patch.object(messagebox, "showwarning") as warn:
+                    os.makedirs(os.path.join(d, "nope"))
+                    widgets_with_text(root, "Change folder")[0].invoke()
+                    info["warned"] = warn.called
+                info["after_bad"] = G.active_game_dir()
+                with mock.patch.object(filedialog, "askdirectory", return_value=empty):
+                    widgets_with_text(root, "Change folder")[0].invoke()
+                root.update()
+                info["after"] = G.active_game_dir()
+                info["header"] = any(empty in str(c.cget("text")) for c in walk_widgets(root) if "text" in c.keys())
+                info["note"] = G.SAVES_NOTES["confirmed_empty"] in [str(c.cget("text")) for c in walk_widgets(root)
+                                                                     if "text" in c.keys()]
+                radios = [c for c in walk_widgets(root) if c.winfo_class() == "TRadiobutton"
+                          and str(c.cget("text")) == "No, I'm starting a new game"]
+                info["new_game_selected"] = bool(radios) and str(radios[0].cget("text")) != "" and \
+                    root.tk.globalgetvar(radios[0].cget("variable")) == ""
+                return info
+
+            out = self.build(check)
+        info = out["value"]
+        self.assertTrue(info["before_btn"])
+        self.assertTrue(info["before_folder"])
+        self.assertTrue(info["warned"])
+        self.assertEqual(info["after_bad"], FAKE_MW)
+        self.assertEqual(info["after"], empty)
+        self.assertTrue(info["header"])
+        self.assertTrue(info["note"])
+        self.assertTrue(info["new_game_selected"])
+        self.assertEqual(out["errors"], [])
+
+    # ---- USE-02 ----
+    def test_simple_view_scrolls_and_controls_stay_visible(self):
+        self.display()
+        import tkinter as tk
+
+        def check(root):
+            res = {}
+            res["canvas"] = any(isinstance(c, tk.Canvas) for c in walk_widgets(root))
+            for geom in ("940x800", "720x560"):
+                root.geometry(geom)
+                root.update()
+                widgets_with_text(root, "Check my game")[0].invoke()
+                end = time.time() + 120
+                while time.time() < end:
+                    root.update()
+                    time.sleep(0.05)
+                    stop = widgets_with_text(root, "Stop")
+                    if stop and not stop[0].winfo_ismapped():
+                        break
+                show = widgets_with_text(root, "Show technical details")
+                if show and str(show[0].cget("text")) == "Show technical details":
+                    show[0].invoke()
+                root.update()
+                for name in ("Play Morrowind", "Undo Vortex changes", "Restore previous files...",
+                             "Create a support report", "View reports"):
+                    w = widgets_with_text(root, name)[0]
+                    top = w.winfo_rooty() - root.winfo_rooty()
+                    res[geom, name] = w.winfo_ismapped() and top >= 0 and top + w.winfo_height() <= root.winfo_height()
+                if geom == "940x800":
+                    root.geometry("940x800")
+            # details open before any result must not raise (results is not packed yet)
+            return res
+
+        out = self.build(check)
+        self.assertTrue(out["value"]["canvas"])
+        for key, ok in out["value"].items():
+            if isinstance(key, tuple) and key != ("720x560", "Play Morrowind"):   # Play scrolls with the presets
+                self.assertTrue(ok, key)
+        self.assertEqual(out["errors"], [])
+
+    def test_details_toggle_before_any_result_is_safe(self):
+        self.display()
+
+        def check(root):
+            widgets_with_text(root, "Show technical details")[0].invoke()
+            root.update()
+            widgets_with_text(root, "Hide technical details")[0].invoke() if widgets_with_text(
+                root, "Hide technical details") else None
+            return True
+
+        out = self.build(check)
+        self.assertEqual(out["errors"], [])
+
+    def test_play_button_is_visible_at_default_size(self):
+        self.display()
+
+        def check(root):
+            canvas = [c for c in walk_widgets(root) if c.winfo_class() == "Canvas" and c.winfo_ismapped()][0]
+            play = widgets_with_text(root, "Play Morrowind")[0]
+            return (play.winfo_ismapped() and play.winfo_rooty() >= canvas.winfo_rooty()
+                    and play.winfo_rooty() + play.winfo_height() <= canvas.winfo_rooty() + canvas.winfo_height())
+
+        out = self.build(check, geometry="940x800")
+        self.assertTrue(out["value"])
+
+    def test_preset_buttons_are_wide_enough_for_their_labels(self):
+        self.assertGreaterEqual(G.PRESET_BUTTON_WIDTH, max(len(p[2]) for p in G.PRESETS))
+        self.display()
+
+        def check(root):
+            return [(p[2], int(widgets_with_text(root, p[2])[0].cget("width"))) for p in G.PRESETS]
+
+        for label, width in self.build(check)["value"]:
+            self.assertGreaterEqual(width, len(label), label)
+
+    # ---- USE-03 ----
+    def test_save_mode_wording(self):
+        self.assertEqual(G.SAVES_QUESTION, "Are you continuing an existing character?")
+        self.assertEqual([c[0] for c in G.SAVES_CHOICES],
+                         ["No, I'm starting a new game", "Yes, protect my saved games", "Yes, use maximum protection"])
+        self.assertEqual([c[1] for c in G.SAVES_CHOICES], ["", "--preserve-saves", "--preserve-saves=strict"])
+        self.assertEqual(set(G.SAVES_TRADEOFFS), {"", "--preserve-saves", "--preserve-saves=strict"})
+        self.assertEqual(set(G.SAVES_NOTES), {"found", "confirmed_empty", "unknown"})
+        self.assertIn("Could not check", G.SAVES_NOTES["unknown"])
+        self.assertNotIn("no saved games", G.SAVES_NOTES["unknown"].lower())
+
+    def test_save_mode_choices_are_stacked_in_the_window(self):
+        self.display()
+
+        def check(root):
+            texts = [str(c.cget("text")) for c in walk_widgets(root) if "text" in c.keys()]
+            ys = [widgets_with_text(root, c[0])[0].winfo_rooty() for c in G.SAVES_CHOICES]
+            return texts, ys
+
+        out = self.build(check, geometry="940x800")
+        texts, ys = out["value"]
+        self.assertIn(G.SAVES_QUESTION, texts)
+        for t in G.SAVES_TRADEOFFS.values():
+            self.assertIn(t, texts)
+        self.assertIn(G.SAVES_NOTES["found"], texts)
+        self.assertNotIn("Saved games:", texts)
+        self.assertLess(ys[0], ys[1])
+        self.assertLess(ys[1], ys[2])
+
+    # ---- USE-04 ----
+    def test_confirmation_summary(self):
+        title, body, go = G.build_confirmation_summary("Apply recommended repairs", "Cleans.", "mwdialog_check",
+                                                       ["--full", "--preserve-saves"], "D:\\MW")
+        self.assertIn("Apply recommended repairs", title)
+        self.assertIn("Morrowind folder: D:\\MW", body)
+        self.assertIn("--preserve-saves", body)
+        self.assertIn("protect my saved games", body)
+        self.assertIn("Cleans.", body)
+        self.assertEqual(go, "Apply repairs")
+        _t, body, go = G.build_confirmation_summary("Apply recommended repairs", "", "mwdialog_check", ["--full"])
+        self.assertIn("none verified", body)
+        self.assertIn("starting a new game", body)
+        _t, body, _g = G.build_confirmation_summary("x", "", "mwdialog_check", ["--full", "--preserve-saves=strict"])
+        self.assertIn("--preserve-saves=strict", body)
+        _t, body, _g = G.build_confirmation_summary("x", "", "mwdialog_check", ["--full", "--preserve-saves", "strict"])
+        self.assertIn("--preserve-saves=strict", body)
+        _t, body, go = G.build_confirmation_summary("Apply Vortex changes", "", "vortex_tidy", ["--apply"])
+        self.assertEqual(go, "Apply Vortex changes")
+        self.assertNotIn("Saved games:", body)
+        self.assertEqual(G.build_confirmation_summary("u", "", "vortex_tidy", ["--undo"])[2], "Undo Vortex changes")
+        self.assertEqual(G.build_confirmation_summary("r", "", "mwdialog_check", ["--undo-all"])[2], "Restore files")
+        self.assertEqual(G.build_confirmation_summary("s", "", "mwdialog_check", ["--update-saves"])[2], "Update saves")
+        self.assertEqual(G.saves_mode_of("vortex_tidy", []), None)
+
+    def test_confirmation_dialog_defaults_to_cancel(self):
+        self.display()
+        import tkinter as tk
+        from tkinter import ttk
+        root = tk.Tk()
+        root.attributes('-alpha', 0.0); root.deiconify()   # invisible, lets the transient dialog map
+        try:
+            seen = {}
+
+            def inspect_and_cancel():
+                dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][0]
+                btns = {str(b.cget("text")): b for b in walk_widgets(dlg) if isinstance(b, ttk.Button)}
+                seen["buttons"] = sorted(btns)
+                foc = dlg.tk.call("focus", "-lastfor", str(dlg))   # works while the window is not OS-foreground
+                w = dlg.nametowidget(foc) if foc else None
+                seen["focus"] = str(w.cget("text")) if w is not None and "text" in w.keys() else str(foc)
+                btns["Cancel"].invoke()
+
+            root.after(200, inspect_and_cancel)
+            ok = G.ask_live_confirm(root, "Confirm", "Body", "Apply repairs")
+            self.assertFalse(ok)
+            self.assertEqual(seen["buttons"], ["Apply repairs", "Cancel"])
+            self.assertEqual(seen["focus"], "Cancel")
+
+            def press_escape():
+                dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][0]
+                # event_generate needs OS focus, which a hidden test window lacks: call the Escape binding itself
+                binding = dlg.bind("<Escape>")
+                seen["escape_bound"] = bool(binding)
+                if binding:
+                    dlg.tk.eval(binding.replace("%W", str(dlg)))
+                if dlg.winfo_exists():
+                    dlg.destroy()                       # safety net: never leave wait_window blocked
+
+            root.after(200, press_escape)
+            self.assertFalse(G.ask_live_confirm(root, "Confirm", "Body", "Apply repairs"))
+            self.assertTrue(seen["escape_bound"])
+
+            def press_apply():
+                dlg = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][0]
+                [b for b in walk_widgets(dlg) if isinstance(b, ttk.Button) and str(b.cget("text")) == "Apply repairs"][0].invoke()
+
+            root.after(200, press_apply)
+            self.assertTrue(G.ask_live_confirm(root, "Confirm", "Body", "Apply repairs"))
+        finally:
+            root.destroy()
+
+    # ---- USE-05 ----
+    def test_failures_say_what_stopped_what_changed_and_what_next(self):
+        cases = [
+            ("vortex_tidy", False, 1, "Another Morrowind tool or MWManager is still working on this game.", {},
+             "already"),
+            ("mwdialog_check", False, 2, "boom", {}, "stopped"),
+            ("mwdialog_check", True, 2, "boom", {}, "stopped"),
+            ("vortex_tidy", False, 1, '[[GUI_RESULT]] {"status": "blocked", "reason": "game_running"}\n', {}, "running"),
+            ("vortex_tidy", False, 1, '[[GUI_RESULT]] {"status": "failed", "reason": "missing_game_dir"}\n', {}, "folder"),
+            ("mwdialog_check", False, 1, '[[GUI_RESULT]] {"status": "cancelled"}\n', {}, "Stopped"),
+            ("mwdialog_check", False, 0, "", {"cancelled": True}, "Stopped"),
+            ("vortex_tidy", False, 1, '[[GUI_RESULT]] {"status": "incomplete", "reason": "interrupted_recovery"}\n', {},
+             "interrupted"),
+        ]
+        for tool, preview, rc, text, kw, word in cases:
+            head, lines, level = RS.summarize(tool, preview, rc, text, **kw)
+            joined = head + "\n" + "\n".join(lines)
+            self.assertIn(word.lower(), joined.lower(), joined)
+            self.assertTrue(any(s in joined for s in ("Nothing was changed", "Nothing else was changed",
+                                                      "may have changed", "may be incomplete")), joined)
+            self.assertTrue(any(ln.startswith("Next:") for ln in lines), joined)
+            self.assertEqual(lines[-1], RS.DETAILS_HINT)
+
+    def test_changed_statement_follows_changes_applied(self):
+        _h, lines, _l = RS.summarize("mwdialog_check", False, 2,
+                                     '[[GUI_RESULT]] {"status": "failed", "changes_applied": false}\n')
+        self.assertIn("Nothing was changed.", lines)
+        _h, lines, _l = RS.summarize("mwdialog_check", False, 2,
+                                     '[[GUI_RESULT]] {"status": "failed", "changes_applied": true}\n')
+        self.assertTrue(any("may have changed" in ln for ln in lines))
+
+    # ---- USE-07/08 ----
+    def test_action_labels(self):
+        labels = {p[0]: p[2] for p in G.PRESETS}
+        self.assertEqual(labels["vortex_preview"], "Preview Vortex changes")
+        self.assertEqual(labels["vortex_apply"], "Apply Vortex changes")
+        self.assertEqual(labels["repair_preview"], "Preview repairs")
+        self.assertEqual(labels["repair_apply"], "Apply recommended repairs...")
+        self.assertEqual(labels["vortex_undo"], "Undo Vortex changes")
+        self.assertEqual(labels["restore_files"], "Restore previous files...")
+        self.assertEqual(labels["support_report"], "Create a support report")
+        sections = {p[0]: p[1] for p in G.PRESETS}
+        self.assertEqual(sections["vortex_preview"], "2. Prepare Vortex mods")
+        self.assertEqual(G.VORTEX_NOTE, "Not using Vortex? Skip this section.")
+        numbered = [s for s in dict.fromkeys(p[1] for p in G.PRESETS) if s[:1].isdigit()]
+        self.assertEqual([s[0] for s in numbered], [str(i + 1) for i in range(len(numbered))])
+
+    def test_dispatch_uses_stable_keys_not_labels(self):
+        self.display()
+        started = []
+
+        class FakeJob:
+            argv = ["py"]
+            args = []
+            display_cmd = "py"
+            rc = 0
+            cancelled = False
+
+            def finished(self):
+                return True
+
+            def text(self):
+                return ""
+
+            def close(self):
+                pass
+
+        renamed = [tuple([p[0], p[1], "Renamed " + p[2]] + list(p[3:])) for p in G.PRESETS]
+
+        def check(root):
+            widgets_with_text(root, "Renamed Play Morrowind")[0].invoke()
+            widgets_with_text(root, "Renamed Create a support report")[0].invoke()
+            return list(started)
+
+        with mock.patch.object(G, "PRESETS", renamed), \
+                mock.patch.object(G, "Job", lambda s, a, interactive=False, cwd=None: started.append(list(a)) or FakeJob()), \
+                mock.patch.object(G, "ask_live_confirm", side_effect=AssertionError("Play must not ask")):
+            out = self.build(check)
+        self.assertEqual(out["value"], [["--play"], ["--pack-report"]])
+
+    # ---- USE-10 ----
+    def test_result_header_names_the_action(self):
+        self.display()
+
+        def check(root):
+            widgets_with_text(root, "Check my game")[0].invoke()
+            end = time.time() + 120
+            while time.time() < end:
+                root.update()
+                time.sleep(0.05)
+                stop = widgets_with_text(root, "Stop")
+                if stop and not stop[0].winfo_ismapped():
+                    break
+            return [str(c.cget("text")) for c in walk_widgets(root) if c.winfo_class() == "TLabelframe"]
+
+        out = self.build(check)
+        self.assertIn("Last result: Check my game", out["value"])
+        self.assertEqual(G.action_label_for("mwdialog_check", ["--dry-run"], True), "Check my game")
+        self.assertEqual(G.action_label_for("vortex_tidy", ["--apply"], False), "Apply Vortex changes")
+        self.assertEqual(G.action_label_for("mwdialog_check", ["--update-saves"], False), "Update saves")
+
+    # ---- USE-12 ----
+    def test_plain_tab_titles_and_common_options(self):
+        self.assertEqual(GR.TITLES[GR.EASY], "Common options")
+        self.assertEqual(GR.EASY, "easy")
+        self.display()
+
+        def check(root):
+            return [str(c.cget("text")) for c in walk_widgets(root) if "text" in c.keys()]
+
+        texts = self.build(check)["value"]
+        for want in ("Vortex mods", "Plugin tools", "MWSE Lua tools", "vortex_tidy.py", "mwdialog_check.py",
+                     "mwdialog_luafix.py", "Common options"):
+            self.assertIn(want, texts)
+        self.assertNotIn("Easy", texts)
+        self.assertNotIn("--soundfix", " ".join(texts))
+
 
 if __name__ == "__main__":
     unittest.main()

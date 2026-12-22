@@ -10,7 +10,7 @@ yet is treated as advanced, and a test fails until it is graded here.
 """
 EASY, ADVANCED, DEV = "easy", "advanced", "dev-only"
 ORDER = (EASY, ADVANCED, DEV)
-TITLES = {EASY: "Easy", ADVANCED: "Advanced", DEV: "Dev-only"}
+TITLES = {EASY: "Common options", ADVANCED: "Advanced", DEV: "Dev-only"}
 
 GRADES = {
     "vortex_tidy": {

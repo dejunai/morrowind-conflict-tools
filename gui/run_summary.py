@@ -11,7 +11,7 @@ import json
 import re
 
 PATIENT = "Working - please be patient, this can take a few minutes."
-DETAILS_HINT = "Click Show details for the full output."
+DETAILS_HINT = "Click Show technical details for the full output."
 
 RESULT_MARKER = "[[GUI_RESULT]]"
 VALID_STATUSES = frozenset({
@@ -37,6 +37,82 @@ _TIDY_PLAN_SUMMARY = re.compile(r"summary \(plan\):\s*$", re.M)
 _TIDY_DONE_SUMMARY = re.compile(r"summary \(done\):\s*$", re.M)
 _TIDY_NOTHING_TO_FIX = re.compile(r"^Nothing to fix\.\s*$", re.M)
 _TIDY_APPLIED = re.compile(r"(?im)^(?:applied|moved|patched|repaired)\b|\bsummary \(done\):\s*$")
+_GAME_RUNNING = re.compile(r"Morrowind(?:\.exe)? is (?:still )?running|close Morrowind|game is running", re.I)
+_MISSING_GAME = re.compile(
+    r"No Morrowind folder found|no [\"]?Data Files[\"]? (?:folder )?found|could not find (?:the )?(?:Morrowind|Data Files)"
+    r"|Data Files (?:folder )?(?:was )?not found|is not a Morrowind",
+    re.I,
+)
+_APPLY_ERROR = re.compile(r"\b(?:while|during) (?:applying|writing|saving)\b|could not (?:write|save|replace)\b", re.I)
+
+NOTHING_CHANGED = "Nothing was changed."
+MAYBE_CHANGED = "Some files may have changed - review Show technical details or use Undo."
+NEXT_RETRY = "Next: fix what the message below describes if you can, then try again."
+NEXT_DETAILS = "Next: open Show technical details to see what went wrong, then try again."
+
+
+def _changed_line(preview, changes_applied):
+    """Whether anything changed, in plain words."""
+    if preview or changes_applied is False:
+        return NOTHING_CHANGED
+    return MAYBE_CHANGED
+
+
+def _cause_line(reason, clean_text, problems):
+    """Plain-English cause of a blocked, incomplete or failed run."""
+    if reason == "run_lock" or _LOCK_REFUSAL.search(clean_text):
+        return "Another Conflict Tools run is already working on this game."
+    if reason == "interrupted_recovery" or _INTERRUPTED_RECOVERY.search(clean_text):
+        return "An earlier Vortex tidy was interrupted, and this run only recovered from it."
+    if reason == "game_running" or _GAME_RUNNING.search(clean_text):
+        return "Morrowind is running, and the tools do not change files while it is open."
+    if reason in ("missing_game_dir", "invalid_game_dir", "no_game_dir") or _MISSING_GAME.search(clean_text):
+        return "The Morrowind folder could not be found."
+    if reason == "user_cancelled":
+        return "The run was stopped before it finished."
+    if reason == "apply_error" or _APPLY_ERROR.search(clean_text):
+        return "An error happened while changes were being applied."
+    if problems:
+        return "The tool reported a problem: " + problems[0]
+    return "The tool stopped with an error."
+
+
+def _next_line(reason, clean_text):
+    if reason == "run_lock" or _LOCK_REFUSAL.search(clean_text):
+        return "Next: wait for the other run to finish, then try again."
+    if reason == "interrupted_recovery" or _INTERRUPTED_RECOVERY.search(clean_text):
+        return "Next: press Preview Vortex changes to build a fresh plan, review it, then Apply Vortex changes."
+    if reason == "game_running" or _GAME_RUNNING.search(clean_text):
+        return "Next: close Morrowind, then try again."
+    if reason in ("missing_game_dir", "invalid_game_dir", "no_game_dir") or _MISSING_GAME.search(clean_text):
+        return "Next: use Find Morrowind to choose your Morrowind folder, then try again."
+    return NEXT_DETAILS
+
+
+def explain_stop(kind, preview, reason, clean_text, problems, changes_applied, msg=None):
+    """[lines] for a blocked, cancelled, incomplete or failed run: what stopped, whether anything changed, and
+    what to do next (USE-05)."""
+    reason = reason or ""
+    if kind == "cancelled":
+        lines = ["You stopped this run before it finished."]
+        lines.append(NOTHING_CHANGED if preview else
+                     "Some changes may be incomplete - review Show technical details or use Undo.")
+        lines.append("Next: start the action again when you are ready.")
+        return lines
+    lines = [_cause_line(reason, clean_text, problems)]
+    if msg and msg not in lines:
+        lines.append(msg)
+    lines += [p for p in problems if not any(p in ln for ln in lines)]
+    if reason == "interrupted_recovery" or _INTERRUPTED_RECOVERY.search(clean_text):
+        lines.append("Nothing else was changed.")
+    elif kind == "blocked":
+        lines.append(NOTHING_CHANGED if (preview or changes_applied is not True) else MAYBE_CHANGED)
+    else:
+        lines.append(_changed_line(preview, changes_applied))
+    lines.append(_next_line(reason, clean_text))
+    return lines
+
+
 _TIDY_UNDONE = re.compile(r"(?i)\b(?:restored|undone|reverted|put back)\b")
 
 _CHECK_UNDO_FLAGS = frozenset({
@@ -255,7 +331,7 @@ def _next_step_for_completion(tool, preview, action, rows, counts, has_counts, c
             if deployment_required is False:
                 return "No Vortex deployment is needed."
             return None
-        return "Check Show details for what was put back."
+        return "Check Show technical details for what was put back."
 
     if deployment_required is True:
         return "Next: Deploy in Vortex so the game sees the changes."
@@ -263,13 +339,13 @@ def _next_step_for_completion(tool, preview, action, rows, counts, has_counts, c
     if preview:
         if tool == "mwdialog_check":
             if errors > 0:
-                return "Next: press Fix everything to repair them (Preview the fixes shows what it would do)."
+                return "Next: press Apply recommended repairs... to repair them (Preview repairs shows what it would do)."
             if has_counts or structured:
                 return "Nothing needs fixing."
             return None
         if tool == "vortex_tidy":
             if needs_work:
-                return "Next: read the plan, then press Apply the tidy."
+                return "Next: read the plan, then press Apply Vortex changes."
             if structured or _TIDY_PLAN_SUMMARY.search(clean_text) or _TIDY_NOTHING_TO_FIX.search(clean_text):
                 return "Nothing to tidy."
             return None
@@ -315,15 +391,10 @@ def summarize(tool, preview, rc, text, *, action=None, args=None, cancelled=Fals
     # 1. Explicit user cancellation always wins (never report normal completion)
     if cancelled or (rec is not None and rec["status"] == "cancelled"):
         head = "Stopped before finishing."
-        lines = []
+        lines = explain_stop("cancelled", preview, "user_cancelled", clean_text, [], None)
         if msg:
-            lines.append(msg)
-        if preview:
-            lines.append("You stopped this preview before it finished. Nothing was changed.")
-            level = "attention"
-        else:
-            lines.append("You stopped this run before it finished. Some changes may be incomplete.")
-            level = "problem"
+            lines.insert(1, msg)
+        level = "attention" if preview else "problem"
         return head, lines + [DETAILS_HINT], level
 
     # 2. Structured [[GUI_RESULT]] record
@@ -335,45 +406,28 @@ def summarize(tool, preview, rc, text, *, action=None, args=None, cancelled=Fals
         lines = []
 
         if status == "blocked":
-            if reason == "run_lock":
-                head = "Another Conflict Tools run is already in progress."
-                lines.append("Wait for it to finish and try again.")
-            else:
-                head = "Could not run right now."
-                if msg:
-                    lines.append(msg)
-                lines += [p for p in problems if p not in lines]
+            head = "Another Conflict Tools run is already in progress." if reason == "run_lock" \
+                else "Could not run right now."
+            lines += explain_stop("blocked", preview, reason, clean_text, problems, changes_applied, msg)
             return head, lines + [DETAILS_HINT], "problem"
 
         if status == "incomplete":
             head = "This did not finish completely."
-            if reason == "interrupted_recovery":
-                lines.append(msg or "Recovered from an earlier interrupted tidy run. Nothing else was changed.")
-                lines.append("Next: press Plan the tidy to build a fresh plan, review it, then Apply the tidy.")
-            else:
-                if msg:
-                    lines.append(msg)
-                lines += [p for p in problems if p not in lines]
-                if deployment_required is True:
-                    lines.append("Next: Deploy in Vortex so the game sees the changes.")
-                elif preview or changes_applied is False:
-                    lines.append("Nothing was changed.")
+            lines += explain_stop("incomplete", preview, reason, clean_text, problems, changes_applied, msg)
+            if deployment_required is True and reason != "interrupted_recovery":
+                lines.append("Deploy in Vortex so the game sees the changes that were made.")
             return head, lines + [DETAILS_HINT], "problem"
 
         if status == "failed":
             head = "This stopped before it finished."
-            if msg:
-                lines.append(msg)
-            lines += [p for p in problems if p not in lines]
-            lines.append("Nothing was changed." if (preview or changes_applied is False)
-                         else "Nothing more was done after the problem.")
+            lines += explain_stop("failed", preview, reason, clean_text, problems, changes_applied, msg)
             return head, lines + [DETAILS_HINT], "problem"
 
         if status == "completed_with_findings":
             _append_findings_and_rows(lines, rows, counts, clean_text)
             if msg and msg not in lines:
                 lines.append(msg)
-            lines += [p for p in problems if p not in lines]
+            lines += [p for p in problems if not any(p in ln for ln in lines)]
             head = "Preview finished. Nothing was changed." if preview \
                 else "Finished, but some things need your attention."
             nxt = _next_step_for_completion(
@@ -405,25 +459,20 @@ def summarize(tool, preview, rc, text, *, action=None, args=None, cancelled=Fals
     if _LOCK_REFUSAL.search(clean_text):
         return (
             "Another Conflict Tools run is already in progress.",
-            ["Wait for it to finish and try again.", DETAILS_HINT],
+            explain_stop("blocked", preview, "run_lock", clean_text, [], False) + [DETAILS_HINT],
             "problem",
         )
 
     if _INTERRUPTED_RECOVERY.search(clean_text):
         return (
             "This did not finish completely.",
-            [
-                "Recovered from an earlier interrupted tidy run. Nothing else was changed.",
-                "Next: press Plan the tidy to build a fresh plan, review it, then Apply the tidy.",
-                DETAILS_HINT,
-            ],
+            explain_stop("incomplete", preview, "interrupted_recovery", clean_text, [], False) + [DETAILS_HINT],
             "problem",
         )
 
     if rc is not None and rc >= 2:
         head = "This stopped before it finished."
-        lines += problems or []
-        lines.append("Nothing more was done after the problem." if not preview else "Nothing was changed.")
+        lines += explain_stop("failed", preview, "", clean_text, problems, None)
         return head, lines + [DETAILS_HINT], "problem"
 
     # rc == 1: mwdialog_check exits 1 on a completed scan with errors; otherwise rc == 1 without
@@ -431,12 +480,11 @@ def summarize(tool, preview, rc, text, *, action=None, args=None, cancelled=Fals
     if rc == 1 and not (tool == "mwdialog_check" and has_counts):
         head = "This stopped before it finished."
         _append_findings_and_rows(lines, rows, counts, clean_text)
-        lines += [p for p in problems if p not in lines]
-        lines.append("Nothing was changed." if preview else "Nothing more was done after the problem.")
+        lines += explain_stop("failed", preview, "", clean_text, problems, None)
         return head, lines + [DETAILS_HINT], "problem"
 
     _append_findings_and_rows(lines, rows, counts, clean_text)
-    lines += [p for p in problems if p not in lines]
+    lines += [p for p in problems if not any(p in ln for ln in lines)]
 
     if preview:
         head = "Preview finished. Nothing was changed." if (rc in (0, None) or has_counts) else \
