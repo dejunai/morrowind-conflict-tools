@@ -135,31 +135,229 @@ def preset_args(switches, saves):
     return [saves if s == SAVES else s for s in switches if s != SAVES or saves]
 
 
-def has_saves():
-    """True when the game's Saves folder holds a saved game: the simple view then starts on Mid-playthrough."""
-    try:
-        return any(n.lower().endswith(".ess") for n in os.listdir(os.path.join(game_dir(), "Saves")))
-    except OSError:
-        return False
+UNKNOWN_SAVES_NOTE = "Could not check your Saves folder, so saved-game protection is on by default."
 
-# What changes the game when a tool runs. A tool run without these changes nothing (tidy and luafix only build a
-# plan), except mwdialog_check, which changes things unless --dry-run says otherwise (and these never preview).
+
+def saves_state(gdir=None):
+    """Classify saved-game state as 'found', 'confirmed_empty', or 'unknown'.
+
+    - 'found': Saves/ exists and contains at least one .ess file.
+    - 'confirmed_empty': verified game folder (Morrowind.exe or Morrowind.ini present) with a readable empty Saves/.
+    - 'unknown': unresolved/missing game folder, missing/unreadable Saves/, or any OSError.
+    """
+    if gdir is None:
+        gdir = game_dir()
+    if not gdir:
+        return "unknown"
+    try:
+        saves_dir = os.path.join(gdir, "Saves")
+        if not os.path.isdir(saves_dir):
+            return "unknown"
+        entries = os.listdir(saves_dir)
+        if any(n.lower().endswith(".ess") for n in entries):
+            return "found"
+        if any(os.path.exists(os.path.join(gdir, n)) for n in ("Morrowind.exe", "Morrowind.ini")):
+            return "confirmed_empty"
+    except OSError:
+        return "unknown"
+    return "unknown"
+
+
+def default_saves_choice(state=None):
+    """Default Saved games switch: only confirmed_empty omits --preserve-saves; found and unknown preserve saves."""
+    if state is None:
+        state = saves_state()
+    return SAVES_CHOICES[0 if state == "confirmed_empty" else 1][1]
+
+
+def has_saves():
+    """True when the game's Saves folder holds a saved game."""
+    return saves_state() == "found"
+
+
+# Explicit classification of every exposed CLI switch/positional across all 3 tools (GUI-06).
+# Each entry is one of:
+#   "read_only"             - does not mutate game/mod files on its own
+#   "mutating_with_dry_run" - mutates unless --dry-run is also passed
+#   "mutating"              - always mutates (never previewable even with --dry-run)
+# Unknown tools and unknown flags fail closed (treated as mutating).
+TOOL_FLAGS = {
+    "vortex_tidy": {
+        "--staging": "read_only",
+        "--only": "read_only",
+        "--skip": "read_only",
+        "--apply": "mutating",
+        "--yes": "read_only",
+        "--undo": "mutating",
+        "--force": "read_only",
+        "--no-assets": "read_only",
+        "--no-lua": "read_only",
+        "--lua-only": "read_only",
+        "--lua-level": "read_only",
+        "--luajit": "read_only",
+        "--lua-log": "read_only",
+        "--no-reduce-textures": "read_only",
+        "--no-reduce-splash": "read_only",
+        "--no-coins": "read_only",
+        "--pack-report": "read_only",
+        "--after-mwse-update": "mutating",
+        "--mwse-version-before": "read_only",
+    },
+    "mwdialog_luafix": {
+        "paths": "read_only",
+        "--staging": "read_only",
+        "--apply": "mutating",
+        "--yes": "read_only",
+        "--undo": "mutating",
+        "--force": "read_only",
+        "--level": "read_only",
+        "--include-own": "read_only",
+        "--luajit": "read_only",
+        "--no-syntax-check": "read_only",
+        "--log-shim-always": "read_only",
+        "--lua-log": "read_only",
+        "--no-cache": "read_only",
+        "--all": "read_only",
+        "--json": "read_only",
+        "--diff": "read_only",
+        "--core-only": "mutating_with_dry_run",
+        "--dry-run": "read_only",
+    },
+    "mwdialog_check": {
+        "data_dir": "read_only",
+        "--plugins": "read_only",
+        "--ini": "read_only",
+        "--only": "read_only",
+        "--min-severity": "read_only",
+        "--no-sounds": "read_only",
+        "--csv": "read_only",
+        "--encoding": "read_only",
+        "--fix": "mutating_with_dry_run",
+        "--dry-run": "read_only",
+        "--yes": "read_only",
+        "--cross-cell": "read_only",
+        "--cross-cell-unmove": "read_only",
+        "--cross-cell-moves": "read_only",
+        "--restore": "mutating_with_dry_run",
+        "--no-placeholders": "read_only",
+        "--restore-all": "mutating_with_dry_run",
+        "--undo-all": "mutating_with_dry_run",
+        "--clean-up": "mutating_with_dry_run",
+        "--clean-up-undo": "mutating_with_dry_run",
+        "--fix-log": "read_only",
+        "--multipatch": "mutating_with_dry_run",
+        "--disable-mismatched": "mutating_with_dry_run",
+        "--mismatch-threshold": "read_only",
+        "--vortex-downloads": "read_only",
+        "--no-archive-lookup": "read_only",
+        "--no-master-guard": "read_only",
+        "--longpaths-undo": "mutating_with_dry_run",
+        "--restore-unused": "mutating_with_dry_run",
+        "--repair-sounds": "mutating_with_dry_run",
+        "--no-voice-carry": "read_only",
+        "--no-copy-dedupe": "read_only",
+        "--no-merge-objects": "read_only",
+        "--no-beast-skeleton": "read_only",
+        "--all": "mutating_with_dry_run",
+        "--full": "mutating_with_dry_run",
+        "--header": "read_only",
+        "--set-author": "mutating",
+        "--set-description": "mutating",
+        "--conflict-all-places": "read_only",
+        "--cell-conflicts": "read_only",
+        "--defer-pathgrids": "read_only",
+        "--only-incompatible": "read_only",
+        "--only-new": "read_only",
+        "--fresh-answers": "read_only",
+        "--discard-fix-answers": "mutating_with_dry_run",
+        "--sync-master-sizes": "mutating_with_dry_run",
+        "--use-answers": "read_only",
+        "--conflict-min": "read_only",
+        "--conflict-top": "read_only",
+        "--conflict-all": "read_only",
+        "--collide-radius": "read_only",
+        "--no-interactive": "read_only",
+        "--vortex-dir": "read_only",
+        "--no-vortex": "read_only",
+        "--restore-textures": "mutating_with_dry_run",
+        "--remove-generated": "mutating_with_dry_run",
+        "--asset-check": "read_only",
+        "--no-reduce-textures": "read_only",
+        "--no-reduce-splash": "read_only",
+        "--no-doubled": "read_only",
+        "--scriptfix": "mutating_with_dry_run",
+        "--scriptfix-report": "read_only",
+        "--scriptfix-undo": "mutating_with_dry_run",
+        "--scriptfix-loop-mode": "read_only",
+        "--no-scriptfix": "read_only",
+        "--preserve-saves": "read_only",
+        "--mwrecompile": "read_only",
+        "--reenable": "mutating_with_dry_run",
+        "--redundant": "read_only",
+        "--redundant-auto": "mutating_with_dry_run",
+        "--no-redundant": "read_only",
+        "--redundant-undo": "mutating_with_dry_run",
+        "--trace": "read_only",
+        "--clean": "mutating_with_dry_run",
+        "--remove-unused-masters": "mutating_with_dry_run",
+        "--sort": "mutating_with_dry_run",
+        "--no-mlox-rules": "read_only",
+        "--update-rules": "mutating_with_dry_run",
+        "--bug-reports": "mutating_with_dry_run",
+        "--no-bug-reports": "read_only",
+        "--no-add-masters": "read_only",
+        "--no-content-order": "read_only",
+        "--restore-dates": "mutating_with_dry_run",
+        "--add-all-esp": "mutating_with_dry_run",
+        "--merge": "mutating_with_dry_run",
+        "--auto-merge": "mutating_with_dry_run",
+        "--merge-name": "read_only",
+        "--merge-plan": "read_only",
+        "--update-saves": "mutating_with_dry_run",
+        "--update-saves-undo": "mutating_with_dry_run",
+        "--plan-size": "read_only",
+        "--no-follow-up": "read_only",
+        "--unmerge": "mutating_with_dry_run",
+        "--merge-all": "read_only",
+        "--merge-with": "read_only",
+        "--play": "mutating",
+        "--steam-appid": "read_only",
+        "--play-anyway": "read_only",
+        "--exe": "read_only",
+        "--play-force": "read_only",
+        "--capture-logs": "read_only",
+        "--rebaseline-hashes": "mutating",
+    },
+}
+
 CHANGES = {
-    "vortex_tidy": {"--apply", "--undo", "--after-mwse-update"},
-    "mwdialog_luafix": {"--apply", "--undo", "--core-only"},
-    "mwdialog_check": {"--play", "--set-author", "--set-description", "--rebaseline-hashes"},
+    "vortex_tidy": {k for k, v in TOOL_FLAGS["vortex_tidy"].items() if v != "read_only"},
+    "mwdialog_luafix": {k for k, v in TOOL_FLAGS["mwdialog_luafix"].items() if v != "read_only"},
+    "mwdialog_check": {k for k, v in TOOL_FLAGS["mwdialog_check"].items() if v == "mutating"},
 }
 
 
 def is_preview(tool, args):
-    """True when these switches change nothing, so the run can happen without a confirmation dialog."""
-    names = {a.split("=", 1)[0] for a in args}
+    """True only when tool and every flag are explicitly classified as non-mutating (fail-closed)."""
+    known = TOOL_FLAGS.get(tool)
+    if known is None:
+        return False
+    flag_names = set()
+    for a in args:
+        if not isinstance(a, str):
+            return False
+        if a.startswith("-"):
+            name = a.split("=", 1)[0]
+            if name not in known:
+                return False
+            flag_names.add(name)
+    if any(known[f] == "mutating" for f in flag_names):
+        return False
     if tool == "mwdialog_check":
-        return "--dry-run" in names and not names & CHANGES[tool]
-    live = set(CHANGES.get(tool, ()))
-    if tool == "mwdialog_luafix" and "--dry-run" in names:
-        live.discard("--core-only")                        # --core-only --dry-run only checks
-    return not names & live
+        return "--dry-run" in flag_names
+    if any(known[f] == "mutating_with_dry_run" for f in flag_names) and "--dry-run" not in flag_names:
+        return False
+    return True
 
 
 def graded_rows(tool, groups):
@@ -327,6 +525,33 @@ def display_command(script, args, frozen=None):
     return subprocess.list2cmdline(["py", "-3", script] + list(args))
 
 
+def _close_stream(stream):
+    if stream is not None:
+        try:
+            stream.close()
+        except (BrokenPipeError, OSError, ValueError):
+            pass
+
+
+def confirm_stop_job(job, preview, ask_yes_no):
+    """Stop policy (GUI-02): read-only previews stop immediately; live/mutating jobs require confirmation."""
+    if job is None or job.finished():
+        return True
+    if preview:
+        job.stop()
+        return True
+    confirmed = bool(ask_yes_no(
+        "Stop running job?",
+        "This run may be changing your game files right now. Stopping it early could leave changes incomplete.\n\n"
+        "Stop it anyway?",
+        icon="warning",
+        default="no",
+    ))
+    if confirmed:
+        job.stop()
+    return confirmed
+
+
 class Job:
     """A tool run inside the GUI window (no console black box): stdout and stderr are captured together for the
     summary and "Show details", and interactive runs bridge prompts via stdin/stdout."""
@@ -335,15 +560,15 @@ class Job:
         self.script = script
         self.args = list(args)
         self.interactive = bool(interactive)
+        self.cancelled = False
         self.argv = cli_argv(script, self.args)
         self.display_cmd = display_command(script, self.args)
         env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1", CONFLICT_TOOLS_GUI="1")
         stdin_mode = subprocess.PIPE if self.interactive else subprocess.DEVNULL
-        self._child_chunks = []
-        self._display_chunks = []
+        self._stream = prompt_bridge.IncrementalOutputStream()
         self._lock = threading.Lock()
+        self._stdin_lock = threading.Lock()
         self._last_read = time.monotonic()
-        self._prompt_cursor = 0
         self.rc = None
         self.proc = subprocess.Popen(
             self.argv,
@@ -357,71 +582,126 @@ class Job:
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
+    def _close_stdin(self):
+        with self._stdin_lock:
+            _close_stream(self.proc.stdin)
+
+    def _close_streams(self):
+        self._close_stdin()
+        _close_stream(self.proc.stdout)
+        _close_stream(self.proc.stderr)
+
     def _read(self):
         decode = codecs.getincrementaldecoder("utf-8")("replace")
-        while True:
-            data = self.proc.stdout.read1(4096)
-            if not data:
-                break
-            chunk = decode.decode(data)
+        stdout = self.proc.stdout
+        try:
+            if stdout is not None:
+                while True:
+                    data = stdout.read1(4096)
+                    if not data:
+                        break
+                    chunk = decode.decode(data)
+                    with self._lock:
+                        self._stream.feed(chunk)
+                        self._last_read = time.monotonic()
+            tail = decode.decode(b"", final=True)
+            if tail:
+                with self._lock:
+                    self._stream.feed(tail)
+                    self._last_read = time.monotonic()
+        except (OSError, ValueError):
+            pass
+        finally:
+            self._close_streams()
+            try:
+                rc = self.proc.wait()
+            except OSError:
+                rc = -1
             with self._lock:
-                self._child_chunks.append(chunk)
-                self._display_chunks.append(chunk)
-                self._last_read = time.monotonic()
-        tail = decode.decode(b"", final=True)
-        if tail:
-            with self._lock:
-                self._child_chunks.append(tail)
-                self._display_chunks.append(tail)
-                self._last_read = time.monotonic()
-        self.rc = self.proc.wait()
+                self._stream.finish()
+                self.rc = rc
 
     def pending_prompt(self, idle_s=prompt_bridge.FALLBACK_IDLE_S):
-        """Return pending prompt info dict when the child is waiting for input, else None."""
+        """Return pending prompt info dict when the child is waiting for input, else None (O(1))."""
         if not self.interactive or self.finished():
             return None
         with self._lock:
-            raw = "".join(self._child_chunks)
-            cursor = self._prompt_cursor
             idle = time.monotonic() - self._last_read
-        return prompt_bridge.detect_prompt(raw, cursor, idle, finished=self.finished(), fallback_idle=idle_s)
+            return self._stream.pending_prompt(idle, fallback_idle=idle_s)
 
     def send(self, answer):
         """Send one line of user input to the running child process and record it in the details log."""
         text = "" if answer is None else str(answer)
-        if self.proc.stdin is not None:
-            try:
-                self.proc.stdin.write((text + "\n").encode("utf-8"))
-                self.proc.stdin.flush()
-            except (BrokenPipeError, OSError, ValueError):
-                pass
+        with self._stdin_lock:
+            stdin = self.proc.stdin
+            if stdin is not None and not stdin.closed:
+                try:
+                    stdin.write((text + "\n").encode("utf-8"))
+                    stdin.flush()
+                except (BrokenPipeError, OSError, ValueError):
+                    _close_stream(stdin)
         with self._lock:
-            raw = "".join(self._child_chunks)
-            self._prompt_cursor = len(raw)
-            if raw and not raw.endswith("\n"):
-                self._display_chunks.append(f"{text}\n")
-            else:
-                self._display_chunks.append(f"> {text}\n")
+            self._stream.record_answer(text)
             self._last_read = time.monotonic()
 
     def text(self):
         with self._lock:
-            raw = "".join(self._display_chunks)
-        return prompt_bridge.strip_prompt_markers(raw).replace("\r\n", "\n")
+            return self._stream.full_text()
+
+    def drain_display(self):
+        """Return only newly arrived clean text since the last drain_display() call."""
+        with self._lock:
+            return self._stream.drain_display()
+
+    def snapshot_display(self):
+        """Return full clean text and clear pending deltas (used when opening Details mid-run)."""
+        with self._lock:
+            return self._stream.snapshot_and_clear_delta()
+
+    def gui_result(self):
+        with self._lock:
+            return self._stream.gui_result
+
+    def progress(self):
+        with self._lock:
+            return self._stream.progress
 
     def finished(self):
         return self.rc is not None
 
-    def stop(self):
-        if self.proc.stdin is not None:
+    def close(self, timeout=5.0):
+        """Deterministically close subprocess streams and join the reader thread."""
+        self._close_streams()
+        if threading.current_thread() is not self._reader and self._reader.is_alive():
+            self._reader.join(timeout=timeout)
+        if self.proc.poll() is None:
             try:
-                self.proc.stdin.close()
-            except (BrokenPipeError, OSError, ValueError):
+                self.proc.wait(timeout=1.0)
+            except (subprocess.TimeoutExpired, OSError):
                 pass
+        self._close_streams()
+
+    def stop(self):
+        self.cancelled = True
+        self._close_stdin()
         try:
             self.proc.terminate()
         except OSError:
             pass
+        try:
+            self.proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            try:
+                self.proc.kill()
+            except OSError:
+                pass
+            try:
+                self.proc.wait(timeout=2.0)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
+        except OSError:
+            pass
+        self.close()
 
 
 def error_log_path():
@@ -555,7 +835,7 @@ def gui():
     details_btn.pack(side="left")
     details_bar.pack(side="right", fill="y")
     details_box.pack(fill="both", expand=True)
-    state = {"job": None, "text": "", "plans": [], "open": False, "noted": 0.0, "shown": 0,
+    state = {"job": None, "preview": True, "text": "", "plans": [], "open": False, "noted": 0.0,
              "prompt_open": False, "prompt_end": -1}
     level_color = {"ok": COLORS["teal"], "attention": COLORS["gold"], "problem": COLORS["red"]}
 
@@ -566,10 +846,22 @@ def gui():
         details_box.configure(state="disabled")
         details_box.see("end")
 
+    def append_details(chunk):
+        if not chunk:
+            return
+        details_box.configure(state="normal")
+        details_box.insert("end", chunk)
+        details_box.configure(state="disabled")
+        details_box.see("end")
+
     def toggle_details():
         state["open"] = not state["open"]
         if state["open"]:
-            text = state["job"].text() if state["job"] is not None else state["text"]
+            job = state["job"]
+            if job is not None:
+                text = job.snapshot_display() if hasattr(job, "snapshot_display") else job.text()
+            else:
+                text = state["text"]
             set_details(text)
             details.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         else:
@@ -592,9 +884,9 @@ def gui():
             headline.configure(text=run_summary.PATIENT, foreground=COLORS["gold"])
             state["noted"] = time.time()
             if state["open"]:
-                text = job.text()
-                state["shown"] = len(text)
-                set_details(text)
+                delta = job.drain_display() if hasattr(job, "drain_display") else ""
+                if delta:
+                    append_details(delta)
 
     prompt_send.configure(command=lambda: answer_prompt(prompt_var.get()))
     prompt_entry.bind("<Return>", lambda _e: answer_prompt(prompt_var.get()))
@@ -682,7 +974,23 @@ def gui():
             return True
         return False
 
-    def start_job(tool, script, args, next_line=None, preview=True):
+    def request_stop(job=None, preview=None):
+        target = state["job"] if job is None else job
+        is_prev = state["preview"] if preview is None else preview
+        if target is None or target.finished():
+            return True
+        if confirm_stop_job(target, is_prev, messagebox.askyesno):
+            hide_prompt()
+            return True
+        return False
+
+    def on_close():
+        if request_stop():
+            root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
+
+    def start_job(tool, script, args, next_line=None, preview=True, action=None):
         if busy():
             return
         before = plan_files()
@@ -692,19 +1000,36 @@ def gui():
             show_result("This could not start.", [str(e)], "problem", str(e))
             return
         state["job"] = job
+        state["preview"] = preview
         state["noted"] = time.time()
-        state["shown"] = 0
         state["prompt_end"] = -1
-        stop_btn.configure(command=lambda j=job: (hide_prompt(), j.stop()))
+        stop_btn.configure(command=lambda j=job, p=preview: request_stop(j, p))
         show_busy(run_summary.PATIENT)
-        poll(job, tool, before, preview, next_line)
+        if state["open"]:
+            set_details("")
+        act = action or run_summary.infer_action(tool, args, preview)
+        poll(job, tool, before, preview, next_line, act)
 
-    def poll(job, tool, before, preview, next_line=None):
+    def poll(job, tool, before, preview, next_line=None, action=None):
         if job.finished():
             hide_prompt()
+            if hasattr(job, "close"):
+                job.close()
             text = job.text()
-            head, lines, level = run_summary.summarize(tool, preview, job.rc, text)
-            if next_line and level != "problem":            # the preset's own next step
+            cancelled = bool(getattr(job, "cancelled", False))
+            gui_res = job.gui_result() if hasattr(job, "gui_result") else None
+            job_args = getattr(job, "args", ())
+            head, lines, level = run_summary.summarize(
+                tool,
+                preview,
+                job.rc,
+                text,
+                action=action,
+                args=job_args,
+                cancelled=cancelled,
+                gui_result=gui_res,
+            )
+            if next_line and not cancelled and level == "ok":      # the preset's own next step on clean completion
                 lines = [next_line if ln.startswith("Next:") else ln for ln in lines]
             show_result(head, lines, level, job.display_cmd + "\n\n" + text, real_plans(before))
             state["job"] = None
@@ -716,15 +1041,17 @@ def gui():
         now = time.time()
         if not state["prompt_open"] and now - state["noted"] >= 20:     # every 20 s: how far along, when the tool says
             state["noted"] = now
-            got = run_summary.find_progress(job.text())
+            got = job.progress() if hasattr(job, "progress") else run_summary.find_progress(job.text())
             if got:
                 headline.configure(text=f"Working... {got[0]:,} of {got[1]:,}")
         if state["open"]:
-            text = job.text()
-            if len(text) != state["shown"]:
-                state["shown"] = len(text)
-                set_details(text)
-        root.after(100, poll, job, tool, before, preview, next_line)
+            if hasattr(job, "drain_display"):
+                delta = job.drain_display()
+                if delta:
+                    append_details(delta)
+            else:
+                set_details(job.text())
+        root.after(100, poll, job, tool, before, preview, next_line, action)
 
     def confirm(what, does):
         return messagebox.askokcancel(
@@ -735,16 +1062,19 @@ def gui():
             default="cancel",
         )
 
-    saves = tk.StringVar(value=SAVES_CHOICES[1 if has_saves() else 0][1])
+    init_saves_state = saves_state()
+    saves = tk.StringVar(value=default_saves_choice(init_saves_state))
 
     def run_preset(label, tool, switches, does):
         a = preset_args(switches, saves.get())
-        if is_preview(tool, a):
-            start_job(tool, tool + ".py", a, NEXT.get(label), preview=True)
+        preview_run = is_preview(tool, a)
+        action = run_summary.infer_action(tool, a, preview_run)
+        if preview_run:
+            start_job(tool, tool + ".py", a, NEXT.get(label), preview=True, action=action)
         elif label in NO_QUESTION:
-            start_job(tool, tool + ".py", a, NEXT.get(label), preview=False)
+            start_job(tool, tool + ".py", a, NEXT.get(label), preview=False, action=action)
         elif not busy() and confirm(label, does):
-            start_job(tool, tool + ".py", a, NEXT.get(label), preview=False)
+            start_job(tool, tool + ".py", a, NEXT.get(label), preview=False, action=action)
 
     # ---- the simple view: the presets, in the Quick Start's order ---------------------------------------------------
     sections = {}
@@ -758,6 +1088,14 @@ def gui():
                 ttk.Label(row, text="Saved games:").pack(side="left", padx=(0, 6))
                 for text, value in SAVES_CHOICES:
                     ttk.Radiobutton(row, text=text, variable=saves, value=value).pack(side="left", padx=(0, 10))
+                if init_saves_state == "unknown":
+                    ttk.Label(
+                        sections[section],
+                        text=UNKNOWN_SAVES_NOTE,
+                        style="Muted.TLabel",
+                        wraplength=760,
+                        justify="left",
+                    ).pack(fill="x", padx=6, pady=(0, 4))
         row = ttk.Frame(sections[section])
         row.pack(fill="x", padx=6, pady=3)
         primary = label in ("Check my game", "Fix everything", "Play Morrowind")

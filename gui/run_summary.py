@@ -1,25 +1,63 @@
 r"""run_summary.py - what the GUI tells the user after a run, in plain words.
 
-summarize() reads a tool's finished output and gives a short headline, what happened, and what to do next. It keeps
-only what the user can act on: counts, names of plugins and mods, and a few plain problem lines. Raw patch text,
-codes and paths stay in the output the "Show details" button opens. It never decides anything for a tool: the
-counts come from lines the tools print themselves.
+summarize() reads a tool's finished output (and any structured [[GUI_RESULT]] {...} completion record) and gives a
+short headline, what happened, and what to do next. It keeps only what the user can act on: counts, names of plugins
+and mods, and a few plain problem lines. Raw patch text, codes and paths stay in the output the "Show details" button
+opens. It never decides anything for a tool: the counts and status come from lines the tools print themselves.
 
 find_progress() reads an "N of M" (or N/M) counter from the tail of a running tool's output.
 """
+import json
 import re
 
 PATIENT = "Working - please be patient, this can take a few minutes."
 DETAILS_HINT = "Click Show details for the full output."
 
+RESULT_MARKER = "[[GUI_RESULT]]"
+VALID_STATUSES = frozenset({
+    "blocked",
+    "cancelled",
+    "incomplete",
+    "failed",
+    "completed_with_findings",
+    "completed_ok",
+})
+
+_RESULT_LINE = re.compile(r"^\[\[GUI_RESULT\]\]\s*(\{.*\})\s*$")
 _COUNT = re.compile(r"(?<![\w./\\:-])(\d[\d,]*)\s*(?:/|of)\s*(\d[\d,]*)(?![\w./\\-])")
 _ROW = re.compile(r"^\s{2}([A-Za-z][^:\n]*?):\s+([\d,]+)\s*$")
 _FOUND = re.compile(r"^Found ((?:\d+ [A-Z]+(?:, )?)+)\.\s*$", re.M)
 _PROBLEM = re.compile(r"^(REFUSED|ERROR|Error|error:|WARNING|Warning)\b")
+_LOCK_REFUSAL = re.compile(r"Another Morrowind tool or MWManager is still working on this game", re.I)
+_INTERRUPTED_RECOVERY = re.compile(
+    r"Nothing else was done this run:\s*run vortex_tidy again to plan",
+    re.I,
+)
+_TIDY_PLAN_SUMMARY = re.compile(r"summary \(plan\):\s*$", re.M)
+_TIDY_DONE_SUMMARY = re.compile(r"summary \(done\):\s*$", re.M)
+_TIDY_NOTHING_TO_FIX = re.compile(r"^Nothing to fix\.\s*$", re.M)
+_TIDY_APPLIED = re.compile(r"(?im)^(?:applied|moved|patched|repaired)\b|\bsummary \(done\):\s*$")
+_TIDY_UNDONE = re.compile(r"(?i)\b(?:restored|undone|reverted|put back)\b")
+
+_CHECK_UNDO_FLAGS = frozenset({
+    "--restore",
+    "--restore-all",
+    "--redundant-undo",
+    "--scriptfix-undo",
+    "--clean-up-undo",
+    "--longpaths-undo",
+    "--restore-unused",
+    "--restore-textures",
+    "--remove-generated",
+    "--restore-dates",
+    "--unmerge",
+    "--update-saves-undo",
+    "--reenable",
+})
 
 
 def find_progress(text):
-    """(done, total) from the last "N of M" / "N/M" in the end of `text`, else None. A tool redraws its counter
+    """(done, total) from the last "N of M" / "N/M" in the end of text, else None. A tool redraws its counter
     with carriage returns, so those count as line breaks."""
     for line in reversed(text[-4000:].replace("\r", "\n").splitlines()):
         found = _COUNT.findall(line)
@@ -42,6 +80,86 @@ def is_plain(line):
 
 def _plural(n, word):
     return f"{n:,} {word}{'' if n == 1 else 's'}"
+
+
+def parse_gui_result_line(line):
+    """Parse one [[GUI_RESULT]] {...} line into a validated dict, or None if not a valid record."""
+    s = line.strip()
+    if not s.startswith(RESULT_MARKER):
+        return None
+    m = _RESULT_LINE.match(s)
+    if not m:
+        return None
+    try:
+        data = json.loads(m.group(1))
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    status = data.get("status")
+    if not isinstance(status, str) or status not in VALID_STATUSES:
+        return None
+    return data
+
+
+def parse_gui_result(text):
+    """Return the last valid [[GUI_RESULT]] {...} dict found in text, or None."""
+    if not text or RESULT_MARKER not in text:
+        return None
+    last = None
+    for line in text.replace("\r\n", "\n").splitlines():
+        rec = parse_gui_result_line(line)
+        if rec is not None:
+            last = rec
+    return last
+
+
+def strip_gui_result_lines(text):
+    """Remove all [[GUI_RESULT]] lines from text so structured protocol records never clutter visible logs."""
+    if not text or RESULT_MARKER not in text:
+        return text
+    out = []
+    for line in text.splitlines(keepends=True):
+        if line.lstrip().startswith(RESULT_MARKER):
+            continue
+        out.append(line)
+    return "".join(out)
+
+
+def infer_action(tool, args=None, preview=True):
+    """Identify the requested action from tool + args so summaries never give mismatched next steps."""
+    flags = {a.split("=", 1)[0] for a in (args or ()) if isinstance(a, str) and a.startswith("-")}
+    if tool == "vortex_tidy":
+        if "--pack-report" in flags:
+            return "pack_report"
+        if "--undo" in flags:
+            return "undo"
+        if "--apply" in flags:
+            return "apply"
+        if "--after-mwse-update" in flags:
+            return "after_mwse_update"
+        return "plan"
+    if tool == "mwdialog_check":
+        if "--play" in flags:
+            return "play"
+        if "--undo-all" in flags:
+            return "undo_all"
+        if flags & _CHECK_UNDO_FLAGS:
+            return "undo"
+        if "--full" in flags:
+            return "full_preview" if preview else "full"
+        if flags & {"--fix", "--all", "--clean", "--multipatch", "--sort", "--auto-merge"}:
+            return "fix_preview" if preview else "fix"
+        return "check" if preview else "fix"
+    if tool == "mwdialog_luafix":
+        if "--undo" in flags:
+            return "undo"
+        if "--apply" in flags:
+            return "apply"
+        if "--core-only" in flags:
+            return "core_check" if preview else "core_apply"
+        return "plan"
+    return "unknown"
 
 
 def counts_found(text):
@@ -90,44 +208,251 @@ def problem_lines(text, limit=3):
     return out[:limit]
 
 
-def summarize(tool, preview, rc, text):
-    """(headline, [lines], level) for a finished run. `preview` is True when nothing was meant to change; `rc` the
-    tool's exit code (None: the window didn't see it); level is "ok", "attention" or "problem"."""
-    counts, rows, problems = counts_found(text), summary_rows(text), problem_lines(text)
-    errors = counts.get("ERROR", 0)
-    lines = []
-    if rc is not None and rc >= 2:
-        level, head = "problem", "This stopped before it finished."
-        lines += problems or []
-        lines.append("Nothing more was done after the problem." if not preview else "Nothing was changed.")
-        return head, lines + [DETAILS_HINT], level
+def _extract_findings(rec, clean_text):
+    """Return (counts_dict, has_confirmed_counts) merging optional structured findings with text counts."""
+    counts = counts_found(clean_text)
+    if isinstance(rec, dict) and isinstance(rec.get("findings"), dict):
+        f = rec["findings"]
+        parsed = {}
+        for src, dst in (("errors", "ERROR"), ("warnings", "WARN"), ("info", "INFO")):
+            val = f.get(src)
+            if isinstance(val, int) and not isinstance(val, bool) and val >= 0:
+                parsed[dst] = val
+        if parsed:
+            return parsed, True
+    return counts, bool(counts)
+
+
+def _append_findings_and_rows(lines, rows, counts, clean_text):
     for label, n in rows:
         lines.append(f"{label}: {n:,}")
     if counts:
+        errors = counts.get("ERROR", 0)
         lines.append(_plural(errors, "error") + ", " + _plural(counts.get("WARN", 0), "warning") + " found.")
-        worst = plugin_errors(text)
+        worst = plugin_errors(clean_text)
         for name, n in worst[:5]:
             lines.append(f"  {name}: {_plural(n, 'error')}")
         if len(worst) > 5:
             lines.append(f"  ...and {len(worst) - 5} more plugin(s) with errors.")
-    lines += [p for p in problems if p not in lines]
+
+
+def _next_step_for_completion(tool, preview, action, rows, counts, has_counts, clean_text,
+                              deployment_required=None, changes_applied=None, structured=False):
+    """Return a single plain next-step line (or None) for a completed run."""
+    errors = counts.get("ERROR", 0)
     needs_work = bool(rows) or errors > 0
-    if preview:
-        head = "Preview finished. Nothing was changed." if (rc in (0, None) or counts) else \
-            "Preview finished with things that need attention. Nothing was changed."
-        if tool == "mwdialog_check":
-            lines.append("Next: press Fix everything to repair them (Preview the fixes shows what it would do)."
-                         if errors else "Nothing needs fixing.")
-        elif tool == "vortex_tidy":
-            lines.append("Next: read the plan, then press Apply the tidy." if needs_work
-                         else "Nothing to tidy.")
-        else:
-            lines.append("Next: if the plan looks right, tick --apply and run again.")
-    else:
-        head = "Finished." if rc in (0, None) else "Finished, but some things need your attention."
+
+    if action == "pack_report":
+        return "Next: open the reports folder and attach the new zip to an issue on the GitHub page."
+
+    if action == "play":
+        return None
+
+    if action in ("undo", "undo_all"):
         if tool == "vortex_tidy":
-            lines.append("Next: Deploy in Vortex so the game sees the changes.")
-        elif rc in (0, None):
-            lines.append("Next: press Play Morrowind to try it. The Undo buttons put things back.")
+            if deployment_required is True or (deployment_required is None and (rows or _TIDY_UNDONE.search(clean_text))):
+                return "Next: Deploy in Vortex so the game sees the restored files."
+            if deployment_required is False:
+                return "No Vortex deployment is needed."
+            return None
+        return "Check Show details for what was put back."
+
+    if deployment_required is True:
+        return "Next: Deploy in Vortex so the game sees the changes."
+
+    if preview:
+        if tool == "mwdialog_check":
+            if errors > 0:
+                return "Next: press Fix everything to repair them (Preview the fixes shows what it would do)."
+            if has_counts or structured:
+                return "Nothing needs fixing."
+            return None
+        if tool == "vortex_tidy":
+            if needs_work:
+                return "Next: read the plan, then press Apply the tidy."
+            if structured or _TIDY_PLAN_SUMMARY.search(clean_text) or _TIDY_NOTHING_TO_FIX.search(clean_text):
+                return "Nothing to tidy."
+            return None
+        return "Next: if the plan looks right, tick --apply and run again."
+
+    # Live / mutating completion
+    if tool == "vortex_tidy":
+        if deployment_required is False or changes_applied is False:
+            return None
+        if rows or _TIDY_DONE_SUMMARY.search(clean_text) or _TIDY_APPLIED.search(clean_text):
+            return "Next: Deploy in Vortex so the game sees the changes."
+        return None
+    if tool == "mwdialog_check":
+        return "Next: press Play Morrowind to try it. The Undo buttons put things back."
+    return None
+
+
+def summarize(tool, preview, rc, text, *, action=None, args=None, cancelled=False, gui_result=None):
+    """(headline, [lines], level) for a finished run.
+
+    preview is True when nothing was meant to change; rc is the tool's exit code (None if unseen);
+    action identifies the requested operation (inferred from tool/args/preview if omitted);
+    cancelled is True when the user stopped the job; gui_result is an optional parsed [[GUI_RESULT]] dict.
+    Returns (headline, lines, level) where level is "ok", "attention", or "problem".
+    """
+    raw_text = text or ""
+    rec = gui_result if (isinstance(gui_result, dict) and gui_result.get("status") in VALID_STATUSES) \
+        else parse_gui_result(raw_text)
+    clean_text = strip_gui_result_lines(raw_text)
+
+    act = action or (rec.get("operation") if isinstance(rec, dict) and isinstance(rec.get("operation"), str) else None) \
+        or infer_action(tool, args, preview)
+
+    rows = summary_rows(clean_text)
+    problems = problem_lines(clean_text)
+    counts, has_counts = _extract_findings(rec, clean_text)
+    errors = counts.get("ERROR", 0)
+
+    msg = None
+    if isinstance(rec, dict) and isinstance(rec.get("message"), str) and is_plain(rec["message"]):
+        msg = rec["message"].strip()
+
+    # 1. Explicit user cancellation always wins (never report normal completion)
+    if cancelled or (rec is not None and rec["status"] == "cancelled"):
+        head = "Stopped before finishing."
+        lines = []
+        if msg:
+            lines.append(msg)
+        if preview:
+            lines.append("You stopped this preview before it finished. Nothing was changed.")
+            level = "attention"
+        else:
+            lines.append("You stopped this run before it finished. Some changes may be incomplete.")
+            level = "problem"
+        return head, lines + [DETAILS_HINT], level
+
+    # 2. Structured [[GUI_RESULT]] record
+    if rec is not None:
+        status = rec["status"]
+        reason = rec.get("reason") or ""
+        deployment_required = rec.get("deployment_required")
+        changes_applied = rec.get("changes_applied")
+        lines = []
+
+        if status == "blocked":
+            if reason == "run_lock":
+                head = "Another Conflict Tools run is already in progress."
+                lines.append("Wait for it to finish and try again.")
+            else:
+                head = "Could not run right now."
+                if msg:
+                    lines.append(msg)
+                lines += [p for p in problems if p not in lines]
+            return head, lines + [DETAILS_HINT], "problem"
+
+        if status == "incomplete":
+            head = "This did not finish completely."
+            if reason == "interrupted_recovery":
+                lines.append(msg or "Recovered from an earlier interrupted tidy run. Nothing else was changed.")
+                lines.append("Next: press Plan the tidy to build a fresh plan, review it, then Apply the tidy.")
+            else:
+                if msg:
+                    lines.append(msg)
+                lines += [p for p in problems if p not in lines]
+                if deployment_required is True:
+                    lines.append("Next: Deploy in Vortex so the game sees the changes.")
+                elif preview or changes_applied is False:
+                    lines.append("Nothing was changed.")
+            return head, lines + [DETAILS_HINT], "problem"
+
+        if status == "failed":
+            head = "This stopped before it finished."
+            if msg:
+                lines.append(msg)
+            lines += [p for p in problems if p not in lines]
+            lines.append("Nothing was changed." if (preview or changes_applied is False)
+                         else "Nothing more was done after the problem.")
+            return head, lines + [DETAILS_HINT], "problem"
+
+        if status == "completed_with_findings":
+            _append_findings_and_rows(lines, rows, counts, clean_text)
+            if msg and msg not in lines:
+                lines.append(msg)
+            lines += [p for p in problems if p not in lines]
+            head = "Preview finished. Nothing was changed." if preview \
+                else "Finished, but some things need your attention."
+            nxt = _next_step_for_completion(
+                tool, preview, act, rows, counts, has_counts, clean_text,
+                deployment_required=deployment_required, changes_applied=changes_applied, structured=True,
+            )
+            if nxt:
+                lines.append(nxt)
+            return head, lines + [DETAILS_HINT], "attention"
+
+        # status == "completed_ok"
+        _append_findings_and_rows(lines, rows, counts, clean_text)
+        if msg and msg not in lines:
+            lines.append(msg)
+        head = "Preview finished. Nothing was changed." if preview else (
+            "Morrowind closed." if act == "play" else "Finished."
+        )
+        nxt = _next_step_for_completion(
+            tool, preview, act, rows, counts, has_counts, clean_text,
+            deployment_required=deployment_required, changes_applied=changes_applied, structured=True,
+        )
+        if nxt:
+            lines.append(nxt)
+        return head, lines + [DETAILS_HINT], "ok"
+
+    # 3. Fallback when [[GUI_RESULT]] is missing or malformed
+    lines = []
+
+    if _LOCK_REFUSAL.search(clean_text):
+        return (
+            "Another Conflict Tools run is already in progress.",
+            ["Wait for it to finish and try again.", DETAILS_HINT],
+            "problem",
+        )
+
+    if _INTERRUPTED_RECOVERY.search(clean_text):
+        return (
+            "This did not finish completely.",
+            [
+                "Recovered from an earlier interrupted tidy run. Nothing else was changed.",
+                "Next: press Plan the tidy to build a fresh plan, review it, then Apply the tidy.",
+                DETAILS_HINT,
+            ],
+            "problem",
+        )
+
+    if rc is not None and rc >= 2:
+        head = "This stopped before it finished."
+        lines += problems or []
+        lines.append("Nothing more was done after the problem." if not preview else "Nothing was changed.")
+        return head, lines + [DETAILS_HINT], "problem"
+
+    # rc == 1: mwdialog_check exits 1 on a completed scan with errors; otherwise rc == 1 without
+    # a confirmed scan/summary is treated conservatively as failed/uncertain.
+    if rc == 1 and not (tool == "mwdialog_check" and has_counts):
+        head = "This stopped before it finished."
+        _append_findings_and_rows(lines, rows, counts, clean_text)
+        lines += [p for p in problems if p not in lines]
+        lines.append("Nothing was changed." if preview else "Nothing more was done after the problem.")
+        return head, lines + [DETAILS_HINT], "problem"
+
+    _append_findings_and_rows(lines, rows, counts, clean_text)
+    lines += [p for p in problems if p not in lines]
+
+    if preview:
+        head = "Preview finished. Nothing was changed." if (rc in (0, None) or has_counts) else \
+            "Preview finished with things that need attention. Nothing was changed."
+    else:
+        if act == "play" and rc in (0, None):
+            head = "Morrowind closed."
+        else:
+            head = "Finished." if rc in (0, None) else "Finished, but some things need your attention."
+
+    nxt = _next_step_for_completion(
+        tool, preview, act, rows, counts, has_counts, clean_text,
+        deployment_required=None, changes_applied=None, structured=False,
+    )
+    if nxt:
+        lines.append(nxt)
+
     level = "attention" if (rc == 1 or errors) else "ok"
     return head, lines + [DETAILS_HINT], level

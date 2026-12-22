@@ -1,6 +1,6 @@
 @echo off
-rem Conflict Tools GUI.bat - a window of checkboxes for mwdialog_check, vortex_tidy and mwdialog_luafix
-rem   (see conflict_tools_gui.py). "Run in a console" opens each run in its own console window.
+rem Conflict Tools GUI.bat - a window of presets and options for mwdialog_check, vortex_tidy and mwdialog_luafix
+rem   (see conflict_tools_gui.py). Runs tools inside the GUI window with inline prompts (no separate console window).
 setlocal
 set "PY="
 where pyw >nul 2>nul && set "PY=pyw -3"

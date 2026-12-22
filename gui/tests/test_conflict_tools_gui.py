@@ -310,9 +310,13 @@ class Results(unittest.TestCase):
             self.assertNotIn(bad, text)
 
     def test_finished_live_run(self):
-        text, level = self.joined("vortex_tidy", False, 0, "")
+        done = "\nvortex_tidy summary (done):\n  Files moved: 3\n"
+        text, level = self.joined("vortex_tidy", False, 0, done)
         self.assertIn("Deploy in Vortex", text)
         self.assertEqual(level, "ok")
+        # Empty / uncertain output without [[GUI_RESULT]] must not assert Deploy in Vortex
+        uncertain, _l = self.joined("vortex_tidy", False, 0, "")
+        self.assertNotIn("Deploy in Vortex", uncertain)
 
     def test_progress_counter(self):
         self.assertEqual(RS.find_progress("  Pathgrids: checking 12/340 outdoor cells\r  Pathgrids: checking 13/340 outdoor"),
@@ -681,6 +685,439 @@ class GuiErrorReport(unittest.TestCase):
     def test_the_handler_is_installed_on_the_root(self):
         src = inspect.getsource(G.gui)
         self.assertIn("root.report_callback_exception = report_gui_error", src)
+
+
+
+class AuditRegressions(unittest.TestCase):
+    """Regression tests for GUI-01 through GUI-08 audit findings."""
+
+    def joined(self, *a, **kw):
+        head, lines, level = RS.summarize(*a, **kw)
+        return head + "\n" + "\n".join(lines), level
+
+    # ---- GUI-01 + GUI-04: [[GUI_RESULT]] JSON protocol + conservative fallbacks ----
+    def test_gui_result_all_six_statuses(self):
+        # 1. blocked (run_lock)
+        raw = '[[GUI_RESULT]] {"tool": "vortex_tidy", "status": "blocked", "reason": "run_lock"}\n'
+        text, level = self.joined("vortex_tidy", True, 1, raw)
+        self.assertEqual(level, "problem")
+        self.assertIn("already in progress", text)
+        self.assertNotIn("Nothing to tidy", text)
+        self.assertNotIn("Deploy in Vortex", text)
+
+        # 2. cancelled
+        raw = '[[GUI_RESULT]] {"tool": "vortex_tidy", "status": "cancelled", "changes_applied": false}\n'
+        text, level = self.joined("vortex_tidy", False, 1, raw)
+        self.assertEqual(level, "problem")
+        self.assertIn("Stopped before finishing", text)
+        self.assertNotIn("Deploy in Vortex", text)
+
+        # 3. incomplete (interrupted_recovery)
+        raw = '[[GUI_RESULT]] {"tool": "vortex_tidy", "status": "incomplete", "reason": "interrupted_recovery", "deployment_required": false}\n'
+        text, level = self.joined("vortex_tidy", False, 1, raw)
+        self.assertEqual(level, "problem")
+        self.assertIn("Plan the tidy", text)
+        self.assertNotIn("Deploy in Vortex", text)
+
+        # 4. failed
+        raw = '[[GUI_RESULT]] {"tool": "mwdialog_check", "status": "failed", "message": "Master plugin is missing."}\n'
+        text, level = self.joined("mwdialog_check", False, 2, raw)
+        self.assertEqual(level, "problem")
+        self.assertIn("Master plugin is missing.", text)
+        self.assertNotIn("Play Morrowind", text)
+
+        # 5. completed_with_findings
+        raw = ('[[GUI_RESULT]] {"tool": "mwdialog_check", "status": "completed_with_findings", '
+               '"findings": {"errors": 2, "warnings": 3, "info": 1}}\n')
+        text, level = self.joined("mwdialog_check", True, 1, raw)
+        self.assertEqual(level, "attention")
+        self.assertIn("2 errors, 3 warnings found", text)
+        self.assertIn("Fix everything", text)
+
+        # 6. completed_ok (with deployment_required=true and false)
+        raw_dep = '[[GUI_RESULT]] {"tool": "vortex_tidy", "status": "completed_ok", "changes_applied": true, "deployment_required": true}\n'
+        text, level = self.joined("vortex_tidy", False, 0, raw_dep)
+        self.assertEqual(level, "ok")
+        self.assertIn("Deploy in Vortex", text)
+
+        raw_nodep = '[[GUI_RESULT]] {"tool": "vortex_tidy", "status": "completed_ok", "changes_applied": false, "deployment_required": false}\n'
+        text, level = self.joined("vortex_tidy", False, 0, raw_nodep)
+        self.assertEqual(level, "ok")
+        self.assertNotIn("Deploy in Vortex", text)
+
+    def test_gui_result_last_valid_wins_and_malformed_ignored(self):
+        raw = (
+            '[[GUI_RESULT]] {"status": "failed"}\n'
+            '[[GUI_RESULT]] {"status": "completed_ok", "deployment_required": true}\n'
+            '[[GUI_RESULT]] {not valid json\n'
+            '[[GUI_RESULT]] {"status": "bogus_status"}\n'
+        )
+        rec = RS.parse_gui_result(raw)
+        self.assertIsNotNone(rec)
+        self.assertEqual(rec["status"], "completed_ok")
+        self.assertTrue(rec["deployment_required"])
+        self.assertEqual(RS.strip_gui_result_lines(raw).strip(), "")
+
+    def test_fallback_lock_refusal_preview_and_apply(self):
+        lock_msg = ("Another Morrowind tool or MWManager is still working on this "
+                    "game. Let it finish, then run this again.\n")
+        for preview in (True, False):
+            text, level = self.joined("vortex_tidy", preview, 1, lock_msg)
+            self.assertEqual(level, "problem")
+            self.assertIn("already in progress", text)
+            self.assertNotIn("Nothing to tidy", text)
+            self.assertNotIn("Deploy in Vortex", text)
+
+    def test_fallback_interrupted_recovery(self):
+        recovery_msg = "Nothing else was done this run: run vortex_tidy again to plan, review, then --apply.\n"
+        text, level = self.joined("vortex_tidy", False, 1, recovery_msg)
+        self.assertEqual(level, "problem")
+        self.assertIn("Plan the tidy", text)
+        self.assertNotIn("Deploy in Vortex", text)
+
+    def test_fallback_uncertain_outcomes_never_claim_success(self):
+        # Empty tidy preview without summary must not say "Nothing to tidy."
+        text, level = self.joined("vortex_tidy", True, 0, "")
+        self.assertNotIn("Nothing to tidy", text)
+        # Confirmed empty tidy plan DOES say "Nothing to tidy."
+        text, level = self.joined("vortex_tidy", True, 0, "\nNothing to fix.\n")
+        self.assertIn("Nothing to tidy", text)
+        # rc=1 without scan counts on mwdialog_check is failed, not completed
+        text, level = self.joined("mwdialog_check", True, 1, "Something went wrong.\n")
+        self.assertEqual(level, "problem")
+        self.assertNotIn("Nothing needs fixing", text)
+        # rc=1 WITH scan counts on mwdialog_check IS completed_with_findings (not fatal)
+        text, level = self.joined("mwdialog_check", True, 1, "Found 3 ERROR, 0 WARN, 0 INFO.\n")
+        self.assertEqual(level, "attention")
+        self.assertIn("3 errors, 0 warnings found", text)
+
+    def test_job_captures_gui_result_and_strips_from_details(self):
+        with tempfile.TemporaryDirectory() as d:
+            script = os.path.join(d, "res_tool.py")
+            with open(script, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "import json\n"
+                    "print('Working on mods...')\n"
+                    "print('[[GUI_RESULT]] ' + json.dumps({'tool': 'vortex_tidy', 'status': 'completed_ok', "
+                    "'changes_applied': True, 'deployment_required': True}))\n"
+                )
+            old = G.TOOLS
+            G.TOOLS = d
+            try:
+                job = G.Job("res_tool.py", [])
+            finally:
+                G.TOOLS = old
+            for _ in range(100):
+                if job.finished():
+                    break
+                time.sleep(0.05)
+            job.close()
+        self.assertTrue(job.finished())
+        self.assertIsNotNone(job.gui_result())
+        self.assertEqual(job.gui_result()["status"], "completed_ok")
+        self.assertTrue(job.gui_result()["deployment_required"])
+        self.assertNotIn("[[GUI_RESULT]]", job.text())
+        self.assertIn("Working on mods...", job.text())
+
+    # ---- GUI-02: Stop confirmation & WM_DELETE_WINDOW policy ----
+    def test_confirm_stop_job_policy(self):
+        class StubJob:
+            def __init__(self):
+                self.stopped = False
+
+            def finished(self):
+                return False
+
+            def stop(self):
+                self.stopped = True
+
+        asks = []
+
+        def fake_ask(title, msg, **kw):
+            asks.append((title, kw))
+            return False
+
+        # Read-only preview stops immediately without asking
+        prev_job = StubJob()
+        self.assertTrue(G.confirm_stop_job(prev_job, True, fake_ask))
+        self.assertTrue(prev_job.stopped)
+        self.assertEqual(asks, [])
+
+        # Live/mutating job warns and respects "No"
+        live_job = StubJob()
+        self.assertFalse(G.confirm_stop_job(live_job, False, fake_ask))
+        self.assertFalse(live_job.stopped)
+        self.assertEqual(len(asks), 1)
+        self.assertEqual(asks[0][1].get("icon"), "warning")
+
+        # Live/mutating job stops when user confirms "Yes"
+        self.assertTrue(G.confirm_stop_job(live_job, False, lambda *a, **k: True))
+        self.assertTrue(live_job.stopped)
+
+    def test_cancelled_run_always_summarizes_as_cancelled(self):
+        # Even if rc=0 and text looks clean, cancelled=True never claims normal completion
+        text, level = self.joined(
+            "vortex_tidy", False, 0,
+            "\nvortex_tidy summary (done):\n  Files moved: 3\n",
+            cancelled=True,
+        )
+        self.assertEqual(level, "problem")
+        self.assertIn("Stopped before finishing", text)
+        self.assertNotIn("Deploy in Vortex", text)
+
+        text_p, level_p = self.joined(
+            "vortex_tidy", True, 0, "\nNothing to fix.\n", cancelled=True,
+        )
+        self.assertEqual(level_p, "attention")
+        self.assertIn("Stopped before finishing", text_p)
+        self.assertNotIn("Nothing to tidy", text_p)
+
+    def test_wm_delete_window_policy(self):
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+            tk.Tk().destroy()
+        except Exception as e:
+            self.skipTest(str(e))
+
+        class RunningJob:
+            argv = ["py"]
+            args = ["--full"]
+            display_cmd = "py -3 mwdialog_check.py --full"
+            rc = None
+            cancelled = False
+
+            def __init__(self):
+                self.stopped = False
+
+            def finished(self):
+                return False
+
+            def pending_prompt(self):
+                return None
+
+            def drain_display(self):
+                return ""
+
+            def text(self):
+                return ""
+
+            def stop(self):
+                self.stopped = True
+                self.cancelled = True
+
+        created = []
+        ask_results = iter([False, True])
+        destroyed = {"after_no": None, "after_yes": None}
+
+        def fake_loop(root, n=0):
+            def walk(w):
+                for c in w.winfo_children():
+                    yield c
+                    yield from walk(c)
+            btn = next(c for c in walk(root) if "text" in c.keys() and str(c.cget("text")) == "Fix everything")
+            btn.invoke()
+            close_cmd = root.protocol("WM_DELETE_WINDOW")
+            self.assertTrue(close_cmd)
+            def still_open():
+                try:
+                    return bool(root.winfo_exists())
+                except tk.TclError:
+                    return False
+            # First close attempt: user says No -> window stays open, job not stopped
+            root.tk.call(close_cmd)
+            destroyed["after_no"] = still_open()
+            # Second close attempt: user says Yes -> job stopped, window destroyed
+            root.tk.call(close_cmd)
+            destroyed["after_yes"] = still_open()
+
+        saved = (tk.Tk.mainloop, G.Job, messagebox.askokcancel, messagebox.askyesno)
+        tk.Tk.mainloop = fake_loop
+        G.Job = lambda s, a, interactive=False: (created.append(RunningJob()) or created[-1])
+        messagebox.askokcancel = lambda *a, **k: True
+        messagebox.askyesno = lambda *a, **k: next(ask_results)
+        try:
+            G.gui()
+        finally:
+            tk.Tk.mainloop, G.Job, messagebox.askokcancel, messagebox.askyesno = saved
+
+        self.assertEqual(len(created), 1)
+        self.assertTrue(destroyed["after_no"])
+        self.assertFalse(destroyed["after_yes"])
+        self.assertTrue(created[0].stopped)
+
+    # ---- GUI-03: saves_state() tri-state & fail-safe default ----
+    def test_saves_state_tristate_and_failsafe_default(self):
+        with tempfile.TemporaryDirectory() as d:
+            # Missing Saves/ -> unknown
+            self.assertEqual(G.saves_state(d), "unknown")
+            self.assertEqual(G.default_saves_choice("unknown"), "--preserve-saves")
+
+            # Empty Saves/ WITHOUT Morrowind.exe/Morrowind.ini -> still unknown (unverified game dir)
+            os.makedirs(os.path.join(d, "Saves"))
+            self.assertEqual(G.saves_state(d), "unknown")
+
+            # Empty Saves/ WITH Morrowind.exe -> confirmed_empty -> omits --preserve-saves
+            open(os.path.join(d, "Morrowind.exe"), "wb").close()
+            self.assertEqual(G.saves_state(d), "confirmed_empty")
+            self.assertEqual(G.default_saves_choice("confirmed_empty"), "")
+
+            # Saves/ with an .ess file -> found -> preserves saves
+            open(os.path.join(d, "Saves", "save01.ess"), "wb").close()
+            self.assertEqual(G.saves_state(d), "found")
+            self.assertEqual(G.default_saves_choice("found"), "--preserve-saves")
+
+        # Missing folder or OSError -> unknown
+        self.assertEqual(G.saves_state(os.path.join(tempfile.gettempdir(), "no_such_mw_dir_xyz")), "unknown")
+        with mock.patch("os.listdir", side_effect=OSError("permission denied")), \
+                mock.patch("os.path.isdir", return_value=True):
+            self.assertEqual(G.saves_state("dummy"), "unknown")
+
+    def test_unknown_saves_shows_explanation_in_window(self):
+        try:
+            import tkinter as tk
+            tk.Tk().destroy()
+        except Exception as e:
+            self.skipTest(str(e))
+        old = tk.Tk.mainloop
+        seen = {}
+
+        def fake(self, n=0):
+            def walk(w):
+                for c in w.winfo_children():
+                    yield c
+                    yield from walk(c)
+            seen["text"] = [str(c.cget("text")) for c in walk(self) if "text" in c.keys()]
+            self.destroy()
+
+        tk.Tk.mainloop = fake
+        try:
+            with mock.patch.object(G, "saves_state", return_value="unknown"):
+                G.gui()
+        finally:
+            tk.Tk.mainloop = old
+        self.assertIn(G.UNKNOWN_SAVES_NOTE, seen["text"])
+
+    # ---- GUI-05: Incremental output parsing & append-only delta draining ----
+    def test_incremental_output_stream_deltas_and_split_markers(self):
+        stream = PB.IncrementalOutputStream()
+        stream.feed("Line 1\nstep 2/10\rstep 3/10")
+        self.assertEqual(stream.progress, (3, 10))
+        self.assertEqual(stream.drain_display(), "Line 1\n")
+        self.assertEqual(stream.drain_display(), "")             # nothing new since last drain
+
+        # Marker split across two chunks
+        stream.feed("\n[[GUI_PROM")
+        self.assertIsNone(stream.pending_prompt(0.0))
+        stream.feed("PT]] Apply 3 moves? [y/N] ")
+        p = stream.pending_prompt(0.0)
+        self.assertIsNotNone(p)
+        self.assertEqual(p["kind"], "marker")
+        self.assertEqual(p["question"], "Apply 3 moves? [y/N]")
+        self.assertEqual(p["choices"], [("Yes", "y"), ("No", "n")])
+
+        stream.record_answer("y")
+        self.assertIsNone(stream.pending_prompt(1.0))
+        delta = stream.drain_display()
+        self.assertIn("Apply 3 moves? [y/N] y\n", delta)
+        self.assertNotIn("[[GUI_PROMPT]]", delta)
+
+        # [[GUI_RESULT]] split across chunks is captured and excluded from display deltas
+        stream.feed('[[GUI_RESULT]] {"status": "comp')
+        stream.feed('leted_ok", "deployment_required": true}\n')
+        self.assertEqual(stream.drain_display(), "")
+        self.assertIsNotNone(stream.gui_result)
+        self.assertEqual(stream.gui_result["status"], "completed_ok")
+        stream.finish()
+        self.assertNotIn("[[GUI_RESULT]]", stream.full_text())
+
+    # ---- GUI-06: Fail-closed preview classification + exhaustive switch coverage ----
+    def test_is_preview_fails_closed_on_unknown_tool_or_flag(self):
+        self.assertFalse(G.is_preview("unknown_tool", []))
+        self.assertFalse(G.is_preview("vortex_tidy", ["--never-seen-flag"]))
+        self.assertFalse(G.is_preview("mwdialog_check", ["--dry-run", "--never-seen-flag"]))
+        self.assertFalse(G.is_preview("mwdialog_luafix", ["--never-seen-flag"]))
+
+    def test_every_exposed_switch_is_classified(self):
+        valid = {"read_only", "mutating_with_dry_run", "mutating"}
+        for name, _script, parser, _inc, _start in G.tools():
+            self.assertIn(name, G.TOOL_FLAGS, f"Missing TOOL_FLAGS entry for {name}")
+            exposed = {f["flag"] or f["dest"] for _t, rows in G.fields(parser) for f in rows}
+            classified = set(G.TOOL_FLAGS[name])
+            missing = exposed - classified
+            self.assertEqual(missing, set(), f"Unclassified switches on {name}: {sorted(missing)}")
+            for flag, mode in G.TOOL_FLAGS[name].items():
+                self.assertIn(mode, valid, f"Invalid classification for {name} {flag}: {mode}")
+
+    # ---- GUI-07: Deterministic stream closure on exit, stop, and broken pipe ----
+    def test_job_closes_streams_on_exit_stop_and_broken_pipe(self):
+        with tempfile.TemporaryDirectory() as d:
+            fast = os.path.join(d, "fast.py")
+            with open(fast, "w", encoding="utf-8") as fh:
+                fh.write("print('done')\n")
+            wait = os.path.join(d, "wait.py")
+            with open(wait, "w", encoding="utf-8") as fh:
+                fh.write("import sys\nsys.stdout.write('[[GUI_PROMPT]] Wait? [y/N] ')\nsys.stdout.flush()\nsys.stdin.readline()\n")
+            old = G.TOOLS
+            G.TOOLS = d
+            try:
+                j1 = G.Job("fast.py", [], interactive=True)
+                for _ in range(100):
+                    if j1.finished():
+                        break
+                    time.sleep(0.05)
+                # Broken pipe write after exit must not raise and keeps stdin closed
+                j1.send("y")
+                j1.close()
+                self.assertTrue(j1.proc.stdout.closed)
+                self.assertTrue(j1.proc.stdin.closed)
+
+                j2 = G.Job("wait.py", [], interactive=True)
+                for _ in range(100):
+                    if j2.pending_prompt() is not None:
+                        break
+                    time.sleep(0.05)
+                j2.stop()
+                self.assertTrue(j2.cancelled)
+                self.assertTrue(j2.proc.stdout.closed)
+                self.assertTrue(j2.proc.stdin.closed)
+            finally:
+                G.TOOLS = old
+
+    # ---- GUI-08: Bat comments updated & action-aware summaries ----
+    def test_bat_comments_reflect_inline_execution(self):
+        bat_path = os.path.join(GUI, "Conflict Tools GUI.bat")
+        with open(bat_path, encoding="utf-8") as fh:
+            bat = fh.read()
+        self.assertNotIn("Run in a console", bat)
+        self.assertNotIn("its own console window", bat)
+        self.assertIn("inside the GUI window", bat)
+
+    def test_action_aware_summaries_for_play_undo_and_report(self):
+        # Play Morrowind never recommends Play Morrowind or claims Nothing needs fixing
+        text, level = self.joined("mwdialog_check", False, 0, "", args=["--play"])
+        self.assertEqual(level, "ok")
+        self.assertNotIn("Play Morrowind", text)
+        self.assertNotIn("Nothing needs fixing", text)
+
+        # Undo all fixes never recommends Play Morrowind or claims Nothing needs fixing
+        text, level = self.joined("mwdialog_check", False, 0, "", args=["--undo-all"])
+        self.assertEqual(level, "ok")
+        self.assertNotIn("Play Morrowind", text)
+        self.assertNotIn("Nothing needs fixing", text)
+
+        # Undo tidy recommends Deploy only when restored/deployment_required
+        text, level = self.joined("vortex_tidy", False, 0, "Restored 4 files.\n", args=["--undo"])
+        self.assertEqual(level, "ok")
+        self.assertIn("Deploy in Vortex", text)
+        self.assertNotIn("Nothing to tidy", text)
+
+        # Bug report gives report next step, never Nothing to tidy or Nothing needs fixing
+        text, level = self.joined("vortex_tidy", True, 0, "", args=["--pack-report"])
+        self.assertEqual(level, "ok")
+        self.assertIn("reports folder", text)
+        self.assertNotIn("Nothing to tidy", text)
+        self.assertNotIn("Nothing needs fixing", text)
 
 
 if __name__ == "__main__":
