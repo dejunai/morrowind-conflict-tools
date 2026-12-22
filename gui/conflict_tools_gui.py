@@ -891,6 +891,96 @@ def confirm_stop_job(job, preview, ask_yes_no):
     return confirmed
 
 
+# ---- M1: stop the whole child process tree on Windows ------------------------------------------------------
+_JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+
+
+def _win_kernel32():
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateJobObjectW.restype = ctypes.c_void_p
+    k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+    k32.SetInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    k32.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    k32.TerminateJobObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    return k32
+
+
+def _win_job_for(proc):
+    """Put proc (and every process it starts) in a Win32 Job Object that dies with its last handle.
+
+    Returns the job handle, or None when job objects are unavailable or assignment is refused."""
+    if os.name != "nt":
+        return None
+    handle = None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = _win_kernel32()
+
+        class BasicLimits(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                        ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                        ("SchedulingClass", wintypes.DWORD)]
+
+        class IoCounters(ctypes.Structure):
+            _fields_ = [(n, ctypes.c_uint64) for n in ("ReadOperationCount", "WriteOperationCount",
+                                                       "OtherOperationCount", "ReadTransferCount",
+                                                       "WriteTransferCount", "OtherTransferCount")]
+
+        class ExtendedLimits(ctypes.Structure):
+            _fields_ = [("BasicLimitInformation", BasicLimits), ("IoInfo", IoCounters),
+                        ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                        ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+        handle = k32.CreateJobObjectW(None, None)
+        if not handle:
+            return None
+        info = ExtendedLimits()
+        info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        ok = k32.SetInformationJobObject(handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                                         ctypes.byref(info), ctypes.sizeof(info))
+        ok = ok and k32.AssignProcessToJobObject(handle, int(proc._handle))
+        if not ok:
+            k32.CloseHandle(handle)
+            return None
+        return handle
+    except Exception:
+        if handle:
+            try:
+                _win_kernel32().CloseHandle(handle)
+            except Exception:
+                pass
+        return None
+
+
+def _win_terminate_job(handle):
+    try:
+        return bool(_win_kernel32().TerminateJobObject(handle, 1))
+    except Exception:
+        return False
+
+
+def _win_close_job(handle):
+    try:
+        _win_kernel32().CloseHandle(handle)
+    except Exception:
+        pass
+
+
+def _win_taskkill_tree(pid):
+    try:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 class Job:
     """A tool run inside the GUI window (no console black box): stdout and stderr are captured together for the
     summary and "Show details", and interactive runs bridge prompts via stdin/stdout."""
@@ -903,6 +993,8 @@ class Job:
         self.argv = cli_argv(script, self.args)
         self.display_cmd = display_command(script, self.args)
         env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1", CONFLICT_TOOLS_GUI="1")
+        # H3: every GUI run gets [[GUI_RESULT]], but only interactive runs (stdin=PIPE) may prompt.
+        env["CONFLICT_TOOLS_GUI_INTERACTIVE"] = "1" if self.interactive else "0"
         stdin_mode = subprocess.PIPE if self.interactive else subprocess.DEVNULL
         self._stream = prompt_bridge.IncrementalOutputStream()
         self._lock = threading.Lock()
@@ -918,6 +1010,8 @@ class Job:
             stderr=subprocess.STDOUT,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
+        self._win_job_lock = threading.Lock()
+        self._win_job = _win_job_for(self.proc)
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
@@ -956,9 +1050,18 @@ class Job:
                 rc = self.proc.wait()
             except OSError:
                 rc = -1
+            if not self.cancelled:
+                self._release_win_job()      # normal exit: children are gone, just close the handle
             with self._lock:
                 self._stream.finish()
                 self.rc = rc
+
+    def _release_win_job(self):
+        """Close the Win32 Job Object handle once (after the process exited, so nothing is killed)."""
+        with self._win_job_lock:
+            handle, self._win_job = self._win_job, None
+        if handle:
+            _win_close_job(handle)
 
     def pending_prompt(self, idle_s=prompt_bridge.FALLBACK_IDLE_S):
         """Return pending prompt info dict when the child is waiting for input, else None (O(1))."""
@@ -1019,12 +1122,17 @@ class Job:
             except (subprocess.TimeoutExpired, OSError):
                 pass
         self._close_streams()
+        if self.proc.poll() is not None and (not self.cancelled or self.finished()):
+            self._release_win_job()
 
     def stop(self):
         self.cancelled = True
         self._close_stdin()
+        if os.name == "nt":
+            self._stop_tree_windows()
         try:
-            self.proc.terminate()
+            if self.proc.poll() is None:
+                self.proc.terminate()
         except OSError:
             pass
         try:
@@ -1041,6 +1149,25 @@ class Job:
         except OSError:
             pass
         self.close()
+        if self.proc.poll() is not None:
+            self._release_win_job()
+
+    def _stop_tree_windows(self):
+        """Kill the tool and every process it started (tidy --undo, texconv, 7z, ...)."""
+        with self._win_job_lock:
+            handle = self._win_job
+        terminated = bool(handle) and _win_terminate_job(handle)
+        if not terminated or self.proc.poll() is None:
+            try:
+                self.proc.wait(timeout=1.0)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
+        if self.proc.poll() is None:
+            _win_taskkill_tree(self.proc.pid)
+            try:
+                self.proc.wait(timeout=2.0)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
 
 
 def error_log_path():

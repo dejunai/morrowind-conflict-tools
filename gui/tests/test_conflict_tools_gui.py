@@ -1722,5 +1722,132 @@ class UsabilityAudit(unittest.TestCase):
         self.assertNotIn("--soundfix", " ".join(texts))
 
 
+def _pid_alive(pid):
+    """True while the Windows process pid is still running."""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x1000, False, int(pid))          # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False
+    try:
+        code = wintypes.DWORD()
+        if not k32.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(code)):
+            return False
+        return code.value == 259                           # STILL_ACTIVE
+    finally:
+        k32.CloseHandle(ctypes.c_void_p(h))
+
+
+def _kill_pid(pid):
+    try:
+        os.kill(int(pid), 9)
+    except OSError:
+        pass
+
+
+class AuditH3M1(unittest.TestCase):
+    def _run_job(self, d, name, body, interactive, args=()):
+        with open(os.path.join(d, name), "w", encoding="utf-8") as fh:
+            fh.write(body)
+        old = G.TOOLS
+        G.TOOLS = d
+        try:
+            return G.Job(name, list(args), interactive=interactive)
+        finally:
+            G.TOOLS = old
+
+    @staticmethod
+    def _wait_finished(job, seconds=15):
+        end = time.time() + seconds
+        while time.time() < end and not job.finished():
+            time.sleep(0.05)
+
+    # ---- H3: GUI env signaling ----
+    def test_h3_interactive_env_flag_follows_interactive(self):
+        body = ("import os, sys\n"
+                "print('GUI=' + os.environ.get('CONFLICT_TOOLS_GUI', ''))\n"
+                "print('INTERACTIVE=' + os.environ.get('CONFLICT_TOOLS_GUI_INTERACTIVE', ''))\n")
+        with tempfile.TemporaryDirectory() as d:
+            for interactive, want in ((False, "0"), (True, "1")):
+                job = self._run_job(d, "env_tool.py", body, interactive)
+                self._wait_finished(job)
+                job.close()
+                lines = job.text().splitlines()
+                self.assertTrue(job.finished())
+                self.assertIn("GUI=1", lines)
+                self.assertIn("INTERACTIVE=" + want, lines)
+    def test_h3_start_job_passes_interactive_not_preview(self):
+        with open(os.path.join(GUI, "conflict_tools_gui.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertIn("job = Job(script, args, interactive=not preview)", src)
+
+    # ---- M1: stop kills the whole process tree on Windows ----
+    TREE_TOOL = ("import subprocess, sys, time\n"
+                 "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+                 "with open(sys.argv[1], 'w') as fh:\n"
+                 "    fh.write(str(child.pid))\n"
+                 "print('READY', flush=True)\n"
+                 "time.sleep(120)\n")
+
+    def _stop_tree_and_check(self, job, d, expect_job):
+        pidfile = os.path.join(d, "grandchild.pid")
+        grandchild = None
+        try:
+            end = time.time() + 20
+            while time.time() < end and "READY" not in job.text():
+                time.sleep(0.05)
+            self.assertIn("READY", job.text())
+            with open(pidfile, encoding="utf-8") as fh:
+                grandchild = int(fh.read().strip())
+            parent = job.proc.pid
+            self.assertTrue(_pid_alive(parent))
+            self.assertTrue(_pid_alive(grandchild))
+            if expect_job:
+                self.assertIsNotNone(job._win_job)
+            else:
+                self.assertIsNone(job._win_job)
+            job.stop()
+            end = time.time() + 10
+            while time.time() < end and (_pid_alive(parent) or _pid_alive(grandchild)):
+                time.sleep(0.05)
+            self.assertFalse(_pid_alive(parent), "parent still running after stop")
+            self.assertFalse(_pid_alive(grandchild), "grandchild orphaned after stop")
+            self.assertTrue(job.cancelled)
+            self.assertIsNone(job._win_job)
+            self.assertTrue(job.proc.stdout.closed)
+        finally:
+            if job.proc.poll() is None:
+                job.stop()
+            if grandchild is not None and _pid_alive(grandchild):
+                _kill_pid(grandchild)
+            job.close()
+
+    @unittest.skipUnless(os.name == "nt", "Windows process tree")
+    def test_m1_stop_kills_child_process_tree(self):
+        with tempfile.TemporaryDirectory() as d:
+            job = self._run_job(d, "tree_tool.py", self.TREE_TOOL, False, [os.path.join(d, "grandchild.pid")])
+            self._stop_tree_and_check(job, d, expect_job=True)
+
+    @unittest.skipUnless(os.name == "nt", "Windows process tree")
+    def test_m1_stop_falls_back_to_taskkill_without_job_object(self):
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(G, "_win_job_for", return_value=None):
+                job = self._run_job(d, "tree_tool.py", self.TREE_TOOL, False, [os.path.join(d, "grandchild.pid")])
+            self._stop_tree_and_check(job, d, expect_job=False)
+
+    @unittest.skipUnless(os.name == "nt", "Windows process tree")
+    def test_m1_normal_exit_closes_job_handle(self):
+        with tempfile.TemporaryDirectory() as d:
+            job = self._run_job(d, "fast_tool.py", "print('done')\n", False)
+            self._wait_finished(job)
+            job.close()
+            self.assertTrue(job.finished())
+            self.assertEqual(job.rc, 0)
+            self.assertIsNone(job._win_job)
+            self.assertIn("done", job.text())
+
+
 if __name__ == "__main__":
     unittest.main()
