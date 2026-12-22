@@ -152,6 +152,79 @@ def run_cwd():
     return active_game_dir() or game_dir()
 
 
+GAME_SPECIFIC_FIELDS = ("data_dir", "--ini", "--plugins")   # Advanced fields tied to one install (CT101-USE-01)
+
+
+def _option_values(args, names):
+    """The values given for any of the option names in args ("--ini X" and "--ini=X")."""
+    out, i, n = [], 0, len(args)
+    while i < n:
+        tok = args[i]
+        name, eq, val = tok.partition("=")
+        if name in names:
+            if eq:
+                out.append(val)
+            elif i + 1 < n:
+                out.append(args[i + 1])
+                i += 1
+        i += 1
+    return [v.strip('"') for v in out if v and v.strip('"')]
+
+
+def _game_folder_of_data_dir(data_dir, base):
+    """The Morrowind folder a mwdialog_check data_dir names: its parent when it is a Data Files folder, else
+    itself when it is the Morrowind folder. Relative paths are read from base (the run's working folder)."""
+    p = data_dir.strip()
+    if len(p) > 1 and p[0] == p[-1] == '"':
+        p = p[1:-1]
+    if not os.path.isabs(p) and base:
+        p = os.path.join(base, p)
+    p = os.path.normpath(p)
+    if os.path.basename(p).lower() == "data files":
+        parent = os.path.dirname(p)
+        if parent and os.path.exists(parent):
+            return parent
+        return p
+    return p
+
+
+def resolve_effective_target(tool, args, selected_game_dir):
+    """The one folder a run really works on, as a dict (CT101-USE-01):
+
+      game_dir   - the effective Morrowind folder: the folder of an explicit data_dir (mwdialog_check), else the
+                   folder of an explicit --ini, else selected_game_dir
+      data_dir   - the explicit data_dir, or None
+      ini        - the explicit --ini, or None
+      staging    - an explicit --staging / --vortex-dir (Vortex staging folder), or None
+      overridden - True when an Advanced field moved the target away from selected_game_dir
+      cwd        - the working folder for the child process (game_dir when it is a folder, else the usual one)
+    """
+    args = [a for a in (args or ()) if isinstance(a, str)]
+    data_dir = ini = None
+    if tool == "mwdialog_check":
+        for flag, group in split_check_args(args):
+            if flag is None and data_dir is None:
+                data_dir = group[0]
+        got = _option_values(args, ("--ini",))
+        ini = got[-1] if got else None
+        staging = (_option_values(args, ("--vortex-dir", "--staging")) or [None])[-1]
+    else:
+        staging = (_option_values(args, ("--staging", "--vortex-dir")) or [None])[-1]
+    if data_dir:
+        game = _game_folder_of_data_dir(data_dir, selected_game_dir)
+    elif ini:
+        p = ini if os.path.isabs(ini) or not selected_game_dir else os.path.join(selected_game_dir, ini)
+        game = os.path.dirname(os.path.normpath(p))
+    else:
+        game = selected_game_dir
+    overridden = bool(game and selected_game_dir and
+                      os.path.normcase(os.path.normpath(game)) != os.path.normcase(os.path.normpath(selected_game_dir)))
+    overridden = overridden or bool(game and not selected_game_dir and (data_dir or ini))
+    cwd = game if game and os.path.isdir(game) else (selected_game_dir or run_cwd())
+    return {"game_dir": game, "data_dir": data_dir, "ini": ini, "staging": staging,
+            "overridden": bool(overridden), "cwd": cwd}
+
+
 def game_folder_text(gdir):
     """The header line for the Morrowind folder."""
     if gdir:
@@ -689,6 +762,9 @@ def fields(parser):
     return out
 
 
+QUOTE_ERROR = "Unclosed quote in %s - close the quote to run or copy."
+
+
 def locked(values, includes):
     """The switches a ticked layered switch already runs."""
     return {c for parent, kids in includes.items() if values.get(parent) is True for c in kids}
@@ -709,7 +785,10 @@ def argv_for(groups, values, includes):
             v = (v or "").strip()
             if not v or (f["kind"] == "choice" and v == f["default"]):
                 continue
-            parts = shlex.split(v, posix=False) if f["many"] else [v]
+            try:
+                parts = shlex.split(v, posix=False) if f["many"] else [v]
+            except ValueError:                    # an unclosed quote (CT101-USE-03)
+                raise ValueError(QUOTE_ERROR % key)
             parts = [p[1:-1] if len(p) > 1 and p[0] == p[-1] == '"' else p for p in parts]
             if not f["flag"]:
                 pos += parts
@@ -749,13 +828,27 @@ def cli_argv(script, args, frozen=None, tools_dir=None):
     return [console_python(), os.path.join(tools_dir, script)] + list(args)
 
 
-def display_command(script, args, frozen=None):
-    """The command line shown in the Copy command bar and at the top of Show details."""
+def _quoted(path):
+    """path in double quotes (for a command line the user copies into cmd.exe)."""
+    return '"' + str(path).replace('"', '') + '"'
+
+
+def display_command(script, args, frozen=None, cwd=None, tools_dir=None):
+    """The command line shown in the Copy command bar and at the top of Show details (CT101-USE-05): the full
+    executable path, quoted, and - when the run's working folder cwd is known - a cd to that folder first, so the
+    copied command runs the same tool on the same game as the GUI."""
     if frozen is None:
         frozen = is_frozen()
+    if tools_dir is None:
+        tools_dir = TOOLS
     if frozen:
-        return subprocess.list2cmdline([CLI_EXE] + _subcommand_for(script) + list(args))
-    return subprocess.list2cmdline(["py", "-3", script] + list(args))
+        parts = [_quoted(os.path.join(tools_dir, CLI_EXE))] + _subcommand_for(script)
+    else:
+        parts = [_quoted(console_python()), _quoted(os.path.join(tools_dir, script))]
+    cmd = " ".join(parts + [subprocess.list2cmdline([a]) for a in args])
+    if cwd:
+        cmd = ("cd /d " if os.name == "nt" else "cd ") + _quoted(cwd) + " && " + cmd
+    return cmd
 
 
 def _close_stream(stream):
@@ -809,11 +902,15 @@ def confirm_label_for(tool, args, preview=False):
     return CONFIRM_LABELS.get((tool, act), "Apply repairs" if tool == "mwdialog_check" else "Make changes")
 
 
-def build_confirmation_summary(what, does, tool, args, game_folder=None, label=None):
+def build_confirmation_summary(what, does, tool, args, game_folder=None, label=None, target=None):
     """(title, body, confirm_label) for the confirmation shown before a run that changes the game: the verified
     Morrowind folder, the saved-game protection (mwdialog_check runs), and what the action will do."""
     title = "Confirm: " + what
     lines = ["Morrowind folder: " + (game_folder or "none verified")]
+    if target and target.get("overridden"):
+        lines.append("(set by an Advanced option, not the folder selected at the top)")
+    if target and target.get("staging"):
+        lines.append("Vortex staging folder: " + target["staging"] + " (set by an Advanced option)")
     mode = saves_mode_of(tool, args)
     if mode is not None:
         lines.append("Saved games: " + SAVES_MODE_TEXT[mode])
@@ -991,7 +1088,8 @@ class Job:
         self.interactive = bool(interactive)
         self.cancelled = False
         self.argv = cli_argv(script, self.args)
-        self.display_cmd = display_command(script, self.args)
+        self.cwd = cwd or run_cwd()
+        self.display_cmd = display_command(script, self.args, cwd=self.cwd)
         env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1", CONFLICT_TOOLS_GUI="1")
         # H3: every GUI run gets [[GUI_RESULT]], but only interactive runs (stdin=PIPE) may prompt.
         env["CONFLICT_TOOLS_GUI_INTERACTIVE"] = "1" if self.interactive else "0"
@@ -1003,7 +1101,7 @@ class Job:
         self.rc = None
         self.proc = subprocess.Popen(
             self.argv,
-            cwd=cwd or run_cwd(),
+            cwd=self.cwd,
             env=env,
             stdin=stdin_mode,
             stdout=subprocess.PIPE,
@@ -1284,6 +1382,7 @@ def gui():
     simple_pinned.pack(side="bottom", fill="x")
     simple_canvas.pack(side="left", fill="both", expand=True)
     adv_view = ttk.Frame(body)
+    cmd_error = ttk.Label(adv_view, text="", foreground=COLORS["red"], wraplength=880, justify="left")
 
     # ---- the result of a run: a plain summary, inline prompts, and full output behind "Show details" ------------
     tabbar = ttk.Frame(adv_view)
@@ -1321,6 +1420,13 @@ def gui():
         wraplength=860,
     )
     prompt_choices = tk.Frame(prompt_frame, background=COLORS["surface_alt"])
+    choice_canvas = tk.Canvas(prompt_choices, background=COLORS["surface_alt"], highlightthickness=0, height=1)
+    choice_bar = ttk.Scrollbar(prompt_choices, orient="vertical", command=choice_canvas.yview)
+    choice_inner = tk.Frame(choice_canvas, background=COLORS["surface_alt"])
+    choice_win = choice_canvas.create_window((0, 0), window=choice_inner, anchor="nw")
+    choice_canvas.configure(yscrollcommand=choice_bar.set)
+    choice_canvas.pack(side="left", fill="both", expand=True)
+    choice_buttons = []                                  # the current prompt's choice buttons, laid out in rows
     prompt_input_row = tk.Frame(prompt_frame, background=COLORS["surface_alt"])
     prompt_var = tk.StringVar()
     prompt_entry = ttk.Entry(prompt_input_row, textvariable=prompt_var, width=42)
@@ -1379,6 +1485,53 @@ def gui():
     root.bind_all("<MouseWheel>", on_wheel)
     scroll_areas.append((simple, simple_canvas))
     scroll_areas.append((details, details_box))
+    scroll_areas.append((prompt_choices, choice_canvas))
+
+    def choice_width():
+        w = choice_canvas.winfo_width()
+        return w if w > 50 else max(300, root.winfo_width() - 60)
+
+    laying_out = {"busy": False, "done": None}
+
+    def layout_choices(_event=None):
+        if laying_out["busy"]:
+            return
+        laying_out["busy"] = True
+        try:
+            layout_choices_now()
+        finally:
+            laying_out["busy"] = False
+
+    def layout_choices_now():
+        """Lay the prompt's choice buttons out in rows that wrap at the available width, inside a bounded area
+        that scrolls when the rows are taller (CT101-USE-02)."""
+        avail = choice_width()
+        if laying_out["done"] == (avail, tuple(choice_buttons)):
+            return                                   # nothing changed since the last layout
+        laying_out["done"] = (avail, tuple(choice_buttons))
+        gap = 6
+        for b in choice_buttons:
+            b.configure(wraplength=max(120, avail - 24))     # a very long mod name wraps inside its button
+        x = y = row_h = 0
+        for b in choice_buttons:
+            bw, bh = b.winfo_reqwidth(), b.winfo_reqheight()
+            if x and x + bw > avail:
+                x, y, row_h = 0, y + row_h + 4, 0
+            b.place(x=x, y=y)
+            x += bw + gap
+            row_h = max(row_h, bh)
+        total = y + row_h
+        choice_inner.configure(width=avail, height=max(1, total))
+        choice_canvas.itemconfigure(choice_win, width=avail)
+        limit = 150 if root.winfo_height() >= 700 else 96   # keep the entry, Send and Stop on screen
+        choice_canvas.configure(height=max(1, min(total, limit)), scrollregion=(0, 0, avail, total))
+        if total > limit:
+            choice_bar.pack(side="right", fill="y")
+        else:
+            choice_bar.pack_forget()
+            choice_canvas.yview_moveto(0)
+
+    choice_canvas.bind("<Configure>", layout_choices)
 
     def fit_details():
         """Keep the result, Undo, support and prompt controls on screen: the technical details get at most what is
@@ -1468,7 +1621,7 @@ def gui():
     prompt_entry.bind("<Return>", lambda _e: answer_prompt(prompt_var.get()))
 
     def show_prompt(info):
-        for w in prompt_choices.winfo_children():
+        for w in choice_inner.winfo_children():       # the choice buttons only; the canvas and bar stay
             w.destroy()
         prompt_ctx.pack_forget()
         prompt_q.pack_forget()
@@ -1481,15 +1634,23 @@ def gui():
         prompt_q.configure(text=info["question"])
         prompt_q.pack(fill="x", padx=8, pady=(6 if not info["context"] else 2, 6))
 
+        del choice_buttons[:]
+        laying_out["done"] = None
         if info["choices"]:
             for idx, (lbl, val) in enumerate(info["choices"]):
-                ttk.Button(
-                    prompt_choices,
+                choice_buttons.append(tk.Button(          # tk.Button: ttk.Button cannot wrap a long label
+                    choice_inner,
                     text=lbl,
-                    style="Primary.TButton" if idx == 0 else "TButton",
                     command=lambda v=val: answer_prompt(v),
-                ).pack(side="left", padx=(0, 6), pady=(0, 4))
+                    background=COLORS["gold"] if idx == 0 else COLORS["surface_alt"],
+                    foreground=COLORS["on_gold"] if idx == 0 else COLORS["text"],
+                    activebackground=COLORS["gold_hi"] if idx == 0 else COLORS["raised"],
+                    activeforeground=COLORS["on_gold"] if idx == 0 else COLORS["text_strong"],
+                    relief="flat", borderwidth=1, padx=10, pady=3, cursor="hand2", justify="left",
+                    highlightthickness=1, highlightbackground=COLORS["border"],
+                ))
             prompt_choices.pack(fill="x", padx=8, pady=(0, 4))
+            layout_choices()
 
         prompt_var.set("")
         prompt_input_row.pack(fill="x", padx=8, pady=(0, 8))
@@ -1578,13 +1739,16 @@ def gui():
 
     root.protocol("WM_DELETE_WINDOW", on_close)
 
-    def start_job(tool, script, args, next_line=None, preview=True, action=None, label=None):
+    def start_job(tool, script, args, next_line=None, preview=True, action=None, label=None, cwd=None):
         if busy():
             return
         state["action_label"] = label or action_label_for(tool, args, preview)
         before = plan_files()
+        if cwd is None:                          # the folder this run really targets (CT101-USE-01)
+            cwd = resolve_effective_target(tool, args, game["dir"] or run_cwd())["cwd"]
+        state["job_target"] = cwd
         try:
-            job = Job(script, args, interactive=not preview)
+            job = Job(script, args, interactive=not preview, cwd=cwd)
         except OSError as e:
             show_result("This could not start.", [str(e)], "problem", str(e))
             return
@@ -1622,11 +1786,12 @@ def gui():
                 lines = [next_line if ln.startswith("Next:") else ln for ln in lines]
             show_result(head, lines, level, job.display_cmd + "\n\n" + text, real_plans(before))
             state["job"] = None
-            if should_prompt_update_saves(tool, job_args, job.rc, saves_state(active_game_dir()), gui_result=gui_res,
+            target_dir = getattr(job, "cwd", None) or state.get("job_target") or active_game_dir()
+            if should_prompt_update_saves(tool, job_args, job.rc, saves_state(target_dir), gui_result=gui_res,
                                           cancelled=cancelled, preview=preview, summary_level=level) \
                     and messagebox.askyesno(UPDATE_SAVES_TITLE, UPDATE_SAVES_QUESTION):
                 start_job("mwdialog_check", "mwdialog_check.py", update_saves_args(job_args), preview=False,
-                          label="Update saves")
+                          label="Update saves", cwd=target_dir)
             return
         prompt = job.pending_prompt()
         if prompt is not None and prompt["end"] != state["prompt_end"]:
@@ -1648,7 +1813,9 @@ def gui():
         root.after(100, poll, job, tool, before, preview, next_line, action)
 
     def confirm(what, does, tool, args, label=None):
-        title, body, go = build_confirmation_summary(what, does, tool, args, active_game_dir(), label)
+        target = resolve_effective_target(tool, args, game["dir"])
+        title, body, go = build_confirmation_summary(what, does, tool, args, target["game_dir"], label,
+                                                     target=target)
         return ask_live_confirm(root, title, body, go, ico)
 
     game = {"dir": active_game_dir()}
@@ -1678,7 +1845,7 @@ def gui():
             # Play, Undo and support stay in view under the scrolling part, so no section is ever cut in half
             parent = simple_pinned if section in (SECTION_UNDO, SECTION_HELP) else simple_inner
             sections[section] = ttk.LabelFrame(parent, text=section)
-            sections[section].pack(fill="x", padx=8, pady=2)
+            sections[section].pack(fill="x", padx=8, pady=1)
             if section == SECTION_VORTEX:
                 ttk.Label(sections[section], text=VORTEX_NOTE, style="Muted.TLabel").pack(
                     fill="x", padx=6, pady=(4, 0), anchor="w")
@@ -1696,7 +1863,7 @@ def gui():
                                        wraplength=760, justify="left")
                 saves_note.pack(fill="x", padx=6, pady=(2, 4))
         row = ttk.Frame(sections[section])
-        row.pack(fill="x", padx=6, pady=2)
+        row.pack(fill="x", padx=6, pady=1)
         btn = ttk.Button(row, text=label, width=PRESET_BUTTON_WIDTH, style="Primary.TButton" if key in PRIMARY else "TButton",
                          command=lambda a=(key, label, tool, switches, does): run_preset(*a))
         btn.pack(side="left", anchor="n")
@@ -1867,24 +2034,43 @@ def gui():
         def args():
             return argv_for(groups, values(), includes)
 
-        pages.append((script, args, changed, name))
+        pages.append((script, args, changed, name, vars_))
 
     cmd = tk.StringVar()
 
     def current():
         return pages[book.index(book.select())]
 
+    def set_input_valid(error):
+        """Show or clear the inline input error, and disable or enable Run and Copy (CT101-USE-03)."""
+        state["input_error"] = error
+        if error:
+            cmd_error.configure(text=error)
+            if not cmd_error.winfo_manager():
+                cmd_error.pack(side="bottom", fill="x", padx=6, before=bottom)
+        else:
+            cmd_error.pack_forget()
+        for b in (state.get("go"), state.get("copy")):
+            if b is not None:
+                b.configure(state="disabled" if error else "normal")
+
     def preview(*_):
         if pages:
-            script, args, _c, name = current()
-            a = args()
-            cmd.set(display_command(script, a))
+            script, args, _c, name = current()[:4]
+            try:
+                a = args()
+            except ValueError as e:              # an unclosed quote: keep the field editable, say what to fix
+                set_input_valid(str(e))
+                return
+            set_input_valid(None)
+            cwd = resolve_effective_target(name, a, game["dir"] or run_cwd())["cwd"]
+            cmd.set(display_command(script, a, cwd=cwd))
             if "go" in state:
                 state["go"].configure(text="Preview (changes nothing)" if is_preview(name, a) else "Make changes...")
 
     for t in tools():
         page(*t)
-    for _s, _a, changed, _n in pages:
+    for _s, _a, changed, _n, _v in pages:
         changed("")                                  # lock what the ticked-at-start switches include
     book.bind("<<NotebookTabChanged>>", preview)
 
@@ -1894,6 +2080,8 @@ def gui():
     ttk.Entry(bottom, textvariable=cmd, state="readonly").pack(side="left", fill="x", expand=True, padx=4)
 
     def copy():
+        if state.get("input_error"):
+            return
         root.clipboard_clear()
         root.clipboard_append(cmd.get())
 
@@ -1922,16 +2110,22 @@ def gui():
         box.configure(state="disabled")
 
     def run():
-        script, args, _c, name = current()
-        a = args()
-        if is_preview(name, a) and (game["dir"] or "--pack-report" in a):
+        script, args, _c, name = current()[:4]
+        try:
+            a = args()                           # defense in depth: never run on input that does not parse
+        except ValueError as e:
+            set_input_valid(str(e))
+            return
+        target = resolve_effective_target(name, a, game["dir"])
+        if is_preview(name, a) and (game["dir"] or target["overridden"] or "--pack-report" in a):
             start_job(name, script, a, preview=True)
-        elif not game["dir"]:
+        elif not game["dir"] and not target["overridden"]:
             messagebox.showinfo("Find Morrowind", NO_GAME_TEXT)
         elif not busy() and confirm(TAB_TITLES.get(name, name), "", name, a):
             start_job(name, script, a, preview=False)
 
-    ttk.Button(bottom, text="Copy", command=copy).pack(side="left")
+    state["copy"] = ttk.Button(bottom, text="Copy", command=copy)
+    state["copy"].pack(side="left")
     state["go"] = ttk.Button(bottom, text="Preview (changes nothing)", command=run, style="Primary.TButton")
     state["go"].pack(side="left", padx=4)
 
@@ -1977,6 +2171,14 @@ def gui():
             saves.set(default_saves_choice(st))
         preview()
 
+    def reset_game_fields():
+        """Clear the Advanced fields that name one install (data_dir, --ini, --plugins) on every tool tab, so a
+        path typed for the previous Morrowind folder never silently targets it after a folder switch."""
+        for _script, _args, _changed, name, vars_ in pages:
+            for key in GAME_SPECIFIC_FIELDS:
+                if key in vars_:
+                    vars_[key].set("")
+
     def choose_folder():
         if busy():
             return
@@ -1991,6 +2193,7 @@ def gui():
             return
         set_game_dir(folder)
         game["dir"] = active_game_dir()
+        reset_game_fields()                       # stale Advanced paths of the previous install go (CT101-USE-01)
         clear_results()
         refresh_game(True)
         simple_canvas.yview_moveto(0)

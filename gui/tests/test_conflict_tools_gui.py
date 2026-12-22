@@ -417,17 +417,18 @@ class FrozenMode(unittest.TestCase):
         self.assertEqual(G.cli_argv("mwdialog_luafix.py", ["--diff"], frozen=True, tools_dir=tdir),
                          [exe, "luafix", "--diff"])
 
-        self.assertEqual(G.display_command("mwdialog_check.py", ["--dry-run"], frozen=True),
-                         "conflict-tools.exe --dry-run")
-        self.assertEqual(G.display_command("vortex_tidy.py", ["--apply"], frozen=True),
-                         "conflict-tools.exe tidy --apply")
-        self.assertEqual(G.display_command("mwdialog_luafix.py", ["--diff"], frozen=True),
-                         "conflict-tools.exe luafix --diff")
+        self.assertEqual(G.display_command("mwdialog_check.py", ["--dry-run"], frozen=True, tools_dir=tdir),
+                         '"' + exe + '" --dry-run')
+        self.assertEqual(G.display_command("vortex_tidy.py", ["--apply"], frozen=True, tools_dir=tdir),
+                         '"' + exe + '" tidy --apply')
+        self.assertEqual(G.display_command("mwdialog_luafix.py", ["--diff"], frozen=True, tools_dir=tdir),
+                         '"' + exe + '" luafix --diff')
 
         src_argv = G.cli_argv("vortex_tidy.py", ["--apply"], frozen=False, tools_dir=tdir)
         self.assertEqual(src_argv[1:], [os.path.join(tdir, "vortex_tidy.py"), "--apply"])
-        self.assertEqual(G.display_command("vortex_tidy.py", ["--apply"], frozen=False),
-                         "py -3 vortex_tidy.py --apply")
+        self.assertEqual(G.display_command("vortex_tidy.py", ["--apply"], frozen=False, tools_dir=tdir),
+                          '"' + G.console_python() + '" "' + os.path.join(tdir, "vortex_tidy.py")
+                         + '" --apply')
 
 
 class NoConsoleWindow(unittest.TestCase):
@@ -625,7 +626,7 @@ class OneJobAtATime(unittest.TestCase):
             self.skipTest(str(e))
         seen = {"info": 0, "jobs": 0, "interactive": []}
 
-        def make_job(script, args, interactive=False):
+        def make_job(script, args, interactive=False, cwd=None):
             seen["jobs"] += 1
             seen["interactive"].append(interactive)
             return job_factory(script, args, interactive)
@@ -976,7 +977,7 @@ class AuditRegressions(unittest.TestCase):
 
         saved = (tk.Tk.mainloop, G.Job, G.ask_live_confirm, messagebox.askyesno)
         tk.Tk.mainloop = fake_loop
-        G.Job = lambda s, a, interactive=False: (created.append(RunningJob()) or created[-1])
+        G.Job = lambda s, a, interactive=False, cwd=None: (created.append(RunningJob()) or created[-1])
         G.ask_live_confirm = lambda *a, **k: True
         messagebox.askyesno = lambda *a, **k: next(ask_results)
         try:
@@ -1781,7 +1782,7 @@ class AuditH3M1(unittest.TestCase):
     def test_h3_start_job_passes_interactive_not_preview(self):
         with open(os.path.join(GUI, "conflict_tools_gui.py"), encoding="utf-8") as fh:
             src = fh.read()
-        self.assertIn("job = Job(script, args, interactive=not preview)", src)
+        self.assertIn("job = Job(script, args, interactive=not preview, cwd=cwd)", src)
 
     # ---- M1: stop kills the whole process tree on Windows ----
     TREE_TOOL = ("import subprocess, sys, time\n"
@@ -1847,6 +1848,371 @@ class AuditH3M1(unittest.TestCase):
             self.assertEqual(job.rc, 0)
             self.assertIsNone(job._win_job)
             self.assertIn("done", job.text())
+
+
+
+class Audit101Usability(unittest.TestCase):
+    """Regression tests for the 0.101-beta GUI usability audit CT101-USE-01..05."""
+
+    setUp = UsabilityAudit.setUp
+    tearDown = UsabilityAudit.tearDown
+    display = UsabilityAudit.display
+    build = UsabilityAudit.build
+
+    @staticmethod
+    def entries(root):
+        """{label text: the Entry or Combobox beside it} for the Advanced tabs' text fields."""
+        out = {}
+        for c in walk_widgets(root):
+            if c.winfo_class() != "TLabel" or "text" not in c.keys():
+                continue
+            text = str(c.cget("text"))
+            if text in ("data_dir (folder or file)", "--ini", "--plugins", "--staging", "--vortex-dir"):
+                for sib in c.master.winfo_children():
+                    if sib.winfo_class() in ("TEntry", "TCombobox"):
+                        out.setdefault(text, []).append(sib)
+        return out
+
+    @staticmethod
+    def tab(root, title):
+        radios = widgets_with_text(root, title)
+        radios[0].invoke()
+        root.update()
+
+    @staticmethod
+    def command_text(root):
+        for c in walk_widgets(root):
+            if c.winfo_class() == "TEntry" and str(c.cget("state")) == "readonly":
+                return str(c.get())
+        return None
+
+    # ---- CT101-USE-01 ----
+    def test_resolve_effective_target(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = make_mw(os.path.join(d, "Install A"))
+            b = make_mw(os.path.join(d, "Install B"))
+            t = G.resolve_effective_target("mwdialog_check", ["--full"], a)
+            self.assertEqual((t["game_dir"], t["overridden"], t["cwd"]), (a, False, a))
+            t = G.resolve_effective_target("mwdialog_check", [os.path.join(b, "Data Files"), "--full"], a)
+            self.assertEqual(os.path.normcase(t["game_dir"]), os.path.normcase(b))
+            self.assertTrue(t["overridden"])
+            self.assertEqual(os.path.normcase(t["cwd"]), os.path.normcase(b))
+            t = G.resolve_effective_target("mwdialog_check", ["--full", "--ini", os.path.join(b, "Morrowind.ini")], a)
+            self.assertEqual(os.path.normcase(t["game_dir"]), os.path.normcase(b))
+            self.assertTrue(t["overridden"])
+            t = G.resolve_effective_target("mwdialog_check", ["--full", "--ini=" + os.path.join(b, "Morrowind.ini")], a)
+            self.assertEqual(os.path.normcase(t["game_dir"]), os.path.normcase(b))
+            # a relative Data Files folder is read from the selected install
+            t = G.resolve_effective_target("mwdialog_check", ["Data Files", "--full"], a)
+            self.assertEqual(os.path.normcase(t["game_dir"]), os.path.normcase(a))
+            self.assertFalse(t["overridden"])
+            # the Morrowind folder itself as data_dir
+            t = G.resolve_effective_target("mwdialog_check", [b, "--fix"], a)
+            self.assertEqual(os.path.normcase(t["game_dir"]), os.path.normcase(b))
+            # staging overrides are exposed for the Vortex tools
+            t = G.resolve_effective_target("vortex_tidy", ["--apply", "--staging", "D:\\Vortex Mods"], a)
+            self.assertEqual((t["game_dir"], t["staging"]), (a, "D:\\Vortex Mods"))
+            t = G.resolve_effective_target("mwdialog_luafix", ["--staging=D:\\Stage"], a)
+            self.assertEqual(t["staging"], "D:\\Stage")
+            t = G.resolve_effective_target("mwdialog_check", ["--full", "--vortex-dir", "D:\\Stage"], a)
+            self.assertEqual(t["staging"], "D:\\Stage")
+            _title, body, _go = G.build_confirmation_summary("x", "", "vortex_tidy", ["--apply"], a, target=t)
+            self.assertIn("Vortex staging folder: D:\\Stage", body)
+
+    def test_two_installs_advanced_override_and_folder_switch(self):
+        self.display()
+        from tkinter import filedialog
+        with tempfile.TemporaryDirectory() as d:
+            a = make_mw(os.path.join(d, "Install A"))
+            os.makedirs(os.path.join(a, "Saves"))
+            b = make_mw(os.path.join(d, "Install B"))
+            os.makedirs(os.path.join(b, "Saves"))
+            with open(os.path.join(b, "Saves", "save.ess"), "wb") as fh:
+                fh.write(b"x")
+            self.assertEqual((G.saves_state(a), G.saves_state(b)), ("confirmed_empty", "found"))
+
+            def check(root):
+                info = {"confirms": [], "jobs": []}
+                G.set_game_dir(a)
+                widgets_with_text(root, "Advanced options")[0].invoke()
+                root.update()
+                self.tab(root, "Plugin tools")
+                fields = self.entries(root)
+                info["fields"] = sorted(fields)
+
+                def fake_confirm(parent, title, body, label, ico=None):
+                    info["confirms"].append(body)
+                    return True
+
+                class FakeJob:
+                    argv = ["py"]
+                    display_cmd = "py"
+                    rc = 0
+                    cancelled = False
+
+                    def __init__(self, args, cwd):
+                        self.args, self.cwd = list(args), cwd
+
+                    def finished(self):
+                        return True
+
+                    def text(self):
+                        return ""
+
+                    def close(self):
+                        pass
+
+                    def gui_result(self):
+                        return {"operation": "full", "status": "completed_ok", "reason": None,
+                                "changes_applied": True, "deployment_required": False}
+
+                def fake_job(script, args, interactive=False, cwd=None):
+                    info["jobs"].append((list(args), cwd))
+                    return FakeJob(args, cwd)
+
+                full = [c for c in walk_widgets(root) if c.winfo_class() == "TCheckbutton"
+                        and str(c.cget("text")) == "--full"]
+                info["full_boxes"] = len(full)
+
+                with mock.patch.object(G, "ask_live_confirm", side_effect=fake_confirm), \
+                        mock.patch.object(G, "Job", side_effect=fake_job), \
+                        mock.patch("tkinter.messagebox.askyesno", side_effect=lambda *a, **k: info["asked"].append(a) or False), \
+                        mock.patch("tkinter.messagebox.showinfo"):
+                    info["asked"] = []
+                    # explicit Advanced data_dir for Install B while the header shows Install A
+                    fields["data_dir (folder or file)"][0].delete(0, "end")
+                    fields["data_dir (folder or file)"][0].insert(0, os.path.join(b, "Data Files"))
+                    if full and not full[0].instate(["selected"]):
+                        full[0].invoke()
+                    dry = [c for c in walk_widgets(root) if c.winfo_class() == "TCheckbutton"
+                           and str(c.cget("text")) == "--dry-run"]
+                    if dry and dry[0].instate(["selected"]):
+                        dry[0].invoke()
+                    root.update()
+                    info["cmd_b"] = self.command_text(root)
+                    widgets_with_text(root, "Make changes...")[0].invoke()
+                    end = time.time() + 20
+                    while time.time() < end and not info["asked"]:
+                        root.update()
+                        time.sleep(0.05)
+                    info["jobs_b"] = list(info["jobs"])
+                    info["asked_b"] = list(info["asked"])
+
+                    # switch the header folder to Install B, then back: stale Advanced fields are cleared
+                    fields["--ini"][0].delete(0, "end")
+                    fields["--ini"][0].insert(0, os.path.join(a, "Morrowind.ini"))
+                    fields["--plugins"][0].delete(0, "end")
+                    fields["--plugins"][0].insert(0, "a.esp")
+                    info["before_switch"] = [fields[k][0].get() for k in ("data_dir (folder or file)", "--ini", "--plugins")]
+                    with mock.patch.object(filedialog, "askdirectory", return_value=b):
+                        widgets_with_text(root, "Change folder")[0].invoke()
+                    root.update()
+                    info["after_switch"] = [fields[k][0].get() for k in ("data_dir (folder or file)", "--ini", "--plugins")]
+                    info["active_after"] = G.active_game_dir()
+                return info
+
+            out = self.build(check)
+        info = out["value"]
+        self.assertEqual(out["errors"], [])
+        self.assertIn("data_dir (folder or file)", info["fields"])
+        self.assertTrue(info["confirms"], info)
+        self.assertIn("Morrowind folder: " + b, info["confirms"][0])
+        self.assertNotIn("Morrowind folder: " + a, info["confirms"][0])
+        self.assertTrue(info["jobs_b"], info)
+        self.assertEqual(os.path.normcase(info["jobs_b"][0][1]), os.path.normcase(b))
+        self.assertTrue(info["asked_b"], "Update Saves Now? should evaluate Install B, which has saves")
+        self.assertEqual(info["asked_b"][0][0], G.UPDATE_SAVES_TITLE)
+        self.assertTrue(all(info["before_switch"]), info["before_switch"])
+        self.assertEqual(info["after_switch"], ["", "", ""])
+        self.assertEqual(os.path.normcase(info["active_after"]), os.path.normcase(b))
+
+    def test_ini_override_names_install_b_in_confirmation(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = make_mw(os.path.join(d, "Install A"))
+            b = make_mw(os.path.join(d, "Install B"))
+            t = G.resolve_effective_target("mwdialog_check", ["--full", "--ini", os.path.join(b, "Morrowind.ini")], a)
+            _title, body, _go = G.build_confirmation_summary("x", "", "mwdialog_check", ["--full"], t["game_dir"],
+                                                             target=t)
+            self.assertIn("Morrowind folder: " + b, body)
+            self.assertIn("Advanced option", body)
+
+    # ---- CT101-USE-02 ----
+    def test_prompt_choices_wrap_and_stay_reachable(self):
+        self.display()
+        long_names = ["[%d] Very Long Mod Name Number %d - Something Descriptive Edition.esp" % (i, i)
+                      for i in range(1, 21)]
+
+        def check(root):
+            res = {}
+            holder = {}
+
+            class PromptJob:
+                argv = ["py"]
+                display_cmd = "py"
+                rc = None
+                cancelled = False
+                asked = False
+
+                def finished(self):
+                    return self.asked
+
+                def pending_prompt(self):
+                    if self.asked:
+                        return None
+                    return {"question": "Which mod should win?", "context": [], "kind": "marker",
+                            "choices": [(n, str(i)) for i, n in enumerate(holder["names"], 1)], "end": 1}
+
+                def text(self):
+                    return ""
+
+                def stop(self):
+                    self.asked = True
+
+                def close(self):
+                    pass
+
+                def send(self, v):
+                    pass
+
+            for geom in ("940x800", "720x560"):
+                for count in (2, 8, 20):
+                    root.geometry(geom)
+                    root.update()
+                    holder["names"] = long_names[:count]
+                    job = PromptJob()
+                    with mock.patch.object(G, "Job", lambda *a, **k: job), \
+                            mock.patch.object(G, "ask_live_confirm", return_value=True):
+                        widgets_with_text(root, "Apply recommended repairs...").pop(0).invoke()
+                    end = time.time() + 10
+                    while time.time() < end and not widgets_with_text(root, long_names[0]):
+                        root.update()
+                        time.sleep(0.05)
+                    root.update()
+                    key = (geom, count)
+                    btns = [widgets_with_text(root, n) for n in long_names[:count]]
+                    res[key, "created"] = all(btns)
+                    rows = {b[0].winfo_y() for b in btns if b}
+                    res[key, "rows"] = len(rows)
+                    W, H = root.winfo_width(), root.winfo_height()
+                    for name in ("Send", "Stop"):
+                        w = widgets_with_text(root, name)[0]
+                        x, y = w.winfo_rootx() - root.winfo_rootx(), w.winfo_rooty() - root.winfo_rooty()
+                        res[key, name] = (w.winfo_ismapped() and x >= 0 and y >= 0
+                                          and x + w.winfo_width() <= W and y + w.winfo_height() <= H)
+                    ents = [c for c in walk_widgets(root) if c.winfo_class() == "TEntry"
+                            and c.master.winfo_class() == "Frame" and widgets_with_text(c.master, "Send")]
+                    res[key, "entry"] = bool(ents) and ents[0].winfo_ismapped() and \
+                        ents[0].winfo_rooty() + ents[0].winfo_height() - root.winfo_rooty() <= H
+                    # every choice is reachable: inside the choice area, or reachable by scrolling it
+                    canvas = btns[0][0].master.master
+                    first, last = canvas.yview()
+                    res[key, "scroll_ok"] = canvas.winfo_class() == "Canvas" and 0.0 <= first <= last <= 1.0
+                    canvas.yview_moveto(1.0)
+                    root.update()
+                    lb = btns[-1][0]
+                    res[key, "last_reachable"] = (lb.winfo_rooty() >= canvas.winfo_rooty() - 1 and
+                                                 lb.winfo_rooty() + lb.winfo_height() <=
+                                                 canvas.winfo_rooty() + canvas.winfo_height() + 1)
+                    job.asked = True
+                    job.rc = 0
+                    end = time.time() + 10
+                    while time.time() < end and widgets_with_text(root, long_names[0]):
+                        root.update()
+                        time.sleep(0.05)
+            return res
+
+        out = self.build(check)
+        self.assertEqual(out["errors"], [])
+        for key, ok in out["value"].items():
+            if key[1] == "rows":
+                if key[0][1] >= 8:
+                    self.assertGreater(ok, 1, key)    # long choices wrap onto several rows
+            else:
+                self.assertTrue(ok, key)
+
+    # ---- CT101-USE-03 ----
+    def test_unclosed_quote_in_plugins_is_an_inline_error(self):
+        self.display()
+
+        def check(root):
+            info = {}
+            widgets_with_text(root, "Advanced options")[0].invoke()
+            root.update()
+            self.tab(root, "Plugin tools")
+            plugins = self.entries(root)["--plugins"][0]
+            run_btn = [c for c in walk_widgets(root) if c.winfo_class() == "TButton"
+                       and str(c.cget("text")).startswith(("Preview (changes nothing)", "Make changes"))][0]
+            copy_btn = widgets_with_text(root, "Copy")[0]
+
+            def errors_shown():
+                return [str(c.cget("text")) for c in walk_widgets(root)
+                        if c.winfo_class() == "TLabel" and "Unclosed quote" in str(c.cget("text"))
+                        and c.winfo_ismapped()]
+
+            plugins.insert(0, '"Mod A.esp')
+            root.update()
+            info["error"] = errors_shown()
+            info["disabled"] = (str(run_btn.cget("state")), str(copy_btn.cget("state")))
+            info["editable"] = str(plugins.cget("state"))
+            plugins.insert("end", '"')
+            root.update()
+            info["fixed_error"] = errors_shown()
+            info["enabled"] = (str(run_btn.cget("state")), str(copy_btn.cget("state")))
+            info["cmd"] = self.command_text(root)
+            return info
+
+        out = self.build(check)
+        info = out["value"]
+        self.assertEqual(out["errors"], [])
+        self.assertTrue(info["error"], info)
+        self.assertIn("--plugins", info["error"][0])
+        self.assertEqual(info["disabled"], ("disabled", "disabled"))
+        self.assertEqual(info["editable"], "normal")
+        self.assertEqual(info["fixed_error"], [])
+        self.assertEqual(info["enabled"], ("normal", "normal"))
+        self.assertIn("--plugins", info["cmd"])
+
+    def test_argv_for_reports_unclosed_quote(self):
+        _n, _s, parser, includes, _start = [t for t in G.tools() if t[0] == "mwdialog_check"][0]
+        groups = G.fields(parser)
+        vals = values_of(groups, **{"--plugins": '"Mod A.esp'})
+        with self.assertRaises(ValueError) as cm:
+            G.argv_for(groups, vals, includes)
+        self.assertIn("Unclosed quote in --plugins", str(cm.exception))
+        vals = values_of(groups, **{"--plugins": '"Mod A.esp"'})
+        self.assertEqual(G.argv_for(groups, vals, includes), ["--plugins", "Mod A.esp"])
+
+    # ---- CT101-USE-04 ----
+    def test_play_button_fully_visible_with_margin_at_default_size(self):
+        self.display()
+
+        def check(root):
+            canvas = [c for c in walk_widgets(root) if c.winfo_class() == "Canvas" and c.winfo_ismapped()][0]
+            play = widgets_with_text(root, "Play Morrowind")[0]
+            top = play.winfo_rooty() - canvas.winfo_rooty()
+            bottom_gap = (canvas.winfo_rooty() + canvas.winfo_height()) - (play.winfo_rooty() + play.winfo_height())
+            content = canvas.bbox("all")
+            return top >= 0, bottom_gap, content[3] <= canvas.winfo_height()
+
+        out = self.build(check, geometry="940x800")
+        top_ok, gap, fits = out["value"]
+        self.assertTrue(top_ok)
+        self.assertGreaterEqual(gap, 0)
+        self.assertTrue(fits, "the Simple view content should fit without scrolling at 940x800")
+
+    # ---- CT101-USE-05 ----
+    def test_copied_command_has_full_paths_and_working_folder(self):
+        tdir = os.path.join("D:\\Games Folder", "Morrowind", "conflict-tools")
+        game = os.path.join("D:\\Games Folder", "Morrowind")
+        cd = "cd /d " if os.name == "nt" else "cd "
+        got = G.display_command("mwdialog_check.py", ["--full"], frozen=True, cwd=game, tools_dir=tdir)
+        self.assertEqual(got, cd + '"' + game + '" && "' + os.path.join(tdir, "conflict-tools.exe") + '" --full')
+        got = G.display_command("vortex_tidy.py", ["--apply"], frozen=True, cwd=game, tools_dir=tdir)
+        self.assertEqual(got, cd + '"' + game + '" && "' + os.path.join(tdir, "conflict-tools.exe") + '" tidy --apply')
+        got = G.display_command("mwdialog_luafix.py", ["--diff"], frozen=False, cwd=game, tools_dir=tdir)
+        self.assertEqual(got, cd + '"' + game + '" && "' + G.console_python() + '" "'
+                         + os.path.join(tdir, "mwdialog_luafix.py") + '" --diff')
+        self.assertNotIn("cd ", G.display_command("mwdialog_check.py", [], frozen=True, tools_dir=tdir))
 
 
 if __name__ == "__main__":
