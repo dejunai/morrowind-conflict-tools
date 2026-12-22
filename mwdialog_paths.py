@@ -1092,7 +1092,9 @@ def release_game_locks():
     """Let go of every game's lock (the tools' own is held until the process ends)."""
     own = _tool_lock_file()
     for path in [p for p in _RUN_LOCKS if p != own]:
-        _RUN_LOCKS.pop(path).close()
+        handle = _RUN_LOCKS.pop(path)
+        if handle is not None:
+            handle.close()
         _DELEGATED_LOCKS.discard(path)
 
 

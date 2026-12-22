@@ -22,7 +22,9 @@ this rule were tested after release and are marked post-release.
 
 ---
 
-## [Unreleased] (after v0.100.7-beta)
+## [Unreleased] (after v0.100.8-beta)
+
+## [0.100.8-beta] - 2026-12-22
 
 ### Changed
 - mwpluginpatches: the **New Patches** heading on the first Patches page is removed. Its three patches now sit in their own categories: **Immersive Travel: No Corpses as Passengers** on Gameplay (Immersive Travel tab); **Buying Game: Contraband Marked While Bartering** on Gameplay (Buying Game tab); and **Item Transfers: Guard General Unequip Listeners**, a suite fix for any load order, on Gameplay in MW Suite: Suite Fixes. Each switch, default and detection gating are unchanged.
@@ -33,6 +35,9 @@ this rule were tested after release and are marked post-release.
 ### Fixed
 - `INCLUDES["--full"]` and the GUI's grades and help now list `--remove-unused-masters`, which `--full` runs (three
   GUI tests had failed since it was added). `gui/tests` is outside `tests/`, so the usual suite never ran them.
+- `--sort` combined with `--remove-unused-masters` no longer returns early before stripping unused masters.
+
+Tests: Python 3.15: 3,498 passed, 44 skipped. Python 3.9: 3,535 passed, 7 skipped.
 
 ## [0.100.7-beta] - 2026-12-20
 

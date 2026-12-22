@@ -666,8 +666,20 @@ A local developer script on this machine, not part of the package. It is in `.gi
 
 ### release.py
 
-`python release.py [VERSION]` builds `dist\conflict-tools-<VERSION>.zip` for a GitHub release. The zip holds a `conflict-tools\` folder with what `deploy.py` ships, taken from the last commit (`git archive`, so `.bat` files are CRLF and other files LF). Paths in `RELEASE_EXCLUDE` are left out (the GUI in `gui/` stays out until tested). `dist\Release Notes vX.Y[.Z] Beta.md` goes at the zip root; the build fails if it is missing. `python release.py --check ZIP` checks that a zip has that layout: one `conflict-tools\` tree and one Release Notes file at the root. `VERSION` defaults to `git describe --tags --always`. It warns when shipped files have uncommitted changes. It is never deployed.
+`python release.py [VERSION]` builds `dist\conflict-tools-<VERSION>.zip` for a GitHub release. The zip holds a `conflict-tools\` folder with what `deploy.py` ships, taken from the last commit (`git archive`, so `.bat` files are CRLF and other files LF). Paths in `RELEASE_EXCLUDE` are left out (the GUI in `gui/` stays out until tested). `dist\Release Notes vX.Y[.Z] Beta.md` goes at the zip root; the build fails if it is missing. `VERSION` defaults to `git describe --tags --always`. It warns when shipped files have uncommitted changes. It is never deployed.
 
+```text
+python release.py [VERSION]
+python release.py --scripts [VERSION]
+python release.py --exe [--exe-dir DIR] [VERSION]
+python release.py --both [--exe-dir DIR] [VERSION]
+python release.py --check ZIP
+```
+
+- `--scripts`: builds `dist\conflict-tools-<VERSION>-scripts.zip` (Python scripts optional zip, including `gui/` without `gui/tests/`).
+- `--exe`: packages a compiled PyInstaller bundle from `--exe-dir DIR` (default `dist\conflict-tools`).
+- `--both`: builds both the compiled EXE zip and the Python scripts optional zip.
+- `--check ZIP`: checks that a zip has one `conflict-tools\` tree and one Release Notes file at the root.
 ### tes3diff.py
 
 A record-level diff of two plugins. Use it to read what `vortex_tidy` or `mwdialog_check` wrote. It is also the helper for the golden tests in `tests\test_tes3conv_golden.py`. It reads both plugins and writes nothing. It uses **tes3conv** by Greatness7 (https://github.com/Greatness7/tes3conv, MIT License), which turns a plugin into JSON and back. tes3conv is bundled at `tools\tes3conv\` and deployed with the tools. `tes3diff.py` is not deployed. Tests that use tes3conv skip when it is not found.
