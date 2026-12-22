@@ -2,6 +2,7 @@
 and the dated fix log.
 """
 import builtins
+import json
 import os
 import sys
 import time
@@ -16,6 +17,15 @@ print = MT.printer()  # noqa: A001
 
 GUI_ENV = "CONFLICT_TOOLS_GUI"
 GUI_PROMPT_PREFIX = "[[GUI_PROMPT]] "
+GUI_RESULT_PREFIX = "[[GUI_RESULT]] "
+GUI_RESULT_STATUSES = frozenset({
+    "blocked",
+    "cancelled",
+    "incomplete",
+    "failed",
+    "completed_with_findings",
+    "completed_ok",
+})
 _ORIG_INPUT = builtins.input
 _INPUT_HOOK_INSTALLED = False
 
@@ -23,6 +33,37 @@ _INPUT_HOOK_INSTALLED = False
 def is_gui_mode():
     """True when running under the Conflict Tools GUI in-window prompt bridge."""
     return os.environ.get(GUI_ENV) == "1"
+
+
+def emit_gui_result(tool, operation, status, *, reason=None, changes_applied=None,
+                    deployment_required=None, findings=None, message=None):
+    """Emit a single-line [[GUI_RESULT]] {...} JSON completion record when CONFLICT_TOOLS_GUI=1.
+
+    Silent no-op outside GUI mode so normal CLI output is completely unchanged.
+    """
+    if not is_gui_mode():
+        return None
+    if status not in GUI_RESULT_STATUSES:
+        raise ValueError(f"invalid GUI result status: {status!r}")
+    payload = {
+        "tool": tool,
+        "operation": operation,
+        "status": status,
+        "reason": reason,
+        "changes_applied": changes_applied,
+        "deployment_required": deployment_required,
+    }
+    if findings is not None:
+        payload["findings"] = findings
+    if message is not None:
+        payload["message"] = message
+    line = json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
+    try:
+        sys.stdout.write(f"{GUI_RESULT_PREFIX}{line}\n")
+        sys.stdout.flush()
+    except (AttributeError, ValueError, OSError):
+        pass
+    return payload
 
 
 def stdin_interactive():

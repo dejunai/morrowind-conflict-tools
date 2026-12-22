@@ -5596,10 +5596,12 @@ def _write_runs(journal, runs):
 def undo(journal=JOURNAL, force=False, log=print):
     if not os.path.exists(journal):
         log("Nothing to undo (no journal).")
+        _set_gui_result("completed_ok", changes_applied=False, deployment_required=False, message="Nothing to undo.")
         return 1
     runs = _read_runs(journal)
     if not runs:
         log("Nothing to undo.")
+        _set_gui_result("completed_ok", changes_applied=False, deployment_required=False, message="Nothing to undo.")
         return 1
     last = runs.pop()
     left, n = [], 0
@@ -5614,6 +5616,10 @@ def undo(journal=JOURNAL, force=False, log=print):
         runs.append({"head": last["head"], "ops": list(reversed(left))})
     _write_runs(journal, runs)
     log(f"Put back {n} Lua file(s) patched by the run of {last['head']['run']}.")
+    if left:
+        _set_gui_result("incomplete", reason="partial_undo", changes_applied=(n > 0), deployment_required=(n > 0))
+    else:
+        _set_gui_result("completed_ok", changes_applied=(n > 0), deployment_required=(n > 0))
     return 1 if left else 0
 
 
@@ -6063,9 +6069,11 @@ def _core_only_main(args, ap):
         game_dir, data_dir = core_data_dir(args.paths[0] if args.paths else os.path.join(HERE, "Data Files"))
     except ValueError as e:
         print(f"{e}", file=sys.stderr)
+        _set_gui_result("blocked", reason="missing_game_dir", changes_applied=False, deployment_required=False)
         return CORE_EXIT_USAGE
     if not args.dry_run and (not MP.acquire_run_lock() or not MP.acquire_game_lock(game_dir)):
         print(MP.RUN_LOCKED_MESSAGE, file=sys.stderr)
+        _set_gui_result("blocked", reason="run_lock", changes_applied=False, deployment_required=False)
         return CORE_EXIT_LOCKED
     checker = None if args.no_syntax_check else find_checker(args.luajit, game_dir)
     results = apply_core_known_bugs(data_dir, args.dry_run, game_dir=game_dir, checker=checker,
@@ -6080,7 +6088,19 @@ def _core_only_main(args, ap):
     elif args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(doc, f, indent=1)
-    return doc["exit_code"]
+    rc = doc["exit_code"]
+    cc = doc.get("counts") or {}
+    patched = cc.get("patched", 0)
+    would = cc.get("would_patch", 0)
+    if rc == 0:
+        if args.dry_run and would:
+            _set_gui_result("completed_with_findings", changes_applied=False, deployment_required=False)
+        else:
+            _set_gui_result("completed_ok", changes_applied=(not args.dry_run and patched > 0),
+                            deployment_required=False)
+    else:
+        _set_gui_result("failed", changes_applied=(not args.dry_run and patched > 0), deployment_required=False)
+    return rc
 
 # ---------------------------------------------------------------------------------------------- CLI
 def luafix_parser():
@@ -6118,28 +6138,108 @@ def luafix_parser():
     return ap
 
 
+_GUI_RESULT_STATE = {}
+
+
+def _set_gui_result(status, *, reason=None, changes_applied=None, deployment_required=None,
+                    findings=None, message=None):
+    _GUI_RESULT_STATE.clear()
+    _GUI_RESULT_STATE.update(
+        status=status,
+        reason=reason,
+        changes_applied=changes_applied,
+        deployment_required=deployment_required,
+        findings=findings,
+        message=message,
+    )
+
+
+def _infer_gui_operation(args, raw=None):
+    if args is not None:
+        if getattr(args, "core_only", False):
+            return "core_check" if getattr(args, "dry_run", False) else "core_apply"
+        if getattr(args, "undo", False):
+            return "undo"
+        if getattr(args, "apply", False):
+            return "apply"
+        return "plan"
+    flags = {a.split("=", 1)[0] for a in (raw or ()) if isinstance(a, str) and a.startswith("-")}
+    if "--core-only" in flags:
+        return "core_check" if "--dry-run" in flags else "core_apply"
+    if "--undo" in flags:
+        return "undo"
+    if "--apply" in flags:
+        return "apply"
+    return "plan"
+
+
+def _emit_gui_result_from_state(_MC, operation, rc):
+    st = dict(_GUI_RESULT_STATE)
+    status = st.get("status")
+    if not status:
+        status = "completed_ok" if rc in (None, 0) else "failed"
+    _MC.emit_gui_result(
+        "mwdialog_luafix",
+        operation,
+        status,
+        reason=st.get("reason"),
+        changes_applied=st.get("changes_applied"),
+        deployment_required=st.get("deployment_required"),
+        findings=st.get("findings"),
+        message=st.get("message"),
+    )
+
+
 def main(argv=None):
     import mwdialog_console as _MC
+    _GUI_RESULT_STATE.clear()
+    raw = sys.argv[1:] if argv is None else list(argv)
     if _MC.is_gui_mode():
         _MC.install_input_hook()
     MT.install()
-    ap = luafix_parser()
-    args = ap.parse_args(argv)
-    # --json - prints the result on stdout; the run header goes to stderr
-    label = mwdialog_version.version_label("mwdialog_luafix")
-    print(label, file=sys.stderr if args.json == '-' else sys.stdout)
-    if args.dry_run and not args.core_only:
-        ap.error("--dry-run goes with --core-only (plan mode is already a dry run)")
-    if args.core_only:
-        return _core_only_main(args, ap)            # the deploy step's MWSE core repair (writes Data Files)
-    staged = staged_targets(args, ap)
-    if staged is None:
-        return 2
-    if not MP.acquire_run_lock() or not MP.acquire_game_lock(HERE):
-        print(MP.RUN_LOCKED_MESSAGE, file=sys.stderr)
-        return 1
-    with MS.staged_run(staged[1] or staged[0], HERE):
-        return _main_staged(args, staged)
+    args = None
+    rc = 1
+    emitted = False
+    try:
+        ap = luafix_parser()
+        args = ap.parse_args(argv)
+        # --json - prints the result on stdout; the run header goes to stderr
+        label = mwdialog_version.version_label("mwdialog_luafix")
+        print(label, file=sys.stderr if args.json == '-' else sys.stdout)
+        if args.dry_run and not args.core_only:
+            ap.error("--dry-run goes with --core-only (plan mode is already a dry run)")
+        if args.core_only:
+            rc = _core_only_main(args, ap)            # the deploy step's MWSE core repair (writes Data Files)
+            return rc
+        staged = staged_targets(args, ap)
+        if staged is None:
+            _set_gui_result("blocked", reason="missing_staging", changes_applied=False, deployment_required=False)
+            rc = 2
+            return rc
+        if not MP.acquire_run_lock() or not MP.acquire_game_lock(HERE):
+            print(MP.RUN_LOCKED_MESSAGE, file=sys.stderr)
+            _set_gui_result("blocked", reason="run_lock", changes_applied=False, deployment_required=False)
+            rc = 1
+            return rc
+        with MS.staged_run(staged[1] or staged[0], HERE):
+            rc = _main_staged(args, staged)
+            return rc
+    except KeyboardInterrupt:
+        if getattr(args, "json", None) != "-":
+            _MC.emit_gui_result("mwdialog_luafix", _infer_gui_operation(args, raw), "cancelled",
+                                reason="user_cancelled", changes_applied=None, deployment_required=None)
+        emitted = True
+        raise
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        if code != 0 and getattr(args, "json", None) != "-":
+            _MC.emit_gui_result("mwdialog_luafix", _infer_gui_operation(args, raw), "failed",
+                                reason="invalid_args", changes_applied=False, deployment_required=False)
+        emitted = True
+        raise
+    finally:
+        if not emitted and getattr(args, "json", None) != "-":
+            _emit_gui_result_from_state(_MC, _infer_gui_operation(args, raw), rc)
 
 
 def staged_targets(args, ap=None):
@@ -6180,6 +6280,8 @@ def _main_staged(args, staged):
     reviewed = PF.read(PLAN_FILE) if args.apply else None
     if args.apply and (PF.state(PLAN_FILE) != "pending" or not PF.has_any_actions(reviewed)):
         print(PF.no_plan_message(PLAN_FILE, "mwdialog_luafix.py"))
+        _set_gui_result("blocked", reason="no_plan", changes_applied=False, deployment_required=False,
+                        message="No pending Lua fix plan to apply. Run a plan first.")
         return 2
     cfg = load_config(HERE, data_dir)
     checker = None if args.no_syntax_check else find_checker(args.luajit, HERE)
@@ -6190,6 +6292,8 @@ def _main_staged(args, staged):
     if args.apply and checker is None and not args.no_syntax_check:
         print("No LuaJIT/luac found. " + MP.describe_luajit_search(HERE)
               + " Not patching without a syntax check.", file=sys.stderr)
+        _set_gui_result("blocked", reason="missing_luajit", changes_applied=False, deployment_required=False,
+                        message="No LuaJIT or luac syntax checker found.")
         return 2
     rep = check_paths(paths, cfg, args.include_own, checker, args.level, data_dir, not args.no_cache,
                       args.log_shim_always, log_scope=args.lua_log)
@@ -6205,6 +6309,8 @@ def _main_staged(args, staged):
         added, removed = PF.compare(reviewed, fresh)
         if added or removed:
             PF.refuse_mismatch(PLAN_FILE, fresh, added, removed, "mwdialog_luafix.py")
+            _set_gui_result("blocked", reason="plan_mismatch", changes_applied=False, deployment_required=False,
+                            message="The plan no longer matches the current Lua files.")
             return 2
     else:
         PF.write_atomic(PLAN_FILE, fresh)
@@ -6220,15 +6326,24 @@ def _main_staged(args, staged):
             json.dump(report_json(rep), f, indent=1)
     if not args.apply:
         print(f"\n{n_ok} file(s) would be patched. Nothing changed (--apply patches them).")
+        if n_ok > 0 or n_err > 0:
+            _set_gui_result("completed_with_findings", changes_applied=False, deployment_required=False,
+                            message=f"{n_ok} Lua file(s) ready to patch.")
+        else:
+            _set_gui_result("completed_ok", changes_applied=False, deployment_required=False,
+                            message="No Lua files need patching.")
         return 0
     print("The plan matches the one you reviewed.")
     bdir = run_backup_dir(BACKUP_ROOT)
     if not n_ok:
         print("Nothing to patch.")
         PF.finish(PLAN_FILE, "mwdialog_luafix.py", [], bdir, reviewed, fresh, note="there was nothing to patch")
+        _set_gui_result("completed_ok", changes_applied=False, deployment_required=False, message="Nothing to patch.")
         return 0
     if not args.yes and input(f"\nPatch {n_ok} file(s)? [y/N] ").strip().lower() not in ("y", "yes"):
         print("Nothing changed.")
+        _set_gui_result("cancelled", reason="user_cancelled", changes_applied=False, deployment_required=False,
+                        message="Cancelled before patching.")
         return 0
     done, refused, finished = [], [], False
     enacted = fresh
@@ -6244,6 +6359,10 @@ def _main_staged(args, staged):
         print(f"  not patched: {p}: {why}")
     write_known_bug_report(rep, done, dict(refused))
     print(f"Patched {w} file(s). Journal: {JOURNAL} (--undo puts them back).")
+    if left:
+        _set_gui_result("incomplete", reason="apply_error", changes_applied=(w > 0), deployment_required=(w > 0))
+    else:
+        _set_gui_result("completed_ok", changes_applied=(w > 0), deployment_required=(w > 0))
     return 0 if not left else 1
 
 

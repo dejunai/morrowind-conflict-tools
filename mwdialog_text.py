@@ -280,7 +280,7 @@ class _WrapWriter(io.TextIOBase):
         return len(s)
 
     def _wrap_line(self, line):
-        if line.startswith("[[GUI_PROMPT]] "):
+        if line.startswith(("[[GUI_PROMPT]] ", "[[GUI_RESULT]] ")):
             return line
         if self._log_mode:
             if "\t" in line or _LOG_HEADER_RE.match(line) or not line:

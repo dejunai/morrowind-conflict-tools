@@ -3769,6 +3769,8 @@ def launch_game(args):
     exe = os.path.join(game_dir, args.exe)
     if not os.path.isfile(exe):
         print(f"--play: {exe} not found", file=sys.stderr)
+        _set_gui_result("blocked", reason="missing_game_dir", changes_applied=False,
+                        message="Morrowind.exe was not found.")
         return 2
     # the load order lives in mwdialog_load_order.txt; the game reads Morrowind.ini, so it gets the list now
     order = read_load_order(args)
@@ -3810,6 +3812,7 @@ def launch_game(args):
             for p in other:
                 print("    " + p, file=sys.stderr)
             print("\n  (--play-anyway starts the game regardless)", file=sys.stderr)
+            _set_gui_result("blocked", reason="play_refused", changes_applied=False)
             return REFUSED_MASTERS
     rc = check_patch_block_for_play(args, order)
     if rc:
@@ -3874,6 +3877,7 @@ def launch_game(args):
     for to_err, line in MH.report(res, force):
         print(line, file=sys.stderr if to_err else sys.stdout)
     if refuse:
+        _set_gui_result("blocked", reason="play_refused", changes_applied=False)
         return MH.REFUSED
     started = time.time()                             # the capture's "game started" and its Windows events window
     try:
@@ -9738,7 +9742,7 @@ class _FullConsoleFilterStream:
         out = []
         while '\n' in self._buf:
             line, self._buf = self._buf.split('\n', 1)
-            if line.startswith(MC.GUI_PROMPT_PREFIX):
+            if line.startswith((MC.GUI_PROMPT_PREFIX, MC.GUI_RESULT_PREFIX)):
                 if self._filter.buf is not None:
                     out += self._filter._flush()
                 out.append(line + '\n')
@@ -10077,6 +10081,11 @@ def run_full(args):
     if UNNEEDED_RUN is not None:
         print("  " + unneeded_line(UNNEEDED_RUN))
     if stopped:
+        if "Ctrl+C" in stopped:
+            _set_gui_result("cancelled", reason="user_cancelled", message="Stopped before finishing.")
+        else:
+            _set_gui_result("incomplete", reason="full_stopped",
+                            message=f"Full run stopped early: {stopped}.")
         print(f"\n--full stopped: {stopped}. Fix what the report shows, then run --full again.")
         if not final_ran and not args.dry_run:
             print("  The MWSE suite's data (mwcollide, mwfloatfix, distant land, mwperformers, quests) is written by "
@@ -10607,6 +10616,7 @@ def _main(argv=None):
         args.fix_log = MP.state_path(os.path.dirname(os.path.abspath(args.data_dir)), args.fix_log)
     if not args.dry_run and os.path.isdir(args.data_dir) and not MP.acquire_game_lock(os.path.dirname(os.path.abspath(args.data_dir))):
         print(MP.RUN_LOCKED_MESSAGE, file=sys.stderr)
+        _set_gui_result("blocked", reason="run_lock", changes_applied=False)
         return 1
     if MAIN_DEPTH == 1:
         if args.discard_fix_answers:
@@ -10670,6 +10680,8 @@ def _main(argv=None):
     if getattr(args, "rebaseline_hashes", False):
         if not os.path.isdir(args.data_dir):
             print(f"--rebaseline-hashes: not a folder: {args.data_dir}", file=sys.stderr)
+            _set_gui_result("blocked", reason="missing_game_dir", changes_applied=False,
+                            message="Data Files folder was not found.")
             return 2
         for line in MH.rebaseline(args.data_dir, dry=args.dry_run):
             print(line)
@@ -11122,6 +11134,12 @@ def _main(argv=None):
             final_plugins = plugins
         sync_master_sizes_now(args, filter_cell_fixes(args, final_plugins), world)
 
+    if MAIN_DEPTH == 1:
+        _GUI_RESULT_STATE["findings"] = {
+            "errors": int(counts.get("ERROR", 0)),
+            "warnings": int(counts.get("WARN", 0)),
+            "info": int(counts.get("INFO", 0)),
+        }
     return 1 if counts["ERROR"] else 0
 
 
@@ -11224,7 +11242,94 @@ def apply_load_order_to_ini(args):
           f"as {bak}), so MGE XE's distant land generator and other tools see this load order.")
 
 
+_GUI_RESULT_STATE = {}
+
+_GUI_UNDO_FLAGS = frozenset({
+    "--restore", "--restore-all", "--redundant-undo", "--scriptfix-undo",
+    "--clean-up-undo", "--longpaths-undo", "--restore-unused", "--restore-textures",
+    "--remove-generated", "--restore-dates", "--unmerge", "--update-saves-undo",
+    "--reenable",
+})
+
+
+def _set_gui_result(status, *, reason=None, changes_applied=None, deployment_required=None,
+                    findings=None, message=None):
+    if MAIN_DEPTH > 1:
+        return
+    prev_findings = _GUI_RESULT_STATE.get("findings")
+    _GUI_RESULT_STATE.clear()
+    _GUI_RESULT_STATE.update(
+        status=status,
+        reason=reason,
+        changes_applied=changes_applied,
+        deployment_required=deployment_required,
+        findings=findings if findings is not None else prev_findings,
+        message=message,
+    )
+
+
+def _infer_gui_operation(args, raw=None, dry_run=False):
+    if args is not None:
+        dry = bool(getattr(args, "dry_run", False))
+        if getattr(args, "undo_all", False):
+            return "undo_all"
+        if any((
+            getattr(args, "restore", None),
+            getattr(args, "restore_all", False),
+            getattr(args, "redundant_undo", None) is not None,
+            getattr(args, "scriptfix_undo", False),
+            getattr(args, "clean_up_undo", False),
+            getattr(args, "longpaths_undo", False),
+            getattr(args, "restore_unused", False),
+            getattr(args, "restore_textures", False),
+            getattr(args, "remove_generated", False),
+            getattr(args, "restore_dates", False),
+            getattr(args, "unmerge", False),
+            getattr(args, "update_saves_undo", False),
+            getattr(args, "reenable", None) is not None,
+        )):
+            return "undo"
+        if getattr(args, "update_saves", False):
+            return "update_saves"
+        if getattr(args, "full", False):
+            return "full_preview" if dry else "full"
+        is_mut = any((
+            getattr(args, "fix", False),
+            getattr(args, "all", False),
+            getattr(args, "clean", False),
+            getattr(args, "multipatch", False),
+            getattr(args, "auto_merge", False),
+            getattr(args, "scriptfix", False),
+            getattr(args, "redundant", False),
+        ))
+        if getattr(args, "play", False) and not is_mut and not getattr(args, "sort", False):
+            return "play"
+        if getattr(args, "sort", False) and not is_mut:
+            return "sort"
+        if is_mut:
+            return "fix_preview" if dry else "fix"
+        return "check"
+    flags = {a.split("=", 1)[0] for a in (raw or ()) if isinstance(a, str) and a.startswith("-")}
+    if "--undo-all" in flags:
+        return "undo_all"
+    if flags & _GUI_UNDO_FLAGS:
+        return "undo"
+    if "--update-saves" in flags:
+        return "update_saves"
+    if "--full" in flags:
+        return "full_preview" if dry_run else "full"
+    mut_flags = {"--fix", "--all", "--clean", "--multipatch", "--auto-merge", "--scriptfix", "--redundant"}
+    if ("--play" in flags or "--play-anyway" in flags) and not (flags & mut_flags) and "--sort" not in flags:
+        return "play"
+    if "--sort" in flags and not (flags & mut_flags):
+        return "sort"
+    if flags & mut_flags:
+        return "fix_preview" if dry_run else "fix"
+    return "check"
+
+
 def main(argv=None):
+    global MAIN_DEPTH, TOP_ARGS
     MT.install()
     raw = sys.argv[1:] if argv is None else list(argv)
     if '--version' in raw:
@@ -11233,19 +11338,39 @@ def main(argv=None):
     dry_run = any(len(arg) > 2 and dry_flag.startswith(arg) for arg in raw)
     if not dry_run and not MP.acquire_run_lock():
         print(MP.RUN_LOCKED_MESSAGE, file=sys.stderr)
+        if MAIN_DEPTH == 0:
+            MC.emit_gui_result(
+                "mwdialog_check",
+                _infer_gui_operation(None, raw, dry_run=dry_run),
+                "blocked",
+                reason="run_lock",
+                changes_applied=False,
+            )
         return 1
     previous_read_only = MP.READ_ONLY
     MP.READ_ONLY = previous_read_only or dry_run
-    global MAIN_DEPTH
+    if MAIN_DEPTH == 0:
+        TOP_ARGS = None
+        _GUI_RESULT_STATE.clear()
     MAIN_DEPTH += 1
     finished = False
+    rc = 1
+    cancelled = False
+    sys_exit_code = None
     try:
         rc = _main(argv)
         finished = True
         return rc
+    except KeyboardInterrupt:
+        cancelled = True
+        raise
+    except SystemExit as exc:
+        sys_exit_code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        raise
     finally:
         MAIN_DEPTH -= 1
         if MAIN_DEPTH == 0:
+            did_write = bool(LOAD_ORDER_WRITTEN or MH.WROTE)
             if finished:
                 # only a run that ended normally writes its load order into Morrowind.ini; after a crash or
                 # Ctrl-C the list may be half done (mwdialog_load_order.txt keeps it; --play writes it in)
@@ -11272,6 +11397,43 @@ def main(argv=None):
                     cap_fix_log(TOP_ARGS)
             except OSError as e:
                 print(f"\nCould not trim the fix log: {e}", file=sys.stderr)
+            # Emit structured [[GUI_RESULT]] record once at top-level exit when CONFLICT_TOOLS_GUI=1
+            op = _infer_gui_operation(TOP_ARGS, raw, dry_run=dry_run)
+            if cancelled:
+                MC.emit_gui_result("mwdialog_check", op, "cancelled", reason="user_cancelled")
+            elif sys_exit_code is not None:
+                if sys_exit_code != 0:
+                    MC.emit_gui_result("mwdialog_check", op, "failed", reason="invalid_args", changes_applied=False)
+            elif finished:
+                st = dict(_GUI_RESULT_STATE)
+                findings = st.get("findings")
+                status = st.get("status")
+                if not status:
+                    err_n = (findings or {}).get("errors", 0)
+                    if rc in (None, 0):
+                        status = "completed_with_findings" if err_n > 0 else "completed_ok"
+                    elif rc == 1 and findings is not None:
+                        status = "completed_with_findings"
+                    else:
+                        status = "failed"
+                changes = st.get("changes_applied")
+                if changes is None:
+                    if dry_run or op in ("check", "play", "full_preview", "fix_preview"):
+                        changes = False
+                    elif status in ("blocked", "cancelled"):
+                        changes = False
+                    else:
+                        changes = bool(did_write or (rc in (None, 0, 1) and status in ("completed_ok", "completed_with_findings")))
+                MC.emit_gui_result(
+                    "mwdialog_check",
+                    op,
+                    status,
+                    reason=st.get("reason"),
+                    changes_applied=changes,
+                    deployment_required=st.get("deployment_required"),
+                    findings=findings,
+                    message=st.get("message"),
+                )
         MP.READ_ONLY = previous_read_only
 
 
@@ -11281,7 +11443,18 @@ def finish_requested_play(rc):
     if rc not in (None, 0, 1):
         print("--play: not starting because the requested checks failed.", file=sys.stderr)
         return rc
+    _GUI_RESULT_STATE.clear()
     play_rc = launch_game(PLAY_REQUEST[0])
+    st = dict(_GUI_RESULT_STATE)
+    status = st.get("status") or ("completed_ok" if play_rc == 0 else "failed")
+    MC.emit_gui_result(
+        "mwdialog_check",
+        "play",
+        status,
+        reason=st.get("reason"),
+        changes_applied=False,
+        message=st.get("message"),
+    )
     return rc if play_rc == 0 else play_rc
 
 

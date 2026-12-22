@@ -2583,13 +2583,17 @@ def undo(force=False):
     if pend and not reconcile_intent(pend):           # an interrupted conversion first: it was the last thing done
         print("--undo changed nothing else: the interrupted conversion above has to be put back first.",
               file=sys.stderr)
+        _set_gui_result("incomplete", reason="interrupted_recovery", changes_applied=False, deployment_required=False)
         return 1
     if not os.path.exists(JOURNAL):
         print("Nothing to undo (no journal)." if not pend else "Nothing else to undo (no journal).")
+        _set_gui_result("completed_ok", changes_applied=bool(pend), deployment_required=bool(pend),
+                        message="Nothing to undo." if not pend else "Reconciled interrupted conversion.")
         return 1 if not pend else 0
     runs = _read_journal_runs()
     if not runs:
         print("Nothing to undo.")
+        _set_gui_result("completed_ok", changes_applied=False, deployment_required=False, message="Nothing to undo.")
         return 1
     group = _last_apply(runs)
     aops = [op for r in group for op in r["ops"] if _is_asset_op(op)]
@@ -2603,6 +2607,8 @@ def undo(force=False):
             print("  " + p, file=sys.stderr)
         print("The journal is unchanged. Put the missing originals back (an asset's original may also still be in "
               "its mod's Off\\ folder), or --undo --force to overwrite files changed since.", file=sys.stderr)
+        _set_gui_result("blocked", reason="undo_preflight", changes_applied=False, deployment_required=False,
+                        message="Some files changed since tidy ran and could not be restored.")
         return 1
     back = 0
     cstate = {"mods": 0, "removed": 0, "restored": 0, "defer": [], "names": set(), "staging": None}
@@ -2730,10 +2736,14 @@ def undo(force=False):
               f"removed" + (f"; this run's repair hashes taken out of {records} record(s) in Off (.repaired.sha256)."
                             if records else "."))
     n_left = sum(len(r["ops"]) for r in out_runs)
+    any_restored = bool(back or restored or removed or cstate["mods"])
     if n_left:
         print(f"{n_left} item(s) could not be put back (listed above); they stay in the journal "
               f"({JOURNAL}), so --undo can try them again.")
+        _set_gui_result("incomplete", reason="partial_undo", changes_applied=any_restored,
+                        deployment_required=any_restored)
         return 1
+    _set_gui_result("completed_ok", changes_applied=any_restored, deployment_required=any_restored)
     return 0
 
 
@@ -3700,64 +3710,160 @@ def tidy_parser():
     return ap
 
 
+_GUI_RESULT_STATE = {}
+
+
+def _set_gui_result(status, *, reason=None, changes_applied=None, deployment_required=None,
+                    findings=None, message=None):
+    _GUI_RESULT_STATE.clear()
+    _GUI_RESULT_STATE.update(
+        status=status,
+        reason=reason,
+        changes_applied=changes_applied,
+        deployment_required=deployment_required,
+        findings=findings,
+        message=message,
+    )
+
+
+def _infer_gui_operation(args, raw=None):
+    if args is not None:
+        if getattr(args, "pack_report", False):
+            return "pack_report"
+        if getattr(args, "after_mwse_update", None) is not None:
+            return "after_mwse_update"
+        if getattr(args, "undo", False):
+            return "undo"
+        if getattr(args, "apply", False):
+            return "apply"
+        return "plan"
+    flags = {a.split("=", 1)[0] for a in (raw or ()) if isinstance(a, str) and a.startswith("-")}
+    if "--pack-report" in flags:
+        return "pack_report"
+    if "--after-mwse-update" in flags:
+        return "after_mwse_update"
+    if "--undo" in flags:
+        return "undo"
+    if "--apply" in flags:
+        return "apply"
+    return "plan"
+
+
+def _emit_gui_result_from_state(operation, rc):
+    st = dict(_GUI_RESULT_STATE)
+    status = st.get("status")
+    if not status:
+        status = "completed_ok" if rc in (None, 0) else "failed"
+    MC.emit_gui_result(
+        "vortex_tidy",
+        operation,
+        status,
+        reason=st.get("reason"),
+        changes_applied=st.get("changes_applied"),
+        deployment_required=st.get("deployment_required"),
+        findings=st.get("findings"),
+        message=st.get("message"),
+    )
+
+
 def _main(argv=None):
+    _GUI_RESULT_STATE.clear()
+    raw = sys.argv[1:] if argv is None else list(argv)
     if MC.is_gui_mode():
         MC.install_input_hook()
     MT.install()
-    ap = tidy_parser()
-    args = ap.parse_args(argv)
-    if args.pack_report:
-        if args.apply or args.undo or args.lua_only or args.after_mwse_update is not None:
-            ap.error("--pack-report stands alone (it only copies logs; it changes nothing)")
-        return pack_report_main(args)
-    if args.after_mwse_update is not None:
-        if args.apply or args.undo or args.lua_only:
-            ap.error("--after-mwse-update stands alone (it only re-applies MWSE core patches)")
-        outcome, _why, rc = tidy_after_mwse_update(args.after_mwse_update, args.mwse_version_before)
-        return 0 if rc is None else rc
-    print(mwdialog_version.version_label("vortex_tidy"))
-    if args.mwse_version_before:
-        ap.error("--mwse-version-before goes with --after-mwse-update")
-    setup_converter(convert_mode(args.convert_omwscripts))
-    global NO_COINS
-    NO_COINS = args.no_coins
-    if args.no_reduce_textures or args.no_reduce_splash:
-        m, ah = _tool_modules()
-        if ah is not None:
-            ah.keep_full_size(m, args.no_reduce_textures, args.no_reduce_splash)
-    if not (MP.acquire_run_lock()
-            and (not os.path.isdir(os.path.join(HERE, "Data Files")) or MP.acquire_game_lock(HERE))):
-        print(MP.RUN_LOCKED_MESSAGE, file=sys.stderr)
-        return 1
-    if args.undo:                                     # works from the journal; the plan file plays no part
-        before = {st: bugreport_folders(st) for st in (_journal_stagings() if os.path.exists(JOURNAL) else [])}
-        for st in before:
-            if refuse_write_root(st):
-                return 2
-        MS.begin(list(before))
+    args = None
+    rc = 1
+    emitted = False
+    try:
+        ap = tidy_parser()
+        args = ap.parse_args(argv)
+        if args.pack_report:
+            if args.apply or args.undo or args.lua_only or args.after_mwse_update is not None:
+                ap.error("--pack-report stands alone (it only copies logs; it changes nothing)")
+            rc = pack_report_main(args)
+            return rc
+        if args.after_mwse_update is not None:
+            if args.apply or args.undo or args.lua_only:
+                ap.error("--after-mwse-update stands alone (it only re-applies MWSE core patches)")
+            outcome, _why, rc_u = tidy_after_mwse_update(args.after_mwse_update, args.mwse_version_before)
+            rc = 0 if rc_u is None else rc_u
+            if rc == 0:
+                _set_gui_result("completed_ok", changes_applied=(outcome == "updated"), deployment_required=False)
+            else:
+                _set_gui_result("failed", changes_applied=False, deployment_required=False)
+            return rc
+        print(mwdialog_version.version_label("vortex_tidy"))
+        if args.mwse_version_before:
+            ap.error("--mwse-version-before goes with --after-mwse-update")
+        setup_converter(convert_mode(args.convert_omwscripts))
+        global NO_COINS
+        NO_COINS = args.no_coins
+        if args.no_reduce_textures or args.no_reduce_splash:
+            m, ah = _tool_modules()
+            if ah is not None:
+                ah.keep_full_size(m, args.no_reduce_textures, args.no_reduce_splash)
+        if not (MP.acquire_run_lock()
+                and (not os.path.isdir(os.path.join(HERE, "Data Files")) or MP.acquire_game_lock(HERE))):
+            print(MP.RUN_LOCKED_MESSAGE, file=sys.stderr)
+            _set_gui_result("blocked", reason="run_lock", changes_applied=False, deployment_required=False)
+            rc = 1
+            return rc
+        if args.undo:                                     # works from the journal; the plan file plays no part
+            before = {st: bugreport_folders(st) for st in (_journal_stagings() if os.path.exists(JOURNAL) else [])}
+            for st in before:
+                if refuse_write_root(st):
+                    _set_gui_result("blocked", reason="refused_write_root", changes_applied=False,
+                                    deployment_required=False)
+                    rc = 2
+                    return rc
+            MS.begin(list(before))
+            try:
+                rc = undo(args.force)
+                return rc
+            finally:
+                remove_empty_bugreports(before)
         try:
-            return undo(args.force)
+            args.staging = MP.resolve_staging(cli=args.staging, required=True)
+        except MP.VortexPathError as e:
+            print(str(e), file=sys.stderr)
+            _set_gui_result("blocked", reason="missing_staging", changes_applied=False, deployment_required=False,
+                            message="Vortex staging folder was not found.")
+            rc = 2
+            return rc
+        if refuse_write_root(args.staging):
+            _set_gui_result("blocked", reason="refused_write_root", changes_applied=False, deployment_required=False)
+            rc = 2
+            return rc
+        MS.begin(args.staging)
+        src = "--staging" if any(a == "--staging" or a.startswith("--staging=") for a in sys.argv[1:]) else "Vortex settings"
+        print(f"Vortex staging: {args.staging}  (from {src})")
+        CORE_MISSING.clear()
+        before = {args.staging: bugreport_folders(args.staging)}
+        try:
+            if not args.apply:
+                rc = plan_main(args)
+            else:
+                rc = apply_main(args)
+            return rc
         finally:
             remove_empty_bugreports(before)
-    try:
-        args.staging = MP.resolve_staging(cli=args.staging, required=True)
-    except MP.VortexPathError as e:
-        print(str(e), file=sys.stderr)
-        return 2
-    if refuse_write_root(args.staging):
-        return 2
-    MS.begin(args.staging)
-    src = "--staging" if any(a == "--staging" or a.startswith("--staging=") for a in sys.argv[1:]) else "Vortex settings"
-    print(f"Vortex staging: {args.staging}  (from {src})")
-    CORE_MISSING.clear()
-    before = {args.staging: bugreport_folders(args.staging)}
-    try:
-        if not args.apply:
-            return plan_main(args)
-        return apply_main(args)
+            print_core_warning()                          # once per run, last, whatever happened
+    except KeyboardInterrupt:
+        MC.emit_gui_result("vortex_tidy", _infer_gui_operation(args, raw), "cancelled",
+                           reason="user_cancelled", changes_applied=None, deployment_required=None)
+        emitted = True
+        raise
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        if code != 0:
+            MC.emit_gui_result("vortex_tidy", _infer_gui_operation(args, raw), "failed",
+                               reason="invalid_args", changes_applied=False, deployment_required=False)
+        emitted = True
+        raise
     finally:
-        remove_empty_bugreports(before)
-        print_core_warning()                          # once per run, last, whatever happened
+        if not emitted:
+            _emit_gui_result_from_state(_infer_gui_operation(args, raw), rc)
 
 
 STAMP_PREFIX = "# made by: "
@@ -3918,9 +4024,11 @@ def plan_main(args):
               f"core patches (luafix --core-only).")
     if moves or REVIEW or CONVERT or (lres and lres["n_ok"]) or assets_pending(ares) or due:
         print("\nNothing changed. Review the plan, run again with --apply, then Deploy in Vortex.")
+        _set_gui_result("completed_with_findings", changes_applied=False, deployment_required=False)
     else:
         NOTHING_TO_FIX = True
         print("\nNothing to fix.")
+        _set_gui_result("completed_ok", changes_applied=False, deployment_required=False)
     if lres and lres.get("n_medium"):
         print(f"{lres['n_medium']} Lua script(s) have medium-confidence repairs, not patched at the default level: "
               f"run again with --lua-level medium to include them (listed in the plan).")
@@ -3937,6 +4045,8 @@ def apply_main(args):
     if pend:                                          # an earlier --apply stopped inside a conversion
         reconcile_intent(pend)
         print("\nNothing else was done this run: run vortex_tidy again to plan, review, then --apply.")
+        _set_gui_result("incomplete", reason="interrupted_recovery", changes_applied=False, deployment_required=False,
+                        message="Recovered from an earlier interrupted tidy run. Nothing else was changed.")
         return 1
     core_rc = None
     if mwse_core_due(HERE)[0]:                        # not a plan line: the core is MWSE's, written at its update
@@ -3949,8 +4059,13 @@ def apply_main(args):
         ["moves"] + ([] if args.no_lua else [LUA_HEAD]) + ([] if args.no_assets else [ASSET_HEAD])
     if PF.state(PLAN) != "pending" or not PF.has_any_actions(reviewed, parts):
         if core_rc is not None:                       # the core patches were all there was to do
+            _set_gui_result("completed_ok" if core_rc == 0 else "failed",
+                            reason=None if core_rc == 0 else "core_patch_failed",
+                            changes_applied=(core_rc == 0), deployment_required=False)
             return core_rc
         print(PF.no_plan_message(PLAN, "vortex_tidy.py" + (" --lua-only" if args.lua_only else "")))
+        _set_gui_result("blocked", reason="no_plan", changes_applied=False, deployment_required=False,
+                        message="No pending tidy plan to apply. Run Plan the tidy first.")
         return 2
     text, parts, moves, lres, ares = fresh_plan(args)
     made_by, now = plan_stamp(reviewed), tools_stamp()
@@ -3960,6 +4075,8 @@ def apply_main(args):
               f"The same lines can mean different repairs now.")
         PF.refuse_mismatch(PLAN, text, *PF.compare(reviewed, text, parts),
                            "vortex_tidy.py" + (" --lua-only" if args.lua_only else ""))
+        _set_gui_result("blocked", reason="plan_mismatch", changes_applied=False, deployment_required=False,
+                        message="The plan was built by an older tool version. Review the new plan first.")
         return 2
     added, removed = PF.compare(reviewed, text, parts)
     if added or removed:
@@ -3967,6 +4084,8 @@ def apply_main(args):
         if any(CHECK_LABEL in str(a) for a in list(added) + list(removed)):
             print(f"\n{CHECK_REFUSED}.")
         PF.refuse_mismatch(PLAN, text, added, removed, "vortex_tidy.py" + (" --lua-only" if args.lua_only else ""))
+        _set_gui_result("blocked", reason="plan_mismatch", changes_applied=False, deployment_required=False,
+                        message="The plan no longer matches the current mods. Review the new plan first.")
         return 2
     print("\nThe plan matches the one you reviewed.")
     audit = os.path.join(AUDIT_ROOT, time.strftime("%Y%m%d-%H%M%S"))
@@ -3987,6 +4106,8 @@ def apply_main(args):
             if not args.yes and input(f"\nApply {what}? [y/N] ").strip().lower() not in \
                     ("y", "yes"):
                 print("Nothing changed.")
+                _set_gui_result("cancelled", reason="user_cancelled", changes_applied=False, deployment_required=False,
+                                message="Cancelled before applying changes.")
                 return 0
         else:
             print("Nothing to move.")
@@ -4011,8 +4132,19 @@ def apply_main(args):
     print("\n".join(summary_lines(args, moves, lres, ares, done={
         "moves": [st["moves"][i] for i in st["progress"]], "lua": (lres or {}).get("done") or [],
         "assets": (ares or {}).get("done") or set(), "convert": [m for m in st["convert"] if m not in left_conv]})))
+    staged_applied = bool(
+        st["progress"]
+        or (lres and lres.get("done"))
+        or (ares and ares.get("done"))
+        or (len(st["convert"]) > len(left_conv))
+    )
+    any_applied = staged_applied or (core_rc == 0)
     if left:
         print(f"  Not everything was done: what is left is in {PLAN}")
+        _set_gui_result("incomplete", reason="apply_error", changes_applied=any_applied,
+                        deployment_required=staged_applied)
+    else:
+        _set_gui_result("completed_ok", changes_applied=any_applied, deployment_required=staged_applied)
     return 0 if not left else 1
 
 
@@ -4092,6 +4224,8 @@ def pack_report_main(args, out_dir=None):
     out_dir: a test or smoke run's own folder (no command-line option)."""
     if not MP.is_game_dir(HERE):
         print(f"No Morrowind folder found (looked at {HERE}); run this from the game folder.", file=sys.stderr)
+        _set_gui_result("blocked", reason="missing_game_dir", changes_applied=False, deployment_required=False,
+                        message="No Morrowind folder found.")
         return 2
     found = [args.staging] if args.staging else []
     try:
@@ -4107,7 +4241,9 @@ def pack_report_main(args, out_dir=None):
         downloads = [MP.resolve_downloads(required=False)]
     except (OSError, MP.VortexPathError):
         downloads = []
-    return MR.main(HERE, stagings, [d for d in downloads if d], out_dir=out_dir)
+    rc = MR.main(HERE, stagings, [d for d in downloads if d], out_dir=out_dir)
+    _set_gui_result("completed_ok" if rc == 0 else "failed", changes_applied=False, deployment_required=False)
+    return rc
 
 
 def refuse_write_root(staging):
