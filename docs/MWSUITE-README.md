@@ -17,7 +17,7 @@ Morrowind Conflict Tools started as a dialogue repair utility and has grown a lo
 ## Saves, transitions and troubleshooting
 
 - **Save Guard:** Lets quicksaves and autosaves wait for loading to settle. Set the delay in seconds. Separate switches handle stray player copies, save checks before loading, and notices about saves blocked by another mod. If Well Behaved Sound Replacers is detected, its tavern-performance save block can be relaxed separately.
-- **Teleport:** Holds a move triggered by dialogue until you leave the conversation. Choose whether companions follow, whether the conversation offers only **Goodbye** while a move is pending, and whether the screen fades (slider in seconds). Doors whose interior the tools found missing are removed with their frame. If removing one would leave a hole, it is locked in place instead, and activating it says the doorway is blocked. One switch turns this off, and the doors return as their plugins made them. The **Doors** page lists the remaining doors (100 per page): the plugin that placed each one, the door, then which plugin removed its destination and why the door was left in.
+- **Teleport:** Holds a move triggered by dialogue until you leave the conversation. Choose whether companions follow, whether the conversation offers only **Goodbye** while a move is pending, and whether the screen fades (slider in seconds). Only the move and lines that place or move something by where the player is wait for the conversation to end; journal updates, items and other lines in the same reply run at once. Doors whose interior the tools found missing are removed with their frame. If removing one would leave a hole, it is locked in place instead, and activating it says the doorway is blocked. One switch turns this off, and the doors return as their plugins made them. The **Doors** page lists the remaining doors (100 per page): the plugin that placed each one, the door, then which plugin removed its destination and why the door was left in.
 - **Mouse:** Keeps the pointer within Morrowind, so the wheel does not scroll a second screen. Gameplay and menus have separate switches. The pointer is released when you leave the window.
 - **Warnings:** Filters selected groups of repetitive warning messages. The general switch controls the filter. The other switches choose the groups. Turn the filter off when you need to collect those messages.
 - **Guard & Watch:** Has two pages.
@@ -53,7 +53,7 @@ Morrowind Conflict Tools started as a dialogue repair utility and has grown a lo
 
 ## Compatibility patches
 
-Open **Patches** and turn on its main switch. Each patch heading names the mod it works with and says whether that mod was detected. A patch runs only when its mod is detected; without the mod it does nothing. Existing choices are saved. On the **Quests**, **Startup**, **Interface**, **Gameplay** and **Performance** pages, a row of tabs along the top shows one mod at a time, in alphabetical order. Fixes not tied to one mod are under **Suite Fixes**. A mod that is not installed keeps its tab. Typo Fixes has its own **Typos** page after Quests. Restart Morrowind after you change a patch setting.
+Open **Patches** and turn on its main switch. Each patch heading names the mod it works with and says whether that mod was detected. A patch runs only when its mod is detected; without the mod it does nothing. Existing choices are saved. A patch that follows whether its mod is installed is saved only when you change it, so it turns on by itself when you install that mod later. The first start after upgrading from 0.100.3 or earlier checks the settings file once: if it holds every setting, as the old menu saved them, a saved **off** on such a patch is forgotten and the patch follows its mod again. A settings file that holds only the settings you changed is left as it is. After that, turning such a patch off stays off. On the **Quests**, **Startup**, **Interface**, **Gameplay** and **Performance** pages, a row of tabs along the top shows one mod at a time, in alphabetical order. Fixes not tied to one mod are under **Suite Fixes**. A mod that is not installed keeps its tab. Typo Fixes has its own **Typos** page after Quests. Restart Morrowind after you change a patch setting.
 
 - **Quests:** Changes to dialogue, quest timing, rewards and starting gear. Includes:
   - Friends & Frens: Jiub Delayer, Dialogue, Every Cliff Racer Counts, and Jiub Joined Journal.
@@ -117,7 +117,7 @@ Open **Patches** and turn on its main switch. Each patch heading names the mod i
   - Magican't: Menu Pause.
   - Attend Me: Fewer Eye Rays and Recruit Label rate.
   - MWSE Containers Extended: Linked Containers.
-- **Musical Instruments:** Choose which items Bardic Inspiration can play when its instrument patch is on. Click an item to move it between the lists.
+- **Musical Instruments:** Choose which items Bardic Inspiration can play when its instrument patch is on. Click an item to move it between the lists. Changes to this list are saved when you close the menu.
 
 For automatic startup answers, set your choices before the target mod initializes in that save. Changing answers later may leave the save's existing setup in place.
 

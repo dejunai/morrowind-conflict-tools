@@ -24,6 +24,12 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.100.8-beta)
 
+### Fixed
+- mwsuite: lua tools/MWSE/config/mwguard.json is no longer shipped, so installing or updating the suite no longer overwrites a player's mwguard settings. mwguard's defaults are built into its Lua.
+- mwpluginpatches: settings saved by the 0.100.3 menu held every switch, including the off defaults of patches whose mod was not detected yet, so those patches stayed off after the mod was installed. On the first start after upgrading, when the settings file holds every setting, a saved off on a patch that follows its mod's detection is forgotten once and the patch follows detection again. A settings file that holds only changed settings is left alone, and after the upgrade a choice to turn such a patch off is kept.
+- mwpluginpatches: changes to the Musical Instruments list (when Bardic Inspiration is detected) and the Book Worm key were not saved, because the list was shared with its default. Table settings are now copied and compared by value.
+- mwteleportguard: after a dialogue teleport, only lines that place or move something by where the player is wait for the conversation to end. Journal updates, items and other lines after the teleport run at once, so they are no longer lost when a load happens before the conversation closes. The speaker is kept in a safe handle, so lines run after the move no longer use a reference whose cell was unloaded.
+
 ## [0.100.8-beta] - 2026-12-22
 
 ### Changed

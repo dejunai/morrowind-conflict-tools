@@ -95,18 +95,29 @@ local function extractTeleport(cmd)
         pieces[#pieces + 1] = uncommented:sub(at, span[1] - 1)
         at = span[2]
     end
-    -- what follows the last teleport and places or moves something by where the player is (PlaceAtPC, MoveToPC,
-    -- SetPos...) is meant for the new place: it runs after the move, not now at the old one
+    -- a line after the last teleport that places or moves something by where the player is (PlaceAtPC, MoveToPC,
+    -- SetPos...) is meant for the new place: it runs after the move, not now at the old one. Only those lines wait;
+    -- the other lines after the teleport (Journal, AddItem...) run now with the rest
     local tail = uncommented:sub(at)
-    local tailCode = tail:gsub('"[^"\r\n]*"', '""'):lower()
-    for _, word in ipairs(POSITIONAL) do
-        if tailCode:find("%f[%w_]" .. word .. "%f[^%w_]") then
-            tp.after = tail:gsub("^%s+", ""):gsub("%s+$", "")
-            tail = ""
-            break
+    local held, now = {}, {}
+    for line in (tail .. "\n"):gmatch("([^\r\n]*)\r?\n") do
+        if line:match("%S") then
+            local lineCode = line:gsub('"[^"\r\n]*"', '""'):lower()
+            local positional = false
+            for _, word in ipairs(POSITIONAL) do
+                if lineCode:find("%f[%w_]" .. word .. "%f[^%w_]") then
+                    positional = true
+                    break
+                end
+            end
+            local list = positional and held or now
+            list[#list + 1] = line:gsub("^%s+", ""):gsub("%s+$", "")
         end
     end
-    pieces[#pieces + 1] = tail
+    if #held > 0 then
+        tp.after = table.concat(held, "\n")
+    end
+    pieces[#pieces + 1] = table.concat(now, "\n")
     local remaining = table.concat(pieces):gsub("^%s+", ""):gsub("%s+$", "")
 
     return tp, remaining
@@ -142,7 +153,13 @@ local function executePendingTeleport()
 
             if tp.after and tp.after:match("%S") then
                 logMsg("Executing the commands after the teleport at the new place: %s", tp.after:gsub("[\r\n]+", " "))
-                pcall(tes3.runLegacyScript, { command = tp.after, reference = tp.actor or tes3.player })
+                -- the speaker's cell may have unloaded with the move: use the safe handle, or the player
+                local speaker = tes3.player
+                local handle = tp.actor
+                if handle and handle:valid() then
+                    speaker = handle:getObject() or tes3.player
+                end
+                pcall(tes3.runLegacyScript, { command = tp.after, reference = speaker })
             end
 
             if duration > 0 then
@@ -189,7 +206,7 @@ local function onInfoResponse(e)
     -- If the dialogue script had other commands (Journal updates, AddItem, Set, etc.),
     -- run them immediately so quest progress is never lost
     -- the engine's teleport is blocked first: an error in the commands below must not let it run in dialogue
-    tp.actor = actor
+    tp.actor = actor and tes3.makeSafeObjectHandle and tes3.makeSafeObjectHandle(actor) or nil
     pendingTeleport = tp
     e.block = true
 

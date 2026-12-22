@@ -584,7 +584,29 @@ local function getDynamicDefaults()
     }
 end
 
+-- table settings (the Musical Instruments list, the Book Worm key) are copied, never shared with the defaults:
+-- the MCM changes them in place, and a shared table would change the default too, so the change looked unchanged
+local function copyValue(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = copyValue(x) end
+    return t
+end
+
+local function sameValue(a, b)
+    if a == b then return true end
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+    for k, v in pairs(a) do
+        if not sameValue(v, b[k]) then return false end
+    end
+    for k in pairs(b) do
+        if a[k] == nil then return false end
+    end
+    return true
+end
+
 local loadedConfig = mwse.loadConfig(CONFIG_NAME)
+local hadSavedConfig = loadedConfig ~= nil
 local dynamicDefaults = getDynamicDefaults()
 
 if loadedConfig == nil then
@@ -620,18 +642,70 @@ if loadedConfig.abotFishQuickLootEnabled ~= nil then
     needsSave = true
 end
 
+-- One-time upgrade from 0.100.3 and earlier: closing the MCM then saved every setting, including the "off"
+-- defaults of patches whose mod was not detected yet, so those patches stayed off once the mod was installed.
+-- The first load without the marker forgets a saved "off" of a patch that follows its mod's detection, so it
+-- follows the default again, when the file holds (nearly) every setting as the old MCM wrote it. A saved "on" stays. The marker is saved, so a later choice to turn such a patch
+-- off is kept. (An "off" the player chose before the upgrade can't be told apart and is forgotten too.)
+local DEFAULTS_MARKER = "detectionDefaultsMigrated"
+local DETECTION_SWITCHES = {
+    "coastGuardContrabandEnabled", "mcaEnabled", "euEnabled", "pAndSFixesEnabled", "trainerLogUnlockEnabled",
+    "ysmirShieldEnabled", "jiubDelayEnabled", "friendsAndFrensLoreEnabled", "jiubJoinedJournalEnabled",
+    "uiExpansionTopicsEnabled", "lostHeirDelayEnabled", "mabrDistSuppressionEnabled", "personalEffectsEnabled",
+    "aiVoicesConsoleEnabled", "musicalInstrumentsEnabled", "graphicHerbalismRespawnEnabled", "mwcaInteropEnabled",
+    "wtsMetadataLogEnabled", "partyAlchemyModuleBoxEnabled", "kegDripCadenceEnabled",
+    "essentialAttackerFilterEnabled", "magicantMenuGuardEnabled", "companionLevelerInnateEnabled",
+    "npcBirthsignsContextGuardEnabled", "aotcEquipOnceEnabled", "attendMeRaysEnabled",
+    "attendMeRecruitLabelEnabled", "g7ContainersLinkCacheEnabled", "ruinesRelicsJournalEnabled",
+    "hudCompanionMirrorEnabled", "keepThisSaleEnabled", "readBooksTakeEnabled", "gitdWindowLightsEnabled",
+    "mrMapTravelVisitedEnabled", "igmmIconTravelEnabled", "storeEntranceChimesExitEnabled",
+    "affreshShippingLogEnabled", "killMertaFixEnabled", "ssqnIconsEnabled", "animatedDialogueCameraEnabled",
+    "animatedDialogueGuardEnabled", "qcvlSemperioHelloEnabled", "plantLightsEnabled", "cleanTalesDazaghEnabled",
+    "quickLootScriptedCorpsesEnabled", "koCompanionBarsEnabled", "etheralGhostsSolidEnabled",
+    "abotFishingRodEnabled", "alchemyChanceRefreshEnabled", "stAlchemyMossWebsEnabled", "alchemySearchEnabled",
+    "jiubCliffRacersEnabled", "uiExpansionStatDamageEnabled", "immersiveTravelAutosaveEnabled", "immersiveTravelHoursEnabled",
+    "immersiveTravelBubbleEnabled", "immersiveTravelPassengersEnabled", "contrabandIconEnabled",
+    "mcaSitterFacingEnabled", "mcaSitterSeatEnabled", "ltbdRebuiltCellsEnabled",
+}
+-- Only a file the old MCM wrote holds (nearly) every setting; since 0.100.4 a save holds only the settings the
+-- player changed, so a saved "off" there is the player's own choice and stays.
+local savedCount, defaultCount = 0, 0
+for k, v in pairs(loadedConfig) do
+    if k ~= DEFAULTS_MARKER and type(v) ~= "function" then savedCount = savedCount + 1 end
+end
+for _ in pairs(dynamicDefaults) do defaultCount = defaultCount + 1 end
+local oldFullSave = savedCount * 2 >= defaultCount
+if loadedConfig[DEFAULTS_MARKER] ~= true then
+    if hadSavedConfig and oldFullSave then
+        local forgotten = {}
+        for _, k in ipairs(DETECTION_SWITCHES) do
+            if loadedConfig[k] == false then
+                loadedConfig[k] = nil
+                forgotten[#forgotten + 1] = k
+            end
+        end
+        if #forgotten > 0 then
+            logInfo("[mwpluginpatches] Upgraded settings: these patches follow their mod's detection again: %s",
+                table.concat(forgotten, ", "))
+        end
+    end
+    loadedConfig[DEFAULTS_MARKER] = true
+    -- a fresh install has nothing frozen: the marker is written with the first save
+    if hadSavedConfig then needsSave = true end
+end
+
 -- Merge with dynamic defaults so newly active plugins default on
 local defaulted = {}
 for k, v in pairs(dynamicDefaults) do
     if loadedConfig[k] == nil then
-        loadedConfig[k] = v
+        loadedConfig[k] = copyValue(v)
         defaulted[k] = true
     end
 end
 
 -- Copy into config table
 for k, v in pairs(loadedConfig) do
-    config[k] = v
+    config[k] = copyValue(v)
 end
 
 -- a setting still at its "is that mod installed?" default is not saved, so it follows the default when the mod
@@ -641,7 +715,7 @@ function config.save()
     local toSave = {}
     for k, v in pairs(config) do
         if type(v) ~= "function" then
-            if defaulted[k] and v ~= currentDefaults[k] then defaulted[k] = nil end
+            if defaulted[k] and not sameValue(v, currentDefaults[k]) then defaulted[k] = nil end
             if not defaulted[k] then toSave[k] = v end
         end
     end
@@ -664,7 +738,7 @@ if event and event.register then
     event.register(tes3.event.initialized, function()
         currentDefaults = getDynamicDefaults()
         for k, v in pairs(currentDefaults) do
-            if defaulted[k] then config[k] = v end
+            if defaulted[k] then config[k] = copyValue(v) end
         end
     end, { priority = 100000 })
 end
