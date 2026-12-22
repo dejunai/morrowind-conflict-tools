@@ -25,6 +25,7 @@ this rule were tested after release and are marked post-release.
 ## [Unreleased] (after v0.100.7-beta)
 
 ### Changed
+- mwpluginpatches: the **New Patches** heading on the first Patches page is removed. Its three patches now sit in their own categories: **Immersive Travel: No Corpses as Passengers** on Gameplay (Immersive Travel tab); **Buying Game: Contraband Marked While Bartering** on Gameplay (Buying Game tab); and **Item Transfers: Guard General Unequip Listeners**, a suite fix for any load order, on Gameplay in MW Suite: Suite Fixes. Each switch, default and detection gating are unchanged.
 - GUI: a simple view of preset buttons in the Quick Start's order (look, tidy, fix everything, play, undo, bug report)
   with a Saved games choice for `--preserve-saves`. The switch tabs moved behind Advanced options. Every run uses
   the GUI's own Python; the `.bat` launchers are no longer started from the GUI.
