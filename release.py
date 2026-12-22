@@ -1,10 +1,15 @@
-"""release.py - build the beta zip players download: dist\\conflict-tools-<version>.zip, holding a conflict-tools\\
-folder with what deploy.py ships, taken from the last commit (HEAD), except files in RELEASE_EXCLUDE, and
-dist\\"Release Notes vX.Y[.Z] Beta.md" at the zip root. Unzip it into the Morrowind folder.
+r"""release.py - build the beta zips players download under dist\:
 
-Usage: python release.py [VERSION]      VERSION defaults to `git describe --tags --always` (e.g. v0.9-beta or a1b2c3d)
-       python release.py --check ZIP    check a zip (one repackaged by hand too) holds one conflict-tools\\ folder
-                                        and one Release Notes v... Beta.md at the root
+  - Compiled EXE Main File:     dist\conflict-tools-<version>.zip          (--exe)
+      conflict-tools\ holding conflict-tools.exe, ConflictToolsGUI.exe, _internal\,
+      tools\, lua tools\, docs\, README.md, LICENSE + root Release Notes.
+  - Python Scripts Optional:    dist\conflict-tools-<version>-scripts.zip  (--scripts)
+      conflict-tools\ holding the .py scripts, .bat launchers, gui\ (no gui\tests\),
+      tools\, lua tools\, docs\, README.md, LICENSE + root Release Notes.
+  - Both zips:                  python release.py --both [--exe-dir DIR] [VERSION]
+  - Legacy single scripts zip:  python release.py [VERSION]
+  - Verify any zip layout:      python release.py --check ZIP
+
 Python 3.9+, standard library only. Credit: dej (dejunai).
 """
 import os
@@ -19,9 +24,16 @@ import deploy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
+DEFAULT_EXE_DIR = os.path.join(DIST, "conflict-tools")
 
-# Paths that stay out of the release zip: the checkbox GUI until tested, and planning docs.
+# Paths that stay out of the legacy release zip: the checkbox GUI until tested, and planning docs.
 RELEASE_EXCLUDE = ("gui/**", "docs/dev/No-Pack/**")
+
+# Paths excluded from the scripts optional zip (includes gui/, excludes gui/tests/ and No-Pack).
+SCRIPTS_EXCLUDE = ("gui/tests/**", "docs/dev/No-Pack/**")
+
+# Paths excluded from the compiled EXE zip's git-archive payload (EXEs replace .py/.bat/gui/).
+EXE_ARCHIVE_EXCLUDE = ("*.py", "*.bat", "gui/**", "docs/dev/No-Pack/**")
 
 # "Release Notes v0.97 Beta.md" or "Release Notes v0.97.1 Beta.md" at the zip root only.
 NOTES_NAME = re.compile(r"^Release Notes v\d+\.\d+(?:\.\d+)? Beta\.md$")
@@ -31,9 +43,9 @@ def git(*args):
     return subprocess.run(["git", "-C", HERE, *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def release_files(ship):
-    """Source paths from deploy.ship_list(...) that go in the zip; RELEASE_EXCLUDE wins."""
-    return [src for src, _dst in ship if not any(deploy.matches(p, src) for p in RELEASE_EXCLUDE)]
+def release_files(ship, exclude=RELEASE_EXCLUDE):
+    """Source paths from deploy.ship_list(...) that go in the zip; exclude wins."""
+    return [src for src, _dst in ship if not any(deploy.matches(p, src) for p in exclude)]
 
 
 def release_notes_name(version):
@@ -50,8 +62,15 @@ def _is_nopack_path(name):
     return any(parts[i:i + 3] == ["docs", "dev", "no-pack"] for i in range(len(parts) - 2))
 
 
+def _is_tests_path(name):
+    """True when a zip entry is inside a tests/ folder (e.g. conflict-tools/tests/ or conflict-tools/gui/tests/)."""
+    parts = name.replace("\\", "/").lower().strip("/").split("/")
+    return "tests" in parts[:-1] or (parts and parts[-1] == "tests")
+
+
 def zip_problems(path):
-    """Why a zip isn't one conflict-tools/ tree plus one root Release Notes file; [] when it is."""
+    """Why a zip isn't one conflict-tools/ tree (compiled EXE or Python scripts) plus one root Release Notes file;
+    [] when it is."""
     names = [n.replace("\\", "/") for n in zipfile.ZipFile(path).namelist()]
     outside = [n for n in names if not n.startswith("conflict-tools/")]
     notes = [n for n in outside if NOTES_NAME.match(n)]
@@ -62,22 +81,30 @@ def zip_problems(path):
             out.append("missing Release Notes v... Beta.md at the zip root")
         else:
             out.append(f"Release Notes should be once, at the zip root: {notes}")
+    name_set = set(names)
+    has_cli_exe = "conflict-tools/conflict-tools.exe" in name_set
+    has_gui_exe = "conflict-tools/ConflictToolsGUI.exe" in name_set
+    has_internal = any(n.startswith("conflict-tools/_internal/") for n in names)
     checkers = [n for n in names if n.rsplit("/", 1)[-1] == "mwdialog_check.py"]
-    if checkers != ["conflict-tools/mwdialog_check.py"]:
+    if has_cli_exe or has_gui_exe or has_internal:
+        if not has_cli_exe:
+            out.append("compiled zip missing conflict-tools/conflict-tools.exe")
+        if not has_gui_exe:
+            out.append("compiled zip missing conflict-tools/ConflictToolsGUI.exe")
+        if not has_internal:
+            out.append("compiled zip missing conflict-tools/_internal/")
+    elif checkers != ["conflict-tools/mwdialog_check.py"]:
         out.append(f"mwdialog_check.py should be once, at conflict-tools/: {checkers}")
     nopack = [n for n in names if _is_nopack_path(n)]
     if nopack:
         out.append("docs/dev/No-Pack should not be in the zip: " + ", ".join(nopack[:5]))
+    tests = [n for n in names if _is_tests_path(n)]
+    if tests:
+        out.append("tests/ should not be in the zip: " + ", ".join(tests[:5]))
     return out
 
 
-def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
-    if argv[:1] == ["--check"] and len(argv) == 2:
-        bad = zip_problems(argv[1])
-        print("\n".join(bad) or f"{argv[1]}: one conflict-tools/ tree and release notes")
-        return 1 if bad else 0
-    version = argv[0] if argv else git("describe", "--tags", "--always")
+def _check_version_and_notes(version):
     want = mwdialog_version.__version__
     got = version[1:] if version[:1] in "vV" and len(version) > 1 and version[1:2].isdigit() else version
     exp = want[1:] if want[:1] in "vV" and len(want) > 1 and want[1:2].isdigit() else want
@@ -87,16 +114,14 @@ def main(argv=None):
     notes_src = os.path.join(DIST, notes_name)
     if not os.path.isfile(notes_src):
         sys.exit(f"release.py: missing release notes: {notes_src}")
-    ship = deploy.ship_list(deploy.tracked_files(HERE), deploy.read_manifest())
-    files = release_files(ship)
-    renamed = [f"{src} => {dst}" for src, dst in ship if src != dst and src in files]
-    if renamed:                                   # git archive keeps paths, so a manifest rename can't be honoured
-        sys.exit("release.py can't ship renamed files yet:\n  " + "\n  ".join(renamed))
+    return notes_name, notes_src
+
+
+def _build_archive_zip(out, files, notes_name, notes_src):
     dirty = git("status", "--porcelain", "--", *files)
     if dirty:
         print("These shipped files have uncommitted changes; the zip holds the committed versions:\n" + dirty)
     os.makedirs(DIST, exist_ok=True)
-    out = os.path.join(DIST, f"conflict-tools-{version}.zip")
     # git archive writes each file as a checkout would (.gitattributes: LF, .bat files CRLF)
     subprocess.run(["git", "-C", HERE, "archive", "--format=zip", "--prefix=conflict-tools/", "-o", out, "HEAD",
                     "--", *files], check=True)
@@ -104,10 +129,83 @@ def main(argv=None):
         notes = fh.read()
     with zipfile.ZipFile(out, "a") as zf:
         zf.writestr(notes_name, notes, compress_type=zipfile.ZIP_DEFLATED)
+
+
+def build_scripts_zip(version, suffix="", exclude=RELEASE_EXCLUDE):
+    """Build a Python-scripts zip from HEAD + release notes and verify it."""
+    notes_name, notes_src = _check_version_and_notes(version)
+    ship = deploy.ship_list(deploy.tracked_files(HERE), deploy.read_manifest())
+    files = release_files(ship, exclude=exclude)
+    renamed = [f"{src} => {dst}" for src, dst in ship if src != dst and src in files]
+    if renamed:
+        sys.exit("release.py can't ship renamed files yet:\n  " + "\n  ".join(renamed))
+    out = os.path.join(DIST, f"conflict-tools-{version}{suffix}.zip")
+    _build_archive_zip(out, files, notes_name, notes_src)
     bad = zip_problems(out)
     if bad:
         sys.exit(f"{out}:\n  " + "\n  ".join(bad))
     print(f"{out}: {len(files) + 1} files")
+    return out
+
+
+def build_exe_zip(version, exe_dir=None):
+    """Build the compiled EXE main zip from exe_dir (dist/conflict-tools) + HEAD data files + release notes."""
+    notes_name, notes_src = _check_version_and_notes(version)
+    exe_dir = os.path.abspath(exe_dir or DEFAULT_EXE_DIR)
+    for req in ("conflict-tools.exe", "ConflictToolsGUI.exe", "_internal"):
+        if not os.path.exists(os.path.join(exe_dir, req)):
+            sys.exit(f"release.py: missing compiled build output: {os.path.join(exe_dir, req)}")
+    ship = deploy.ship_list(deploy.tracked_files(HERE), deploy.read_manifest())
+    files = release_files(ship, exclude=EXE_ARCHIVE_EXCLUDE)
+    out = os.path.join(DIST, f"conflict-tools-{version}.zip")
+    _build_archive_zip(out, files, notes_name, notes_src)
+    added = 0
+    with zipfile.ZipFile(out, "a", compression=zipfile.ZIP_DEFLATED) as zf:
+        for root, _dirs, names in os.walk(exe_dir):
+            for name in sorted(names):
+                full = os.path.join(root, name)
+                rel = os.path.relpath(full, exe_dir).replace("\\", "/")
+                zf.write(full, f"conflict-tools/{rel}")
+                added += 1
+    bad = zip_problems(out)
+    if bad:
+        sys.exit(f"{out}:\n  " + "\n  ".join(bad))
+    print(f"{out}: {len(files) + added + 1} files ({added} compiled)")
+    return out
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--check"] and len(argv) == 2:
+        bad = zip_problems(argv[1])
+        print("\n".join(bad) or f"{argv[1]}: one conflict-tools/ tree and release notes")
+        return 1 if bad else 0
+    mode = "legacy"
+    exe_dir = None
+    rest = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--exe", "--scripts", "--both"):
+            mode = a[2:]
+        elif a == "--exe-dir" and i + 1 < len(argv):
+            exe_dir = argv[i + 1]
+            i += 1
+        elif a.startswith("--exe-dir="):
+            exe_dir = a.split("=", 1)[1]
+        else:
+            rest.append(a)
+        i += 1
+    version = rest[0] if rest else git("describe", "--tags", "--always")
+    if mode == "legacy":
+        build_scripts_zip(version, suffix="", exclude=RELEASE_EXCLUDE)
+    elif mode == "scripts":
+        build_scripts_zip(version, suffix="-scripts", exclude=SCRIPTS_EXCLUDE)
+    elif mode == "exe":
+        build_exe_zip(version, exe_dir=exe_dir)
+    elif mode == "both":
+        build_exe_zip(version, exe_dir=exe_dir)
+        build_scripts_zip(version, suffix="-scripts", exclude=SCRIPTS_EXCLUDE)
     return 0
 
 
