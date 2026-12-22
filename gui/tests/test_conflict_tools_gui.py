@@ -1205,7 +1205,8 @@ class UpdateSavesPrompt(unittest.TestCase):
         for status in ("blocked", "cancelled", "incomplete", "failed"):
             self.assertFalse(self.ask(["--full"], gui_result={"status": status, "changes_applied": True}), status)
         self.assertFalse(self.ask(["--full"], gui_result={"status": "completed_ok", "changes_applied": False}))
-        self.assertTrue(self.ask(["--full"], gui_result={"status": "completed_with_findings"}))
+        self.assertFalse(self.ask(["--full"], gui_result={"status": "completed_with_findings"}))
+        self.assertTrue(self.ask(["--full"], gui_result={"status": "completed_with_findings", "changes_applied": True}))
 
     def test_fallback_without_result_record(self):
         for level in ("problem", "blocked", "cancelled", "incomplete"):
@@ -1277,10 +1278,18 @@ class UsabilityAudit(unittest.TestCase):
 
     def setUp(self):
         self.saved_dir = G.CHOSEN_GAME_DIR
+        self._state_tmp = tempfile.TemporaryDirectory()
+        self._prev_state_env = os.environ.get(G.STATE_DIR_ENV)
+        os.environ[G.STATE_DIR_ENV] = self._state_tmp.name
         G.set_game_dir(FAKE_MW)
 
     def tearDown(self):
         G.set_game_dir(self.saved_dir)
+        if self._prev_state_env is None:
+            os.environ.pop(G.STATE_DIR_ENV, None)
+        else:
+            os.environ[G.STATE_DIR_ENV] = self._prev_state_env
+        self._state_tmp.cleanup()
 
     def display(self):
         try:
@@ -1383,7 +1392,7 @@ class UsabilityAudit(unittest.TestCase):
         self.assertNotIn("Change folder", texts)
         for label, st in states.items():
             self.assertEqual(st, "normal" if label == "Create a support report" else "disabled", label)
-        self.assertIn("View reports", texts)
+        self.assertIn("Open reports folder", texts)
         self.assertEqual(out["errors"], [])
 
     def test_switching_folder_refreshes_saves_and_clears_results(self):
@@ -1453,7 +1462,7 @@ class UsabilityAudit(unittest.TestCase):
                     show[0].invoke()
                 root.update()
                 for name in ("Play Morrowind", "Undo Vortex changes", "Restore previous files...",
-                             "Create a support report", "View reports"):
+                             "Create a support report", "Open reports folder"):
                     w = widgets_with_text(root, name)[0]
                     top = w.winfo_rooty() - root.winfo_rooty()
                     res[geom, name] = w.winfo_ismapped() and top >= 0 and top + w.winfo_height() <= root.winfo_height()
@@ -1541,7 +1550,7 @@ class UsabilityAudit(unittest.TestCase):
                                                        ["--full", "--preserve-saves"], "D:\\MW")
         self.assertIn("Apply recommended repairs", title)
         self.assertIn("Morrowind folder: D:\\MW", body)
-        self.assertIn("--preserve-saves", body)
+        self.assertNotIn("--preserve-saves", body)
         self.assertIn("Protect saved games", body)
         self.assertIn("Cleans.", body)
         self.assertEqual(go, "Apply repairs")
@@ -1549,9 +1558,10 @@ class UsabilityAudit(unittest.TestCase):
         self.assertIn("none verified", body)
         self.assertIn("update saved games after fixing", body)
         _t, body, _g = G.build_confirmation_summary("x", "", "mwdialog_check", ["--full", "--preserve-saves=strict"])
-        self.assertIn("--preserve-saves=strict", body)
+        self.assertIn("maximum protection", body)
+        self.assertNotIn("--preserve-saves", body)
         _t, body, _g = G.build_confirmation_summary("x", "", "mwdialog_check", ["--full", "--preserve-saves", "strict"])
-        self.assertIn("--preserve-saves=strict", body)
+        self.assertIn("maximum protection", body)
         _t, body, go = G.build_confirmation_summary("Apply Vortex changes", "", "vortex_tidy", ["--apply"])
         self.assertEqual(go, "Apply Vortex changes")
         self.assertNotIn("Saved games:", body)
@@ -1628,7 +1638,9 @@ class UsabilityAudit(unittest.TestCase):
             self.assertTrue(any(s in joined for s in ("Nothing was changed", "Nothing else was changed",
                                                       "may have changed", "may be incomplete")), joined)
             self.assertTrue(any(ln.startswith("Next:") for ln in lines), joined)
-            self.assertEqual(lines[-1], RS.DETAILS_HINT)
+            self.assertTrue(any("Show technical details" in ln for ln in lines), lines)
+            if RS.NEXT_DETAILS in lines:
+                self.assertNotIn(RS.DETAILS_HINT, lines)
 
     def test_changed_statement_follows_changes_applied(self):
         _h, lines, _l = RS.summarize("mwdialog_check", False, 2,
@@ -1718,9 +1730,10 @@ class UsabilityAudit(unittest.TestCase):
             return [str(c.cget("text")) for c in walk_widgets(root) if "text" in c.keys()]
 
         texts = self.build(check)["value"]
-        for want in ("Vortex mods", "Plugin tools", "MWSE Lua tools", "vortex_tidy.py", "mwdialog_check.py",
-                     "mwdialog_luafix.py", "Common options"):
+        for want in ("Vortex mods", "Plugin tools", "MWSE Lua", "Common options"):
             self.assertIn(want, texts)
+        for raw_py in ("vortex_tidy.py", "mwdialog_check.py", "mwdialog_luafix.py"):
+            self.assertNotIn(raw_py, texts)
         self.assertNotIn("Easy", texts)
         self.assertNotIn("--soundfix", " ".join(texts))
 
@@ -2148,7 +2161,7 @@ class Audit101Usability(unittest.TestCase):
 
             def errors_shown():
                 return [str(c.cget("text")) for c in walk_widgets(root)
-                        if c.winfo_class() == "TLabel" and "Unclosed quote" in str(c.cget("text"))
+                        if c.winfo_class() == "TLabel" and "open quote" in str(c.cget("text"))
                         and c.winfo_ismapped()]
 
             plugins.insert(0, '"Mod A.esp')
@@ -2180,7 +2193,7 @@ class Audit101Usability(unittest.TestCase):
         vals = values_of(groups, **{"--plugins": '"Mod A.esp'})
         with self.assertRaises(ValueError) as cm:
             G.argv_for(groups, vals, includes)
-        self.assertIn("Unclosed quote in --plugins", str(cm.exception))
+        self.assertIn('There is an open quote in --plugins. Add the closing " or remove it.', str(cm.exception))
         vals = values_of(groups, **{"--plugins": '"Mod A.esp"'})
         self.assertEqual(G.argv_for(groups, vals, includes), ["--plugins", "Mod A.esp"])
 
@@ -2447,11 +2460,11 @@ class UpdateSavesChoice(unittest.TestCase):
             return [x for x in body.split("\n") if x.startswith("Saved games:")][0]
 
         self.assertEqual(line(G.preset_args(full, "update"), "update"),
-                         "Saved games: Full repairs, then update saved games after fixing (--update-saves)")
+                         "Saved games: Full repairs, then update saved games after fixing")
         self.assertEqual(line(G.preset_args(full, "preserve"), "preserve"),
-                         "Saved games: Protect saved games (--preserve-saves)")
+                         "Saved games: Protect saved games")
         self.assertEqual(line(G.preset_args(full, "preserve", True), "preserve"),
-                         "Saved games: Protect saved games \u2014 maximum protection (--preserve-saves=strict)")
+                         "Saved games: Protect saved games \u2014 maximum protection")
         self.assertEqual(line(G.preset_args(full, ""), ""), "Saved games: New game (full repairs)")
 
     def window(self, steps):
@@ -2608,11 +2621,295 @@ class UpdateSavesChoice(unittest.TestCase):
         out = self.window(steps)
         got = out["value"]
         self.assertEqual(out["errors"], [])
-        self.assertIn("Saved games: Full repairs, then update saved games after fixing (--update-saves)", got["update"])
-        self.assertIn("Saved games: Protect saved games (--preserve-saves)", got["preserve"])
-        self.assertIn("Saved games: Protect saved games \u2014 maximum protection (--preserve-saves=strict)",
+        self.assertIn("Saved games: Full repairs, then update saved games after fixing", got["update"])
+        self.assertIn("Saved games: Protect saved games", got["preserve"])
+        self.assertIn("Saved games: Protect saved games \u2014 maximum protection",
                       got["strict"])
         self.assertIn("Saved games: New game (full repairs)", got["new"])
+
+
+
+
+class AuditCapyFreebuffUX(unittest.TestCase):
+    """Regression tests for Capy GUI walkthrough (F1-F13) and Freebuff GUI UX audit (U1-U15)."""
+
+    setUp = UsabilityAudit.setUp
+    tearDown = UsabilityAudit.tearDown
+    display = UsabilityAudit.display
+    build = UsabilityAudit.build
+
+    # ---- Group 1: Layout & visibility ----
+    def test_primary_actions_visible_and_separator_present(self):
+        self.display()
+
+        def check(root):
+            canvas = [c for c in walk_widgets(root) if c.winfo_class() == "Canvas" and c.winfo_ismapped()][0]
+            seps = [c for c in walk_widgets(root) if c.winfo_class() == "TSeparator" and c.winfo_ismapped()]
+            vis = {}
+            for name in ("Preview repairs", "Apply recommended repairs...", "Play Morrowind"):
+                w = widgets_with_text(root, name)[0]
+                vis[name] = (w.winfo_ismapped() and w.winfo_rooty() >= canvas.winfo_rooty()
+                             and w.winfo_rooty() + w.winfo_height() <= canvas.winfo_rooty() + canvas.winfo_height())
+            return vis, len(seps)
+
+        out = self.build(check, geometry="940x800")
+        self.assertEqual(out["errors"], [])
+        vis, n_seps = out["value"]
+        for name, ok in vis.items():
+            self.assertTrue(ok, f"{name} clipped at 940x800")
+        self.assertGreaterEqual(n_seps, 1)
+
+    def test_details_order_version_top_command_last_and_stays_open_on_resize(self):
+        txt = G.format_details_text("line 1\nline 2", 'cd /d "D:\\MW" && "py" "mwdialog_check.py"', ver="0.101-beta")
+        self.assertTrue(txt.startswith("Morrowind Conflict Tools v0.101-beta"))
+        self.assertLess(txt.index("line 1"), txt.index("Command:"))
+        self.assertTrue(txt.endswith('cd /d "D:\\MW" && "py" "mwdialog_check.py"'))
+
+        self.display()
+
+        def check(root):
+            widgets_with_text(root, "Show technical details")[0].invoke()
+            root.update()
+            root.geometry("720x560")
+            root.update()
+            hide_btns = widgets_with_text(root, "Hide technical details")
+            dbox = [c for c in walk_widgets(root) if c.winfo_class() == "Text" and c.winfo_ismapped()]
+            res_frame = [c for c in walk_widgets(root) if c.winfo_class() == "TLabelframe"
+                         and str(c.cget("text")) == "Technical details" and c.winfo_ismapped()]
+            return bool(hide_btns), bool(dbox), (res_frame[0].winfo_height() if res_frame else 0), root.winfo_height()
+
+        out = self.build(check, geometry="940x800")
+        self.assertEqual(out["errors"], [])
+        has_hide, has_box, det_h, win_h = out["value"]
+        self.assertTrue(has_hide, "Technical details silently closed on resize")
+        self.assertTrue(has_box)
+        self.assertLessEqual(det_h, int(win_h * 0.45))
+
+    def test_wraplength_updates_on_resize(self):
+        self.display()
+
+        def check(root):
+            desc = widgets_with_text(root, "Scans your plugins and lists their problems. Changes nothing.")[0]
+            w_940 = int(desc.cget("wraplength"))
+            root.geometry("720x560")
+            root.update()
+            w_720 = int(desc.cget("wraplength"))
+            return w_940, w_720
+
+        out = self.build(check, geometry="940x800")
+        self.assertEqual(out["errors"], [])
+        w_940, w_720 = out["value"]
+        self.assertGreater(w_940, w_720)
+
+    def test_contextual_next_step_button_after_support_report_and_findings(self):
+        self.display()
+
+        class FakeJob:
+            def __init__(self, script, args, interactive=False, cwd=None):
+                self.script, self.args, self.cwd = script, list(args), cwd
+                self.display_cmd = G.display_command(script, args, cwd=cwd)
+                self.rc = 0
+                self.cancelled = False
+                if "--pack-report" in args:
+                    self._text = (
+                        "C:\\tools\\reports\\conflict-tools-report-2026-12-22.zip\n"
+                        '[[GUI_RESULT]] {"tool": "vortex_tidy", "operation": "pack_report", '
+                        '"status": "completed_ok", "changes_applied": false}\n'
+                    )
+                else:
+                    self._text = (
+                        "Found 2 ERROR, 0 WARN.\n"
+                        '[[GUI_RESULT]] {"tool": "mwdialog_check", "operation": "check", '
+                        '"status": "completed_with_findings", "findings": {"errors": 2, "warnings": 0}}\n'
+                    )
+
+            def finished(self): return True
+            def close(self): pass
+            def text(self): return self._text
+            def gui_result(self): return RS.parse_gui_result(self._text)
+            def pending_prompt(self): return None
+
+        def check(root):
+            with mock.patch.object(G, "Job", FakeJob):
+                widgets_with_text(root, "Create a support report")[0].invoke()
+                root.update()
+                res_btns = [c for c in walk_widgets(root) if c.winfo_class() == "TButton"
+                            and str(c.cget("text")) == "Open reports folder" and c.winfo_ismapped()]
+                has_report_btn = len(res_btns) >= 2   # footer + Result pane
+                widgets_with_text(root, "Check my game")[0].invoke()
+                root.update()
+                apply_btns = [c for c in walk_widgets(root) if c.winfo_class() == "TButton"
+                              and str(c.cget("text")) == "Apply recommended repairs..." and c.winfo_ismapped()]
+                has_apply_btn = len(apply_btns) >= 2  # Simple view + Result pane
+            return has_report_btn, has_apply_btn
+
+        out = self.build(check)
+        self.assertEqual(out["errors"], [])
+        self.assertEqual(out["value"], (True, True))
+
+    # ---- Group 2: Plain-language summaries & errors ----
+    def test_no_plugins_missing_exe_and_concrete_error_fallback(self):
+        # No plugins
+        head, lines, lvl = RS.summarize("mwdialog_check", True, 2, "No plugins found.\n")
+        self.assertEqual(lvl, "problem")
+        self.assertIn("No plugins were found in this Morrowind folder.", lines)
+        self.assertEqual(sum("Show technical details" in ln for ln in lines), 1)
+
+        # Missing Morrowind.exe in a verified folder (even when reason is missing_game_dir)
+        raw_exe = (
+            "--play: D:\\MW\\Morrowind.exe not found\n"
+            '[[GUI_RESULT]] {"status": "blocked", "reason": "missing_game_dir", '
+            '"changes_applied": false, "message": "Morrowind.exe was not found."}\n'
+        )
+        head, lines, lvl = RS.summarize("mwdialog_check", False, 2, raw_exe, args=["--play"])
+        joined = "\n".join(lines)
+        self.assertNotIn("The Morrowind folder could not be found.", joined)
+        self.assertIn("Morrowind.exe was not found in this Morrowind folder.", joined)
+        self.assertIn("Change folder", joined)
+
+        # Generic failure quotes first concrete error line (e.g., missing master)
+        raw_master = (
+            "--play: NOT starting the game. The load order has problems:\n"
+            "  Missing masters / plugins (1):\n"
+            "    MissingMasterMod.esp needs MissingMaster.esm (not in Data Files)\n"
+            '[[GUI_RESULT]] {"status": "blocked", "reason": "play_refused", "changes_applied": false}\n'
+        )
+        head, lines, lvl = RS.summarize("mwdialog_check", False, 3, raw_master, args=["--play"])
+        self.assertIn("MissingMasterMod.esp needs MissingMaster.esm (not in Data Files)", "\n".join(lines))
+        self.assertNotIn("The tool stopped with an error.", lines)
+        self.assertEqual(sum("Show technical details" in ln for ln in lines), 1)
+
+    def test_support_report_headline_and_zip_summary(self):
+        raw = (
+            "C:\\tools\\reports\\conflict-tools-report-2026-12-22.zip\n"
+            '[[GUI_RESULT]] {"tool": "vortex_tidy", "operation": "pack_report", '
+            '"status": "completed_ok", "changes_applied": false}\n'
+        )
+        head, lines, lvl = RS.summarize("vortex_tidy", True, 0, raw, args=["--pack-report"])
+        self.assertEqual(head, "Support report ready.")
+        self.assertEqual(lvl, "ok")
+        self.assertIn("Saved conflict-tools-report-2026-12-22.zip in the reports folder.", lines)
+
+    def test_cancelled_confirmation_shows_message_in_result_panel(self):
+        self.display()
+
+        def check(root):
+            with mock.patch.object(G, "ask_live_confirm", return_value=False):
+                widgets_with_text(root, "Apply recommended repairs...")[0].invoke()
+                root.update()
+            return [str(c.cget("text")) for c in walk_widgets(root)
+                    if c.winfo_class() == "TLabel" and c.winfo_ismapped()]
+
+        out = self.build(check)
+        self.assertEqual(out["errors"], [])
+        self.assertIn("Cancelled \u2014 nothing was changed.", out["value"])
+
+    def test_update_saves_prompt_requires_changes_applied_true_and_plain_text(self):
+        self.assertNotIn("--preserve-saves", G.UPDATE_SAVES_QUESTION)
+        self.assertIn("Each save is backed up first.", G.UPDATE_SAVES_QUESTION)
+        # No-op restore / changes_applied False or omitted -> never prompt
+        self.assertFalse(G.should_prompt_update_saves(
+            "mwdialog_check", ["--undo-all"], 0, "found",
+            gui_result={"status": "completed_ok", "changes_applied": False},
+        ))
+        self.assertFalse(G.should_prompt_update_saves(
+            "mwdialog_check", ["--undo-all"], 0, "found",
+            gui_result={"status": "completed_ok"},
+        ))
+        self.assertTrue(G.should_prompt_update_saves(
+            "mwdialog_check", ["--undo-all"], 0, "found",
+            gui_result={"status": "completed_ok", "changes_applied": True},
+        ))
+
+    # ---- Group 3: Confirmations & states ----
+    def test_confirmations_hide_saves_on_restore_and_give_specific_backup_text(self):
+        _t, restore_body, _g = G.build_confirmation_summary("Restore previous files", "", "mwdialog_check",
+                                                            ["--undo-all"], "D:\\MW")
+        self.assertNotIn("Saved games:", restore_body)
+        self.assertIn("Puts back plugins from their automatic backups.", restore_body)
+        self.assertNotIn("where it can", restore_body)
+
+        _t, upd_body, _g = G.build_confirmation_summary("Update saves", "", "mwdialog_check",
+                                                        ["--update-saves"], "D:\\MW")
+        self.assertNotIn("Saved games:", upd_body)
+
+        _t, v_body, _g = G.build_confirmation_summary("Apply Vortex changes", "", "vortex_tidy",
+                                                      ["--apply"], "D:\\MW")
+        self.assertIn("Deploy in Vortex afterwards.", v_body)
+        self.assertNotIn("where it can", v_body)
+
+    def test_save_radios_disabled_without_folder_and_vortex_disabled_when_missing(self):
+        self.display()
+        G.set_game_dir(None)
+        with mock.patch.object(G, "game_dir", return_value=G.TOOLS),              mock.patch.object(G, "detect_vortex_staging", return_value=None):
+            def check(root):
+                radio_labels = {c[0] for c in G.SAVES_CHOICES}
+                radios_disabled = [r.instate(["disabled"]) for r in walk_widgets(root)
+                                   if r.winfo_class() == "TRadiobutton" and str(r.cget("text")) in radio_labels]
+                box = [c for c in walk_widgets(root) if c.winfo_class() == "TCheckbutton"
+                       and str(c.cget("text")) == G.MAX_PROTECTION_LABEL][0]
+                v_note = widgets_with_text(root, G.VORTEX_NOT_FOUND_NOTE)
+                v_states = [str(widgets_with_text(root, G.PRESET_LABELS[k])[0].cget("state"))
+                            for k in ("vortex_preview", "vortex_apply", "vortex_undo")]
+                return all(radios_disabled), box.instate(["disabled"]), bool(v_note), v_states
+
+            out = self.build(check)
+        self.assertEqual(out["errors"], [])
+        all_dis, box_dis, has_vnote, v_states = out["value"]
+        self.assertTrue(all_dis)
+        self.assertTrue(box_dis)
+        self.assertTrue(has_vnote)
+        self.assertEqual(v_states, ["disabled", "disabled", "disabled"])
+
+    def test_quick_start_opens_builtin_readonly_viewer(self):
+        self.display()
+
+        def check(root):
+            with mock.patch.object(os, "startfile", create=True) as sf:
+                widgets_with_text(root, "Quick Start guide")[0].invoke()
+                root.update()
+                wins = [w for w in root.winfo_children() if w.winfo_class() == "Toplevel"
+                        and w.title() == "Quick Start guide"]
+                text_state = None
+                if wins:
+                    boxes = [c for c in walk_widgets(wins[0]) if c.winfo_class() == "Text"]
+                    text_state = str(boxes[0].cget("state")) if boxes else None
+                    wins[0].destroy()
+                return len(wins), text_state, sf.called
+
+        out = self.build(check)
+        self.assertEqual(out["errors"], [])
+        n_wins, text_state, startfile_called = out["value"]
+        self.assertEqual(n_wins, 1)
+        self.assertEqual(text_state, "disabled")
+        self.assertFalse(startfile_called)
+
+    # ---- Group 4: Version & persistence ----
+    def test_version_in_title_and_header(self):
+        self.display()
+        ver = G.gui_version()
+        self.assertTrue(ver)
+
+        def check(root):
+            return root.title(), [str(c.cget("text")) for c in walk_widgets(root) if c.winfo_class() == "TLabel"]
+
+        out = self.build(check)
+        self.assertEqual(out["errors"], [])
+        title, labels = out["value"]
+        self.assertIn(ver, title)
+        self.assertIn(f"v{ver}", labels)
+
+    def test_chosen_folder_persists_and_revalidates_on_startup(self):
+        with tempfile.TemporaryDirectory() as d:
+            mw = make_mw(os.path.join(d, "MyMW"))
+            G.save_game_dir(mw)
+            self.assertEqual(os.path.normcase(G.load_saved_game_dir()), os.path.normcase(mw))
+            G.set_game_dir(None)
+            self.assertEqual(os.path.normcase(G.startup_game_dir()), os.path.normcase(mw))
+            # If the saved folder loses Morrowind.ini, re-validation rejects it and falls back cleanly
+            os.remove(os.path.join(mw, "Morrowind.ini"))
+            G.set_game_dir(None)
+            self.assertIsNone(G.load_saved_game_dir())
 
 
 if __name__ == "__main__":
