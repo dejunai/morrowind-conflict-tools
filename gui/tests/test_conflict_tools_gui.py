@@ -1326,7 +1326,7 @@ class UsabilityAudit(unittest.TestCase):
             self.assertFalse(G.validate_game_dir(make_mw(os.path.join(d, "ini_only"), data=False)))
             self.assertFalse(G.validate_game_dir(make_mw(os.path.join(d, "data_only"), ini=False)))
             self.assertTrue(G.validate_game_dir(make_mw(os.path.join(d, "ini"))))
-            self.assertTrue(G.validate_game_dir(make_mw(os.path.join(d, "exe"), ini=False, exe=True)))
+            self.assertFalse(G.validate_game_dir(make_mw(os.path.join(d, "exe"), ini=False, exe=True)))   # Freebuff H1: Morrowind.exe alone is not enough
             self.assertFalse(G.validate_game_dir(os.path.join(d, "ini", "Data Files")))
             self.assertEqual(G.chosen_game_dir(os.path.join(d, "ini", "Data Files")), os.path.join(d, "ini"))
             self.assertFalse(G.validate_game_dir(None))
@@ -2213,6 +2213,196 @@ class Audit101Usability(unittest.TestCase):
         self.assertEqual(got, cd + '"' + game + '" && "' + G.console_python() + '" "'
                          + os.path.join(tdir, "mwdialog_luafix.py") + '" --diff')
         self.assertNotIn("cd ", G.display_command("mwdialog_check.py", [], frozen=True, tools_dir=tdir))
+
+
+class Audit101Blockers(unittest.TestCase):
+    """Regression tests for the 0.101-beta GUI audit blockers: Freebuff B1/H4, Audit2 B3/H6, Audit2 B4/H5, H1."""
+
+    # ---- Freebuff B1 + H4: programs left running by the tool survive normal job completion ----
+    DETACHED_TOOL = ("import subprocess, sys\n"
+                     "flags = getattr(subprocess, 'DETACHED_PROCESS', 0)\n"
+                     "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'],\n"
+                     "                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,\n"
+                     "                         stderr=subprocess.DEVNULL, creationflags=flags, close_fds=True)\n"
+                     "with open(sys.argv[1], 'w') as fh:\n"
+                     "    fh.write(str(child.pid))\n"
+                     "print('SPAWNED', flush=True)\n")
+
+    @unittest.skipUnless(os.name == "nt", "Windows job objects")
+    def test_b1_detached_child_survives_normal_exit_and_close(self):
+        with tempfile.TemporaryDirectory() as d:
+            pidfile = os.path.join(d, "detached.pid")
+            child = None
+            job = AuditH3M1._run_job(self, d, "detach_tool.py", self.DETACHED_TOOL, False, [pidfile])
+            try:
+                AuditH3M1._wait_finished(job)
+                job.close()
+                self.assertTrue(job.finished())
+                self.assertEqual(job.rc, 0)
+                self.assertIsNone(job._win_job)                 # the job handle was closed normally
+                with open(pidfile, encoding="utf-8") as fh:
+                    child = int(fh.read().strip())
+                time.sleep(0.5)
+                self.assertTrue(_pid_alive(child), "detached child was killed when the job closed normally")
+            finally:
+                if job.proc.poll() is None:
+                    job.stop()
+                job.close()
+                if child is None and os.path.exists(pidfile):
+                    with open(pidfile, encoding="utf-8") as fh:
+                        child = int(fh.read().strip() or 0) or None
+                if child is not None and _pid_alive(child):
+                    _kill_pid(child)
+
+    @unittest.skipUnless(os.name == "nt", "Windows job objects")
+    def test_b1_stop_still_terminates_a_running_tree(self):
+        with tempfile.TemporaryDirectory() as d:
+            job = AuditH3M1._run_job(self, d, "tree_tool.py", AuditH3M1.TREE_TOOL, False,
+                                     [os.path.join(d, "grandchild.pid")])
+            AuditH3M1._stop_tree_and_check(self, job, d, expect_job=True)
+
+    def test_b1_job_object_has_no_kill_on_close(self):
+        with open(os.path.join(GUI, "conflict_tools_gui.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertNotIn("LimitFlags", src)
+        self.assertIn("TerminateJobObject", src)
+
+    def test_h4_play_summary_says_started(self):
+        head = RS.summarize("mwdialog_check", False, 0, "Morrowind started.\n", args=["--play"])[0]
+        self.assertEqual(head, "Morrowind started.")
+        with open(os.path.join(GUI, "run_summary.py"), encoding="utf-8") as fh:
+            self.assertNotIn("Morrowind closed.", fh.read())
+
+    # ---- Audit2 B3 / Freebuff H6: DPI awareness ----
+    def test_b3_dpi_awareness_prefers_per_monitor(self):
+        shcore, user32 = mock.Mock(), mock.Mock()
+        shcore.SetProcessDpiAwareness.return_value = 0
+        with mock.patch.object(sys, "platform", "win32"), \
+                mock.patch("ctypes.windll", mock.Mock(shcore=shcore, user32=user32), create=True):
+            self.assertEqual(G.enable_windows_dpi_awareness(), "per-monitor")
+        shcore.SetProcessDpiAwareness.assert_called_once_with(2)
+        user32.SetProcessDPIAware.assert_not_called()
+
+    def test_b3_dpi_awareness_falls_back_on_error(self):
+        for err in (AttributeError("no shcore"), OSError("shcore failed")):
+            shcore, user32 = mock.Mock(), mock.Mock()
+            shcore.SetProcessDpiAwareness.side_effect = err
+            with mock.patch.object(sys, "platform", "win32"), \
+                    mock.patch("ctypes.windll", mock.Mock(shcore=shcore, user32=user32), create=True):
+                self.assertEqual(G.enable_windows_dpi_awareness(), "system")
+            user32.SetProcessDPIAware.assert_called_once_with()
+        shcore, user32 = mock.Mock(), mock.Mock()
+        shcore.SetProcessDpiAwareness.return_value = -2147024891     # E_ACCESSDENIED: already set
+        with mock.patch.object(sys, "platform", "win32"), \
+                mock.patch("ctypes.windll", mock.Mock(shcore=shcore, user32=user32), create=True):
+            self.assertEqual(G.enable_windows_dpi_awareness(), "system")
+        user32.SetProcessDPIAware.assert_called_once_with()
+
+    def test_b3_dpi_awareness_is_quiet_when_unavailable_or_not_windows(self):
+        shcore, user32 = mock.Mock(), mock.Mock()
+        shcore.SetProcessDpiAwareness.side_effect = AttributeError()
+        user32.SetProcessDPIAware.side_effect = AttributeError()
+        with mock.patch.object(sys, "platform", "win32"), \
+                mock.patch("ctypes.windll", mock.Mock(shcore=shcore, user32=user32), create=True):
+            self.assertIsNone(G.enable_windows_dpi_awareness())
+        with mock.patch.object(sys, "platform", "linux"):
+            self.assertIsNone(G.enable_windows_dpi_awareness())
+
+    def test_b3_dpi_awareness_runs_before_the_tk_root(self):
+        src = inspect.getsource(G.gui)
+        self.assertLess(src.index("enable_windows_dpi_awareness()"), src.index("root = tk.Tk()"))
+        self.assertLess(src.index("root = tk.Tk()"), src.index("apply_tk_scaling(root)"))
+
+    # ---- Audit2 B4 / Freebuff H5: writable state root and stdio sink ----
+    def test_b4_state_root_uses_env_override(self):
+        with tempfile.TemporaryDirectory() as d:
+            want = os.path.join(d, "state")
+            with mock.patch.dict(os.environ, {"MWDIALOG_STATE_DIR": want}):
+                self.assertEqual(os.path.normcase(G.gui_state_root()), os.path.normcase(os.path.abspath(want)))
+                self.assertEqual(os.path.normcase(G.error_log_path()),
+                                 os.path.normcase(os.path.join(os.path.abspath(want), "reports", "gui-errors.log")))
+
+    def test_b4_state_root_falls_back_when_tools_is_read_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            tools = os.path.join(d, "tools")
+            local = os.path.join(d, "local")
+            os.makedirs(tools)
+            env = {k: v for k, v in os.environ.items() if k != "MWDIALOG_STATE_DIR"}
+            env["LOCALAPPDATA"] = local
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(G, "TOOLS", tools):
+                self.assertEqual(os.path.normcase(G.gui_state_root()), os.path.normcase(tools))   # writable
+                real = G._folder_writable
+                with mock.patch.object(G, "_folder_writable",
+                                       side_effect=lambda f: False if os.path.normcase(f) == os.path.normcase(tools)
+                                       else real(f)):
+                    self.assertEqual(os.path.normcase(G.gui_state_root()),
+                                     os.path.normcase(os.path.join(local, "MorrowindConflictTools")))
+                    self.assertEqual(os.path.normcase(os.path.dirname(os.path.dirname(G.error_log_path()))),
+                                     os.path.normcase(os.path.join(local, "MorrowindConflictTools")))
+                with mock.patch.object(G, "_folder_writable",
+                                       side_effect=lambda f: os.path.normcase(f) not in (
+                                           os.path.normcase(tools),
+                                           os.path.normcase(os.path.join(local, "MorrowindConflictTools")))):
+                    self.assertEqual(os.path.normcase(G.gui_state_root()),
+                                     os.path.normcase(os.path.join(tempfile.gettempdir(), "MorrowindConflictTools")))
+
+    def test_b4_missing_stdio_goes_to_console_log(self):
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            old_out, old_err, old_sinks = sys.stdout, sys.stderr, list(G._STDIO_SINKS)
+            try:
+                with mock.patch.dict(os.environ, {"MWDIALOG_STATE_DIR": d}):
+                    sys.stdout = None
+                    sys.stderr = None
+                    G.ensure_stdio_streams()
+                    self.assertIsNotNone(sys.stdout)
+                    self.assertIsNotNone(sys.stderr)
+                    print("hello from a windowed exe")
+                    sys.stderr.write("stderr line\n")
+                    sinks = [s for s in G._STDIO_SINKS if s not in old_sinks]
+            finally:
+                sys.stdout, sys.stderr = old_out, old_err
+                for s in G._STDIO_SINKS:
+                    if s not in old_sinks:
+                        s.close()
+                G._STDIO_SINKS[:] = old_sinks
+            self.assertTrue(sinks)
+            self.assertTrue(all(isinstance(s, io.TextIOBase) or hasattr(s, "write") for s in sinks))
+            with open(os.path.join(d, "reports", "gui-console.log"), encoding="utf-8") as fh:
+                text = fh.read()
+            self.assertIn("hello from a windowed exe", text)
+            self.assertIn("stderr line", text)
+
+    def test_b4_stdio_falls_back_when_log_cannot_be_written(self):
+        old_out, old_err, old_sinks = sys.stdout, sys.stderr, list(G._STDIO_SINKS)
+        try:
+            with mock.patch.object(G, "gui_state_root", side_effect=OSError("no state root")):
+                sys.stdout = None
+                sys.stderr = None
+                G.ensure_stdio_streams()
+                print("still fine")
+                sys.stderr.write("fine too\n")
+        finally:
+            sys.stdout, sys.stderr = old_out, old_err
+            for s in G._STDIO_SINKS:
+                if s not in old_sinks:
+                    s.close()
+            G._STDIO_SINKS[:] = old_sinks
+
+    def test_b4_present_stdio_is_left_alone(self):
+        out, err = sys.stdout, sys.stderr
+        G.ensure_stdio_streams()
+        self.assertIs(sys.stdout, out)
+        self.assertIs(sys.stderr, err)
+
+    # ---- Freebuff H1: folder validation needs Morrowind.ini and Data Files ----
+    def test_h1_exe_without_ini_is_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(G.validate_game_dir(make_mw(os.path.join(d, "exe_data"), ini=False, exe=True)))
+            self.assertTrue(G.validate_game_dir(make_mw(os.path.join(d, "ini_data"))))
+            self.assertTrue(G.validate_game_dir(make_mw(os.path.join(d, "ini_exe_data"), exe=True)))
+            self.assertFalse(G.validate_game_dir(make_mw(os.path.join(d, "ini_only"), data=False)))
+        self.assertNotIn("Morrowind.exe", G.NOT_GAME_TEXT)
 
 
 if __name__ == "__main__":

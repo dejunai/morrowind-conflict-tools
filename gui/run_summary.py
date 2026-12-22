@@ -443,7 +443,7 @@ def summarize(tool, preview, rc, text, *, action=None, args=None, cancelled=Fals
         if msg and msg not in lines:
             lines.append(msg)
         head = "Preview finished. Nothing was changed." if preview else (
-            "Morrowind closed." if act == "play" else "Finished."
+            "Morrowind started." if act == "play" else "Finished."
         )
         nxt = _next_step_for_completion(
             tool, preview, act, rows, counts, has_counts, clean_text,
@@ -491,7 +491,7 @@ def summarize(tool, preview, rc, text, *, action=None, args=None, cancelled=Fals
             "Preview finished with things that need attention. Nothing was changed."
     else:
         if act == "play" and rc in (0, None):
-            head = "Morrowind closed."
+            head = "Morrowind started."
         else:
             head = "Finished." if rc in (0, None) else "Finished, but some things need your attention."
 

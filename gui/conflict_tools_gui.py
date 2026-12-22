@@ -19,6 +19,8 @@ Everything for the GUI lives in this gui\ folder (its test in gui\tests\); the t
 Credit: dej (dejunai)."""
 import argparse
 import codecs
+import io
+import tempfile
 import os
 import re
 import shlex
@@ -90,8 +92,7 @@ def game_dir():
 # The folder picked with "Find Morrowind" / "Change folder"; None means "use what the tools' location implies".
 CHOSEN_GAME_DIR = None
 NO_GAME_TEXT = "No verified Morrowind folder is selected. Use Find Morrowind to choose your Morrowind folder."
-NOT_GAME_TEXT = "That folder is not a verified Morrowind folder (it needs Morrowind.ini or Morrowind.exe, and " \
-                "Data Files)."
+NOT_GAME_TEXT = "That folder is not a verified Morrowind folder (it needs Morrowind.ini and Data Files)."
 
 
 def _has_entry(folder, name, directory=False):
@@ -107,7 +108,8 @@ def _has_entry(folder, name, directory=False):
 
 
 def validate_game_dir(path):
-    """True only for a verified Morrowind install: a folder holding Data Files and Morrowind.ini or Morrowind.exe.
+    """True only for a verified Morrowind install: a folder holding Morrowind.ini and Data Files, the same check
+    the CLI tools use (Freebuff H1). Morrowind.exe alone does not count.
     A tools folder, a Data Files folder, or a folder with only one of the two is not a Morrowind install."""
     if not path:
         return False
@@ -116,8 +118,7 @@ def validate_game_dir(path):
             return False
     except (OSError, TypeError, ValueError):
         return False
-    return _has_entry(path, "Data Files", directory=True) and (
-        _has_entry(path, "Morrowind.ini") or _has_entry(path, "Morrowind.exe"))
+    return _has_entry(path, "Data Files", directory=True) and _has_entry(path, "Morrowind.ini")
 
 
 def chosen_game_dir(path):
@@ -989,16 +990,11 @@ def confirm_stop_job(job, preview, ask_yes_no):
 
 
 # ---- M1: stop the whole child process tree on Windows ------------------------------------------------------
-_JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
-_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
-
-
 def _win_kernel32():
     import ctypes
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateJobObjectW.restype = ctypes.c_void_p
     k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
-    k32.SetInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
     k32.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
     k32.TerminateJobObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
     k32.CloseHandle.argtypes = [ctypes.c_void_p]
@@ -1006,42 +1002,22 @@ def _win_kernel32():
 
 
 def _win_job_for(proc):
-    """Put proc (and every process it starts) in a Win32 Job Object that dies with its last handle.
+    """Put proc (and every process it starts) in a Win32 Job Object, so Stop can end the whole tree.
+
+    No KILL_ON_JOB_CLOSE limit (Freebuff B1): a program the tool starts and leaves running, such as Morrowind.exe
+    from --play, the log watcher or Notepad, must survive the tool's normal exit and the closing of the job handle.
+    Only Job.stop() ends the tree, with TerminateJobObject.
 
     Returns the job handle, or None when job objects are unavailable or assignment is refused."""
     if os.name != "nt":
         return None
     handle = None
     try:
-        import ctypes
-        from ctypes import wintypes
         k32 = _win_kernel32()
-
-        class BasicLimits(ctypes.Structure):
-            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
-                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
-                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
-                        ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
-                        ("SchedulingClass", wintypes.DWORD)]
-
-        class IoCounters(ctypes.Structure):
-            _fields_ = [(n, ctypes.c_uint64) for n in ("ReadOperationCount", "WriteOperationCount",
-                                                       "OtherOperationCount", "ReadTransferCount",
-                                                       "WriteTransferCount", "OtherTransferCount")]
-
-        class ExtendedLimits(ctypes.Structure):
-            _fields_ = [("BasicLimitInformation", BasicLimits), ("IoInfo", IoCounters),
-                        ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
-                        ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
-
         handle = k32.CreateJobObjectW(None, None)
         if not handle:
             return None
-        info = ExtendedLimits()
-        info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        ok = k32.SetInformationJobObject(handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
-                                         ctypes.byref(info), ctypes.sizeof(info))
-        ok = ok and k32.AssignProcessToJobObject(handle, int(proc._handle))
+        ok = k32.AssignProcessToJobObject(handle, int(proc._handle))
         if not ok:
             k32.CloseHandle(handle)
             return None
@@ -1149,7 +1125,7 @@ class Job:
             except OSError:
                 rc = -1
             if not self.cancelled:
-                self._release_win_job()      # normal exit: children are gone, just close the handle
+                self._release_win_job()      # normal exit: close the handle; programs left running keep running
             with self._lock:
                 self._stream.finish()
                 self.rc = rc
@@ -1268,9 +1244,68 @@ class Job:
                 pass
 
 
+# ---- writable state root, and stdout/stderr under pythonw / console=False (Audit2 B4, Freebuff H5) ----------
+STATE_DIR_ENV = "MWDIALOG_STATE_DIR"
+STATE_DIR_NAME = "MorrowindConflictTools"
+_STDIO_SINKS = []                         # kept open for the life of the process (no ResourceWarning at exit)
+
+
+def _folder_writable(folder):
+    """True when this process can create a file in folder (made first if missing)."""
+    try:
+        os.makedirs(folder, exist_ok=True)
+        fd, probe = tempfile.mkstemp(prefix=".ctwrite", dir=folder)
+        os.close(fd)
+        os.remove(probe)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def gui_state_root():
+    """The writable folder for the GUI's own logs, chosen like the CLI's state root: $MWDIALOG_STATE_DIR when
+    set; else the tools' folder when it is writable; else %LOCALAPPDATA%\\MorrowindConflictTools, or
+    %TEMP%\\MorrowindConflictTools when that cannot be written either."""
+    override = os.environ.get(STATE_DIR_ENV)
+    if override:
+        return os.path.abspath(override)
+    if _folder_writable(TOOLS):
+        return TOOLS
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+    local = os.path.join(base, STATE_DIR_NAME)
+    if _folder_writable(local):
+        return local
+    return os.path.join(tempfile.gettempdir(), STATE_DIR_NAME)
+
+
+def _open_console_log():
+    """A UTF-8 text stream for gui-console.log under the state root, else an in-memory or null stream."""
+    try:
+        folder = os.path.join(gui_state_root(), "reports")
+        os.makedirs(folder, exist_ok=True)
+        return open(os.path.join(folder, "gui-console.log"), "a", encoding="utf-8", errors="replace")
+    except (OSError, ValueError):
+        pass
+    try:
+        return open(os.devnull, "w", encoding="utf-8")
+    except OSError:
+        return io.StringIO()
+
+
+def ensure_stdio_streams():
+    """pythonw.exe and a PyInstaller console=False EXE start with sys.stdout and sys.stderr set to None, so any
+    print() or warning in the tools would fail. Point each missing stream at a log-backed UTF-8 sink."""
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name, None) is None:
+            sink = _open_console_log()
+            _STDIO_SINKS.append(sink)
+            setattr(sys, name, sink)
+            if getattr(sys, "__" + name + "__", None) is None:
+                setattr(sys, "__" + name + "__", sink)
+
+
 def error_log_path():
-    import mwdialog_paths as MP
-    return os.path.join(MP.TOOL_DIR, "reports", "gui-errors.log")
+    return os.path.join(gui_state_root(), "reports", "gui-errors.log")
 
 
 def report_gui_error(exc_type, exc, tb):
@@ -1323,7 +1358,45 @@ def action_label_for(tool, args, preview=True):
     return tab + (" (preview)" if preview else "")
 
 
+# ---- Windows DPI awareness (Audit2 B3, Freebuff H6) --------------------------------------------------------
+def enable_windows_dpi_awareness():
+    """Windows only, before the Tk root exists: make the process per-monitor DPI aware (2) so the window is not
+    blurry at 125-150% scaling; fall back to system DPI awareness on older Windows. Returns the mode set
+    ("per-monitor", "system") or None (not Windows, or neither call worked)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+    except ImportError:
+        return None
+    try:
+        hr = ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        if hr == 0:
+            return "per-monitor"
+    except (AttributeError, OSError):
+        pass
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+        return "system"
+    except (AttributeError, OSError):
+        return None
+
+
+def apply_tk_scaling(root):
+    """Windows only: set Tk's points-to-pixels scaling from the real DPI (pixels per inch / 72)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        scaling = float(root.winfo_fpixels("1i")) / 72.0
+        root.tk.call("tk", "scaling", scaling)
+        return scaling
+    except Exception:
+        return None
+
+
 def gui():
+    ensure_stdio_streams()
+    enable_windows_dpi_awareness()
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
@@ -1331,6 +1404,7 @@ def gui():
     from plain_help import NO_DETAILS, PLAIN
 
     root = tk.Tk()
+    apply_tk_scaling(root)
     root.report_callback_exception = report_gui_error    # Tk's default prints to stderr, unseen under pythonw
     root.title("Morrowind Conflict Tools")
     ico = icon_path()
@@ -2207,6 +2281,7 @@ def gui():
 
 
 if __name__ == "__main__":
+    ensure_stdio_streams()
     try:
         sys.exit(gui())
     except Exception:
