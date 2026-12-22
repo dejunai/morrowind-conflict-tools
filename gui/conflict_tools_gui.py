@@ -223,6 +223,61 @@ def _game_folder_of_data_dir(data_dir, base):
     return p
 
 
+_LOCATION_OPTIONS = ("--ini", "--staging", "--vortex-dir")
+
+
+def _absolute_from(base, value):
+    """value as an absolute, normalized path; a relative value is read from base (the selected Morrowind folder)."""
+    p = (value or "").strip()
+    if len(p) > 1 and p[0] == p[-1] == '"':
+        p = p[1:-1]
+    if not p:
+        return value
+    if not os.path.isabs(p):
+        p = os.path.join(base or run_cwd() or os.getcwd(), p)
+    return os.path.abspath(p)
+
+
+def normalize_location_args(tool, args, selected_game_dir):
+    """args with every relative data_dir (mwdialog_check), --ini, --staging and --vortex-dir made absolute against
+    the selected Morrowind folder, so they are never read again from the effective target's working folder
+    (which would double-join a nested relative path) (CT101-USE-01)."""
+    args = [a for a in (args or ()) if isinstance(a, str)]
+    base = selected_game_dir
+    out = []
+    if tool == "mwdialog_check":
+        first = True
+        for flag, group in split_check_args(args):
+            group = list(group)
+            if flag is None and first:
+                first = False
+                group[0] = _absolute_from(base, group[0])
+            elif flag in _LOCATION_OPTIONS:
+                name, eq, val = group[0].partition("=")
+                if eq:
+                    group = [name + "=" + _absolute_from(base, val)] if val else group
+                elif len(group) > 1:
+                    group[1] = _absolute_from(base, group[1])
+            out.extend(group)
+        return out
+    i, n = 0, len(args)
+    while i < n:
+        tok = args[i]
+        name, eq, val = tok.partition("=")
+        if name in ("--staging", "--vortex-dir"):
+            if eq:
+                out.append(name + "=" + _absolute_from(base, val))
+            else:
+                out.append(tok)
+                if i + 1 < n:
+                    out.append(_absolute_from(base, args[i + 1]))
+                    i += 1
+        else:
+            out.append(tok)
+        i += 1
+    return out
+
+
 def resolve_effective_target(tool, args, selected_game_dir):
     """The one folder a run really works on, as a dict (CT101-USE-01):
 
@@ -234,7 +289,7 @@ def resolve_effective_target(tool, args, selected_game_dir):
       overridden - True when an Advanced field moved the target away from selected_game_dir
       cwd        - the working folder for the child process (game_dir when it is a folder, else the usual one)
     """
-    args = [a for a in (args or ()) if isinstance(a, str)]
+    args = normalize_location_args(tool, args, selected_game_dir)
     data_dir = ini = None
     if tool == "mwdialog_check":
         for flag, group in split_check_args(args):
@@ -287,7 +342,7 @@ SAVES_CHOICES = [("Yes, update my saves after fixing (Recommended)", "update"),
                  ("No, I'm starting a new game", "")]
 SAVES_TRADEOFFS = {
     "update": "Preferred alternative to protecting saves: run full repairs, then update your saves "
-              "(--update-saves) to match.",
+              "to match.",
     "preserve": "Alternative to updating saves: skip repairs that could affect an existing character.",
     "": "Allow the full range of repairs, including plugin-list and load-order changes.",
 }
@@ -375,7 +430,7 @@ PRESETS = [
 PRESET_LABELS = {p[0]: p[2] for p in PRESETS}
 PRESET_BUTTON_WIDTH = max(28, max(len(p[2]) for p in PRESETS) + 2)   # characters; never clips a preset label
 NO_QUESTION = {"play"}              # writes only Morrowind.ini and the Lua tools, as every start of the game does
-NO_GAME_OK = set()                  # every preset needs a verified Morrowind folder (--pack-report refuses without)
+NO_GAME_OK = {"support_report"}     # usable while no verified Morrowind folder is selected
 PRIMARY = {"check", "repair_apply", "play"}
 NEXT = {"support_report": "Next: click Open reports folder and attach the new zip to an issue on the GitHub page."}
 
@@ -420,11 +475,16 @@ def saves_state(gdir=None):
 
 
 def count_saves(gdir):
-    """How many .ess saved games the game's Saves folder holds (not its subfolders); 0 when unreadable."""
-    try:
-        return sum(1 for n in os.listdir(os.path.join(gdir, "Saves")) if n.lower().endswith(".ess"))
-    except (OSError, TypeError):
+    """How many .ess saved games the game's Saves folder and its subfolders hold; 0 when unreadable."""
+    if not gdir:
         return 0
+    n = 0
+    try:
+        for _root, _dirs, files in os.walk(os.path.join(gdir, "Saves")):
+            n += sum(1 for f in files if f.lower().endswith(".ess"))
+    except (OSError, TypeError):
+        return n
+    return n
 
 
 def asks_about_saves(tool, args):
@@ -1659,6 +1719,25 @@ def apply_tk_scaling(root):
         return None
 
 
+def preview_is_standard(tool, args, selected_game_dir):
+    """True when a preview ran exactly as the Simple view runs it on the selected Morrowind folder: no Advanced
+    path override and no extra switches. Only then may the Result pane offer the Simple view's Apply button, which
+    always runs the Simple preset on the selected folder (CT101-USE-01)."""
+    args = [a for a in (args or ()) if isinstance(a, str)]
+    target = resolve_effective_target(tool, args, selected_game_dir)
+    if target["overridden"] or target["staging"]:
+        return False
+    if tool == "mwdialog_check":
+        rest = [a for a in args if a not in ("--preserve-saves", "--preserve-saves=strict")]
+        return sorted(rest) in (["--dry-run"], ["--dry-run", "--full"])
+    if tool == "vortex_tidy":
+        return args == []
+    return False
+
+
+PROMPT_CTX_LINES = 4                # most lines of prompt context shown before it scrolls (CT101-USE-02)
+
+
 def gui():
     ensure_stdio_streams()
     enable_windows_dpi_awareness()
@@ -1757,15 +1836,27 @@ def gui():
         highlightcolor=COLORS["gold"],
         highlightthickness=1,
     )
-    prompt_ctx = tk.Label(
-        prompt_frame,
-        text="",
+    # the prompt's context: a bounded, scrollable read-only area (at most PROMPT_CTX_LINES lines), so long context
+    # never squeezes the choices or pushes the entry, Send and Stop out of the window (CT101-USE-02)
+    prompt_ctx_box = tk.Frame(prompt_frame, background=COLORS["surface_alt"])
+    prompt_ctx = tk.Text(
+        prompt_ctx_box,
+        height=1,
+        width=20,
+        wrap="word",
         background=COLORS["surface_alt"],
         foreground=COLORS["muted"],
-        justify="left",
-        anchor="w",
-        wraplength=860,
+        relief="flat",
+        borderwidth=0,
+        highlightthickness=0,
+        padx=0,
+        pady=0,
+        cursor="arrow",
+        takefocus=0,
     )
+    prompt_ctx_bar = ttk.Scrollbar(prompt_ctx_box, orient="vertical", command=prompt_ctx.yview)
+    prompt_ctx.configure(yscrollcommand=prompt_ctx_bar.set, state="disabled")
+    prompt_ctx.pack(side="left", fill="both", expand=True)
     prompt_q = tk.Label(
         prompt_frame,
         text="",
@@ -1793,7 +1884,7 @@ def gui():
 
     results.bind(
         "<Configure>",
-        lambda e: [w.configure(wraplength=max(300, e.width - 36)) for w in (headline, summary, prompt_ctx, prompt_q)],
+        lambda e: [w.configure(wraplength=max(300, e.width - 36)) for w in (headline, summary, prompt_q)],
     )
     buttons = ttk.Frame(results)
     details_btn = ttk.Button(buttons, text="Show technical details")
@@ -1845,6 +1936,7 @@ def gui():
     scroll_areas.append((simple, simple_canvas))
     scroll_areas.append((details, details_box))
     scroll_areas.append((prompt_choices, choice_canvas))
+    scroll_areas.append((prompt_ctx_box, prompt_ctx))
 
     def choice_width():
         w = choice_canvas.winfo_width()
@@ -1984,17 +2076,46 @@ def gui():
     prompt_send.configure(command=lambda: answer_prompt(prompt_var.get()))
     prompt_entry.bind("<Return>", lambda _e: answer_prompt(prompt_var.get()))
 
+    def fit_prompt_ctx(_event=None):
+        """Size the context area to its text, at most PROMPT_CTX_LINES display lines; longer text scrolls."""
+        if not prompt_ctx_box.winfo_manager():
+            return
+        root.update_idletasks()
+        try:
+            shown = int(prompt_ctx.count("1.0", "end", "displaylines")[0])
+        except (tk.TclError, TypeError, IndexError):
+            shown = len(prompt_ctx.get("1.0", "end-1c").splitlines())
+        lines = max(1, min(PROMPT_CTX_LINES, shown))
+        if int(prompt_ctx.cget("height")) != lines:
+            prompt_ctx.configure(height=lines)
+            root.update_idletasks()
+            try:
+                shown = int(prompt_ctx.count("1.0", "end", "displaylines")[0])
+            except (tk.TclError, TypeError, IndexError):
+                pass
+        if shown > PROMPT_CTX_LINES:
+            prompt_ctx_bar.pack(side="right", fill="y")
+        else:
+            prompt_ctx_bar.pack_forget()
+            prompt_ctx.yview_moveto(0)
+
+    prompt_ctx.bind("<Configure>", fit_prompt_ctx, add="+")
+
     def show_prompt(info):
         for w in choice_inner.winfo_children():       # the choice buttons only; the canvas and bar stay
             w.destroy()
-        prompt_ctx.pack_forget()
+        prompt_ctx_box.pack_forget()
         prompt_q.pack_forget()
         prompt_choices.pack_forget()
         prompt_input_row.pack_forget()
 
         if info["context"]:
-            prompt_ctx.configure(text="\n".join(info["context"]))
-            prompt_ctx.pack(fill="x", padx=8, pady=(6, 0))
+            prompt_ctx.configure(state="normal")
+            prompt_ctx.delete("1.0", "end")
+            prompt_ctx.insert("1.0", "\n".join(info["context"]))
+            prompt_ctx.configure(state="disabled")
+            prompt_ctx_box.pack(fill="x", padx=8, pady=(6, 0))
+            fit_prompt_ctx()
         prompt_q.configure(text=info["question"])
         prompt_q.pack(fill="x", padx=8, pady=(6 if not info["context"] else 2, 6))
 
@@ -2127,6 +2248,7 @@ def gui():
         if busy():
             return
         state["action_label"] = label or action_label_for(tool, args, preview)
+        args = normalize_location_args(tool, args, game["dir"] or run_cwd())
         before = plan_files()
         if cwd is None:                          # the folder this run really targets (CT101-USE-01)
             cwd = resolve_effective_target(tool, args, game["dir"] or run_cwd())["cwd"]
@@ -2171,14 +2293,16 @@ def gui():
             plans_found = real_plans(before)
             act_done = action or run_summary.infer_action(tool, job_args, preview)
             next_action = None
+            standard = preview_is_standard(tool, job_args, game["dir"])
             if not cancelled:
                 if act_done == "pack_report" and level == "ok":
                     zip_path = report_zip_path(text)
                     next_action = ("Open reports folder",
                                    (lambda z=zip_path: open_path(os.path.dirname(z))) if zip_path else open_reports)
-                elif preview and tool == "mwdialog_check" and level == "attention":
+                elif preview and tool == "mwdialog_check" and level == "attention" and standard:
                     next_action = (PRESET_LABELS["repair_apply"], lambda: trigger_preset("repair_apply"))
-                elif preview and tool == "vortex_tidy" and vortex_found and (plans_found or level == "attention"):
+                elif preview and tool == "vortex_tidy" and vortex_found and (plans_found or level == "attention") \
+                        and standard:
                     next_action = (PRESET_LABELS["vortex_apply"], lambda: trigger_preset("vortex_apply"))
                 elif not preview and tool == "mwdialog_check" and level == "ok" and act_done in ("full", "fix"):
                     next_action = (PRESET_LABELS["play"], lambda: trigger_preset("play"))
@@ -2215,6 +2339,7 @@ def gui():
     def confirm(what, does, tool, args, label=None, saves_choice=None):
         """True when the user goes ahead. A --full whose saved games the confirmation names is then not asked about
         them again by the tool (start_job's saves_confirmed)."""
+        args = normalize_location_args(tool, args, game["dir"] or run_cwd())
         target = resolve_effective_target(tool, args, game["dir"])
         found = count_saves(target["game_dir"]) if asks_about_saves(tool, args) else 0
         title, body, go = build_confirmation_summary(what, does, tool, args, target["game_dir"], label,
@@ -2522,6 +2647,7 @@ def gui():
                 set_input_valid(str(e))
                 return
             set_input_valid(None)
+            a = normalize_location_args(name, a, game["dir"] or run_cwd())
             cwd = resolve_effective_target(name, a, game["dir"] or run_cwd())["cwd"]
             cmd.set(display_command(script, a))          # the tool command itself, readable in the bar
             state["copy_cmd"] = display_command(script, a, cwd=cwd)    # Copy adds the cd to the game folder
@@ -2576,6 +2702,7 @@ def gui():
         except ValueError as e:
             set_input_valid(str(e))
             return
+        a = normalize_location_args(name, a, game["dir"] or run_cwd())
         target = resolve_effective_target(name, a, game["dir"])
         if is_preview(name, a) and (game["dir"] or target["overridden"] or "--pack-report" in a):
             start_job(name, script, a, preview=True)
