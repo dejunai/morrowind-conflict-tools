@@ -337,6 +337,136 @@ CHANGES = {
 }
 
 
+# ---- "Update Saves Now?" after a run that changed plugins or the load order without --preserve-saves ----------
+
+# mwdialog_check switches that change plugins, the load order or which plugins are on. Left out on purpose:
+# --clean-up/--clean-up-undo (backups only), --bug-reports/--update-rules (text files), --set-author/
+# --set-description (plugin header text), --repair-sounds/--restore-textures/--restore-unused/--remove-generated
+# (sound and texture files), and the save tools and --play themselves.
+SAVE_AFFECTING = frozenset({
+    "--full", "--all", "--fix", "--patch-esm", "--sort", "--auto-merge", "--merge", "--unmerge",
+    "--redundant", "--redundant-auto", "--redundant-undo", "--remove-unused-masters", "--disable-mismatched",
+    "--reenable", "--restore", "--restore-all", "--restore-dates", "--undo-all", "--scriptfix", "--scriptfix-undo",
+    "--multipatch", "--add-all-esp", "--cross-cell-moves", "--cross-cell-unmove", "--clean", "--longpaths-undo",
+})
+NO_SAVES_PROMPT = frozenset({          # never ask after these: the save tools themselves, and starting the game
+    "--update-saves", "--unscrew-saves", "--unfuq-saves", "--update-saves-undo",
+    "--play", "--play-anyway", "--play-force", "--rebaseline-hashes",
+})
+UPDATE_SAVES_TITLE = "Update Saves Now?"
+UPDATE_SAVES_QUESTION = ("This run made changes without --preserve-saves, so existing saved games may need updating "
+                         "to match your load order.\n\nUpdate saves now?")
+_DONE_STATUSES = ("completed_ok", "completed_with_findings")
+_BAD_LEVELS = ("problem", "blocked", "cancelled", "incomplete")
+
+# mwdialog_check options that take a value (from its parser), for reading the target location out of a run's args
+_CHECK_ONE_VALUE = frozenset({
+    "--ini", "--openmw-cfg", "--min-severity", "--csv", "--encoding", "--cross-cell", "--mismatch-threshold",
+    "--vortex-downloads", "--downloads", "--set-author", "--set-description", "--merge-name", "--steam-appid",
+    "--exe", "--conflict-min", "--conflict-top", "--collide-radius", "--vortex-dir", "--staging",
+    "--scriptfix-loop-mode", "--soundfix-loop-mode", "--mwrecompile", "--fix-log",
+})
+_CHECK_MANY_VALUES = frozenset({
+    "--plugins", "--only", "--restore", "--header", "--merge", "--merge-with", "--trace",
+    "--unmerge", "--reenable", "--redundant-undo",
+})
+_CHECK_OPT_VALUE = {"--preserve-saves": ("basic", "strict"), "--update-saves": None,
+                    "--unscrew-saves": None, "--unfuq-saves": None}
+_LOCATION_ONE = ("--ini", "--encoding", "--vortex-dir", "--staging")
+
+
+def _check_options():
+    return [s for s in TOOL_FLAGS["mwdialog_check"] if s.startswith("--")]
+
+
+def _resolve_check_flag(name):
+    """The full mwdialog_check switch for name, allowing argparse's unique abbreviations; name if unknown."""
+    if name in TOOL_FLAGS["mwdialog_check"] or not name.startswith("--"):
+        return name
+    matches = [s for s in _check_options() if s.startswith(name)]
+    return matches[0] if len(matches) == 1 else name
+
+
+def _is_option(tok):
+    return isinstance(tok, str) and tok.startswith("-") and tok != "-" and not _looks_negative_number(tok)
+
+
+def _looks_negative_number(tok):
+    try:
+        float(tok)
+        return True
+    except ValueError:
+        return False
+
+
+def split_check_args(args):
+    """[(flag or None, [tokens])] for a mwdialog_check argument list: each option with the values it takes, and
+    each positional as (None, [token])."""
+    args = [a for a in (args or ()) if isinstance(a, str)]
+    out, i, n, only_positional = [], 0, len(args), False
+    while i < n:
+        tok = args[i]
+        if not only_positional and tok == "--":
+            only_positional = True
+            i += 1
+            continue
+        if only_positional or not _is_option(tok):
+            out.append((None, [tok]))
+            i += 1
+            continue
+        name, eq, _val = tok.partition("=")
+        full = _resolve_check_flag(name)
+        group = [tok]
+        i += 1
+        if not eq:
+            if full in _CHECK_ONE_VALUE and i < n:
+                group.append(args[i])
+                i += 1
+            elif full in _CHECK_MANY_VALUES:
+                while i < n and not _is_option(args[i]):
+                    group.append(args[i])
+                    i += 1
+            elif full in _CHECK_OPT_VALUE and i < n:
+                allowed = _CHECK_OPT_VALUE[full]
+                if (allowed is not None and args[i] in allowed) or \
+                        (allowed is None and (args[i] == "all" or args[i].isdigit())):
+                    group.append(args[i])
+                    i += 1
+        out.append((full, group))
+    return out
+
+
+def should_prompt_update_saves(tool, args, rc, saves_state, gui_result=None, cancelled=False, preview=False,
+                               summary_level=None):
+    """True when a finished mwdialog_check run changed plugins or the load order without --preserve-saves, so the
+    GUI should ask "Update Saves Now?"."""
+    if tool != "mwdialog_check" or preview or cancelled or saves_state == "confirmed_empty":
+        return False
+    flags = {flag for flag, _g in split_check_args(args) if flag}
+    if "--dry-run" in flags or flags & NO_SAVES_PROMPT or "--preserve-saves" in flags:
+        return False
+    if not flags & SAVE_AFFECTING:
+        return False
+    status = gui_result.get("status") if isinstance(gui_result, dict) else None
+    if status in run_summary.VALID_STATUSES:
+        return status in _DONE_STATUSES and gui_result.get("changes_applied") is not False
+    return rc in (0, 1) and summary_level not in _BAD_LEVELS
+
+
+def update_saves_args(orig_args):
+    """Arguments for mwdialog_check --update-saves on the same game as orig_args: its Data Files folder, --ini,
+    --plugins, --encoding and --vortex-dir/--staging, if given. --update-saves goes last so it never takes a
+    following token as its count."""
+    data_dir, kept = None, []
+    for flag, group in split_check_args(orig_args):
+        if flag is None:
+            if data_dir is None:
+                data_dir = group[0]
+        elif flag in _LOCATION_ONE or flag == "--plugins":
+            kept.extend(group)
+    return ([data_dir] if data_dir is not None else []) + kept + ["--update-saves"]
+
+
 def is_preview(tool, args):
     """True only when tool and every flag are explicitly classified as non-mutating (fail-closed)."""
     known = TOOL_FLAGS.get(tool)
@@ -1033,6 +1163,10 @@ def gui():
                 lines = [next_line if ln.startswith("Next:") else ln for ln in lines]
             show_result(head, lines, level, job.display_cmd + "\n\n" + text, real_plans(before))
             state["job"] = None
+            if should_prompt_update_saves(tool, job_args, job.rc, saves_state(), gui_result=gui_res,
+                                          cancelled=cancelled, preview=preview, summary_level=level) \
+                    and messagebox.askyesno(UPDATE_SAVES_TITLE, UPDATE_SAVES_QUESTION):
+                start_job("mwdialog_check", "mwdialog_check.py", update_saves_args(job_args), preview=False)
             return
         prompt = job.pending_prompt()
         if prompt is not None and prompt["end"] != state["prompt_end"]:

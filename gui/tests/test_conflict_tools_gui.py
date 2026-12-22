@@ -1120,5 +1120,100 @@ class AuditRegressions(unittest.TestCase):
         self.assertNotIn("Nothing needs fixing", text)
 
 
+class UpdateSavesPrompt(unittest.TestCase):
+    OK = {"status": "completed_ok", "changes_applied": True}
+
+    def ask(self, args, tool="mwdialog_check", rc=0, saves="found", **kw):
+        return G.should_prompt_update_saves(tool, args, rc, saves, **kw)
+
+    def test_save_affecting_runs_without_preserve_saves_prompt(self):
+        for flag in ("--full", "--fix", "--auto-merge", "--sort", "--clean", "--merge", "Out.esp", "--unmerge",
+                     "--redundant", "--redundant-auto", "--redundant-undo", "--remove-unused-masters",
+                     "--disable-mismatched", "--reenable", "--restore", "a.esp", "--restore-all", "--restore-dates",
+                     "--undo-all", "--scriptfix", "--scriptfix-undo", "--multipatch", "--add-all-esp",
+                     "--cross-cell-moves", "--all", "--longpaths-undo"):
+            args = [flag] if flag.startswith("--") else ["--merge", "Out.esp", "in.esp"]
+            if flag == "a.esp":
+                args = ["--restore", "a.esp"]
+            self.assertTrue(self.ask(args, gui_result=self.OK), args)
+            self.assertTrue(self.ask(args, rc=0, summary_level="ok"), args)
+            self.assertTrue(self.ask(args, rc=1, summary_level="attention"), args)
+
+    def test_preserve_saves_never_prompts(self):
+        for keep in (["--preserve-saves"], ["--preserve-saves=strict"], ["--preserve-saves=basic"],
+                     ["--preserve-saves", "strict"], ["--preserve"]):
+            for run in ("--full", "--fix", "--sort"):
+                self.assertFalse(self.ask([run] + keep, gui_result=self.OK), [run] + keep)
+                self.assertFalse(self.ask([run] + keep, summary_level="ok"), [run] + keep)
+
+    def test_preview_dry_run_and_read_only_never_prompt(self):
+        self.assertFalse(self.ask(["--full"], preview=True, gui_result=self.OK))
+        self.assertFalse(self.ask(["--full", "--dry-run"], gui_result=self.OK))
+        self.assertFalse(self.ask(["--fix", "--dry-run"], summary_level="ok"))
+        for args in ([], ["--asset-check"], ["--merge-plan"], ["--cell-conflicts"], ["--bug-reports"],
+                     ["--clean-up"], ["--clean-up-undo"]):
+            self.assertFalse(self.ask(args, gui_result=self.OK), args)
+
+    def test_cancelled_and_unfinished_results_never_prompt(self):
+        self.assertFalse(self.ask(["--full"], cancelled=True, gui_result=self.OK))
+        for status in ("blocked", "cancelled", "incomplete", "failed"):
+            self.assertFalse(self.ask(["--full"], gui_result={"status": status, "changes_applied": True}), status)
+        self.assertFalse(self.ask(["--full"], gui_result={"status": "completed_ok", "changes_applied": False}))
+        self.assertTrue(self.ask(["--full"], gui_result={"status": "completed_with_findings"}))
+
+    def test_fallback_without_result_record(self):
+        for level in ("problem", "blocked", "cancelled", "incomplete"):
+            self.assertFalse(self.ask(["--full"], rc=0, summary_level=level), level)
+        for rc in (2, 3, 6, None):
+            self.assertFalse(self.ask(["--full"], rc=rc, summary_level="ok"), rc)
+        head, lines, level = RS.summarize("mwdialog_check", False, 2,
+                                          "Another Morrowind tool or MWManager is still working on this game.",
+                                          args=["--full"])
+        self.assertFalse(self.ask(["--full"], rc=2, summary_level=level))
+
+    def test_save_tools_and_play_never_prompt(self):
+        for args in (["--update-saves"], ["--update-saves", "all"], ["--unscrew-saves"], ["--update-saves-undo"],
+                     ["--play"], ["--play-anyway"], ["--play-force"], ["--rebaseline-hashes"],
+                     ["--sort", "--play"], ["--full", "--play"]):
+            self.assertFalse(self.ask(args, gui_result=self.OK), args)
+
+    def test_other_tools_never_prompt(self):
+        self.assertFalse(self.ask(["--apply"], tool="vortex_tidy", gui_result=self.OK))
+        self.assertFalse(self.ask(["--fix"], tool="mwdialog_luafix", gui_result=self.OK))
+
+    def test_saves_state(self):
+        self.assertFalse(self.ask(["--full"], saves="confirmed_empty", gui_result=self.OK))
+        self.assertTrue(self.ask(["--full"], saves="found", gui_result=self.OK))
+        self.assertTrue(self.ask(["--full"], saves="unknown", gui_result=self.OK))
+
+    def test_update_saves_args_keep_the_target_location(self):
+        orig = ["D:\\Games\\MW\\Data Files", "--full", "--ini", "D:\\Games\\MW\\Morrowind.ini", "--plugins",
+                "a.esp", "b.esp", "--encoding", "cp1251", "--vortex-dir", "D:\\Vortex", "--yes"]
+        got = G.update_saves_args(orig)
+        self.assertEqual(got, ["D:\\Games\\MW\\Data Files", "--ini", "D:\\Games\\MW\\Morrowind.ini", "--plugins",
+                               "a.esp", "b.esp", "--encoding", "cp1251", "--vortex-dir", "D:\\Vortex",
+                               "--update-saves"])
+        self.assertEqual(G.update_saves_args(["--sort"]), ["--update-saves"])
+        self.assertEqual(G.update_saves_args(["--ini=x.ini", "--fix", "--preserve-saves", "strict"]),
+                         ["--ini=x.ini", "--update-saves"])
+        # values of other options are never mistaken for the Data Files folder
+        self.assertEqual(G.update_saves_args(["--restore", "a.esp", "--only", "b.esp"]), ["--update-saves"])
+        # --merge takes every following name, so a folder after its inputs is a merge input, not the Data Files
+        self.assertEqual(G.update_saves_args(["--merge", "Out.esp", "In.esp", "Data Files"]), ["--update-saves"])
+        self.assertEqual(G.update_saves_args(["Data Files", "--merge", "Out.esp", "In.esp"]), ["Data Files", "--update-saves"])
+
+    def test_update_saves_args_parse_with_the_real_parser(self):
+        for orig in (["--full"], ["D:\\Games\\MW\\Data Files", "--fix", "--ini", "m.ini", "--plugins", "a.esp"],
+                     ["--sort", "--encoding", "cp1251", "--staging", "D:\\Vortex"], ["--auto-merge", "--yes"]):
+            built = G.update_saves_args(orig)
+            ns = C.parse_check_argv(built, C.check_parser())
+            self.assertEqual(ns.update_saves, "15", built)
+            self.assertFalse(ns.full or ns.fix or ns.sort or ns.auto_merge, built)
+            self.assertFalse(ns.dry_run, built)
+        ns = C.parse_check_argv(G.update_saves_args(["Some Dir", "--fix", "--plugins", "a.esp", "b.esp"]),
+                                C.check_parser())
+        self.assertEqual(ns.data_dir, "Some Dir")
+        self.assertEqual(ns.plugins, ["a.esp", "b.esp"])
+
 if __name__ == "__main__":
     unittest.main()
