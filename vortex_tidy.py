@@ -2159,7 +2159,10 @@ def review(staging, moves, assume_keep=False):
             print("  Kept (not asked: --yes). Remove it in Vortex if you don't want it.")
             continue
         while True:
-            ans = input("  [o] open the folder to look   [d] delete this mod   [k] keep it   > ").strip().lower()
+            ans = MC.ask("  [o] open the folder to look   [d] delete this mod   [k] keep it   > ")
+            if ans is None:                          # end of input: keep it
+                ans = "k"
+            ans = ans.strip().lower()
             if ans == "o":
                 try:
                     os.startfile(mod_dir)
@@ -2171,7 +2174,7 @@ def review(staging, moves, assume_keep=False):
         if ans != "d":
             print("  Kept.")
             continue
-        sure = input(f"  Delete '{name}' from the staging folder? Type yes: ").strip().lower()
+        sure = (MC.ask(f"  Delete '{name}' from the staging folder? Type yes: ") or "").strip().lower()
         if sure != "yes":
             print("  Kept.")
             continue
@@ -3089,7 +3092,7 @@ def lua_apply(args, lres):
     if lres["checker"] is None:
         print("  not patching Lua: no syntax checker (LuaJIT / luac) found")
         return
-    if not args.yes and input(f"\nPatch {lres['n_ok']} Lua file(s) in place? [y/N] ").strip().lower() not in \
+    if not args.yes and (MC.ask(f"\nPatch {lres['n_ok']} Lua file(s) in place? [y/N] ") or "").strip().lower() not in \
             ("y", "yes"):
         print("  Lua files not changed.")
         return
@@ -4103,7 +4106,7 @@ def apply_main(args):
         if moves or gone or conv:
             what = f"{sum(1 for m in moves if m[1])} move(s)" + (f" and delete {len(gone)} mod(s)" if gone else "") \
                 + (f" and convert {len(conv)} OpenMW-only mod(s) with omw2mwse ({CONVERTER['mode']})" if conv else "")
-            if not args.yes and input(f"\nApply {what}? [y/N] ").strip().lower() not in \
+            if not args.yes and (MC.ask(f"\nApply {what}? [y/N] ") or "").strip().lower() not in \
                     ("y", "yes"):
                 print("Nothing changed.")
                 _set_gui_result("cancelled", reason="user_cancelled", changes_applied=False, deployment_required=False,
@@ -4284,7 +4287,7 @@ def _main_with_notice():
     if (os.environ.get("VORTEX_TIDY_PAUSE") and sys.stdout.isatty() and sys.stdin.isatty()
             and ((rc or 0) != 0 or not NOTHING_TO_FIX)):
         try:
-            input("\nPress Enter to close this window.")
+            MC.ask("\nPress Enter to close this window.")
         except (EOFError, KeyboardInterrupt):
             pass
     return rc

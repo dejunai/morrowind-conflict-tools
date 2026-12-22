@@ -16,6 +16,9 @@ print = MT.printer()  # noqa: A001
 
 
 GUI_ENV = "CONFLICT_TOOLS_GUI"
+# Set by the GUI per run: "1" for a live run whose prompts it answers (stdin=PIPE), "0" for a preview or other
+# run that cannot answer (stdin=DEVNULL). CONFLICT_TOOLS_GUI=1 stays set on both, so [[GUI_RESULT]] always emits.
+GUI_INTERACTIVE_ENV = "CONFLICT_TOOLS_GUI_INTERACTIVE"
 GUI_PROMPT_PREFIX = "[[GUI_PROMPT]] "
 GUI_RESULT_PREFIX = "[[GUI_RESULT]] "
 GUI_RESULT_STATUSES = frozenset({
@@ -66,10 +69,53 @@ def emit_gui_result(tool, operation, status, *, reason=None, changes_applied=Non
     return payload
 
 
-def stdin_interactive():
-    """True when stdin can answer prompts: a real tty, or the GUI in-window prompt bridge."""
-    if is_gui_mode():
+def _stdin_closed():
+    """True when stdin is missing or closed (nothing can be read from it)."""
+    try:
+        return sys.stdin is None or bool(getattr(sys.stdin, "closed", False))
+    except (AttributeError, ValueError, OSError):
         return True
+
+
+def stdin_is_null():
+    """True when stdin is the null device: subprocess.DEVNULL, which on Windows opens NUL. NUL is a character
+    device, so sys.stdin.isatty() is True for it (Python 3.9, 3.14 and 3.15); it is told apart from a real
+    console because GetConsoleMode fails on NUL. Elsewhere /dev/null is a character device that is not a tty."""
+    if _stdin_closed():
+        return False
+    try:
+        fd = sys.stdin.fileno()
+    except Exception:                               # StringIO and friends in tests: not the null device
+        return False
+    try:
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+            handle = msvcrt.get_osfhandle(fd)
+            k32 = ctypes.windll.kernel32
+            if k32.GetFileType(handle) != 2:        # not FILE_TYPE_CHAR: a pipe or a file
+                return False
+            mode = ctypes.c_ulong()
+            return not k32.GetConsoleMode(handle, ctypes.byref(mode))
+        import stat
+        return stat.S_ISCHR(os.fstat(fd).st_mode) and not sys.stdin.isatty()
+    except Exception:
+        return False
+
+
+def stdin_interactive():
+    """True when stdin can answer prompts: a real tty, or the GUI in-window prompt bridge.
+
+    Under the GUI (CONFLICT_TOOLS_GUI=1), CONFLICT_TOOLS_GUI_INTERACTIVE decides: "0" -> False (a preview),
+    "1" -> True unless stdin is closed. When it is unset, a live pipe or console -> True, but stdin on the null
+    device (DEVNULL / NUL) or closed -> False. [[GUI_RESULT]] output depends only on CONFLICT_TOOLS_GUI."""
+    if is_gui_mode():
+        flag = os.environ.get(GUI_INTERACTIVE_ENV)
+        if flag == "0" or _stdin_closed():
+            return False
+        if flag == "1":
+            return True
+        return not stdin_is_null()
     try:
         return sys.stdin is not None and sys.stdin.isatty()
     except (AttributeError, ValueError, OSError):
@@ -77,7 +123,14 @@ def stdin_interactive():
 
 
 def configure_stdio():
-    """Configure UTF-8 line-buffered stdout/stderr when supported (for piped GUI / CLI runs)."""
+    """Configure UTF-8 line-buffered stdout/stderr when supported (for piped GUI / CLI runs). stdin is read as
+    UTF-8 too, so a non-ASCII answer or path from the GUI's prompt bridge never decodes as cp1252."""
+    stream = getattr(sys, "stdin", None)
+    if stream is not None and hasattr(stream, "reconfigure"):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError, AttributeError):
+            pass
     for name in ("stdout", "stderr"):
         stream = getattr(sys, name, None)
         if stream is not None and hasattr(stream, "reconfigure"):
@@ -141,7 +194,9 @@ def console_interactive():
     """(True, "") when questions can be answered here: stdin is a console, the GUI in-window bridge
     is active, or on Windows output is on screen and CONIN$ can be opened. Else (False, why not)."""
     if is_gui_mode():
-        return True, ""
+        if stdin_interactive():
+            return True, ""
+        return False, "the GUI started this run without a way to answer (a preview)"
     try:
         if sys.stdin is not None and sys.stdin.isatty():
             return True, ""
@@ -172,13 +227,15 @@ def ask(prompt):
     try:
         if stdin_interactive():
             return input(prompt).strip().lower()
+        if is_gui_mode():                            # a GUI preview: nobody answers, never wait on a console
+            return None
         if os.name == "nt":                          # stdin redirected: read the console directly
             sys.stdout.write(prompt)
             sys.stdout.flush()
             with open("CONIN$", "r") as con:
                 return con.readline().strip().lower()
         return input(prompt).strip().lower()
-    except (EOFError, OSError, KeyboardInterrupt):
+    except (EOFError, OSError, KeyboardInterrupt, AttributeError, RuntimeError, ValueError):
         print()
         return None
 

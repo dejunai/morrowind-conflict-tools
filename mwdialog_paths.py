@@ -63,13 +63,33 @@ def tool_dir():
 
 
 def cli_executable():
-    """Path to conflict-tools.exe when frozen (beside sys.executable), else None."""
+    """Path to conflict-tools.exe when frozen (beside sys.executable), else None. None too when frozen and
+    conflict-tools.exe is missing: never sys.executable, which may be ConflictToolsGUI.exe (relaunching it with
+    CLI arguments would open the GUI, not run the command). Callers handle None and report it."""
     if not is_frozen():
         return None
     cand = os.path.join(tool_dir(), "conflict-tools.exe")
     if os.path.isfile(cand):
         return cand
-    return os.path.abspath(sys.executable)
+    return None
+
+
+# How a user starts each tool from the scripts (.bat launchers) and from the compiled suite.
+_COMMAND_NAMES = {
+    "check": ("mwdialog_check.bat", "conflict-tools.exe"),
+    "play": ("Play Morrowind.bat", "conflict-tools.exe --play"),
+    "tidy": ("vortex_tidy.bat", "conflict-tools.exe tidy"),
+    "luafix": ("mwdialog_luafix.bat", "conflict-tools.exe luafix"),
+    "paths": ("python mwdialog_paths.py", "conflict-tools.exe paths"),
+}
+
+
+def command_hint(tool, args=""):
+    """The command a message tells the user to run: the .bat launcher (or script) normally, the matching
+    conflict-tools.exe command when running from the compiled suite. tool: a key of _COMMAND_NAMES."""
+    script, frozen = _COMMAND_NAMES[tool]
+    base = frozen if is_frozen() else script
+    return (base + " " + args).strip()
 
 
 def find_system_python():
@@ -933,7 +953,7 @@ def lua_prune_report(res, command="--play"):
     if pruned:
         out.append((False, f"{command}: removed {len(pruned)} file(s) that earlier --play runs deployed from lua tools "
                            f"and lua tools no longer has (copies and journal in {res['prune_backup']}; put them "
-                           f"back with: python mwdialog_paths.py --undo-lua-prune):"))
+                           f"back with: {command_hint('paths', '--undo-lua-prune')}):"))
         by_mod = {}
         for p in pruned:
             by_mod.setdefault((p["mod"], p["why"]), []).append(p)

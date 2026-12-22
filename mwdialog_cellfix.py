@@ -798,13 +798,22 @@ def run_cell_conflicts(args, plugins, collect=False, incompatible_only=False, au
             pass
         print(f"  Full cell conflict list and answers: {path}")
 
+def _ask_default_yes(prompt):
+    """ask() for a [Y/n] question: end of input (None) answers n, never the empty-answer default yes."""
+    import mwdialog_console as _MC
+    ans = _MC.ask(prompt)
+    return "n" if ans is None else ans
+
+
 def conflict_rule_backup_path(rules_path):
     return _host().stamped_backup(rules_path)
 
 
 def conflict_choice(index, total, kind, a, b, conflict, labels, options, default,
                     off_plans, blockers, active_names, lua_named):
-    return input("  > ").strip().lower()
+    import mwdialog_console as _MC
+    ans = _MC.ask("  > ")
+    return "q" if ans is None else ans          # end of input: stop asking, as EOFError did
 
 
 def move_conflict_plugins(args, names):
@@ -827,8 +836,8 @@ def conflict_session(args, ranked, name_of, masters, total_new, plugins=(), labe
     import mwdialog_console as _MC
     if POSTPONED and not args.dry_run and not getattr(args, "use_answers", False) and _MC.stdin_interactive():
         try:
-            ans = input(f"\nYou put off {len(POSTPONED)} conflict(s). Go over them again now (everything is read "
-                        f"again first: blacklist, turned-off plugins, rules, answers)? [y/N] ").strip().lower()
+            ans = (_MC.ask(f"\nYou put off {len(POSTPONED)} conflict(s). Go over them again now (everything is read "
+                           f"again first: blacklist, turned-off plugins, rules, answers)? [y/N] ") or "").strip().lower()
         except EOFError:
             ans = "n"
         if ans in ("y", "yes"):
@@ -1318,7 +1327,7 @@ def _conflict_session(args, ranked, name_of, masters, total_new, plugins=(), lab
         print(f"\nRunning {what} so the changes take effect (--use-answers).")
     else:
         try:
-            ans = input(f"\nRun {what} now so the changes take effect? [Y/n] ").strip().lower()
+            ans = _ask_default_yes(f"\nRun {what} now so the changes take effect? [Y/n] ")
         except EOFError:
             ans = "n"
     if ans in ("", "y", "yes"):
@@ -1330,7 +1339,7 @@ def _conflict_session(args, ranked, name_of, masters, total_new, plugins=(), lab
         if args.ini:
             argv2 += ["--ini", args.ini]
         return _host().main(argv2)
-    print(f"Run mwdialog_check.bat {what} when you're ready.")
+    print(f"Run {MP.command_hint('check', what)} when you're ready.")
     return 0
 
 

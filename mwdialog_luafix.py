@@ -6340,7 +6340,8 @@ def _main_staged(args, staged):
         PF.finish(PLAN_FILE, "mwdialog_luafix.py", [], bdir, reviewed, fresh, note="there was nothing to patch")
         _set_gui_result("completed_ok", changes_applied=False, deployment_required=False, message="Nothing to patch.")
         return 0
-    if not args.yes and input(f"\nPatch {n_ok} file(s)? [y/N] ").strip().lower() not in ("y", "yes"):
+    import mwdialog_console as _MC
+    if not args.yes and (_MC.ask(f"\nPatch {n_ok} file(s)? [y/N] ") or "").strip().lower() not in ("y", "yes"):
         print("Nothing changed.")
         _set_gui_result("cancelled", reason="user_cancelled", changes_applied=False, deployment_required=False,
                         message="Cancelled before patching.")

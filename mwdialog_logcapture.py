@@ -380,7 +380,10 @@ def start_watcher(game, pid, process="Morrowind.exe", out=None, started=None, st
     else:
         kw["start_new_session"] = True
     if MP.is_frozen():
-        cmd = [MP.cli_executable(), "logcapture", "--watch", str(pid), "--game-dir", game,
+        cli = MP.cli_executable()
+        if not cli:
+            raise OSError(f"conflict-tools.exe was not found in {MP.tool_dir()}")
+        cmd = [cli, "logcapture", "--watch", str(pid), "--game-dir", game,
                "--process", process, "--out", out]
     else:
         exe = sys.executable

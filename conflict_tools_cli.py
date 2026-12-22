@@ -94,8 +94,19 @@ def dispatch(argv):
     return "check", args
 
 
+def configure_stdin():
+    """Read stdin as UTF-8 (answers and paths sent by the GUI's prompt bridge), never the ANSI code page."""
+    stream = getattr(sys, "stdin", None)
+    if stream is not None and hasattr(stream, "reconfigure"):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError, AttributeError):
+            pass
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
+    configure_stdin()
     MC.install_input_hook()
     if args in (["-h"], ["--help"], ["help"]):
         _print_help()

@@ -1176,7 +1176,11 @@ def check_lua_overlaps(manager: Path, game_dir: Path | None = None, *,
 
 def default_report_path() -> Path:
     """reports/lua_dupes.md beside the tools, never under Data Files."""
-    return Path(MP.TOOL_DIR) / "reports" / "lua_dupes.md"
+    try:
+        import mwdialog_paths as MP
+        return Path(MP.TOOL_DIR) / "reports" / "lua_dupes.md"
+    except ImportError:
+        return Path(__file__).resolve().parent / "reports" / "lua_dupes.md"
 
 
 def _path_is_inside(path: Path, root: Path) -> bool:

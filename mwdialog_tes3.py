@@ -8,6 +8,7 @@ import hashlib
 import contextlib
 import os
 import struct
+import sys
 import tempfile
 from threading import Lock
 
@@ -216,6 +217,7 @@ def safe_write_bytes(path, data, validate=None, keep_times=None):
     file is replaced by a new file instead (step 2 would write through a hard link into Data Files)."""
     data = bytes(data)
     MS.check_write(path)
+    keep_tmp = [False]                   # set when a failed write could not be put back (see below)
     folder = os.path.dirname(os.path.abspath(os.fspath(path)))
     fd, tmp = tempfile.mkstemp(prefix=os.path.basename(os.fspath(path)) + ".", suffix=".mwdtmp", dir=folder)
     try:
@@ -250,11 +252,22 @@ def safe_write_bytes(path, data, validate=None, keep_times=None):
                     f.truncate()
                     f.flush()
                     os.fsync(f.fileno())
-                except OSError:                  # a failed write puts the old bytes back
-                    f.seek(0)
-                    f.write(old)
-                    f.truncate()
-                    f.flush()
+                except BaseException as err:     # a failed or interrupted write puts the old bytes back
+                    try:
+                        f.seek(0)
+                        f.write(old)
+                        f.truncate()
+                        f.flush()
+                        os.fsync(f.fileno())
+                    except BaseException as restore_err:
+                        keep_tmp[0] = True       # the temporary copy (the new contents) is kept
+                        bak = _keep_old_bytes(path, old)
+                        print(f"{path}: the write failed ({err!r}) and the old contents could not be put back "
+                              f"({restore_err!r})." + (f" The old contents were saved as {bak}." if bak else
+                                                       " The old contents could NOT be saved separately."),
+                              file=sys.stderr)
+                        print(f"  Kept for recovery: {tmp} (the new contents)"
+                              + (f" and {bak} (the old contents)" if bak else ""), file=sys.stderr)
                     raise
         if os.path.exists(tmp):                 # in place: the temporary copy is done
             os.remove(tmp)
@@ -262,11 +275,37 @@ def safe_write_bytes(path, data, validate=None, keep_times=None):
         if keep_times is not None:
             os.utime(path, ns=(keep_times.st_atime_ns, keep_times.st_mtime_ns))
     except BaseException:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        if not keep_tmp[0]:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         raise
+
+
+def _keep_old_bytes(path, old):
+    """Save `old` next to `path` as <path>.restore.bak (then .restore2.bak...), never overwriting a file that is
+    already there. Returns the name written, or None."""
+    base = os.fspath(path)
+    n = 1
+    while n < 1000:
+        bak = base + (".restore.bak" if n == 1 else f".restore{n}.bak")
+        try:
+            fd = os.open(bak, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0))
+        except FileExistsError:
+            n += 1
+            continue
+        except OSError:
+            return None
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(old)
+                f.flush()
+                os.fsync(f.fileno())
+            return bak
+        except BaseException:
+            return None
+    return None
 
 
 def check_unchanged(seen, key, data):

@@ -513,7 +513,7 @@ def run_clean_up(args):
         if shelved:
             bits.append("move %d backup file(s) to Off\\cleanup\\"
                         % sum(len(b) for _n, b in shelved))
-        if input("\n%s? [y/N] " % " and ".join(bits)).strip().lower() not in ("y", "yes"):
+        if (_MC.ask("\n%s? [y/N] " % " and ".join(bits)) or "").strip().lower() not in ("y", "yes"):
             print("Nothing deleted or moved.")
             return 0
 
@@ -596,7 +596,7 @@ def restore_all(data_dir, assume_yes, fix_log, dry_run=False):
         if not _MC.stdin_interactive():
             print("\nNot running interactively; add --yes to restore.")
             return 1
-        if input(f"\nRestore {len(groups)} plugin(s)? [y/N] ").strip().lower() not in ("y", "yes"):
+        if (_MC.ask(f"\nRestore {len(groups)} plugin(s)? [y/N] ") or "").strip().lower() not in ("y", "yes"):
             print("Nothing changed.")
             return 0
     done, lines = 0, []

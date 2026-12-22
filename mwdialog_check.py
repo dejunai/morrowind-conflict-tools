@@ -110,7 +110,7 @@ from mwdialog_backup import (  # noqa: E402,F401
 from mwdialog_loadorder import (  # noqa: E402,F401
     BAD_RULE_ENTRIES, changed_since_sort, DATE_BASE, default_ini, game_files_overflow, ini_game_files, INI_SECTION_LIMIT, LOAD_ORDER_FILE,
     game_order_for_saves, interleaved_in_patches, LOAD_ORDER_WRITTEN, name_matcher, parse_rules, PLUGIN_EXTS, read_ini_sections,
-    read_load_order, rule_entry_lines, set_game_files, sort_vanilla, truncated_game_files, write_ini_game_files,
+    read_load_order, saved_load_order, rule_entry_lines, set_game_files, sort_vanilla, truncated_game_files, write_ini_game_files,
     write_load_order, write_sort_snapshot
 )
 from mwdialog_records import (  # noqa: E402,F401
@@ -263,7 +263,7 @@ def write_ghost_statics(game_dir, data_dir, plugins):
 
 
 def cell_conflicts_interactive(args):
-    return (MC.is_gui_mode() or (sys.stdin.isatty() and sys.stdout.isatty())) \
+    return ((MC.stdin_interactive() if MC.is_gui_mode() else False) or (sys.stdin.isatty() and sys.stdout.isatty())) \
         and not getattr(args, "dry_run", False) \
         and not getattr(args, "no_interactive", False)
 
@@ -468,12 +468,59 @@ SEVERITIES = ["ERROR", "WARN", "INFO"]
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
 
 
+def _strict_active_names(args):
+    """The active load order (lowercased plugin names) of this run, read only; None when it can't be known."""
+    try:
+        if getattr(args, "plugins", None):
+            return {os.path.basename(n).lower() for n in args.plugins}
+        if getattr(args, "openmw_cfg", None):
+            names = []
+            with open(args.openmw_cfg, "r", encoding="utf-8-sig", errors="replace") as f:
+                for line in f:
+                    s = line.strip()
+                    if s.startswith("content") and "=" in s:
+                        names.append(s.split("=", 1)[1].strip().strip('"'))
+            return {n.lower() for n in names} if names else None
+        names, _source = saved_load_order(args)
+        if names:
+            return {n.lower() for n in names}
+        ini = default_ini(args)
+        if os.path.isfile(ini):
+            names = ini_game_files(ini)
+            return {n.lower() for n in names} if names else None
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    return None
+
+
 def _strict_write_guard(path):
-    """--preserve-saves=strict keeps every plugin it did not generate exactly as it is: the last line of defence
-    under every pass that writes a plugin in place (each pass also checks strict itself and only reports)."""
+    """--preserve-saves=strict keeps every active plugin it did not generate exactly as it is: the last line of
+    defence under every pass that writes a plugin in place (each pass also checks strict itself and only reports).
+    Active means in this run's load order and in its Data Files folder(s): a plugin that isn't active, or a file
+    outside Data Files, is not guarded. When the load order can't be read, every plugin in Data Files is."""
     # MAIN_DEPTH: only while a run is going on (TOP_ARGS outlives main(), and in-process callers write later)
     if MAIN_DEPTH > 0 and preserve_saves() == "strict" and os.path.exists(path) \
             and not OUR.is_generated_name(os.path.basename(path)):
+        args = TOP_ARGS
+        data_dir = getattr(args, "data_dir", None) if args is not None else None
+        if data_dir:
+            folders = {os.path.normcase(os.path.abspath(data_dir))}
+            cfg = getattr(args, "openmw_cfg", None)
+            if cfg and os.path.isfile(cfg):
+                try:
+                    with open(cfg, "r", encoding="utf-8-sig", errors="replace") as f:
+                        for line in f:
+                            s = line.strip()
+                            if s.startswith("data") and "=" in s and not s.startswith("#"):
+                                folders.add(os.path.normcase(os.path.abspath(
+                                    os.path.expandvars(os.path.expanduser(s.split("=", 1)[1].strip().strip('"'))))))
+                except OSError:
+                    pass
+            if os.path.normcase(os.path.dirname(os.path.abspath(path))) not in folders:
+                return                           # outside Data Files: not an active plugin
+            active = _strict_active_names(args)
+            if active is not None and os.path.basename(path).lower() not in active:
+                return                           # in Data Files but not in the load order
         raise OSError(f"{os.path.basename(path)}: not changed (--preserve-saves=strict keeps active plugins as they are)")
 
 
@@ -3832,7 +3879,7 @@ def launch_game(args):
         if _cut is not None:
             print(f"--play: note: the list is {total:,} characters, more than the {INI_SECTION_LIMIT:,} Vortex keeps "
                   f"when it rewrites Morrowind.ini; that no longer matters as long as the game is started with "
-                  f"--play (Play Morrowind.bat), which writes the whole list each time.")
+                  f"--play ({MP.command_hint('play')}), which writes the whole list each time.")
     env = dict(os.environ)
     env["SteamAppId"] = env["SteamGameId"] = str(args.steam_appid)
     try:
@@ -3980,7 +4027,7 @@ def check_plugins_for_play(args, order):
     # --yes does not answer it: starting on the wrong patches is never a default
     if interactive:
         try:
-            answer = input("Start the game anyway (a seriously bad idea)? [y/N] ").strip().lower()
+            answer = (ask("Start the game anyway (a seriously bad idea)? [y/N] ") or "").strip().lower()
         except (EOFError, KeyboardInterrupt):
             answer = ""
         if answer in ("y", "yes"):
@@ -4918,7 +4965,7 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
                                   or refresh_patches):
             parts.append("generated patches")
         target = " to " + " and ".join(parts) if parts else ""
-        ans = input(f"\nApply the repair plan ({total} fix(es)){target}? [y/N] ").strip().lower()
+        ans = (ask(f"\nApply the repair plan ({total} fix(es)){target}? [y/N] ") or "").strip().lower()
         if ans not in ("y", "yes"):
             print("No changes made.")
             return
@@ -4993,6 +5040,9 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
     place_log = []
     patch_built = [False]
     place_built = [False]
+    # --preserve-saves=strict plans no master fixes (active plugins stay as they are), so rebuilding an existing
+    # ESM patch would rewrite it without its dialogue fixes: it is left untouched instead.
+    keep_esm_patch = preserve_saves(args) == "strict" and os.path.exists(patch_path)
 
     def write_dated(path, *a, **kw):
         """Write a patch; a brand-new one gets the day after the newest plugin (date-based load order)."""
@@ -5108,7 +5158,10 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
                 or getattr(args, "_cell_deletes", None) or conflict_records_for_patch:
             print("  ESM / placeholder patches: deferred to an unfiltered final --fix.")
     else:
-        if (esm_plans or early or early_placed or item_esm or os.path.exists(patch_path)
+        if keep_esm_patch:
+            print(f"  {PATCH_NAME}: kept as it is (--preserve-saves=strict leaves the existing ESM patch, with its "
+                  f"dialogue fixes, untouched)")
+        elif (esm_plans or early or early_placed or item_esm or os.path.exists(patch_path)
                                    or conflict_records_for_patch or getattr(args, "_cell_deletes", None)):
             build_patch()                      # also clears out what older versions put in it
         if placeholders or placements or os.path.exists(place_path):
@@ -5168,7 +5221,7 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
         print("\nFollow-on fixes made possible by the changes above:")
         n = print_plan("", follow) + print_plan(f"   (fixed through {PATCH_NAME})", follow_esm)
         if not args.yes:
-            if not cell_conflicts_interactive(args) or input(f"Apply these {n} follow-on fix(es)? [y/N] ").strip().lower() not in ("y", "yes"):
+            if not cell_conflicts_interactive(args) or (ask(f"Apply these {n} follow-on fix(es)? [y/N] ") or "").strip().lower() not in ("y", "yes"):
                 break
         for plugin, plan in follow.items():
             try:
@@ -5179,7 +5232,10 @@ def run_fix(args, plugins, bsas, data_dirs, report, world, only, hidden=frozense
                 print(f"  {plugin}: {k} change(s) written")
             except (OSError, FormatError) as e:
                 print(f"  {plugin}: NOT changed ({e})")
-        if follow_esm and not defer_patches:
+        if follow_esm and not defer_patches and keep_esm_patch:
+            print(f"  {PATCH_NAME}: follow-on ESM fixes not written (--preserve-saves=strict leaves the existing "
+                  f"ESM patch untouched)")
+        elif follow_esm and not defer_patches:
             for plugin, plan in follow_esm.items():
                 dest = esm_plans.setdefault(plugin, defaultdict(list))
                 for off, items in plan.items():
@@ -5648,22 +5704,36 @@ def run_merge(args, plugins, bsas, data_dirs):
         print("\nDry run: the merged plugin was not written.")
         return 0
     existed = os.path.exists(out_path)
-    if existed:
-        bak = backup_path(out_path)
-        st = os.stat(out_path)
-        shutil.copy2(out_path, bak)
-        try:
-            write_plugin_bytes(out_path, merged, keep_times=st)     # in place: a Vortex hard link stays
-        finally:
-            os.remove(tmp)
-        print(f"\n  Replaced {out_path} (old version saved as {os.path.basename(bak)}, date kept)")
-    else:
-        os.replace(tmp, out_path)
-        forget_cached(out_path)
-        when = next_free_date(args.data_dir, os.path.basename(out_path))
-        if when:
-            os.utime(out_path, (when, when))
-        print(f"\n  Wrote {out_path}" + (" (dated after the newest plugin, so it loads after the mods)" if when else ""))
+    bak = None
+    try:
+        if existed:
+            bak = backup_path(out_path)
+            st = os.stat(out_path)
+            shutil.copy2(out_path, bak)
+            try:
+                write_plugin_bytes(out_path, merged, keep_times=st)     # in place: a Vortex hard link stays
+            finally:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            print(f"\n  Replaced {out_path} (old version saved as {os.path.basename(bak)}, date kept)")
+        else:
+            os.replace(tmp, out_path)
+            forget_cached(out_path)
+            when = next_free_date(args.data_dir, os.path.basename(out_path))
+            if when:
+                os.utime(out_path, (when, when))
+            print(f"\n  Wrote {out_path}" + (" (dated after the newest plugin, so it loads after the mods)" if when else ""))
+    except OSError as e:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        print(f"\n--merge: could not write {out_path} ({e})." + (
+            f" {os.path.basename(out_path)} was left as it was" + (f" (its backup: {bak})" if bak and os.path.exists(bak)
+                                                                  else "") + "." if existed else ""),
+              file=sys.stderr)
+        return 1
     MH.record_patch(out_path, args.data_dir)          # final: its hash is what --play checks
     with MT.open_log(args.fix_log, "a", encoding="utf-8") as f:
         import datetime
@@ -6079,7 +6149,7 @@ def run_auto_merge(args, plugins, bsas, data_dirs):
             os.remove(tmp)
             print("\nNot running interactively; add --yes to apply.")
             return 1
-        if input(f"\nWrite {out_name} and deactivate the {len(cands)} plugins it replaces? [y/N] ").strip().lower() \
+        if (ask(f"\nWrite {out_name} and deactivate the {len(cands)} plugins it replaces? [y/N] ") or "").strip().lower() \
                 not in ("y", "yes"):
             os.remove(tmp)
             print("Nothing changed.")
@@ -6206,8 +6276,8 @@ def run_remove_unused_masters(args, plugins, only=None):
         print("  --preserve-saves=strict: no plugin was changed (listed only).")
         return {}
     if not (args.yes or IN_FULL):
-        if not MC.stdin_interactive() or input(f"\nRemove unused masters from {len(plans)} plugin(s)? Each is "
-                                           f"backed up first and keeps its date. [y/N] ").strip().lower() not in ("y", "yes"):
+        if not MC.stdin_interactive() or (ask(f"\nRemove unused masters from {len(plans)} plugin(s)? Each is "
+                                           f"backed up first and keeps its date. [y/N] ") or "").strip().lower() not in ("y", "yes"):
             print("  Nothing changed.")
             return {}
     import datetime
@@ -6363,8 +6433,8 @@ def run_clean(args, plugins, only):
         print("  --preserve-saves=strict: no plugin was cleaned (listed only).")
         return {}
     if not args.yes:
-        if not MC.stdin_interactive() or input(f"\nClean {len(results)} plugin(s) in place? Each is backed up "
-                                           f"first and keeps its date. [y/N] ").strip().lower() not in ("y", "yes"):
+        if not MC.stdin_interactive() or (ask(f"\nClean {len(results)} plugin(s) in place? Each is backed up "
+                                           f"first and keeps its date. [y/N] ") or "").strip().lower() not in ("y", "yes"):
             print("Nothing cleaned.")
             return {}
     import datetime
@@ -7243,8 +7313,8 @@ def _fix_doubled(args, plugins):
     if args.dry_run:
         print("  Dry run: nothing turned off.")
         return [n for n, _w in off]
-    if not args.yes and (not MC.stdin_interactive() or input(f"\nTurn off {len(off)} doubled plugin(s)? [y/N] ")
-                         .strip().lower() not in ("y", "yes")):
+    if not args.yes and (not MC.stdin_interactive() or (ask(f"\nTurn off {len(off)} doubled plugin(s)? [y/N] ")
+                         or "").strip().lower() not in ("y", "yes")):
         print("  Nothing turned off.")
         return []
     ini = args.ini or os.path.join(game_dir, "Morrowind.ini")
@@ -8044,7 +8114,12 @@ def undo_tidy(args):
         print(f"vortex_tidy: {left} --apply run(s) to take back" + (" (--undo, newest first)" if left else ""))
         return "vortex_tidy --undo", 0
     if MP.is_frozen():
-        tidy_cmd = [MP.cli_executable(), "tidy", "--undo"]
+        cli = MP.cli_executable()
+        if not cli:
+            print(f"vortex_tidy: {left} --apply run(s) not taken back: conflict-tools.exe was not found in "
+                  f"{MP.tool_dir()}, so vortex_tidy's --undo could not be started", file=sys.stderr)
+            return "vortex_tidy --undo", 2
+        tidy_cmd = [cli, "tidy", "--undo"]
     else:
         tidy = os.path.join(MP.TOOL_DIR, "vortex_tidy.py")
         tidy_cmd = [sys.executable, tidy, "--undo"]
@@ -8057,7 +8132,7 @@ def undo_tidy(args):
     still = tidy_applies(game_dir)
     if still:
         print(f"vortex_tidy: {still} --apply run(s) not taken back (the reason is above); run "
-              f"vortex_tidy.bat --undo again once it is resolved")
+              f"{MP.command_hint('tidy', '--undo')} again once it is resolved")
     return "vortex_tidy --undo", 2 if still else 0
 
 
@@ -9143,8 +9218,8 @@ def run_sort(args, plugins):
         print("Dry run: no dates were changed.")
         return
     if not args.yes:
-        if not MC.stdin_interactive() or input(f"\nSet new dates on {len(changes)} plugin(s)? The old dates are "
-                                           f"saved for --restore-dates. [y/N] ").strip().lower() not in ("y", "yes"):
+        if not MC.stdin_interactive() or (ask(f"\nSet new dates on {len(changes)} plugin(s)? The old dates are "
+                                           f"saved for --restore-dates. [y/N] ") or "").strip().lower() not in ("y", "yes"):
             print("No dates changed.")
             return
     import datetime
@@ -9886,7 +9961,7 @@ def confirm_full_if_saves(args, game_dir):
               "or with --yes to confirm. Nothing was changed.", file=sys.stderr)
         return 2
     try:
-        answer = input(explain + " Continue with --full? [y/N] ").strip().lower()
+        answer = (ask(explain + " Continue with --full? [y/N] ") or "").strip().lower()
     except (EOFError, KeyboardInterrupt):
         print()
         answer = ""
@@ -10107,7 +10182,7 @@ def run_full(args):
             new_pairs = None
         elif not args.yes and MC.stdin_interactive():
             try:
-                ans = input("Answer them now (only the new ones are asked)? [Y/n] ").strip().lower()
+                ans = ask("Answer them now (only the new ones are asked)? [Y/n] ")
             except EOFError:
                 ans = "n"
             if ans in ("", "y", "yes"):
@@ -10118,10 +10193,10 @@ def run_full(args):
             print("Answer them with:  mwdialog_check --cell-conflicts --only-new")
     if new_pairs is not None and not args.yes and MC.stdin_interactive():
         try:
-            ans = input("Run --cell-conflicts now, to choose rules or turn plugins off conflict by conflict? [y/N] ")
+            ans = ask("Run --cell-conflicts now, to choose rules or turn plugins off conflict by conflict? [y/N] ")
         except EOFError:
             ans = ""
-        if ans.strip().lower() in ("y", "yes"):
+        if (ans or "").strip().lower() in ("y", "yes"):
             set_title("mwdialog_check --full - interactive --cell-conflicts")
             main([args.data_dir, "--cell-conflicts"] + (["--ini", args.ini] if args.ini else []))
     if getattr(args, "capture_logs", False) and not args.play:
@@ -10675,7 +10750,7 @@ def _main(argv=None):
     if args.play_anyway or getattr(args, "play_force", False):
         args.play = True
     if getattr(args, "capture_logs", False) and not args.play and not args.full:   # --full says so itself
-        print("--capture-logs: ignored: it is only used with --play (mwdialog_check.bat --play --capture-logs).",
+        print(f"--capture-logs: ignored: it is only used with --play ({MP.command_hint('play', '--capture-logs')}).",
               file=sys.stderr)
     if getattr(args, "rebaseline_hashes", False):
         if not os.path.isdir(args.data_dir):
@@ -11469,7 +11544,7 @@ if __name__ == "__main__":
     if os.environ.get("MWDIALOG_PAUSE") and (rc or 0) != 0 and not PLAY_REQUEST and not GAME_STARTED and sys.stdout.isatty() and sys.stdin.isatty():
         what = {0: "done", 1: "done, issues reported"}.get(rc or 0, "failed")
         try:
-            input(f"\n==== finished: exit code {rc or 0} ({what}) ====\nPress Enter to close this window.")
+            ask(f"\n==== finished: exit code {rc or 0} ({what}) ====\nPress Enter to close this window.")
         except (EOFError, KeyboardInterrupt):
             pass
     sys.exit(rc)
