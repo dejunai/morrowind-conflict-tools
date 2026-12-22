@@ -121,12 +121,46 @@ def code_stamp(label="conflict-tools"):
 
 
 TOOL_DIR = tool_dir()
-PLANS_DIR = os.path.join(TOOL_DIR, "plans")                # vortex_tidy's and luafix's plans (written, then applied)
+STATE_DIR_ENV = "MWDIALOG_STATE_DIR"      # a caller's folder for everything the tools write beside themselves
+_WRITABLE = {}                            # folder -> whether this process could write a file there
+
+
+def dir_writable(folder):
+    """True when this process can create a file in the folder (made first if missing). Cached per folder."""
+    key = os.path.normcase(os.path.abspath(folder))
+    if key not in _WRITABLE:
+        try:
+            os.makedirs(folder, exist_ok=True)
+            fd, probe = tempfile.mkstemp(prefix=".ctwrite", dir=folder)
+            os.close(fd)
+            os.remove(probe)
+            _WRITABLE[key] = True
+        except OSError:
+            _WRITABLE[key] = False
+    return _WRITABLE[key]
+
+
+def state_root():
+    """The folder that holds what the tools write beside themselves (plans, generated, reports, backups, the run
+    lock): $MWDIALOG_STATE_DIR when set; else TOOL_DIR when it is writable; else, when the tools sit in a
+    read-only folder (Program Files, say), %LOCALAPPDATA%\\MorrowindConflictTools. Read-only files the tools ship
+    (lua tools, bundled programs, the Lua repair list) are always read from TOOL_DIR."""
+    override = os.environ.get(STATE_DIR_ENV)
+    if override:
+        return os.path.abspath(override)
+    if dir_writable(TOOL_DIR):
+        return TOOL_DIR
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+    return os.path.join(base, "MorrowindConflictTools")
+
+
+STATE_ROOT = state_root()
+PLANS_DIR = os.path.join(STATE_ROOT, "plans")              # vortex_tidy's and luafix's plans (written, then applied)
 
 
 READ_ONLY = False                         # mwdialog_check --dry-run, scoped to the call
-GENERATED_DIR = os.path.join(TOOL_DIR, "generated")       # the tools' own files, when installed in the game
-LOG_CAPTURES_DIR = os.path.join(TOOL_DIR, "reports", "log-captures")   # --play --capture-logs
+GENERATED_DIR = os.path.join(STATE_ROOT, "generated")     # the tools' own files, when installed in the game
+LOG_CAPTURES_DIR = os.path.join(STATE_ROOT, "reports", "log-captures")   # --play --capture-logs
 
 
 def state_path(base, name):
@@ -1053,13 +1087,20 @@ def _same_bytes(a, b):
 
 
 def _tool_lock_file():
-    return os.path.join(TOOL_DIR, "mwdialog.lock")
+    """mwdialog.lock in the state root (beside the tools when that folder is writable), else in the temp folder."""
+    root = STATE_ROOT
+    if not dir_writable(root):
+        root = tempfile.gettempdir()
+    return os.path.join(root, "mwdialog.lock")
 
 
 def _hold(path, key=None):
     if path in _RUN_LOCKS:
         return True
-    handle = open(path, "a+b")
+    try:
+        handle = open(path, "a+b")
+    except OSError:
+        return False
     try:
         if os.name == "nt":
             import msvcrt
@@ -2001,7 +2042,7 @@ def _main(argv=None):
     """Deploy suite Lua without launching the game, or undo a Lua prune."""
     import argparse
     import sys
-    ap = argparse.ArgumentParser(prog="mwdialog_paths.py", description="Deploy suite Lua or undo a Lua prune.")
+    ap = argparse.ArgumentParser(prog=command_hint("paths"), description="Deploy suite Lua or undo a Lua prune.")
     ap.add_argument("--version", action="version", version=mwdialog_version.version_label("mwdialog_paths"))
     action = ap.add_mutually_exclusive_group()
     action.add_argument("--deploy-lua", action="store_true",

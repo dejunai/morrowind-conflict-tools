@@ -27,7 +27,7 @@ This tool works on Vortex's staging folder, where each mod has its own folder be
 - **Patches Lua in staging.** The Lua doctor (below) runs on every staged mod, so fixes land before deployment.
   - Journaled: **1,204 Lua files** backed up and patched through tidy.
 
-- **Converts OpenMW-only mods.** A mod with OpenMW Lua and no MWSE Lua of its own is handed to the optional `omw2mwse` converter. A mod that already has MWSE Lua keeps it, and its OpenMW files go to `Off\`.
+- **Converts OpenMW-only mods.** A mod with OpenMW Lua and no MWSE Lua of its own is handed to an optional experimental OpenMW converter. A mod that already has MWSE Lua keeps it, and its OpenMW files go to `Off\`.
 
 - **Re-patches MWSE after an update.** MWSE's updater overwrites its own core files and removes the Known Bugs fixes there (KB3/KB4, the Mod Config exclusions page that runs out of memory with 100k+ IDs). Tidy remembers `mwse-version.txt`. When it changes, the plan says so and `--apply` puts the fixes back.
   - Example: `MWSE updated -> APPLIED: core/mcm/components/pages/exclusionspage.lua (KB3 KB4; parts 4/4)`

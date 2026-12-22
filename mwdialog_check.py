@@ -8106,29 +8106,48 @@ def tidy_applies(game_dir):
 
 
 def undo_tidy(args):
-    """The last --undo-all step: vortex_tidy.py --undo, once for each --apply in its journal, newest first (its
-    asset repairs, Lua patches and moves). Returns (label, exit code)."""
+    """The last --undo-all step: vortex_tidy's --undo, once for each --apply in its journal, newest first (its
+    asset repairs, Lua patches and moves). Runs in this process, under this run's own run lock (a child
+    vortex_tidy process would find mwdialog.lock held by this run and refuse). Returns (label, exit code)."""
     game_dir = os.path.dirname(os.path.abspath(args.data_dir))
     left = tidy_applies(game_dir)
     if args.dry_run or not left:
         print(f"vortex_tidy: {left} --apply run(s) to take back" + (" (--undo, newest first)" if left else ""))
         return "vortex_tidy --undo", 0
-    if MP.is_frozen():
-        cli = MP.cli_executable()
-        if not cli:
-            print(f"vortex_tidy: {left} --apply run(s) not taken back: conflict-tools.exe was not found in "
-                  f"{MP.tool_dir()}, so vortex_tidy's --undo could not be started", file=sys.stderr)
-            return "vortex_tidy --undo", 2
-        tidy_cmd = [cli, "tidy", "--undo"]
-    else:
-        tidy = os.path.join(MP.TOOL_DIR, "vortex_tidy.py")
-        tidy_cmd = [sys.executable, tidy, "--undo"]
-    for _ in range(TIDY_UNDO_MAX):
-        rc = subprocess.run(tidy_cmd, cwd=game_dir).returncode
-        now = tidy_applies(game_dir)
-        if rc != 0 or now >= left or now == 0:
-            break                                    # done, failed, or stuck on a file it won't put back
-        left = now
+    try:
+        import vortex_tidy
+    except ImportError as e:
+        print(f"vortex_tidy: {left} --apply run(s) not taken back: vortex_tidy could not be loaded ({e})",
+              file=sys.stderr)
+        return "vortex_tidy --undo", 2
+    import mwdialog_backup as MB
+    saved = {k: getattr(vortex_tidy, k) for k in ("HERE", "JOURNAL", "AUDIT_ROOT", "BLACKLIST_FILE")}
+    saved_gui = os.environ.get("CONFLICT_TOOLS_GUI")
+    # the journal of the game this run is for, as a vortex_tidy started in that game folder would find it
+    vortex_tidy.HERE = game_dir
+    vortex_tidy.JOURNAL = MP.state_path(game_dir, TIDY_JOURNAL)
+    vortex_tidy.AUDIT_ROOT = os.path.join(MB.backup_root(game_dir), "tidy")
+    vortex_tidy.BLACKLIST_FILE = MP.state_path(game_dir, "vortex_tidy_blacklist.txt")
+    if saved_gui == "1":
+        os.environ["CONFLICT_TOOLS_GUI"] = "0"        # one [[GUI_RESULT]], from this --undo-all, at its end
+    try:
+        for _ in range(TIDY_UNDO_MAX):
+            try:
+                rc = vortex_tidy.main(["--undo"])
+            except SystemExit as e:
+                rc = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+            rc = 0 if rc is None else rc
+            now = tidy_applies(game_dir)
+            if rc != 0 or now >= left or now == 0:
+                break                                    # done, failed, or stuck on a file it won't put back
+            left = now
+    finally:
+        for k, v in saved.items():
+            setattr(vortex_tidy, k, v)
+        if saved_gui is None:
+            os.environ.pop("CONFLICT_TOOLS_GUI", None)
+        else:
+            os.environ["CONFLICT_TOOLS_GUI"] = saved_gui
     still = tidy_applies(game_dir)
     if still:
         print(f"vortex_tidy: {still} --apply run(s) not taken back (the reason is above); run "
@@ -8141,7 +8160,9 @@ def run_undo_all(args):
     its own run (with --yes, --dry-run and --ini passed on), then vortex_tidy's --undo for every --apply it
     journaled. Every step runs; a step with nothing to do is not a failure. Exit 2 when a step failed, else 0."""
     common = [args.data_dir] + (["--ini", args.ini] if args.ini else []) \
-        + (["--yes"] if args.yes else []) + (["--dry-run"] if args.dry_run else [])
+        + (["--yes"] if args.yes else []) + (["--dry-run"] if args.dry_run else []) \
+        + (["--no-vortex"] if getattr(args, "no_vortex", False) else []) \
+        + (["--no-archive-lookup"] if getattr(args, "no_archive_lookup", False) else [])
     results = []
     total = len(UNDO_ALL_STEPS) + 1
     for n, (switch, what) in enumerate(UNDO_ALL_STEPS, 1):
@@ -11317,6 +11338,69 @@ def apply_load_order_to_ini(args):
           f"as {bak}), so MGE XE's distant land generator and other tools see this load order.")
 
 
+# Real writes during the top-level run, seen through a Python audit hook: changes_applied in [[GUI_RESULT]]
+# comes from these, never from the exit code (a declined --restore-all exits 0 and changes nothing).
+_WRITE_WATCH = {"on": False, "wrote": False, "hooked": False}
+_WRITE_EVENTS = frozenset({"os.rename", "os.remove", "os.unlink", "os.rmdir", "os.truncate", "os.utime",
+                           "shutil.move", "shutil.rmtree", "os.link", "os.symlink"})
+# the tools' own bookkeeping: locks, logs, reports, caches and plans are not changes to the game or the mods
+_BOOKKEEPING_SUFFIXES = (".log", ".lock", ".pyc", ".csv")
+_BOOKKEEPING_NAMES = frozenset({
+    "mwdialog_report.txt", "mwdialog_scriptfix_report.txt", "mwdialog_luafix_known_bugs.txt",
+    "mwdialog_unused_assets.txt", "mwdialog_new_conflicts.txt", "mwdialog.conflicts.txt", "vortex_paths.json",
+    "vortex_tidy_plan.txt", "mwdialog_luafix_plan.txt", "vortex_tidy_plan.prev.txt", "mwdialog_luafix_plan.prev.txt",
+})
+_BOOKKEEPING_DIRS = frozenset({"mwmanager-locks", "__pycache__", "reports", "plans"})
+
+
+def _is_bookkeeping(path):
+    try:
+        p = os.fsdecode(path)
+    except (TypeError, ValueError):
+        return True
+    parts = os.path.normcase(p).replace("\\", "/").split("/")
+    name = parts[-1]
+    if name in _BOOKKEEPING_NAMES or name.endswith(_BOOKKEEPING_SUFFIXES):
+        return True
+    if "cache" in name and name.endswith((".json", ".sqlite")):
+        return True
+    return any(part in _BOOKKEEPING_DIRS for part in parts[:-1])
+
+
+def _open_writes(mode, flags):
+    if isinstance(mode, str):
+        return any(c in mode for c in "wax+")
+    if isinstance(flags, int):
+        return bool(flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC))
+    return False
+
+
+def _write_audit_hook(event, args):
+    if not _WRITE_WATCH["on"] or _WRITE_WATCH["wrote"]:
+        return
+    try:
+        if event == "open":
+            path, mode, flags = (list(args) + [None, None, None])[:3]
+            if isinstance(path, int) or path is None:
+                return
+            if _open_writes(mode, flags) and not _is_bookkeeping(path):
+                _WRITE_WATCH["wrote"] = True
+        elif event in _WRITE_EVENTS and args:
+            paths = [a for a in args[:2] if isinstance(a, (str, bytes, os.PathLike))]
+            if any(not _is_bookkeeping(a) for a in paths):
+                _WRITE_WATCH["wrote"] = True
+    except Exception:                                  # an audit hook must never raise into the run
+        pass
+
+
+def _start_write_watch():
+    if not _WRITE_WATCH["hooked"]:
+        sys.addaudithook(_write_audit_hook)
+        _WRITE_WATCH["hooked"] = True
+    _WRITE_WATCH["wrote"] = False
+    _WRITE_WATCH["on"] = True
+
+
 _GUI_RESULT_STATE = {}
 
 _GUI_UNDO_FLAGS = frozenset({
@@ -11377,11 +11461,19 @@ def _infer_gui_operation(args, raw=None, dry_run=False):
             getattr(args, "scriptfix", False),
             getattr(args, "redundant", False),
         ))
-        if getattr(args, "play", False) and not is_mut and not getattr(args, "sort", False):
+        save_mut = any((
+            getattr(args, "merge", None),
+            getattr(args, "patch_esm", False),
+            getattr(args, "add_all_esp", False),
+            getattr(args, "remove_unused_masters", False),
+            getattr(args, "cell_conflicts", False),
+            getattr(args, "disable_mismatched", False),
+        ))
+        if getattr(args, "play", False) and not is_mut and not save_mut and not getattr(args, "sort", False):
             return "play"
-        if getattr(args, "sort", False) and not is_mut:
+        if getattr(args, "sort", False) and not is_mut and not save_mut:
             return "sort"
-        if is_mut:
+        if is_mut or save_mut:
             return "fix_preview" if dry else "fix"
         return "check"
     flags = {a.split("=", 1)[0] for a in (raw or ()) if isinstance(a, str) and a.startswith("-")}
@@ -11393,7 +11485,9 @@ def _infer_gui_operation(args, raw=None, dry_run=False):
         return "update_saves"
     if "--full" in flags:
         return "full_preview" if dry_run else "full"
-    mut_flags = {"--fix", "--all", "--clean", "--multipatch", "--auto-merge", "--scriptfix", "--redundant"}
+    mut_flags = {"--fix", "--all", "--clean", "--multipatch", "--auto-merge", "--scriptfix", "--redundant",
+                 "--merge", "--patch-esm", "--add-all-esp", "--remove-unused-masters", "--cell-conflicts",
+                 "--disable-mismatched"}
     if ("--play" in flags or "--play-anyway" in flags) and not (flags & mut_flags) and "--sort" not in flags:
         return "play"
     if "--sort" in flags and not (flags & mut_flags):
@@ -11427,6 +11521,7 @@ def main(argv=None):
     if MAIN_DEPTH == 0:
         TOP_ARGS = None
         _GUI_RESULT_STATE.clear()
+        _start_write_watch()
     MAIN_DEPTH += 1
     finished = False
     rc = 1
@@ -11445,7 +11540,7 @@ def main(argv=None):
     finally:
         MAIN_DEPTH -= 1
         if MAIN_DEPTH == 0:
-            did_write = bool(LOAD_ORDER_WRITTEN or MH.WROTE)
+            did_write = bool(LOAD_ORDER_WRITTEN or MH.WROTE or _WRITE_WATCH["wrote"])
             if finished:
                 # only a run that ended normally writes its load order into Morrowind.ini; after a crash or
                 # Ctrl-C the list may be half done (mwdialog_load_order.txt keeps it; --play writes it in)
@@ -11472,6 +11567,8 @@ def main(argv=None):
                     cap_fix_log(TOP_ARGS)
             except OSError as e:
                 print(f"\nCould not trim the fix log: {e}", file=sys.stderr)
+            did_write = did_write or _WRITE_WATCH["wrote"]     # the end-of-run Morrowind.ini / record writes too
+            _WRITE_WATCH["on"] = False
             # Emit structured [[GUI_RESULT]] record once at top-level exit when CONFLICT_TOOLS_GUI=1
             op = _infer_gui_operation(TOP_ARGS, raw, dry_run=dry_run)
             if cancelled:
@@ -11495,10 +11592,9 @@ def main(argv=None):
                 if changes is None:
                     if dry_run or op in ("check", "play", "full_preview", "fix_preview"):
                         changes = False
-                    elif status in ("blocked", "cancelled"):
-                        changes = False
                     else:
-                        changes = bool(did_write or (rc in (None, 0, 1) and status in ("completed_ok", "completed_with_findings")))
+                        # real writes only: never inferred from the exit code (a declined or no-op run exits 0 or 1)
+                        changes = bool(did_write)
                 MC.emit_gui_result(
                     "mwdialog_check",
                     op,

@@ -185,22 +185,22 @@ def test_frozen_logcapture_uses_cli_exe(tmp_path, monkeypatch):
     assert seen[0][0][:4] == [str(cli_exe), "logcapture", "--watch", "4321"]
 
 
-def test_frozen_undo_all_calls_cli_tidy(tmp_path, monkeypatch):
-    cli_exe = tmp_path / "conflict-tools.exe"
-    cli_exe.write_bytes(b"")
+def test_frozen_undo_all_runs_tidy_undo_in_process(tmp_path, monkeypatch):
+    """--undo-all's tidy step runs vortex_tidy in this process, so it works under this run's own run lock and
+    needs no conflict-tools.exe child."""
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", str(cli_exe))
+    counts = iter([1, 0])
+    monkeypatch.setattr(CHECK, "tidy_applies", lambda _gd: next(counts, 0))
     calls = []
-    counts = iter([1, 0, 0])
-    monkeypatch.setattr(CHECK, "tidy_applies", lambda _gd: next(counts))
+    monkeypatch.setattr(TIDY, "main", lambda argv: (calls.append(list(argv)), 0)[1])
     monkeypatch.setattr(
         CHECK.subprocess, "run",
-        lambda cmd, cwd=None: (calls.append((cmd, cwd)), types.SimpleNamespace(returncode=0))[1]
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("no child process"))
     )
     args = types.SimpleNamespace(data_dir=str(tmp_path / "Data Files"), dry_run=False)
     label, rc = CHECK.undo_tidy(args)
     assert label == "vortex_tidy --undo" and rc == 0
-    assert calls == [([str(cli_exe), "tidy", "--undo"], str(tmp_path))]
+    assert calls == [["--undo"]]
 
 
 def test_frozen_vortex_tidy_omw2mwse_and_source_fallbacks(tmp_path, monkeypatch):
@@ -306,6 +306,7 @@ def test_release_both_builds_compiled_and_scripts_zips(tmp_path, monkeypatch):
     (exe_dir / "_internal" / "base_library.zip").write_bytes(b"LIB")
 
     monkeypatch.setattr(release, "DIST", str(dist_dir))
+    monkeypatch.setattr(release, "check_exe_build", lambda version, exe_dir: None)   # provenance: test_build_provenance
     assert release.main(["--both", "--exe-dir", str(exe_dir), ver]) == 0
 
     exe_zip = dist_dir / f"conflict-tools-{ver}.zip"

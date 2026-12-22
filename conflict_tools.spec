@@ -14,6 +14,9 @@ ROOT = os.path.abspath(SPECPATH)
 GUI_DIR = os.path.join(ROOT, "gui")
 ICON_PATH = os.path.join(GUI_DIR, "conflict_tools.ico")
 ICON = ICON_PATH if os.path.isfile(ICON_PATH) else None
+# Windows FileVersion/ProductVersion resource, written by build_exe.py; None (no resource) when absent.
+_VERSION_FILE = os.path.join(ROOT, "dist", "file_version_info.txt")
+VERSION_INFO = _VERSION_FILE if os.path.isfile(_VERSION_FILE) else None
 
 # Collect all core Python modules dynamically so newly added mwdialog_* modules are never missed.
 CORE_HIDDEN = sorted(
@@ -103,6 +106,7 @@ cli_exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=ICON,
+    version=VERSION_INFO,
 )
 
 gui_pyz = PYZ(gui_a.pure)
@@ -123,6 +127,7 @@ gui_exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=ICON,
+    version=VERSION_INFO,
 )
 
 coll = COLLECT(

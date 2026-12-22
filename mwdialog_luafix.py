@@ -146,7 +146,7 @@ print = MT.printer()                                       # noqa: A001
 
 sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
 
-HERE = MP.find_game_dir() or MP.TOOL_DIR   # the game folder
+HERE = MP.find_game_dir() or MP.state_root()   # the game folder; with none, the writable state folder
 JOURNAL = MP.state_path(HERE, "mwdialog_luafix_journal.jsonl")
 BACKUP_ROOT = os.path.join(__import__("mwdialog_backup").backup_root(HERE), "luafix")
 PLAN_FILE = MP.state_path(__import__("mwdialog_paths").PLANS_DIR, "mwdialog_luafix_plan.txt")
@@ -6279,7 +6279,7 @@ def _main_staged(args, staged):
         return undo(force=args.force)             # works from the journal; the plan file plays no part
     reviewed = PF.read(PLAN_FILE) if args.apply else None
     if args.apply and (PF.state(PLAN_FILE) != "pending" or not PF.has_any_actions(reviewed)):
-        print(PF.no_plan_message(PLAN_FILE, "mwdialog_luafix.py"))
+        print(PF.no_plan_message(PLAN_FILE, MP.command_hint("luafix")))
         _set_gui_result("blocked", reason="no_plan", changes_applied=False, deployment_required=False,
                         message="No pending Lua fix plan to apply. Run a plan first.")
         return 2
@@ -6308,7 +6308,7 @@ def _main_staged(args, staged):
     if args.apply:                                # enact only the plan that was reviewed
         added, removed = PF.compare(reviewed, fresh)
         if added or removed:
-            PF.refuse_mismatch(PLAN_FILE, fresh, added, removed, "mwdialog_luafix.py")
+            PF.refuse_mismatch(PLAN_FILE, fresh, added, removed, MP.command_hint("luafix"))
             _set_gui_result("blocked", reason="plan_mismatch", changes_applied=False, deployment_required=False,
                             message="The plan no longer matches the current Lua files.")
             return 2

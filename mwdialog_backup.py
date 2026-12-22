@@ -40,6 +40,17 @@ def game_dir_of(path):
         probe = up
 
 
+def _state_root():
+    """The tools' writable state folder (mwdialog_paths.state_root(): the tools' folder when writable)."""
+    try:
+        import mwdialog_paths
+        root = mwdialog_paths.state_root()
+        # the tools' own folder when it is writable (TOOL_DIR here, which tests may point elsewhere)
+        return TOOL_DIR if os.path.normcase(root) == os.path.normcase(mwdialog_paths.TOOL_DIR) else root
+    except (ImportError, OSError):
+        return TOOL_DIR
+
+
 def backup_root(game):
     """Where the backups for a game folder go: the install's own backups folder when the tools are installed
     in that game folder (Morrowind\\conflict-tools), else <game folder>\\mwdialog_backup."""
@@ -47,7 +58,7 @@ def backup_root(game):
         return ROOT
     game = os.path.abspath(game)
     if os.path.normcase(os.path.dirname(TOOL_DIR)) == os.path.normcase(game):
-        return os.path.join(TOOL_DIR, INSTALL_BACKUP_DIR)
+        return os.path.join(_state_root(), INSTALL_BACKUP_DIR)
     return os.path.join(game, BACKUP_DIR)
 
 
@@ -65,7 +76,8 @@ def beside(path):
     """True for the tools' own files (conflict-tools\\generated, \\plans): their one backup is <file>.bak next
     to the file; every older one goes to <backups>\\legacy\\<file>.<YYYYmmdd-HHMMSS>.bak."""
     d = os.path.normcase(os.path.dirname(os.path.abspath(path)))
-    return any(d == os.path.normcase(os.path.join(TOOL_DIR, x)) for x in BESIDE_DIRS)
+    roots = {os.path.normcase(TOOL_DIR), os.path.normcase(_state_root())}
+    return any(d == os.path.normcase(os.path.join(r, x)) for r in roots for x in BESIDE_DIRS)
 
 
 def retire_dated(src, stem):

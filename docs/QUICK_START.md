@@ -10,11 +10,15 @@ You do not need to know any code. You will double-click a few files and now and 
 
 ## 1. Install
 
-1. **Install Python** (free): [python.org/downloads/windows](https://www.python.org/downloads/windows/), version 3.9 or newer. In the installer, tick **"Add python.exe to PATH"**.
-2. **Download the tools**: `conflict-tools-<version>.zip` from the GitHub **Releases** page. Do not use the green "Code > Download ZIP" button. That one holds the developer files too.
-3. **Unzip it into your Morrowind folder**, the folder with `Morrowind.exe` in it. You should now have a `conflict-tools` folder beside `Morrowind.exe`.
+The recommended download is the compiled Main File. It needs no Python.
+
+1. **Download the tools**: `conflict-tools-<version>.zip` (the Main File) from the GitHub **Releases** page. Do not use the green "Code > Download ZIP" button. That one holds the developer files too.
+2. **Unzip it into your Morrowind folder**, the folder with `Morrowind.exe` in it. You should now have a `conflict-tools` folder beside `Morrowind.exe`.
+3. **Open the window**: double-click `ConflictToolsGUI.exe` in the `conflict-tools` folder. Its buttons follow this guide: **Check my game**, **Preview Vortex changes** and **Apply Vortex changes**, **Preview repairs** and **Apply recommended repairs...**, **Play Morrowind**, and the undo buttons.
 
 That is all. Nothing is installed into Windows. Deleting the `conflict-tools` folder removes the tools.
+
+**Python scripts (Optional File).** Power users who run Python can download `conflict-tools-<version>-scripts.zip` instead. It holds the `.bat` launchers and `.py` scripts named below. For it, first install Python (free) from [python.org/downloads/windows](https://www.python.org/downloads/windows/), version 3.9 or newer, and tick **"Add python.exe to PATH"**. Where this guide names a `.bat` file, the compiled suite uses `conflict-tools.exe` instead: `mwdialog_check.bat --full` is `conflict-tools.exe --full`, `vortex_tidy.bat --apply` is `conflict-tools.exe tidy --apply`, and **Play Morrowind** is `conflict-tools.exe --play`. The current v0.100.8-beta release is scripts-only.
 
 ## 2. Typing a command (when this guide asks you to)
 
@@ -26,7 +30,7 @@ Close the game before you run any of these.
 
 ## 3. Have a look (changes nothing)
 
-Double-click **`mwdialog_check.bat`**.
+Press **Check my game** in `ConflictToolsGUI.exe`, or double-click **`mwdialog_check.bat`** from the scripts download.
 
 It reads your plugins and opens a report in Notepad. It changes nothing in your game. Each problem has a level:
 
@@ -70,7 +74,7 @@ If something is missing (for example a plugin's master file), it stops before ch
 
 ## 6. Play
 
-Double-click **`Play Morrowind.bat`** in the `conflict-tools` folder. You can also copy it into the Morrowind folder.
+Press **Play Morrowind** in `ConflictToolsGUI.exe`, or double-click **`Play Morrowind.bat`** in the `conflict-tools` folder (scripts download). You can also copy it into the Morrowind folder.
 
 It checks that every plugin's masters are there, writes your load order into `Morrowind.ini`, brings the MWSE helper mods up to date, and starts Morrowind. MGE XE and MWSE still load as usual. If it finds a problem, it does not start the game. The window stays open and tells you why.
 
@@ -90,7 +94,7 @@ It checks that every plugin's masters are there, writes your load order into `Mo
 
 - **Undo tidy**: `vortex_tidy.bat --undo`
 - **Undo plugin fixes**: `mwdialog_check.bat --undo-all`
-- **"Python was not found"**: install Python again and tick "Add python.exe to PATH".
+- **"Python was not found"**: this only applies to the scripts download. Install Python again and tick "Add python.exe to PATH", or use the compiled Main File, which needs no Python.
 - **Still stuck?** Type `vortex_tidy.bat --pack-report`. It packs the report and logs into one zip in `conflict-tools\reports\`, with your folder names and Windows user name removed. It changes nothing in your game. Open an issue on the GitHub page and attach the zip, plus a copy of what the black window said.
 
 ## Want more?

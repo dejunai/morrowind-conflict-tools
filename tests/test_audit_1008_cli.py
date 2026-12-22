@@ -2,6 +2,7 @@
 fixes patch under --preserve-saves=strict, H3 prompts through ask() and the GUI preview contract, M2 UTF-8 stdin,
 M3 cli_executable, M4 write rollback, M5 --merge write errors, M6 the strict write guard, M11 frozen command hints."""
 import io
+import json
 import os
 import subprocess
 import sys
@@ -406,3 +407,100 @@ def test_m11_hints_in_source_use_the_helper():
             for line in text.splitlines():
                 if bad in line and "_COMMAND_NAMES" not in line and not line.lstrip().startswith("#"):
                     assert '"play":' in line or '"check":' in line or '"tidy":' in line, f"{name}: {line.strip()}"
+
+
+
+# --------------------------------------------------------------------------- B5 / Audit2 B1: writable state root
+
+def test_state_root_prefers_env_then_tool_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("MWDIALOG_STATE_DIR", str(tmp_path / "state"))
+    assert MP.state_root() == os.path.abspath(str(tmp_path / "state"))
+    monkeypatch.delenv("MWDIALOG_STATE_DIR")
+    monkeypatch.setattr(MP, "dir_writable", lambda _f: True)
+    assert MP.state_root() == MP.TOOL_DIR
+
+
+def test_state_root_falls_back_to_localappdata_when_tool_dir_is_read_only(tmp_path, monkeypatch):
+    monkeypatch.delenv("MWDIALOG_STATE_DIR", raising=False)
+    monkeypatch.setattr(MP, "dir_writable", lambda _f: False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    assert MP.state_root() == os.path.join(str(tmp_path / "Local"), "MorrowindConflictTools")
+
+
+def test_run_lock_falls_back_when_state_root_is_not_writable(tmp_path, monkeypatch):
+    monkeypatch.setattr(MP, "STATE_ROOT", str(tmp_path / "ro"))
+    monkeypatch.setattr(MP, "dir_writable", lambda _f: False)
+    monkeypatch.setattr(MP.tempfile, "gettempdir", lambda: str(tmp_path))
+    assert MP._tool_lock_file() == os.path.join(str(tmp_path), "mwdialog.lock")
+
+
+def test_run_lock_open_error_is_not_raised(tmp_path, monkeypatch):
+    missing = tmp_path / "nope" / "mwdialog.lock"
+    monkeypatch.setattr(MP, "_tool_lock_file", lambda: str(missing))
+    monkeypatch.delitem(MP._RUN_LOCKS, str(missing), raising=False)
+    assert MP.acquire_run_lock() is False
+
+
+def test_cli_oserror_prints_one_line_and_emits_failed(monkeypatch, capsys):
+    import conflict_tools_cli as CLI
+    monkeypatch.setenv("CONFLICT_TOOLS_GUI", "1")
+
+    def boom(_argv=None):
+        raise PermissionError(13, "Access is denied", "somewhere")
+    monkeypatch.setattr(CLI, "main", boom)
+    assert CLI.run([]) == 2
+    out = capsys.readouterr()
+    assert "Access is denied" in out.err
+    assert "Traceback" not in out.err
+    line = [ln for ln in out.out.splitlines() if ln.startswith("[[GUI_RESULT]]")][-1]
+    rec = json.loads(line[len("[[GUI_RESULT]] "):])
+    assert rec["status"] == "failed" and rec["changes_applied"] is False
+
+
+# --------------------------------------------------------------------------- B2: --undo-all runs tidy undo in-process
+
+def test_undo_all_takes_back_a_tidy_apply_under_its_own_run_lock(tmp_path, monkeypatch, capsys):
+    import mwdialog_check as CHECK
+    game = tmp_path / "game"
+    data = game / "Data Files"
+    data.mkdir(parents=True)
+    (game / "Morrowind.ini").write_text("[Game Files]\n", encoding="utf-8")
+    staging = tmp_path / "staging" / "ModA"
+    (staging / "Off").mkdir(parents=True)
+    (staging / "Off" / "readme.txt").write_text("readme", encoding="utf-8")
+    journal = MP.state_path(str(game), "vortex_tidy_journal.jsonl")
+    os.makedirs(os.path.dirname(journal), exist_ok=True)
+    with open(journal, "w", encoding="utf-8") as f:
+        f.write(json.dumps({"run": "2026-12-22 00:00:00", "staging": str(tmp_path / "staging"), "apply": "a1"}) + "\n")
+        f.write(json.dumps({"src": str(staging / "readme.txt"), "dst": str(staging / "Off" / "readme.txt")}) + "\n")
+    monkeypatch.setenv("CONFLICT_TOOLS_GUI", "1")
+    capsys.readouterr()
+    rc = CHECK.main([str(data), "--undo-all", "--yes", "--no-vortex"])
+    out = capsys.readouterr().out
+    assert "run(s) not taken back" not in out, out
+    assert (staging / "readme.txt").read_text(encoding="utf-8") == "readme"
+    assert CHECK.tidy_applies(str(game)) == 0
+    assert rc == 0
+    rec = json.loads([ln for ln in out.splitlines() if ln.startswith(MC.GUI_RESULT_PREFIX)][-1][len("[[GUI_RESULT]] "):])
+    assert rec["changes_applied"] is True
+    assert sum(1 for ln in out.splitlines() if ln.startswith(MC.GUI_RESULT_PREFIX)) == 1
+
+
+def test_undo_all_forwards_no_vortex_and_no_archive_lookup(tmp_path, monkeypatch):
+    import mwdialog_check as CHECK
+    game = tmp_path / "game"
+    data = game / "Data Files"
+    data.mkdir(parents=True)
+    (game / "Morrowind.ini").write_text("[Game Files]\n", encoding="utf-8")
+    seen = []
+    real = CHECK.main
+
+    def spy(argv=None):
+        if argv is not None and CHECK.MAIN_DEPTH >= 1:
+            seen.append(list(argv))
+            return 0
+        return real(argv)
+    monkeypatch.setattr(CHECK, "main", spy)
+    real([str(data), "--undo-all", "--yes", "--no-vortex", "--no-archive-lookup"])
+    assert seen
+    assert all("--no-vortex" in a and "--no-archive-lookup" in a for a in seen)

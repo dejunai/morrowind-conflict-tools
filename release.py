@@ -12,6 +12,7 @@ r"""release.py - build the beta zips players download under dist\:
 
 Python 3.9+, standard library only. Credit: dej (dejunai).
 """
+import json
 import os
 import re
 import subprocess
@@ -41,6 +42,97 @@ NOTES_NAME = re.compile(r"^Release Notes v\d+\.\d+(?:\.\d+)? Beta\.md$")
 
 def git(*args):
     return subprocess.run(["git", "-C", HERE, *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+PROVENANCE_NAME = "build_provenance.json"      # written by build_exe.py beside the build output folder
+
+# What the compiled EXE zip takes from the build folder: an allowlist, so stray files (mwdialog.lock, a
+# provenance stamp, anything a run left there) never get in.
+EXE_DIR_FILES = ("conflict-tools.exe", "ConflictToolsGUI.exe")
+EXE_DIR_DIRS = ("_internal", "THIRD_PARTY_LICENSES")
+
+VERSION_TIMEOUT = 120
+
+
+def _norm_version(v):
+    v = str(v or "").strip()
+    return v[1:] if v[:1] in "vV" and len(v) > 1 and v[1:2].isdigit() else v
+
+
+def exe_dir_files(exe_dir):
+    """Relative paths (with '/') under exe_dir that the EXE zip ships, by the allowlist."""
+    out = []
+    for name in EXE_DIR_FILES:
+        if os.path.isfile(os.path.join(exe_dir, name)):
+            out.append(name)
+    for d in EXE_DIR_DIRS:
+        base = os.path.join(exe_dir, d)
+        for root, _dirs, names in os.walk(base):
+            for name in sorted(names):
+                full = os.path.join(root, name)
+                out.append(os.path.relpath(full, exe_dir).replace("\\", "/"))
+    return out
+
+
+def shipped_dirty():
+    """git status lines for shipped inputs / build inputs with uncommitted changes (modified, staged, or
+    untracked under those paths). Unrelated untracked scratch files elsewhere do not count."""
+    specs = ["*.py", "*.bat", "conflict_tools.spec", "gui", "lua tools", "tools", "docs", "README.md", "LICENSE",
+             "deploy_manifest.txt"]
+    return git("status", "--porcelain", "--untracked-files=all", "--", *specs)
+
+
+def check_provenance(version, exe_dir):
+    """Problems with the build provenance stamp for this release ([] when it matches HEAD and version)."""
+    stamp_path = os.path.join(os.path.dirname(os.path.abspath(exe_dir)), PROVENANCE_NAME)
+    hint = "run build_exe.py --clean"
+    if not os.path.isfile(stamp_path):
+        return [f"missing build provenance stamp {stamp_path}; {hint}"]
+    try:
+        with open(stamp_path, encoding="utf-8") as f:
+            stamp = json.load(f)
+    except (OSError, ValueError) as e:
+        return [f"unreadable build provenance stamp {stamp_path} ({e}); {hint}"]
+    out = []
+    head = git("rev-parse", "HEAD")
+    if stamp.get("git_commit") != head:
+        out.append(f"the build was made from commit {stamp.get('git_commit')}, but HEAD is {head}; {hint}")
+    if _norm_version(stamp.get("version")) != _norm_version(version):
+        out.append(f"the build is version {stamp.get('version')}, but the release is {version}; {hint}")
+    if stamp.get("dirty"):
+        out.append(f"the build was made from a tree with uncommitted changes; commit them, then {hint}")
+    return out
+
+
+def check_exe_version(version, exe_dir):
+    """Problems from running conflict-tools.exe --version ([] when it reports the release version)."""
+    exe = os.path.join(exe_dir, "conflict-tools.exe")
+    try:
+        r = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=VERSION_TIMEOUT,
+                           cwd=exe_dir, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return [f"could not run {exe} --version ({e})"]
+    text = (r.stdout or "") + (r.stderr or "")
+    if r.returncode != 0:
+        return [f"{exe} --version exited {r.returncode}: {text.strip()}"]
+    want = _norm_version(version)
+    words = [w.strip("(),") for w in text.split()]
+    if want not in [_norm_version(w) for w in words]:
+        return [f"{exe} --version reports {text.strip()!r}, not {version}; run build_exe.py --clean"]
+    return []
+
+
+def check_exe_build(version, exe_dir):
+    """All provenance checks before packaging the compiled EXE zip; exits cleanly on any problem."""
+    problems = []
+    dirty = shipped_dirty()
+    if dirty:
+        problems.append("shipped inputs have uncommitted changes; commit them before packaging:\n" + dirty)
+    problems += check_provenance(version, exe_dir)
+    if not problems:
+        problems += check_exe_version(version, exe_dir)
+    if problems:
+        sys.exit("release.py: " + "\n  ".join(problems))
 
 
 def release_files(ship, exclude=RELEASE_EXCLUDE):
@@ -155,18 +247,16 @@ def build_exe_zip(version, exe_dir=None):
     for req in ("conflict-tools.exe", "ConflictToolsGUI.exe", "_internal"):
         if not os.path.exists(os.path.join(exe_dir, req)):
             sys.exit(f"release.py: missing compiled build output: {os.path.join(exe_dir, req)}")
+    check_exe_build(version, exe_dir)
     ship = deploy.ship_list(deploy.tracked_files(HERE), deploy.read_manifest())
     files = release_files(ship, exclude=EXE_ARCHIVE_EXCLUDE)
     out = os.path.join(DIST, f"conflict-tools-{version}.zip")
     _build_archive_zip(out, files, notes_name, notes_src)
     added = 0
     with zipfile.ZipFile(out, "a", compression=zipfile.ZIP_DEFLATED) as zf:
-        for root, _dirs, names in os.walk(exe_dir):
-            for name in sorted(names):
-                full = os.path.join(root, name)
-                rel = os.path.relpath(full, exe_dir).replace("\\", "/")
-                zf.write(full, f"conflict-tools/{rel}")
-                added += 1
+        for rel in exe_dir_files(exe_dir):
+            zf.write(os.path.join(exe_dir, *rel.split("/")), f"conflict-tools/{rel}")
+            added += 1
     bad = zip_problems(out)
     if bad:
         sys.exit(f"{out}:\n  " + "\n  ".join(bad))

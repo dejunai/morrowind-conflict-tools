@@ -4066,7 +4066,7 @@ def apply_main(args):
                             reason=None if core_rc == 0 else "core_patch_failed",
                             changes_applied=(core_rc == 0), deployment_required=False)
             return core_rc
-        print(PF.no_plan_message(PLAN, "vortex_tidy.py" + (" --lua-only" if args.lua_only else "")))
+        print(PF.no_plan_message(PLAN, MP.command_hint("tidy", "--lua-only" if args.lua_only else "")))
         _set_gui_result("blocked", reason="no_plan", changes_applied=False, deployment_required=False,
                         message="No pending tidy plan to apply. Run Plan the tidy first.")
         return 2
@@ -4077,7 +4077,7 @@ def apply_main(args):
         print(f"\nREFUSED: the plan was made by {made_by or 'an older vortex_tidy (no stamp)'}; this is {now}. "
               f"The same lines can mean different repairs now.")
         PF.refuse_mismatch(PLAN, text, *PF.compare(reviewed, text, parts),
-                           "vortex_tidy.py" + (" --lua-only" if args.lua_only else ""))
+                           MP.command_hint("tidy", "--lua-only" if args.lua_only else ""))
         _set_gui_result("blocked", reason="plan_mismatch", changes_applied=False, deployment_required=False,
                         message="The plan was built by an older tool version. Review the new plan first.")
         return 2
@@ -4086,7 +4086,7 @@ def apply_main(args):
         print("\n".join(summary_lines(args, moves, lres, ares)))     # what the new plan holds
         if any(CHECK_LABEL in str(a) for a in list(added) + list(removed)):
             print(f"\n{CHECK_REFUSED}.")
-        PF.refuse_mismatch(PLAN, text, added, removed, "vortex_tidy.py" + (" --lua-only" if args.lua_only else ""))
+        PF.refuse_mismatch(PLAN, text, added, removed, MP.command_hint("tidy", "--lua-only" if args.lua_only else ""))
         _set_gui_result("blocked", reason="plan_mismatch", changes_applied=False, deployment_required=False,
                         message="The plan no longer matches the current mods. Review the new plan first.")
         return 2
@@ -4176,7 +4176,7 @@ def _finish_plan(args, st, reviewed, audit):
         return []
     left = _left_lines(args, st)
     note = "" if st["finished"] else "the run was interrupted; anything not listed here was applied"
-    PF.finish(PLAN, "vortex_tidy.py" + (" --lua-only" if args.lua_only else ""), left, audit, reviewed,
+    PF.finish(PLAN, MP.command_hint("tidy", "--lua-only" if args.lua_only else ""), left, audit, reviewed,
               st["text"], note)
     return left
 

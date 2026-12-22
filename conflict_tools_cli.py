@@ -116,5 +116,19 @@ def main(argv=None):
     return 0 if rc is None else int(rc)
 
 
+def run(argv=None):
+    """main(), with a file-system error reported as one clean line instead of a traceback. In GUI mode a
+    failed [[GUI_RESULT]] (changes_applied false) is emitted, unless the tool already emitted its own."""
+    try:
+        return main(argv)
+    except OSError as e:
+        print(f"conflict-tools: {e.strerror or e}" + (f" ({e.filename})" if getattr(e, "filename", None) else ""),
+              file=sys.stderr)
+        if MC.is_gui_mode():
+            MC.emit_gui_result("conflict_tools_cli", "run", "failed", reason="os_error", changes_applied=False,
+                               message=str(e.strerror or e))
+        return 2
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run())

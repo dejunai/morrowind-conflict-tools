@@ -8,31 +8,11 @@ The suite is made for large mod lists (hundreds of plugins, tens of thousands of
 - **`mwdialog_check.py`**: cleans and fixes plugins in `Data Files`. It resolves cell conflicts, builds patches, sorts the load order, and starts the game.
 - **`mwdialog_luafix.py`**: parses MWSE Lua mods and fixes known bad code. Tidy runs it for you.
 - **MWSE suite** (`lua tools\`): in-game modules with menus under **Options -> Mod Config -> MW Conflict Tools**.
-- **GUI** (`gui\conflict_tools_gui.py`, or `ConflictToolsGUI.exe` from 0.101-beta): a window with preset buttons and Advanced options for the tools above.
+- **GUI** (`ConflictToolsGUI.exe`, or `gui\conflict_tools_gui.py` from the scripts download): a window with preset buttons and Advanced options for the tools above.
 
 New here? Read the [Quick Start guide](docs/QUICK_START.md) first. For module details, see [MORE_INFO.md](docs/MORE_INFO.md).
 
 ## Install (beta)
-
-1. Install [Python](https://www.python.org/downloads/windows/) 3.9 or newer. Tick **Add python.exe to PATH**.
-2. Download `conflict-tools-<version>.zip` from the GitHub Releases page. Do not use "Source code" or "Code > Download ZIP"; those hold developer files too.
-3. Unzip it into your Morrowind folder, so `Morrowind\conflict-tools\` sits beside `Morrowind.exe`. The zip also puts its Release Notes file there.
-4. Double-click `conflict-tools\mwdialog_check.bat`. This is a dry run (`--dry-run`): it writes a report and opens it in Notepad. Nothing in the game changes.
-5. To play, double-click `conflict-tools\Play Morrowind.bat`, or copy it into the Morrowind folder.
-6. To update, extract the new zip over the existing `conflict-tools\` folder. Do not delete the folder first. Its `backups\`, `plans\` and `generated\` folders hold your backups, plans, load order and records. Every undo needs them.
-
-Vortex is optional. Without it, the tools scan `Data Files` only. Mod Organizer 2 is not supported, because its mods are not in `Data Files`.
-
-Current release: [v0.100.8-beta](https://github.com/dejunai/morrowind-conflict-tools/releases/tag/v0.100.8-beta) is a scripts-only pre-release (`conflict-tools-v0.100.8-beta.zip`), installed as above.
-
-### Compiled programs (0.101-beta, upcoming)
-
-0.101-beta adds compiled Windows programs, so no Python install is needed. They are built with PyInstaller in onedir mode on Python 3.14: two programs share one `_internal\` folder that holds the Python runtime and libraries.
-
-- **`ConflictToolsGUI.exe`**: the graphical interface. It opens on a simple view of preset buttons in the Quick Start's order, with a **Saved games** choice for `--preserve-saves`; **Advanced options** shows a tab per tool with every switch. Every run, including live ones (Apply, Fix, Undo), stays inside the window: no console window opens, and the tools' questions appear in the window as buttons and a text entry. It starts the sibling `conflict-tools.exe` for each run.
-- **`conflict-tools.exe`**: one command-line program for all the tools. Bare switches (or no switch) run `mwdialog_check`, for example `conflict-tools.exe --dry-run` or `conflict-tools.exe --full`. The subcommands `tidy`, `luafix` and `paths` run `vortex_tidy`, `mwdialog_luafix` and `mwdialog_paths`. `check` names `mwdialog_check` explicitly, and `logcapture` is the internal log watcher that `--play --capture-logs` starts. `conflict-tools.exe --help` lists the subcommands.
-
-Both programs carry the custom Conflict Tools icon. Put the `conflict-tools\` folder beside `Morrowind.exe`, as with the scripts. Keep `conflict-tools.exe`, `ConflictToolsGUI.exe` and `_internal\` together.
 
 **Two downloads, on GitHub and Nexus, starting with 0.101-beta:**
 
@@ -41,14 +21,40 @@ Both programs carry the custom Conflict Tools icon. Put the `conflict-tools\` fo
 | Main File | `conflict-tools-<version>.zip` | The compiled programs (`conflict-tools.exe`, `ConflictToolsGUI.exe`, `_internal\`) with the docs, bundled tools and `lua tools\`. No Python needed. |
 | Optional File | `conflict-tools-<version>-scripts.zip` | The Python scripts, `.bat` launchers and `gui\` (without `gui/tests/`), for power users who run Python. Needs Python 3.9 or newer. |
 
-The individual `.py` scripts stay fully supported: `mwdialog_check.py`, `vortex_tidy.py`, `mwdialog_luafix.py`, `mwdialog_paths.py` and `gui/conflict_tools_gui.py`. Every switch in this README works the same in the scripts and in `conflict-tools.exe`.
+### Compiled programs (Main File, recommended)
+
+1. Download `conflict-tools-<version>.zip` from the GitHub Releases page. Do not use "Source code" or "Code > Download ZIP"; those hold developer files too. No Python install is needed.
+2. Unzip it into your Morrowind folder, so `Morrowind\conflict-tools\` sits beside `Morrowind.exe`. The zip also puts its Release Notes file there. Keep `conflict-tools.exe`, `ConflictToolsGUI.exe` and `_internal\` together.
+3. Double-click `conflict-tools\ConflictToolsGUI.exe` and press **Check my game**. This changes nothing. From a command prompt, `conflict-tools.exe --dry-run` does the same.
+4. To play, press **Play Morrowind** in the GUI, or run `conflict-tools.exe --play`.
+5. To update, extract the new zip over the existing `conflict-tools\` folder. Do not delete the folder first. Its `backups\`, `plans\` and `generated\` folders hold your backups, plans, load order and records. Every undo needs them.
+
+- **`ConflictToolsGUI.exe`**: the graphical interface. It opens on a simple view of preset buttons in the Quick Start's order: **Check my game**, **Preview Vortex changes**, **Apply Vortex changes**, **Preview repairs**, **Apply recommended repairs...**, **Play Morrowind**, **Undo Vortex changes**, **Restore previous files...** and **Create a support report**. The question **Are you continuing an existing character?** chooses `--preserve-saves`; **Advanced options** shows a tab per tool (**Vortex mods**, **Plugin tools**, **MWSE Lua tools**) with every switch. Every run, including live ones, stays inside the window: no console window opens, and the tools' questions appear in the window as buttons and a text entry. It starts the sibling `conflict-tools.exe` for each run.
+- **`conflict-tools.exe`**: one command-line program for all the tools. Bare switches (or no switch) run `mwdialog_check`, for example `conflict-tools.exe --dry-run` or `conflict-tools.exe --full`. The subcommands `tidy`, `luafix` and `paths` run `vortex_tidy`, `mwdialog_luafix` and `mwdialog_paths`. `check` names `mwdialog_check` explicitly, and `logcapture` is the internal log watcher that `--play --capture-logs` starts. `conflict-tools.exe --help` lists the subcommands.
+
+Both programs carry the custom Conflict Tools icon. They are built with PyInstaller in onedir mode on Python 3.14: the two programs share one `_internal\` folder that holds the Python runtime and libraries. `THIRD_PARTY_LICENSES\` holds the Python and Tcl/Tk license texts.
 
 **Unsigned programs.** The 0.101-beta programs are not code-signed. Windows SmartScreen or Microsoft Defender may warn about an unknown publisher when you start them the first time. That is expected for an unsigned beta. To check a download, compare its SHA-256 with the digest GitHub shows for the release asset, or use the Python scripts zip instead.
+
+### Python scripts (Optional File)
+
+1. Install [Python](https://www.python.org/downloads/windows/) 3.9 or newer. Tick **Add python.exe to PATH**.
+2. Download `conflict-tools-<version>-scripts.zip` and unzip it into your Morrowind folder, so `Morrowind\conflict-tools\` sits beside `Morrowind.exe`.
+3. Double-click `conflict-tools\mwdialog_check.bat`. This is a dry run (`--dry-run`): it writes a report and opens it in Notepad. Nothing in the game changes.
+4. To play, double-click `conflict-tools\Play Morrowind.bat`, or copy it into the Morrowind folder.
+5. To update, extract the new zip over the existing `conflict-tools\` folder, as above.
+
+The individual `.py` scripts stay fully supported: `mwdialog_check.py`, `vortex_tidy.py`, `mwdialog_luafix.py`, `mwdialog_paths.py` and `gui/conflict_tools_gui.py`. Every switch in this README works the same in the scripts and in `conflict-tools.exe`.
+
+Vortex is optional. Without it, the tools scan `Data Files` only. Mod Organizer 2 is not supported, because its mods are not in `Data Files`.
+
+Current release: [v0.100.8-beta](https://github.com/dejunai/morrowind-conflict-tools/releases/tag/v0.100.8-beta) is a scripts-only pre-release (`conflict-tools-v0.100.8-beta.zip`), installed as for the Python scripts.
 
 ## Contents
 
 - [Install (beta)](#install-beta)
-  - [Compiled programs (0.101-beta, upcoming)](#compiled-programs-0101-beta-upcoming)
+  - [Compiled programs (Main File, recommended)](#compiled-programs-main-file-recommended)
+  - [Python scripts (Optional File)](#python-scripts-optional-file)
 - [Core Tools Overview](#core-tools-overview)
 - [Switch Reference](#switch-reference)
   - [vortex_tidy switches](#vortex_tidy-switches)
@@ -602,7 +608,7 @@ The `.bat` files are the usual way in:
 - `vortex_tidy.bat` passes its arguments to `vortex_tidy.py`.
 - `Play Morrowind.bat` runs `mwdialog_check.bat --play`. It checks masters, writes the load order into `Morrowind.ini`, updates the Lua tools, then starts `Morrowind.exe` without the launcher. It keeps its window open only if that ends with an error code. It works from `conflict-tools\` or copied into the Morrowind folder. Add steps before `--play` in it (for example `--sort --yes --play`) to run them every time.
 
-**GUI.** `gui\Conflict Tools GUI.bat` (or `py -3 gui\conflict_tools_gui.py`; `ConflictToolsGUI.exe` in the compiled 0.101-beta) opens a window of preset buttons in the Quick Start's order: Check my game, Plan and Apply the tidy (Vortex), Preview the fixes and Fix everything (`--full`), Play Morrowind, the two Undo buttons and Make a bug report. A **Saved games** choice adds `--preserve-saves` or `--preserve-saves=strict` to the fixes; it starts on Mid-playthrough when the `Saves` folder holds a saved game. Previews run inside the window and show a short summary (Show details has the full output). A button that changes the game asks first, then runs inside the window, where the tools' questions appear as buttons and a text entry (Play asks nothing). No console window opens. **Advanced options** shows a tab per tool (`mwdialog_check`, `vortex_tidy`, `mwdialog_luafix`) with every switch, read from the tool itself; ticking `--all` or `--full` ticks and locks the switches they run. Its tests are in `gui\tests\` (`python -m pytest gui/tests`).
+**GUI.** `gui\Conflict Tools GUI.bat` (or `py -3 gui\conflict_tools_gui.py`; `ConflictToolsGUI.exe` in the compiled 0.101-beta) opens a window of preset buttons in the Quick Start's order: Check my game, Preview Vortex changes and Apply Vortex changes, Preview repairs and Apply recommended repairs... (`--full`), Play Morrowind, Undo Vortex changes, Restore previous files... and Create a support report. The question **Are you continuing an existing character?** adds `--preserve-saves` to the fixes; it answers yes automatically when the `Saves` folder holds a saved game. Previews run inside the window and show a short summary (Show technical details has the full output). A button that changes the game asks first, then runs inside the window, where the tools' questions appear as buttons and a text entry (Play asks nothing). No console window opens. **Advanced options** shows a tab per tool (`mwdialog_check`, `vortex_tidy`, `mwdialog_luafix`) with every switch, read from the tool itself; ticking `--all` or `--full` ticks and locks the switches they run. Its tests are in `gui\tests\` (`python -m pytest gui/tests`).
 
 ```text
 Morrowind\

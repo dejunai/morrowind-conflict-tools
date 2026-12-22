@@ -588,15 +588,17 @@ def test_undo_all_takes_back_every_tidy_apply_newest_first(tmp_path, monkeypatch
         def __init__(self, rc):
             self.returncode = rc
 
-    def fake_run(cmd, cwd=None):
-        ran.append(cmd[-1])
+    import vortex_tidy as vt
+
+    def fake_run(argv):                                   # --undo-all runs vortex_tidy's --undo in this process
+        ran.append(argv[-1])
         write(m.tidy_applies(str(game)) - 1)
-        return Done(0)
-    monkeypatch.setattr(m.subprocess, "run", fake_run)
+        return 0
+    monkeypatch.setattr(vt, "main", fake_run)
     args = m.parse_check_argv([str(game / "Data Files"), "--undo-all"])
     assert m.undo_tidy(args) == ("vortex_tidy --undo", 0) and ran == ["--undo"] * 3 and m.tidy_applies(str(game)) == 0
     write(2)
-    monkeypatch.setattr(m.subprocess, "run", lambda cmd, cwd=None: Done(1))    # it won't put the last one back
+    monkeypatch.setattr(vt, "main", lambda argv: 1)       # it won't put the last one back
     assert m.undo_tidy(args)[1] == 2 and "not taken back" in capsys.readouterr().out
     args.dry_run = True
     assert m.undo_tidy(args) == ("vortex_tidy --undo", 0)                      # dry run: only says how many
