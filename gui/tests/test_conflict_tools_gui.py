@@ -141,6 +141,15 @@ class Aliases(unittest.TestCase):
             self.assertNotIn(old, keys)
             self.assertEqual(aliases[old], new)
 
+    def test_hidden_alias_only_switch_maps_to_the_shown_name(self):
+        check = dict((t[0], t[2]) for t in self.tools)["mwdialog_check"]
+        aliases = G.alias_map(check)
+        for old in ("--unscrew-saves", "--unfuq-saves"):
+            self.assertNotIn(old, visible_keys(check))
+            self.assertEqual(aliases[old], "--update-saves")
+        for name, _s, parser, _i, _st in self.tools:     # every alias points at a name the GUI shows
+            self.assertLessEqual(set(G.alias_map(parser).values()) - G.HIDDEN, set(visible_keys(parser)), name)
+
     def test_plain_text_drops_was_notes_and_renames(self):
         al = {"--soundfix": "--scriptfix", "--soundfix-report": "--scriptfix-report"}
         self.assertEqual(G.plain_text("(was --soundfix) rewrite the scripts", al), "rewrite the scripts")

@@ -156,9 +156,14 @@ def _field_flag(option_strings):
 
 def alias_map(parser):
     """{older name: current name} for every switch of the parser with more than one name."""
+    # a hidden copy of a switch under older names only (--unscrew-saves for --update-saves) maps to the shown one
+    shown = {}
+    for a in parser._actions:
+        if a.help != argparse.SUPPRESS and a.option_strings:
+            shown.setdefault(a.dest, _field_flag(a.option_strings))
     out = {}
     for a in parser._actions:
-        cur = _field_flag(a.option_strings)
+        cur = shown.get(a.dest, _field_flag(a.option_strings))
         out.update({s: cur for s in a.option_strings if s.startswith("--") and s != cur})
     return out
 
@@ -556,7 +561,8 @@ def gui():
                    command=lambda a=(label, tool, switches, does): run_preset(*a)).pack(side="left", anchor="n")
         ttk.Label(row, text=does, style="Muted.TLabel", wraplength=620, justify="left").pack(
             side="left", fill="x", padx=10)
-    ttk.Label(simple, text="Buttons that change your game ask first. For every switch of every tool, use "
+    ttk.Label(simple, text="Buttons that change your game ask first (Play Morrowind starts at once). "
+                           "For every switch of every tool, use "
                            "Advanced options at the top right.", style="Muted.TLabel").pack(fill="x", padx=10, pady=4)
 
     tabbar.pack(fill="x", padx=6, pady=(6, 0))
