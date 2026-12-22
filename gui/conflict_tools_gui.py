@@ -246,21 +246,37 @@ def tools():
 
 SAVES = "{saves}"                  # in a preset's switches: the "Saved games" choice of the simple view
 SAVES_QUESTION = "Are you continuing an existing character?"
-SAVES_CHOICES = [("No, I'm starting a new game", ""),
-                 ("Yes, protect my saved games", "--preserve-saves"),
-                 ("Yes, use maximum protection", "--preserve-saves=strict")]
+# (label, mode): mode "update" or "" runs the full repairs; "preserve" adds --preserve-saves. Listed in
+# prioritized order: updating saves after fixing is the recommended way to keep an existing character.
+SAVES_CHOICES = [("Yes, update my saves after fixing (Recommended)", "update"),
+                 ("Yes, protect my saved games", "preserve"),
+                 ("No, I'm starting a new game", "")]
 SAVES_TRADEOFFS = {
+    "update": "Preferred alternative to protecting saves: run full repairs, then update your saves "
+              "(--update-saves) to match.",
+    "preserve": "Alternative to updating saves: skip repairs that could affect an existing character.",
     "": "Allow the full range of repairs, including plugin-list and load-order changes.",
-    "--preserve-saves": "Skip repairs that could cause problems for an existing character.",
-    "--preserve-saves=strict": "Also keep my active plugin selection unchanged. Some problems may remain.",
 }
+MAX_PROTECTION_LABEL = "Maximum protection"
+MAX_PROTECTION_NOTE = "Also keep my active plugin selection unchanged. Some problems may remain."
+_UPDATE_DEFAULT_NOTE = ("updating saved games after fixing is selected automatically as the recommended option. "
+                        "You can switch to protecting saves or starting a new game.")
 SAVES_NOTES = {
-    "found": "Saved games were found in this Morrowind folder, so saved-game protection is selected automatically. "
-             "You can change this.",
+    "found": "Saved games found: " + _UPDATE_DEFAULT_NOTE,
     "confirmed_empty": "No saved games were found in this Morrowind folder, so new-game repairs are selected. "
                        "You can change this.",
-    "unknown": "Could not check your Saves folder, so saved-game protection is on by default. You can change this.",
+    "unknown": "Could not check your Saves folder, so " + _UPDATE_DEFAULT_NOTE,
 }
+
+
+def effective_saves_switch(mode, max_protection=False):
+    """The CLI switch for a Saved games mode: "preserve" gives --preserve-saves (or --preserve-saves=strict with
+    maximum protection); "update" and "" give "" so the full repairs run. A switch passed directly is kept."""
+    if mode == "preserve":
+        return "--preserve-saves=strict" if max_protection else "--preserve-saves"
+    if mode in ("--preserve-saves", "--preserve-saves=strict"):
+        return mode
+    return ""
 
 # The simple view, in the Quick Start's order: (key, section, button, tool, switches, what it does). The key names
 # the action for confirmation skipping, next-step hints and the confirmation button, so renaming a button never
@@ -307,8 +323,9 @@ def preset_switches(key):
     return list(next(p[4] for p in PRESETS if p[0] == key))
 
 
-def preset_args(switches, saves):
+def preset_args(switches, saves, max_protection=False):
     """A preset's switches with the Saved games choice filled in."""
+    saves = effective_saves_switch(saves, max_protection)
     return [saves if s == SAVES else s for s in switches if s != SAVES or saves]
 
 
@@ -341,10 +358,11 @@ def saves_state(gdir=None):
 
 
 def default_saves_choice(state=None):
-    """Default Saved games switch: only confirmed_empty omits --preserve-saves; found and unknown preserve saves."""
+    """Default Saved games mode: "update" (the recommended option) when saves are found or unknown; "" (new game)
+    only when the folder is confirmed to have no saved games."""
     if state is None:
         state = saves_state()
-    return SAVES_CHOICES[0 if state == "confirmed_empty" else 1][1]
+    return "" if state == "confirmed_empty" else "update"
 
 
 def has_saves():
@@ -874,10 +892,23 @@ CONFIRM_LABELS = {
     ("mwdialog_luafix", "undo"): "Undo Lua fixes",
 }
 SAVES_MODE_TEXT = {
-    "": "No, I'm starting a new game: full repairs, including plugin-list and load-order changes",
-    "--preserve-saves": "Yes, protect my saved games (--preserve-saves)",
-    "--preserve-saves=strict": "Yes, use maximum protection (--preserve-saves=strict)",
+    "update": "Full repairs, then update saved games after fixing (--update-saves)",
+    "": "New game (full repairs)",
+    "--preserve-saves": "Protect saved games (--preserve-saves)",
+    "--preserve-saves=strict": "Protect saved games — maximum protection (--preserve-saves=strict)",
 }
+
+
+def saves_confirm_text(mode, saves_choice=None, repair=True):
+    """The confirmation's Saved games line for a run whose --preserve-saves mode is mode (from saves_mode_of).
+    Without --preserve-saves, the simple view's choice (saves_choice) tells updating saves after fixing apart from
+    a new game; a repair started from Advanced options is described as full repairs followed by updating saves.
+    repair=False (Restore, Undo, Update saves) keeps the plain full-repairs wording."""
+    if mode:
+        return SAVES_MODE_TEXT[mode]
+    if saves_choice == "" or (saves_choice is None and not repair):
+        return SAVES_MODE_TEXT[""]
+    return SAVES_MODE_TEXT["update"]
 
 
 def saves_mode_of(tool, args):
@@ -903,7 +934,7 @@ def confirm_label_for(tool, args, preview=False):
     return CONFIRM_LABELS.get((tool, act), "Apply repairs" if tool == "mwdialog_check" else "Make changes")
 
 
-def build_confirmation_summary(what, does, tool, args, game_folder=None, label=None, target=None):
+def build_confirmation_summary(what, does, tool, args, game_folder=None, label=None, target=None, saves_choice=None):
     """(title, body, confirm_label) for the confirmation shown before a run that changes the game: the verified
     Morrowind folder, the saved-game protection (mwdialog_check runs), and what the action will do."""
     title = "Confirm: " + what
@@ -914,7 +945,8 @@ def build_confirmation_summary(what, does, tool, args, game_folder=None, label=N
         lines.append("Vortex staging folder: " + target["staging"] + " (set by an Advanced option)")
     mode = saves_mode_of(tool, args)
     if mode is not None:
-        lines.append("Saved games: " + SAVES_MODE_TEXT[mode])
+        repair = run_summary.infer_action(tool, args, preview=False) in ("full", "fix")
+        lines.append("Saved games: " + saves_confirm_text(mode, saves_choice, repair))
     lines.append("")
     lines.append(what + (": " + does if does else ""))
     lines.append("")
@@ -1886,28 +1918,30 @@ def gui():
                 set_details(job.text())
         root.after(100, poll, job, tool, before, preview, next_line, action)
 
-    def confirm(what, does, tool, args, label=None):
+    def confirm(what, does, tool, args, label=None, saves_choice=None):
         target = resolve_effective_target(tool, args, game["dir"])
         title, body, go = build_confirmation_summary(what, does, tool, args, target["game_dir"], label,
-                                                     target=target)
+                                                     target=target, saves_choice=saves_choice)
         return ask_live_confirm(root, title, body, go, ico)
 
     game = {"dir": active_game_dir()}
     init_saves_state = saves_state(game["dir"]) if game["dir"] else "unknown"
     saves = tk.StringVar(value=default_saves_choice(init_saves_state))
+    max_prot = tk.BooleanVar(value=False)
 
     def run_preset(key, label, tool, switches, does):
         if key not in NO_GAME_OK and not game["dir"]:
             messagebox.showinfo("Find Morrowind", NO_GAME_TEXT)
             return
-        a = preset_args(switches, saves.get())
+        a = preset_args(switches, saves.get(), max_prot.get())
         preview_run = is_preview(tool, a)
         action = run_summary.infer_action(tool, a, preview_run)
         if preview_run:
             start_job(tool, tool + ".py", a, NEXT.get(key), preview=True, action=action, label=label)
         elif key in NO_QUESTION:
             start_job(tool, tool + ".py", a, NEXT.get(key), preview=False, action=action, label=label)
-        elif not busy() and confirm(label.rstrip("."), does, tool, a):
+        elif not busy() and confirm(label.rstrip("."), does, tool, a,
+                                    saves_choice=saves.get() if SAVES in switches else None):
             start_job(tool, tool + ".py", a, NEXT.get(key), preview=False, action=action, label=label)
 
     # ---- the simple view: the presets, in the Quick Start's order ---------------------------------------------------
@@ -1926,15 +1960,37 @@ def gui():
             if section == SECTION_REPAIR:                # the saved-games choice goes with the repairs (USE-03)
                 ttk.Label(sections[section], text=SAVES_QUESTION, font="TkHeadingFont").pack(
                     fill="x", padx=6, pady=(6, 2), anchor="w")
+                max_widgets = []
                 for text, value in SAVES_CHOICES:
                     choice = ttk.Frame(sections[section])
-                    choice.pack(fill="x", padx=6, pady=1)
-                    ttk.Radiobutton(choice, text=text, variable=saves, value=value, width=30).pack(
+                    choice.pack(fill="x", padx=6, pady=0)
+                    ttk.Radiobutton(choice, text=text, variable=saves, value=value, width=40).pack(
                         side="left", anchor="n")
-                    ttk.Label(choice, text=SAVES_TRADEOFFS[value], style="Muted.TLabel", wraplength=520,
-                              justify="left").pack(side="left", fill="x", padx=10)
+                    if value == "preserve":          # Maximum protection only applies when protecting saves
+                        box = ttk.Checkbutton(choice, text=MAX_PROTECTION_LABEL, variable=max_prot)
+                        box.pack(side="left", anchor="n", padx=(4, 0))
+                        note = ttk.Label(choice, text=MAX_PROTECTION_NOTE, style="Muted.TLabel", wraplength=640,
+                                         justify="left")
+                        note.pack(side="left", fill="x", expand=True, padx=10)
+                        max_widgets += [box, note]
+                    else:
+                        ttk.Label(choice, text=SAVES_TRADEOFFS[value], style="Muted.TLabel", wraplength=640,
+                                  justify="left").pack(side="left", fill="x", expand=True, padx=10)
+                    if value == "preserve":          # its own tradeoff goes on a compact line under the radio
+                        sub = ttk.Frame(sections[section])
+                        sub.pack(fill="x", padx=6, pady=0)
+                        ttk.Label(sub, text="", width=6).pack(side="left")
+                        ttk.Label(sub, text=SAVES_TRADEOFFS[value], style="Muted.TLabel", wraplength=700,
+                                  justify="left").pack(side="left", fill="x")
+
+                def sync_max_protection(*_):
+                    on = saves.get() == "preserve"
+                    for w in max_widgets:
+                        w.state(["!disabled"] if on else ["disabled"])
+                saves.trace_add("write", sync_max_protection)
+                sync_max_protection()
                 saves_note = ttk.Label(sections[section], text=SAVES_NOTES[init_saves_state], style="Muted.TLabel",
-                                       wraplength=760, justify="left")
+                                       wraplength=890, justify="left")
                 saves_note.pack(fill="x", padx=6, pady=(2, 4))
         row = ttk.Frame(sections[section])
         row.pack(fill="x", padx=6, pady=1)
@@ -2240,7 +2296,7 @@ def gui():
             btn.configure(state="normal" if gdir or key in NO_GAME_OK else "disabled")
         st = saves_state(gdir) if gdir else "unknown"
         saves_note.configure(text=SAVES_NOTES[st] if gdir else
-                             "No verified Morrowind folder is selected, so saved-game protection is on by default.")
+                             "No verified Morrowind folder is selected, so updating saved games after fixing is selected.")
         if reset_saves:
             saves.set(default_saves_choice(st))
         preview()

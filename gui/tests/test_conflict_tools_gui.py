@@ -995,7 +995,7 @@ class AuditRegressions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             # Missing Saves/ -> unknown
             self.assertEqual(G.saves_state(d), "unknown")
-            self.assertEqual(G.default_saves_choice("unknown"), "--preserve-saves")
+            self.assertEqual(G.default_saves_choice("unknown"), "update")
 
             # Empty Saves/ WITHOUT Morrowind.exe/Morrowind.ini -> still unknown (unverified game dir)
             os.makedirs(os.path.join(d, "Saves"))
@@ -1006,10 +1006,10 @@ class AuditRegressions(unittest.TestCase):
             self.assertEqual(G.saves_state(d), "confirmed_empty")
             self.assertEqual(G.default_saves_choice("confirmed_empty"), "")
 
-            # Saves/ with an .ess file -> found -> preserves saves
+            # Saves/ with an .ess file -> found -> update saves after fixing (recommended)
             open(os.path.join(d, "Saves", "save01.ess"), "wb").close()
             self.assertEqual(G.saves_state(d), "found")
-            self.assertEqual(G.default_saves_choice("found"), "--preserve-saves")
+            self.assertEqual(G.default_saves_choice("found"), "update")
 
         # Missing folder or OSError -> unknown
         self.assertEqual(G.saves_state(os.path.join(tempfile.gettempdir(), "no_such_mw_dir_xyz")), "unknown")
@@ -1508,9 +1508,11 @@ class UsabilityAudit(unittest.TestCase):
     def test_save_mode_wording(self):
         self.assertEqual(G.SAVES_QUESTION, "Are you continuing an existing character?")
         self.assertEqual([c[0] for c in G.SAVES_CHOICES],
-                         ["No, I'm starting a new game", "Yes, protect my saved games", "Yes, use maximum protection"])
-        self.assertEqual([c[1] for c in G.SAVES_CHOICES], ["", "--preserve-saves", "--preserve-saves=strict"])
-        self.assertEqual(set(G.SAVES_TRADEOFFS), {"", "--preserve-saves", "--preserve-saves=strict"})
+                         ["Yes, update my saves after fixing (Recommended)", "Yes, protect my saved games",
+                          "No, I'm starting a new game"])
+        self.assertEqual([c[1] for c in G.SAVES_CHOICES], ["update", "preserve", ""])
+        self.assertEqual(set(G.SAVES_TRADEOFFS), {"update", "preserve", ""})
+        self.assertEqual(G.MAX_PROTECTION_LABEL, "Maximum protection")
         self.assertEqual(set(G.SAVES_NOTES), {"found", "confirmed_empty", "unknown"})
         self.assertIn("Could not check", G.SAVES_NOTES["unknown"])
         self.assertNotIn("no saved games", G.SAVES_NOTES["unknown"].lower())
@@ -1540,12 +1542,12 @@ class UsabilityAudit(unittest.TestCase):
         self.assertIn("Apply recommended repairs", title)
         self.assertIn("Morrowind folder: D:\\MW", body)
         self.assertIn("--preserve-saves", body)
-        self.assertIn("protect my saved games", body)
+        self.assertIn("Protect saved games", body)
         self.assertIn("Cleans.", body)
         self.assertEqual(go, "Apply repairs")
         _t, body, go = G.build_confirmation_summary("Apply recommended repairs", "", "mwdialog_check", ["--full"])
         self.assertIn("none verified", body)
-        self.assertIn("starting a new game", body)
+        self.assertIn("update saved games after fixing", body)
         _t, body, _g = G.build_confirmation_summary("x", "", "mwdialog_check", ["--full", "--preserve-saves=strict"])
         self.assertIn("--preserve-saves=strict", body)
         _t, body, _g = G.build_confirmation_summary("x", "", "mwdialog_check", ["--full", "--preserve-saves", "strict"])
@@ -2403,6 +2405,214 @@ class Audit101Blockers(unittest.TestCase):
             self.assertTrue(G.validate_game_dir(make_mw(os.path.join(d, "ini_exe_data"), exe=True)))
             self.assertFalse(G.validate_game_dir(make_mw(os.path.join(d, "ini_only"), data=False)))
         self.assertNotIn("Morrowind.exe", G.NOT_GAME_TEXT)
+
+
+class UpdateSavesChoice(unittest.TestCase):
+    """Dej's request: --update-saves is shown as the prioritized alternative to --preserve-saves; protecting saves
+    is a radio choice with a Maximum protection checkbox."""
+
+    setUp = UsabilityAudit.setUp
+    tearDown = UsabilityAudit.tearDown
+    display = UsabilityAudit.display
+    build = UsabilityAudit.build
+
+    def test_update_is_first_and_default_unless_no_saves(self):
+        self.assertEqual(G.SAVES_CHOICES[0], ("Yes, update my saves after fixing (Recommended)", "update"))
+        self.assertEqual(G.default_saves_choice("found"), "update")
+        self.assertEqual(G.default_saves_choice("unknown"), "update")
+        self.assertEqual(G.default_saves_choice("confirmed_empty"), "")
+        for state in ("found", "unknown"):
+            self.assertIn("updating saved games after fixing is selected automatically as the recommended option",
+                          G.SAVES_NOTES[state])
+            self.assertIn("protecting saves or starting a new game", G.SAVES_NOTES[state])
+
+    def test_effective_saves_switch(self):
+        self.assertEqual(G.effective_saves_switch("preserve", True), "--preserve-saves=strict")
+        self.assertEqual(G.effective_saves_switch("preserve", False), "--preserve-saves")
+        self.assertEqual(G.effective_saves_switch("preserve"), "--preserve-saves")
+        self.assertEqual(G.effective_saves_switch("update", True), "")
+        self.assertEqual(G.effective_saves_switch("", True), "")
+        full = G.preset_switches("repair_apply")
+        self.assertEqual(G.preset_args(full, "update"), ["--full"])
+        self.assertEqual(G.preset_args(full, "preserve"), ["--full", "--preserve-saves"])
+        self.assertEqual(G.preset_args(full, "preserve", True), ["--full", "--preserve-saves=strict"])
+        self.assertEqual(G.preset_args(full, ""), ["--full"])
+
+    def test_confirmation_describes_all_four_states(self):
+        full = G.preset_switches("repair_apply")
+
+        def line(args, choice):
+            body = G.build_confirmation_summary("Apply recommended repairs", "", "mwdialog_check", args, "D:\\MW",
+                                                saves_choice=choice)[1]
+            return [x for x in body.split("\n") if x.startswith("Saved games:")][0]
+
+        self.assertEqual(line(G.preset_args(full, "update"), "update"),
+                         "Saved games: Full repairs, then update saved games after fixing (--update-saves)")
+        self.assertEqual(line(G.preset_args(full, "preserve"), "preserve"),
+                         "Saved games: Protect saved games (--preserve-saves)")
+        self.assertEqual(line(G.preset_args(full, "preserve", True), "preserve"),
+                         "Saved games: Protect saved games \u2014 maximum protection (--preserve-saves=strict)")
+        self.assertEqual(line(G.preset_args(full, ""), ""), "Saved games: New game (full repairs)")
+
+    def window(self, steps):
+        """Drive the Simple view: steps(root, helpers) inside the hidden window."""
+        self.display()
+        from tkinter import ttk
+
+        def radios(root):
+            labels = [c[0] for c in G.SAVES_CHOICES]
+            return {str(r.cget("text")): r for r in walk_widgets(root)
+                    if r.winfo_class() == "TRadiobutton" and str(r.cget("text")) in labels}
+
+        def checkbox(root):
+            return widgets_with_text(root, G.MAX_PROTECTION_LABEL)[0]
+
+        def check(root):
+            return steps(root, radios, checkbox)
+
+        return self.build(check, geometry="940x800")
+
+    def test_window_radios_default_and_maximum_protection_checkbox(self):
+        def steps(root, radios, checkbox):
+            rs = radios(root)
+            box = checkbox(root)
+            info = {"order": sorted(rs, key=lambda t: rs[t].winfo_rooty()),
+                    "box_class": box.winfo_class(),
+                    "selected": root.tk.globalgetvar(rs[G.SAVES_CHOICES[0][0]].cget("variable")),
+                    "box_initial": str(box.cget("state")) if "state" in box.keys() else "",
+                    "box_initial_disabled": box.instate(["disabled"])}
+            rs["Yes, protect my saved games"].invoke()
+            root.update()
+            info["box_preserve_disabled"] = box.instate(["disabled"])
+            box.invoke()
+            info["ticked"] = bool(int(root.tk.globalgetvar(box.cget("variable"))))
+            rs["Yes, update my saves after fixing (Recommended)"].invoke()
+            root.update()
+            info["box_update_disabled"] = box.instate(["disabled"])
+            rs["Yes, protect my saved games"].invoke()
+            rs["No, I'm starting a new game"].invoke()
+            root.update()
+            info["box_new_disabled"] = box.instate(["disabled"])
+            info["clipped"] = [t for t, r in rs.items() if r.winfo_width() < r.winfo_reqwidth()]
+            return info
+
+        out = self.window(steps)
+        info = out["value"]
+        self.assertEqual(out["errors"], [])
+        self.assertEqual(info["order"], [c[0] for c in G.SAVES_CHOICES])
+        self.assertEqual(info["box_class"], "TCheckbutton")
+        self.assertEqual(info["selected"], "update")            # FAKE_MW has a saved game
+        self.assertTrue(info["box_initial_disabled"])
+        self.assertFalse(info["box_preserve_disabled"])
+        self.assertTrue(info["ticked"])
+        self.assertTrue(info["box_update_disabled"])
+        self.assertTrue(info["box_new_disabled"])
+        self.assertEqual(info["clipped"], [])
+
+    def test_preview_repairs_gets_the_effective_switch(self):
+        def steps(root, radios, checkbox):
+            rs = radios(root)
+            box = checkbox(root)
+            jobs = []
+
+            class FakeJob:
+                argv = ["py"]
+                display_cmd = "py"
+                rc = 0
+                cancelled = False
+
+                def __init__(self, script, args, interactive=False, cwd=None):
+                    jobs.append(list(args))
+
+                def finished(self):
+                    return True
+
+                def text(self):
+                    return ""
+
+                def close(self):
+                    pass
+
+                def gui_result(self):
+                    return {"operation": "full", "status": "completed_ok", "reason": None,
+                            "changes_applied": False, "deployment_required": False}
+
+            def preview():
+                del jobs[:]
+                widgets_with_text(root, "Preview repairs")[0].invoke()
+                end = time.time() + 20
+                while time.time() < end and not jobs:
+                    root.update()
+                    time.sleep(0.05)
+                while time.time() < end:
+                    root.update()
+                    stop = widgets_with_text(root, "Stop")
+                    if not stop or not stop[0].winfo_ismapped():
+                        break
+                    time.sleep(0.05)
+                return list(jobs[0]) if jobs else None
+
+            got = {}
+            with mock.patch.object(G, "Job", side_effect=FakeJob):
+                got["update"] = preview()
+                rs["Yes, protect my saved games"].invoke()
+                root.update()
+                got["preserve"] = preview()
+                box.invoke()
+                got["strict"] = preview()
+                rs["Yes, update my saves after fixing (Recommended)"].invoke()
+                root.update()
+                got["back_to_update"] = preview()
+                rs["No, I'm starting a new game"].invoke()
+                root.update()
+                got["new"] = preview()
+            return got
+
+        out = self.window(steps)
+        got = out["value"]
+        self.assertEqual(out["errors"], [])
+        for key in ("update", "back_to_update", "new"):
+            self.assertIsNotNone(got[key], key)
+            self.assertFalse([a for a in got[key] if a.startswith("--preserve-saves")], (key, got[key]))
+        self.assertIn("--preserve-saves", got["preserve"])
+        self.assertNotIn("--preserve-saves=strict", got["preserve"])
+        self.assertIn("--preserve-saves=strict", got["strict"])
+
+    def test_simple_view_confirmation_follows_the_choice(self):
+        def steps(root, radios, checkbox):
+            rs = radios(root)
+            box = checkbox(root)
+            bodies = []
+
+            def fake_confirm(parent, title, body, *a, **k):
+                bodies.append(body)
+                return False                                   # cancel: nothing runs
+
+            got = {}
+            with mock.patch.object(G, "ask_live_confirm", side_effect=fake_confirm):
+                for key, pick in (("update", "Yes, update my saves after fixing (Recommended)"),
+                                  ("preserve", "Yes, protect my saved games"),
+                                  ("strict", None),
+                                  ("new", "No, I'm starting a new game")):
+                    if pick:
+                        rs[pick].invoke()
+                    else:
+                        box.invoke()
+                    root.update()
+                    del bodies[:]
+                    widgets_with_text(root, "Apply recommended repairs...")[0].invoke()
+                    root.update()
+                    got[key] = bodies[0] if bodies else ""
+            return got
+
+        out = self.window(steps)
+        got = out["value"]
+        self.assertEqual(out["errors"], [])
+        self.assertIn("Saved games: Full repairs, then update saved games after fixing (--update-saves)", got["update"])
+        self.assertIn("Saved games: Protect saved games (--preserve-saves)", got["preserve"])
+        self.assertIn("Saved games: Protect saved games \u2014 maximum protection (--preserve-saves=strict)",
+                      got["strict"])
+        self.assertIn("Saved games: New game (full repairs)", got["new"])
 
 
 if __name__ == "__main__":
