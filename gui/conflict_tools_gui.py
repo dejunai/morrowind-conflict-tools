@@ -2,15 +2,17 @@ r"""conflict_tools_gui.py - a window for mwdialog_check, vortex_tidy and mwdialo
 
 The simple view is a few preset buttons in the Quick Start's order (look, tidy, fix everything, play, undo, bug
 report), with one "Saved games" choice that adds --preserve-saves to the fixes. Advanced options shows a tab of
-checkboxes per tool, built from the tools' own parsers, so a new switch shows up there by itself. Only a switch's current name is shown (the tools' older names for it work on a
-command line but are hidden here), and the switches of a tab are sorted easy to advanced (grades.py), with the
-advanced ones folded away. A layered switch (--all, --full) shows what it runs as ticked and locked, and only the
-layered switch is passed.
+checkboxes per tool, built from the tools' own parsers, so a new switch shows up there by itself. Only a switch's
+current name is shown (the tools' older names for it work on a command line but are hidden here), and the switches of
+a tab are sorted easy to advanced (grades.py), with the advanced and dev-only ones folded away. A layered switch
+(--all, --full) shows what it runs as ticked and locked, and only the layered switch is passed.
 
-A preview (--dry-run, or a tidy or Lua plan without --apply) runs inside this window: it shows a short plain
-summary and what to do next, and "Show details" opens the tool's full output. Anything that changes the game asks
-first, then runs in a console window, where the tools' own questions work as usual.
+All runs - both previews and game-changing runs - execute inside this window with no console black box. A run shows a
+short plain summary and what to do next, and "Show details" opens the tool's full output. Anything that changes the
+game asks first (except Play Morrowind), and any interactive prompts from the tool appear inline in the Result area.
 
+In frozen EXE mode (PyInstaller --onedir), ConflictToolsGUI.exe invokes the sibling conflict-tools.exe with its
+subcommand mapping. In source mode, it runs the sibling .py scripts directly:
   gui\Conflict Tools GUI.bat     (or: py -3 gui\conflict_tools_gui.py)
 Everything for the GUI lives in this gui\ folder (its test in gui\tests\); the tools are one folder up.
 
@@ -26,11 +28,53 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOOLS = os.path.dirname(HERE)                              # this folder sits in the tools' folder
+
+
+def is_frozen():
+    """True when running from a PyInstaller frozen executable."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def resolve_tools_dir():
+    """The tools root folder: next to ConflictToolsGUI.exe when frozen, else the parent of gui/."""
+    if is_frozen():
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(HERE)
+
+
+TOOLS = resolve_tools_dir()
 sys.path[:0] = [TOOLS, HERE]
 
 import grades                                              # noqa: E402
+import prompt_bridge                                       # noqa: E402
 import run_summary                                         # noqa: E402
+
+CLI_EXE = "conflict-tools.exe"
+ICON_NAME = "conflict_tools.ico"
+SUBCOMMANDS = {
+    "mwdialog_check": [],
+    "mwdialog_check.py": [],
+    "vortex_tidy": ["tidy"],
+    "vortex_tidy.py": ["tidy"],
+    "mwdialog_luafix": ["luafix"],
+    "mwdialog_luafix.py": ["luafix"],
+}
+
+
+def icon_path():
+    """Locate conflict_tools.ico in frozen (_MEIPASS / TOOLS) or source (TOOLS/gui / HERE) layouts."""
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(os.path.join(meipass, ICON_NAME))
+        candidates.append(os.path.join(meipass, "gui", ICON_NAME))
+    candidates.append(os.path.join(TOOLS, ICON_NAME))
+    candidates.append(os.path.join(TOOLS, "gui", ICON_NAME))
+    candidates.append(os.path.join(HERE, ICON_NAME))
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return None
 
 
 def game_dir():
@@ -59,7 +103,8 @@ SAVES_CHOICES = [("Starting a new game", ""),
                  ("Mid-playthrough, most careful", "--preserve-saves=strict")]
 
 # The simple view, in the Quick Start's order: (section, button, tool, switches, what it does). A preset that only
-# previews runs inside the window at one click; one that changes anything asks first and runs in a console.
+# previews runs at one click; one that changes anything asks first (except Play Morrowind), and all run inside
+# the GUI window with inline prompts when the tool asks a question.
 PRESETS = [
     ("1. Look", "Check my game", "mwdialog_check", ["--dry-run"],
      "Scans your plugins and lists their problems. Changes nothing."),
@@ -107,7 +152,7 @@ CHANGES = {
 
 
 def is_preview(tool, args):
-    """True when these switches change nothing, so the run can happen inside the window without a question."""
+    """True when these switches change nothing, so the run can happen without a confirmation dialog."""
     names = {a.split("=", 1)[0] for a in args}
     if tool == "mwdialog_check":
         return "--dry-run" in names and not names & CHANGES[tool]
@@ -141,9 +186,8 @@ def plan_files():
 
 
 def new_plans(before, now):
-    """The plans written or rewritten since `before`, both {path: mtime}."""
+    """The plans written or rewritten since 'before', both {path: mtime}."""
     return sorted(p for p, t in now.items() if before.get(p) != t)
-
 
 
 def _field_flag(option_strings):
@@ -247,7 +291,7 @@ def argv_for(groups, values, includes):
 
 
 def console_python():
-    """python.exe: under pythonw.exe a child would get no console."""
+    """python.exe: under pythonw.exe a child should still use python.exe."""
     exe = sys.executable
     console = os.path.join(os.path.dirname(exe), "python.exe")
     if os.path.basename(exe).lower() == "pythonw.exe" and os.path.exists(console):
@@ -255,17 +299,61 @@ def console_python():
     return exe
 
 
-class Job:
-    """A tool run inside the window: its output (stdout and stderr together) is kept for the summary and for
-    "Show details". It has no console, so it is only for runs that ask nothing (see is_preview)."""
+def _subcommand_for(script):
+    base = os.path.basename(script)
+    if base in SUBCOMMANDS:
+        return list(SUBCOMMANDS[base])
+    stem = os.path.splitext(base)[0]
+    return list(SUBCOMMANDS.get(stem, ()))
 
-    def __init__(self, script, args):
-        env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1")
-        self.argv = [console_python(), os.path.join(TOOLS, script)] + list(args)
-        self._chunks, self._lock, self.rc = [], threading.Lock(), None
-        self.proc = subprocess.Popen(self.argv, cwd=game_dir(), env=env, stdin=subprocess.DEVNULL,
-                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+def cli_argv(script, args, frozen=None, tools_dir=None):
+    """Build the subprocess argv: sibling conflict-tools.exe when frozen, python + script in source mode."""
+    if frozen is None:
+        frozen = is_frozen()
+    if tools_dir is None:
+        tools_dir = TOOLS
+    if frozen:
+        return [os.path.join(tools_dir, CLI_EXE)] + _subcommand_for(script) + list(args)
+    return [console_python(), os.path.join(tools_dir, script)] + list(args)
+
+
+def display_command(script, args, frozen=None):
+    """The command line shown in the Copy command bar and at the top of Show details."""
+    if frozen is None:
+        frozen = is_frozen()
+    if frozen:
+        return subprocess.list2cmdline([CLI_EXE] + _subcommand_for(script) + list(args))
+    return subprocess.list2cmdline(["py", "-3", script] + list(args))
+
+
+class Job:
+    """A tool run inside the GUI window (no console black box): stdout and stderr are captured together for the
+    summary and "Show details", and interactive runs bridge prompts via stdin/stdout."""
+
+    def __init__(self, script, args, interactive=False):
+        self.script = script
+        self.args = list(args)
+        self.interactive = bool(interactive)
+        self.argv = cli_argv(script, self.args)
+        self.display_cmd = display_command(script, self.args)
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1", CONFLICT_TOOLS_GUI="1")
+        stdin_mode = subprocess.PIPE if self.interactive else subprocess.DEVNULL
+        self._child_chunks = []
+        self._display_chunks = []
+        self._lock = threading.Lock()
+        self._last_read = time.monotonic()
+        self._prompt_cursor = 0
+        self.rc = None
+        self.proc = subprocess.Popen(
+            self.argv,
+            cwd=game_dir(),
+            env=env,
+            stdin=stdin_mode,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
@@ -275,44 +363,65 @@ class Job:
             data = self.proc.stdout.read1(4096)
             if not data:
                 break
+            chunk = decode.decode(data)
             with self._lock:
-                self._chunks.append(decode.decode(data))
+                self._child_chunks.append(chunk)
+                self._display_chunks.append(chunk)
+                self._last_read = time.monotonic()
+        tail = decode.decode(b"", final=True)
+        if tail:
+            with self._lock:
+                self._child_chunks.append(tail)
+                self._display_chunks.append(tail)
+                self._last_read = time.monotonic()
         self.rc = self.proc.wait()
+
+    def pending_prompt(self, idle_s=prompt_bridge.FALLBACK_IDLE_S):
+        """Return pending prompt info dict when the child is waiting for input, else None."""
+        if not self.interactive or self.finished():
+            return None
+        with self._lock:
+            raw = "".join(self._child_chunks)
+            cursor = self._prompt_cursor
+            idle = time.monotonic() - self._last_read
+        return prompt_bridge.detect_prompt(raw, cursor, idle, finished=self.finished(), fallback_idle=idle_s)
+
+    def send(self, answer):
+        """Send one line of user input to the running child process and record it in the details log."""
+        text = "" if answer is None else str(answer)
+        if self.proc.stdin is not None:
+            try:
+                self.proc.stdin.write((text + "\n").encode("utf-8"))
+                self.proc.stdin.flush()
+            except (BrokenPipeError, OSError, ValueError):
+                pass
+        with self._lock:
+            raw = "".join(self._child_chunks)
+            self._prompt_cursor = len(raw)
+            if raw and not raw.endswith("\n"):
+                self._display_chunks.append(f"{text}\n")
+            else:
+                self._display_chunks.append(f"> {text}\n")
+            self._last_read = time.monotonic()
 
     def text(self):
         with self._lock:
-            return "".join(self._chunks).replace("\r\n", "\n")
+            raw = "".join(self._display_chunks)
+        return prompt_bridge.strip_prompt_markers(raw).replace("\r\n", "\n")
 
     def finished(self):
         return self.rc is not None
 
     def stop(self):
+        if self.proc.stdin is not None:
+            try:
+                self.proc.stdin.close()
+            except (BrokenPipeError, OSError, ValueError):
+                pass
         try:
             self.proc.terminate()
         except OSError:
             pass
-
-
-def run_in_console(script, args, pause="--run"):
-    """Start `python script args` in its own console window. It stays open at the end (pause "--run"), or only
-    when the tool failed ("--run-quiet", for Play)."""
-    flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-    return subprocess.Popen([console_python(), os.path.abspath(__file__), pause, os.path.join(TOOLS, script)] + args,
-                            cwd=game_dir(), creationflags=flags)
-
-
-def run_and_pause(argv, always=True):
-    """--run SCRIPT ARGS: the console side of a run - run the tool, then wait for Enter (always, or on a failure)."""
-    script, args = argv[0], argv[1:]
-    print(subprocess.list2cmdline([os.path.basename(script)] + args) + "\n")
-    rc = subprocess.call([sys.executable, script] + args, cwd=game_dir())
-    print(f"\nFinished (exit code {rc}).")
-    if always or rc:
-        try:
-            input("Press Enter to close this window.")
-        except EOFError:
-            pass
-    return rc
 
 
 def error_log_path():
@@ -321,8 +430,8 @@ def error_log_path():
 
 
 def report_gui_error(exc_type, exc, tb):
-    """pythonw has no console, so a failed button or start-up would look like nothing happened: write the full
-    trace to reports\\gui-errors.log and say where it is in a dialog. Returns the log path (None if unwritable)."""
+    """pythonw / windowed EXE has no console, so a failed button or start-up would look like nothing happened: write
+    the full trace to reports\\gui-errors.log and say where it is in a dialog. Returns the log path (None if unwritable)."""
     import traceback
     text = "".join(traceback.format_exception(exc_type, exc, tb))
     path = error_log_path()
@@ -351,6 +460,12 @@ def gui():
     root = tk.Tk()
     root.report_callback_exception = report_gui_error    # Tk's default prints to stderr, unseen under pythonw
     root.title("Morrowind Conflict Tools")
+    ico = icon_path()
+    if ico:
+        try:
+            root.iconbitmap(ico)
+        except tk.TclError:
+            pass
     root.geometry("940x800")
     root.minsize(720, 560)
     style = apply_theme(root)
@@ -379,13 +494,52 @@ def gui():
     simple = ttk.Frame(body)
     adv_view = ttk.Frame(body)
 
-    # ---- the result of a run: a plain summary, with the tool's full output behind "Show details" ----------------
+    # ---- the result of a run: a plain summary, inline prompts, and full output behind "Show details" ------------
     tabbar = ttk.Frame(adv_view)
     book = ttk.Notebook(adv_view, style="Bare.TNotebook")
     results = ttk.LabelFrame(root, text="Result")
     headline = ttk.Label(results, text="", wraplength=880, justify="left", font="TkHeadingFont")
     summary = ttk.Label(results, text="", wraplength=880, justify="left")
-    results.bind("<Configure>", lambda e: [w.configure(wraplength=max(300, e.width - 30)) for w in (headline, summary)])
+
+    # Inline prompt bar (ash-and-brass themed, shown only while a running tool asks a question)
+    prompt_frame = tk.Frame(
+        results,
+        background=COLORS["surface_alt"],
+        highlightbackground=COLORS["gold"],
+        highlightcolor=COLORS["gold"],
+        highlightthickness=1,
+    )
+    prompt_ctx = tk.Label(
+        prompt_frame,
+        text="",
+        background=COLORS["surface_alt"],
+        foreground=COLORS["muted"],
+        justify="left",
+        anchor="w",
+        wraplength=860,
+    )
+    prompt_q = tk.Label(
+        prompt_frame,
+        text="",
+        background=COLORS["surface_alt"],
+        foreground=COLORS["text_strong"],
+        font="TkHeadingFont",
+        justify="left",
+        anchor="w",
+        wraplength=860,
+    )
+    prompt_choices = tk.Frame(prompt_frame, background=COLORS["surface_alt"])
+    prompt_input_row = tk.Frame(prompt_frame, background=COLORS["surface_alt"])
+    prompt_var = tk.StringVar()
+    prompt_entry = ttk.Entry(prompt_input_row, textvariable=prompt_var, width=42)
+    prompt_send = ttk.Button(prompt_input_row, text="Send", style="Primary.TButton")
+    prompt_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
+    prompt_send.pack(side="left")
+
+    results.bind(
+        "<Configure>",
+        lambda e: [w.configure(wraplength=max(300, e.width - 36)) for w in (headline, summary, prompt_ctx, prompt_q)],
+    )
     buttons = ttk.Frame(results)
     details_btn = ttk.Button(buttons, text="Show details")
     plan_btn = ttk.Button(buttons, text="Read the plan")
@@ -401,7 +555,8 @@ def gui():
     details_btn.pack(side="left")
     details_bar.pack(side="right", fill="y")
     details_box.pack(fill="both", expand=True)
-    state = {"job": None, "text": "", "plans": [], "open": False, "noted": 0.0, "shown": 0}
+    state = {"job": None, "text": "", "plans": [], "open": False, "noted": 0.0, "shown": 0,
+             "prompt_open": False, "prompt_end": -1}
     level_color = {"ok": COLORS["teal"], "attention": COLORS["gold"], "problem": COLORS["red"]}
 
     def set_details(text):
@@ -414,7 +569,8 @@ def gui():
     def toggle_details():
         state["open"] = not state["open"]
         if state["open"]:
-            set_details(state["text"])
+            text = state["job"].text() if state["job"] is not None else state["text"]
+            set_details(text)
             details.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         else:
             details.pack_forget()
@@ -422,7 +578,60 @@ def gui():
 
     details_btn.configure(command=toggle_details)
 
+    def hide_prompt():
+        if state["prompt_open"]:
+            prompt_frame.pack_forget()
+            state["prompt_open"] = False
+        prompt_var.set("")
+
+    def answer_prompt(value):
+        job = state["job"]
+        hide_prompt()
+        if job is not None and not job.finished():
+            job.send(value)
+            headline.configure(text=run_summary.PATIENT, foreground=COLORS["gold"])
+            state["noted"] = time.time()
+            if state["open"]:
+                text = job.text()
+                state["shown"] = len(text)
+                set_details(text)
+
+    prompt_send.configure(command=lambda: answer_prompt(prompt_var.get()))
+    prompt_entry.bind("<Return>", lambda _e: answer_prompt(prompt_var.get()))
+
+    def show_prompt(info):
+        for w in prompt_choices.winfo_children():
+            w.destroy()
+        prompt_ctx.pack_forget()
+        prompt_q.pack_forget()
+        prompt_choices.pack_forget()
+        prompt_input_row.pack_forget()
+
+        if info["context"]:
+            prompt_ctx.configure(text="\n".join(info["context"]))
+            prompt_ctx.pack(fill="x", padx=8, pady=(6, 0))
+        prompt_q.configure(text=info["question"])
+        prompt_q.pack(fill="x", padx=8, pady=(6 if not info["context"] else 2, 6))
+
+        if info["choices"]:
+            for idx, (lbl, val) in enumerate(info["choices"]):
+                ttk.Button(
+                    prompt_choices,
+                    text=lbl,
+                    style="Primary.TButton" if idx == 0 else "TButton",
+                    command=lambda v=val: answer_prompt(v),
+                ).pack(side="left", padx=(0, 6), pady=(0, 4))
+            prompt_choices.pack(fill="x", padx=8, pady=(0, 4))
+
+        prompt_var.set("")
+        prompt_input_row.pack(fill="x", padx=8, pady=(0, 8))
+        prompt_frame.pack(fill="x", padx=8, pady=(2, 6), before=buttons)
+        state["prompt_open"] = True
+        headline.configure(text="Waiting for your answer...", foreground=COLORS["amber"])
+        prompt_entry.focus_set()
+
     def show_result(head, lines, level, text, plans=()):
+        hide_prompt()
         state["text"], state["plans"] = text, list(plans)
         stop_btn.pack_forget()
         headline.configure(text=head, foreground=level_color[level])
@@ -436,16 +645,17 @@ def gui():
         results.pack(side="bottom", fill="x", padx=6, pady=(0, 4), after=footer)
 
     def show_busy(text):
+        hide_prompt()
         state["text"] = ""
         headline.configure(text=text, foreground=COLORS["gold"])
         summary.configure(text="")
         plan_btn.pack_forget()
-        details_btn.configure(state="disabled")
+        details_btn.configure(state="normal")
         stop_btn.pack(side="left", padx=6)
         results.pack(side="bottom", fill="x", padx=6, pady=(0, 4), after=footer)
 
     def real_plans(before):
-        """The plans written since `before` that hold something to read."""
+        """The plans written since 'before' that hold something to read."""
         out = []
         for p in new_plans(before, plan_files()):
             try:
@@ -463,84 +673,78 @@ def gui():
 
     plan_btn.configure(command=read_plan)
 
-    # ---- running: a preview inside the window, a change in a console after a question -----------------------------
+    # ---- running: all runs execute inside the window with inline prompts for interactive tools -------------------
     def busy():
-        """One job at a time: a preview here or a console run share the plan files (and the tools' run lock)."""
-        job, con = state["job"], state.get("console")
-        if (job is not None and not job.finished()) or (con is not None and con.poll() is None):
-            messagebox.showinfo("Still working", "Wait for the run in progress to finish (press Stop, or close "
-                                                 "its console window).")
+        """One job at a time: runs share the plan files (and the tools' run lock)."""
+        job = state["job"]
+        if job is not None and not job.finished():
+            messagebox.showinfo("Still working", "Wait for the run in progress to finish (or press Stop).")
             return True
         return False
 
-    def launch_console(start, tool):
-        if busy():
-            return
-        before = plan_files()                        # before the child starts, so its plans count as new
-        try:
-            proc = start()
-        except OSError as e:
-            show_result("This could not start.", [str(e)], "problem", str(e))
-            return
-        state["console"], state["shown"] = proc, 0
-        watch(proc, before, {}, tool)
-
-    def start_job(tool, script, args, next_line=None):
+    def start_job(tool, script, args, next_line=None, preview=True):
         if busy():
             return
         before = plan_files()
         try:
-            job = Job(script, args)
+            job = Job(script, args, interactive=not preview)
         except OSError as e:
             show_result("This could not start.", [str(e)], "problem", str(e))
             return
-        state["job"], state["noted"], state["shown"] = job, time.time(), 0    # the pane shows this job's text
-        stop_btn.configure(command=job.stop)
+        state["job"] = job
+        state["noted"] = time.time()
+        state["shown"] = 0
+        state["prompt_end"] = -1
+        stop_btn.configure(command=lambda j=job: (hide_prompt(), j.stop()))
         show_busy(run_summary.PATIENT)
-        poll(job, tool, before, next_line)
+        poll(job, tool, before, preview, next_line)
 
-    def poll(job, tool, before, next_line=None):
+    def poll(job, tool, before, preview, next_line=None):
         if job.finished():
+            hide_prompt()
             text = job.text()
-            head, lines, level = run_summary.summarize(tool, True, job.rc, text)
+            head, lines, level = run_summary.summarize(tool, preview, job.rc, text)
             if next_line and level != "problem":            # the preset's own next step
                 lines = [next_line if ln.startswith("Next:") else ln for ln in lines]
-            show_result(head, lines, level, subprocess.list2cmdline(job.argv[1:]) + "\n\n" + text, real_plans(before))
+            show_result(head, lines, level, job.display_cmd + "\n\n" + text, real_plans(before))
             state["job"] = None
             return
+        prompt = job.pending_prompt()
+        if prompt is not None and prompt["end"] != state["prompt_end"]:
+            state["prompt_end"] = prompt["end"]
+            show_prompt(prompt)
         now = time.time()
-        if now - state["noted"] >= 20:                    # every 20 s: how far along, when the tool says
+        if not state["prompt_open"] and now - state["noted"] >= 20:     # every 20 s: how far along, when the tool says
             state["noted"] = now
             got = run_summary.find_progress(job.text())
             if got:
                 headline.configure(text=f"Working... {got[0]:,} of {got[1]:,}")
-        if state["open"] and len(job.text()) != state["shown"]:
-            state["shown"] = len(job.text())
-            set_details(job.text())
-        root.after(300, poll, job, tool, before, next_line)
-
-    def console_done(tool, rc):
-        head, lines, level = run_summary.summarize(tool, False, rc, "")
-        lines = [ln for ln in lines if ln != run_summary.DETAILS_HINT]
-        show_result(head, lines + ["The full output was in the console window."], level,
-                    "The full output was in the console window, which has closed.")
+        if state["open"]:
+            text = job.text()
+            if len(text) != state["shown"]:
+                state["shown"] = len(text)
+                set_details(text)
+        root.after(100, poll, job, tool, before, preview, next_line)
 
     def confirm(what, does):
         return messagebox.askokcancel(
-            what, f"{what}: {does}\n\nThis changes your game files. It runs in a console window, where the tool "
-                  "may ask you more, and it keeps backups where it can.\n\nContinue?",
-            icon="warning", default="cancel")
+            what,
+            f"{what}: {does}\n\nThis changes your game files. If the tool has questions, they will appear right in "
+            "this window. It keeps backups where it can.\n\nContinue?",
+            icon="warning",
+            default="cancel",
+        )
 
     saves = tk.StringVar(value=SAVES_CHOICES[1 if has_saves() else 0][1])
 
     def run_preset(label, tool, switches, does):
         a = preset_args(switches, saves.get())
         if is_preview(tool, a):
-            start_job(tool, tool + ".py", a, NEXT.get(label))
+            start_job(tool, tool + ".py", a, NEXT.get(label), preview=True)
         elif label in NO_QUESTION:
-            launch_console(lambda: run_in_console(tool + ".py", a, "--run-quiet"), tool)
+            start_job(tool, tool + ".py", a, NEXT.get(label), preview=False)
         elif not busy() and confirm(label, does):
-            launch_console(lambda: run_in_console(tool + ".py", a), tool)
+            start_job(tool, tool + ".py", a, NEXT.get(label), preview=False)
 
     # ---- the simple view: the presets, in the Quick Start's order ---------------------------------------------------
     sections = {}
@@ -735,7 +939,7 @@ def gui():
         if pages:
             script, args, _c, name = current()
             a = args()
-            cmd.set(subprocess.list2cmdline(["py", "-3", script] + a))
+            cmd.set(display_command(script, a))
             if "go" in state:
                 state["go"].configure(text="Preview (changes nothing)" if is_preview(name, a) else "Make changes...")
 
@@ -764,6 +968,11 @@ def gui():
             return                               # blank, or only the "# applied" note an --apply leaves
         win = tk.Toplevel(root)
         win.title(os.path.basename(path))
+        if ico:
+            try:
+                win.iconbitmap(ico)
+            except tk.TclError:
+                pass
         win.geometry("900x640")
         bar = ttk.Scrollbar(win, orient="vertical")
         box = tk.Text(win, wrap="none", font="TkFixedFont", yscrollcommand=bar.set)
@@ -773,32 +982,18 @@ def gui():
         box.insert("1.0", text)
         box.configure(state="disabled")
 
-    def watch(proc, before, last, tool=None):
-        """Every 2 s while the console is open: open each plan written since Run, once its file stops changing. When
-        the console has closed, say how it went."""
-        now = plan_files()
-        for p in new_plans(before, now):
-            if last.get(p) == now[p]:            # unchanged since the last look: finished writing
-                before[p] = now[p]
-                show_plan(p)
-        if proc.poll() is None or new_plans(before, now):
-            root.after(2000, watch, proc, before, now, tool)
-            return
-        state["console"] = None
-        if tool:
-            console_done(tool, proc.returncode)
-
     def run():
         script, args, _c, name = current()
         a = args()
         if is_preview(name, a):
-            start_job(name, script, a)
+            start_job(name, script, a, preview=True)
         elif not busy() and confirm("This run", cmd.get()):
-            launch_console(lambda: run_in_console(script, a), name)
+            start_job(name, script, a, preview=False)
 
     ttk.Button(bottom, text="Copy", command=copy).pack(side="left")
     state["go"] = ttk.Button(bottom, text="Preview (changes nothing)", command=run, style="Primary.TButton")
     state["go"].pack(side="left", padx=4)
+
     # ---- the view switch and the footer -------------------------------------------------------------------------
     def show_view(advanced):
         (simple if advanced else adv_view).pack_forget()
@@ -823,8 +1018,6 @@ def gui():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] in (["--run"], ["--run-quiet"]):
-        sys.exit(run_and_pause(sys.argv[2:], always=sys.argv[1] == "--run"))
     try:
         sys.exit(gui())
     except Exception:

@@ -3,9 +3,12 @@ passed again, and mwdialog_check.INCLUDES matches what --all and --full really r
 import inspect
 import os
 import re
+import struct
 import sys
+import tempfile
 import time
 import unittest
+from unittest import mock
 
 GUI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [GUI, os.path.dirname(GUI)]              # gui/ and the tools beside it
@@ -13,6 +16,7 @@ sys.path[:0] = [GUI, os.path.dirname(GUI)]              # gui/ and the tools bes
 import conflict_tools_gui as G
 import grades as GR
 import mwdialog_check as C
+import prompt_bridge as PB
 import run_summary as RS
 
 
@@ -224,8 +228,6 @@ class Macros(unittest.TestCase):
         self.assertEqual(G.preset_args(["--dry-run"], "--preserve-saves"), ["--dry-run"])   # only where asked for
 
     def test_has_saves(self):
-        import tempfile
-        from unittest import mock
         with tempfile.TemporaryDirectory() as d, mock.patch.object(G, "game_dir", return_value=d):
             self.assertFalse(G.has_saves())
             os.makedirs(os.path.join(d, "Saves"))
@@ -254,14 +256,6 @@ class Macros(unittest.TestCase):
         by["mwdialog_check"] |= {"--rebaseline-hashes"}
         for tool, switches in G.CHANGES.items():
             self.assertLessEqual(switches, by[tool], tool)
-
-    def test_run_and_pause_waits_only_when_asked(self):
-        from unittest import mock
-        for always, rc, waits in ((True, 0, True), (False, 0, False), (False, 3, True)):
-            with mock.patch("subprocess.call", return_value=rc), mock.patch("builtins.input") as inp, \
-                    mock.patch("builtins.print"):
-                self.assertEqual(G.run_and_pause(["x.py"], always=always), rc)
-            self.assertEqual(inp.called, waits, (always, rc))
 
 
 class Results(unittest.TestCase):
@@ -331,9 +325,129 @@ class Results(unittest.TestCase):
         self.assertIsNone(RS.find_progress("no counter here"))
 
 
+class IconAsset(unittest.TestCase):
+    def test_ico_exists_and_has_valid_multi_size_header(self):
+        ico = os.path.join(GUI, "conflict_tools.ico")
+        self.assertTrue(os.path.isfile(ico))
+        with open(ico, "rb") as f:
+            data = f.read()
+        reserved, typ, count = struct.unpack_from("<HHH", data, 0)
+        self.assertEqual((reserved, typ), (0, 1))
+        self.assertGreaterEqual(count, 4)
+        sizes = []
+        for i in range(count):
+            w, h, _cc, _res, _planes, _bpp, sz, off = struct.unpack_from("<BBBBHHII", data, 6 + i * 16)
+            sizes.append((w or 256, h or 256))
+            self.assertGreater(sz, 0)
+            self.assertLessEqual(off + sz, len(data))
+        for want in (16, 24, 32, 48, 64, 256):
+            self.assertIn((want, want), sizes)
+
+    def test_icon_path_finds_source_and_meipass(self):
+        self.assertEqual(os.path.abspath(G.icon_path()), os.path.abspath(os.path.join(GUI, "conflict_tools.ico")))
+        with tempfile.TemporaryDirectory() as d:
+            fake_ico = os.path.join(d, "conflict_tools.ico")
+            open(fake_ico, "wb").close()
+            with mock.patch.object(sys, "_MEIPASS", d, create=True):
+                self.assertEqual(G.icon_path(), fake_ico)
+
+
+class FrozenMode(unittest.TestCase):
+    def test_frozen_detection_and_tools_dir_resolution(self):
+        self.assertFalse(G.is_frozen())
+        fake_exe = os.path.join("C:\\Games\\Morrowind\\conflict-tools", "ConflictToolsGUI.exe")
+        with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(sys, "executable", fake_exe):
+            self.assertTrue(G.is_frozen())
+            self.assertEqual(G.resolve_tools_dir(), os.path.dirname(os.path.abspath(fake_exe)))
+
+    def test_cli_argv_and_display_command_in_frozen_and_source_modes(self):
+        tdir = os.path.join("C:\\Games\\Morrowind", "conflict-tools")
+        exe = os.path.join(tdir, "conflict-tools.exe")
+
+        self.assertEqual(G.cli_argv("mwdialog_check.py", ["--full", "--dry-run"], frozen=True, tools_dir=tdir),
+                         [exe, "--full", "--dry-run"])
+        self.assertEqual(G.cli_argv("vortex_tidy.py", ["--apply"], frozen=True, tools_dir=tdir),
+                         [exe, "tidy", "--apply"])
+        self.assertEqual(G.cli_argv("mwdialog_luafix.py", ["--diff"], frozen=True, tools_dir=tdir),
+                         [exe, "luafix", "--diff"])
+
+        self.assertEqual(G.display_command("mwdialog_check.py", ["--dry-run"], frozen=True),
+                         "conflict-tools.exe --dry-run")
+        self.assertEqual(G.display_command("vortex_tidy.py", ["--apply"], frozen=True),
+                         "conflict-tools.exe tidy --apply")
+        self.assertEqual(G.display_command("mwdialog_luafix.py", ["--diff"], frozen=True),
+                         "conflict-tools.exe luafix --diff")
+
+        src_argv = G.cli_argv("vortex_tidy.py", ["--apply"], frozen=False, tools_dir=tdir)
+        self.assertEqual(src_argv[1:], [os.path.join(tdir, "vortex_tidy.py"), "--apply"])
+        self.assertEqual(G.display_command("vortex_tidy.py", ["--apply"], frozen=False),
+                         "py -3 vortex_tidy.py --apply")
+
+
+class NoConsoleWindow(unittest.TestCase):
+    def test_no_create_new_console_in_gui_code(self):
+        with open(os.path.join(GUI, "conflict_tools_gui.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertNotIn("CREATE_NEW_CONSOLE", src)
+        self.assertNotIn("run_in_console", src)
+
+
+class PromptBridge(unittest.TestCase):
+    def test_marker_detection_and_stripping(self):
+        raw = "Checking 3 files...\n[[GUI_PROMPT]] Apply 3 moves? [y/N] "
+        info = PB.detect_prompt(raw, 0, idle_seconds=0.0, finished=False)
+        self.assertIsNotNone(info)
+        self.assertEqual(info["kind"], "marker")
+        self.assertEqual(info["question"], "Apply 3 moves? [y/N]")
+        self.assertEqual(info["choices"], [("Yes", "y"), ("No", "n")])
+        self.assertEqual(info["context"], ["Checking 3 files..."])
+        self.assertEqual(PB.strip_prompt_markers(raw), "Checking 3 files...\nApply 3 moves? [y/N] ")
+
+        # Also works when marker line ends with a newline
+        raw_nl = "Conflict between ModA and ModB\n[[GUI_PROMPT]] Choose winner [a] ModA [b] ModB\n"
+        info2 = PB.detect_prompt(raw_nl, 0, idle_seconds=0.0, finished=False)
+        self.assertIsNotNone(info2)
+        self.assertEqual(info2["choices"], [("[a] ModA", "a"), ("[b] ModB", "b")])
+
+        # Cursor past the prompt does not re-trigger
+        self.assertIsNone(PB.detect_prompt(raw, len(raw), idle_seconds=1.0, finished=False))
+
+    def test_fallback_prompt_detection_and_noise_filtering(self):
+        raw = "C:\\Games\\Morrowind\\Data Files\\foo.esp\nReady to continue.\nApply changes? [Y/n] "
+        self.assertIsNone(PB.detect_prompt(raw, 0, idle_seconds=0.05, finished=False))
+        info = PB.detect_prompt(raw, 0, idle_seconds=0.35, finished=False)
+        self.assertIsNotNone(info)
+        self.assertEqual(info["kind"], "fallback")
+        self.assertEqual(info["choices"], [("Yes", "y"), ("No", "n")])
+        # Raw path line was filtered out of context; plain line stayed
+        self.assertEqual(info["context"], ["Ready to continue."])
+
+        # Progress line does not trigger fallback
+        prog = "Pathgrids: checking 12/340 outdoor cells"
+        self.assertIsNone(PB.detect_prompt(prog, 0, idle_seconds=5.0, finished=False))
+
+        # Type yes: and > prompts trigger fallback
+        self.assertTrue(PB.looks_like_prompt("Type yes: "))
+        self.assertTrue(PB.looks_like_prompt("Choice> "))
+
+    def test_choice_extraction_patterns(self):
+        self.assertEqual(PB.parse_choices("Proceed? [y/N]"), [("Yes", "y"), ("No", "n")])
+        self.assertEqual(PB.parse_choices("Proceed? [Y/n]"), [("Yes", "y"), ("No", "n")])
+        self.assertEqual(PB.parse_choices("Proceed? [y/n]"), [("Yes", "y"), ("No", "n")])
+        self.assertEqual(
+            PB.parse_choices("[o] open plan  [d] delete  [k] keep"),
+            [("[o] open plan", "o"), ("[d] delete", "d"), ("[k] keep", "k")],
+        )
+        # Choices listed in preceding context lines
+        ctx = ["  [o] open in editor", "  [d] delete duplicate", "  [k] keep both"]
+        self.assertEqual(
+            PB.parse_choices("Your choice:", ctx),
+            [("[o] open in editor", "o"), ("[d] delete duplicate", "d"), ("[k] keep both", "k")],
+        )
+
+
 class JobRuns(unittest.TestCase):
     def test_job_captures_output_and_exit_code(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as d:
             script = os.path.join(d, "fake_tool.py")
             with open(script, "w", encoding="utf-8") as fh:
@@ -354,6 +468,69 @@ class JobRuns(unittest.TestCase):
         self.assertIn("Found 1 ERROR", job.text())
         self.assertIn("caf\u00e9", job.text())
         self.assertEqual(RS.find_progress(job.text()), (2, 7))
+
+    def test_interactive_job_prompt_bridge_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            script = os.path.join(d, "ask_tool.py")
+            with open(script, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "import os, sys\n"
+                    "assert os.environ.get('CONFLICT_TOOLS_GUI') == '1'\n"
+                    "print('Ready to apply 3 moves.', flush=True)\n"
+                    "sys.stdout.write('[[GUI_PROMPT]] Apply 3 moves? [y/N] ')\n"
+                    "sys.stdout.flush()\n"
+                    "ans = sys.stdin.readline().strip()\n"
+                    "print(f'USER_SAID={ans}', flush=True)\n"
+                )
+            old = G.TOOLS
+            G.TOOLS = d
+            try:
+                job = G.Job("ask_tool.py", [], interactive=True)
+            finally:
+                G.TOOLS = old
+            prompt = None
+            for _ in range(100):
+                prompt = job.pending_prompt()
+                if prompt is not None:
+                    break
+                time.sleep(0.05)
+            self.assertIsNotNone(prompt)
+            self.assertEqual(prompt["kind"], "marker")
+            self.assertEqual(prompt["question"], "Apply 3 moves? [y/N]")
+            self.assertEqual(prompt["choices"], [("Yes", "y"), ("No", "n")])
+            job.send("y")
+            for _ in range(100):
+                if job.finished():
+                    break
+                time.sleep(0.05)
+        self.assertTrue(job.finished())
+        self.assertEqual(job.rc, 0)
+        out = job.text()
+        self.assertNotIn("[[GUI_PROMPT]]", out)
+        self.assertIn("Apply 3 moves? [y/N]", out)
+        self.assertIn("USER_SAID=y", out)
+
+    def test_interactive_job_stop_terminates_cleanly(self):
+        with tempfile.TemporaryDirectory() as d:
+            script = os.path.join(d, "wait_tool.py")
+            with open(script, "w", encoding="utf-8") as fh:
+                fh.write("import sys\nsys.stdout.write('[[GUI_PROMPT]] Continue? [y/N] ')\nsys.stdout.flush()\nsys.stdin.readline()\n")
+            old = G.TOOLS
+            G.TOOLS = d
+            try:
+                job = G.Job("wait_tool.py", [], interactive=True)
+            finally:
+                G.TOOLS = old
+            for _ in range(100):
+                if job.pending_prompt() is not None:
+                    break
+                time.sleep(0.05)
+            job.stop()
+            for _ in range(100):
+                if job.finished():
+                    break
+                time.sleep(0.05)
+        self.assertTrue(job.finished())
 
 
 class WindowBuilds(unittest.TestCase):
@@ -391,30 +568,21 @@ class WindowBuilds(unittest.TestCase):
 
 
 class OneJobAtATime(unittest.TestCase):
-    """Open issue 1: a console run and a preview never run together (they share the plan files)."""
+    """Only one job runs at a time (live runs and previews share the plan files and run lock)."""
 
-    def drive(self, launcher):
+    def drive(self, job_factory):
         try:
             import tkinter as tk
             from tkinter import messagebox
             tk.Tk().destroy()
         except Exception as e:                                   # no display
             self.skipTest(str(e))
-        seen = {"info": 0, "jobs": 0}
+        seen = {"info": 0, "jobs": 0, "interactive": []}
 
-        class FakeJob:
-            def __init__(self, *_a):
-                seen["jobs"] += 1
-                self.argv, self.rc = ["py"], 0
-
-            def finished(self):
-                return False
-
-            def text(self):
-                return ""
-
-            def stop(self):
-                pass
+        def make_job(script, args, interactive=False):
+            seen["jobs"] += 1
+            seen["interactive"].append(interactive)
+            return job_factory(script, args, interactive)
 
         def fake_loop(root, n=0):
             def walk(w):
@@ -423,43 +591,78 @@ class OneJobAtATime(unittest.TestCase):
                     yield from walk(c)
             def button(text):
                 return next(c for c in walk(root) if "text" in c.keys() and str(c.cget("text")) == text)
-            button("Fix everything").invoke()                    # a changing preset: a console run
+            button("Fix everything").invoke()                    # a live interactive run
             button("Check my game").invoke()                     # then a preview
             root.destroy()
-        saved = (tk.Tk.mainloop, G.run_in_console, G.Job, messagebox.askokcancel, messagebox.showinfo)
+
+        saved = (tk.Tk.mainloop, G.Job, messagebox.askokcancel, messagebox.showinfo)
         tk.Tk.mainloop = fake_loop
-        G.run_in_console, G.Job = launcher, FakeJob
+        G.Job = make_job
         messagebox.askokcancel = lambda *a, **k: True
         messagebox.showinfo = lambda *a, **k: seen.__setitem__("info", seen["info"] + 1)
         try:
             G.gui()
         finally:
-            tk.Tk.mainloop, G.run_in_console, G.Job, messagebox.askokcancel, messagebox.showinfo = saved
+            tk.Tk.mainloop, G.Job, messagebox.askokcancel, messagebox.showinfo = saved
         return seen
 
-    def test_a_preview_waits_for_a_console_run(self):
-        class Running:
-            returncode = None
+    def test_a_preview_waits_for_a_live_run(self):
+        class RunningJob:
+            argv = ["py"]
+            display_cmd = "py -3 mwdialog_check.py --full"
+            rc = None
 
-            def poll(self):
+            def finished(self):
+                return False
+
+            def pending_prompt(self):
                 return None
-        seen = self.drive(lambda script, sw, pause="--run": Running())
-        self.assertEqual((seen["info"], seen["jobs"]), (1, 0))
+
+            def text(self):
+                return ""
+
+            def stop(self):
+                pass
+
+        seen = self.drive(lambda script, args, interactive: RunningJob())
+        self.assertEqual((seen["info"], seen["jobs"]), (1, 1))
+        self.assertEqual(seen["interactive"], [True])
 
     def test_a_failed_launch_frees_the_slot(self):
-        def fail(script, sw, pause="--run"):
-            raise OSError("no console")
-        seen = self.drive(fail)
-        self.assertEqual((seen["info"], seen["jobs"]), (0, 1))
+        class FakeJob:
+            argv = ["py"]
+            display_cmd = "py -3 mwdialog_check.py --dry-run"
+            rc = None
 
+            def finished(self):
+                return False
+
+            def pending_prompt(self):
+                return None
+
+            def text(self):
+                return ""
+
+            def stop(self):
+                pass
+
+        calls = {"n": 0}
+
+        def fail_first(script, args, interactive):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise OSError("cannot launch")
+            return FakeJob()
+
+        seen = self.drive(fail_first)
+        self.assertEqual((seen["info"], seen["jobs"]), (0, 2))
+        self.assertEqual(seen["interactive"], [True, False])
 
 
 class GuiErrorReport(unittest.TestCase):
-    """Open issue 2: under pythonw a failed callback writes its trace to a log and names it in a dialog."""
+    """Under pythonw or windowed EXE a failed callback writes its trace to a log and names it in a dialog."""
 
     def test_a_callback_failure_is_logged_and_shown(self):
-        import tempfile
-        from unittest import mock
         with tempfile.TemporaryDirectory() as d:
             log = os.path.join(d, "reports", "gui-errors.log")
             shown = []
