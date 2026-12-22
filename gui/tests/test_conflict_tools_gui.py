@@ -36,11 +36,12 @@ class ToolsGui(unittest.TestCase):
         for f in tidy:                           # no sentinel shown as "<object object at 0x...>"
             self.assertNotIn("object at", f["default"], f["flag"])
 
-    def test_common_launchers_are_real(self):
-        checks = {"mwdialog_check.bat": C.parse_check_argv, "vortex_tidy.bat": lambda a: G.tools()[0][2].parse_args(a)}
-        for label, bat, switches in G.COMMON:
-            self.assertTrue(os.path.isfile(os.path.join(G.TOOLS, bat)), label)
-            checks[bat](switches)                                   # the switches parse
+    def test_presets_parse_with_every_saves_choice(self):
+        checks = {"mwdialog_check": C.parse_check_argv, "vortex_tidy": lambda a: G.tools()[0][2].parse_args(a)}
+        for _section, label, tool, switches, _does in G.PRESETS:
+            self.assertTrue(os.path.isfile(os.path.join(G.TOOLS, tool + ".py")), label)
+            for _text, value in G.SAVES_CHOICES:
+                checks[tool](G.preset_args(switches, value))       # the switches parse
 
     def test_plain_help_names_real_switches(self):
         from plain_help import NO_DETAILS as G_NO_DETAILS, PLAIN
@@ -198,16 +199,30 @@ class Grades(unittest.TestCase):
 
 class Macros(unittest.TestCase):
     def test_previews_run_free_and_changes_ask(self):
-        pre = [m for m in G.COMMON if G.is_preview(G.tool_of(m[1]), m[2])]
-        live = [m for m in G.COMMON if not G.is_preview(G.tool_of(m[1]), m[2])]
-        self.assertGreaterEqual(len(pre), 3)
-        self.assertGreaterEqual(len(live), 3)
-        for label, bat, sw in pre:                      # a one-click macro never carries a changing switch
-            self.assertFalse({"--apply", "--fix", "--full", "--play", "--undo"} & set(sw), label)
-            self.assertTrue("--dry-run" in sw or bat == "vortex_tidy.bat", label)
-        labels = {m[0] for m in live}
-        for want in ("Apply Tidy Plan", "Fix and Patch", "Undo Last Tidy"):
-            self.assertIn(want, labels)
+        pre = [p for p in G.PRESETS if G.is_preview(p[2], G.preset_args(p[3], ""))]
+        live = {p[1] for p in G.PRESETS} - {p[1] for p in pre}
+        for _s, label, _tool, sw, _d in pre:            # a one-click preset never carries a changing switch
+            self.assertFalse({"--apply", "--fix", "--play", "--undo", "--undo-all"} & set(sw), label)
+            self.assertTrue("--dry-run" in sw or _tool == "vortex_tidy", label)
+        self.assertEqual({p[1] for p in pre}, {"Check my game", "Plan the tidy", "Preview the fixes", "Make a bug report"})
+        self.assertEqual(G.NO_QUESTION, {"Play Morrowind"})
+        self.assertLessEqual(G.NO_QUESTION | set(G.NEXT), live | {p[1] for p in pre})
+
+    def test_saves_choice_fills_the_fix_presets(self):
+        full = next(p[3] for p in G.PRESETS if p[1] == "Fix everything")
+        self.assertEqual(G.preset_args(full, ""), ["--full"])
+        self.assertEqual(G.preset_args(full, "--preserve-saves=strict"), ["--full", "--preserve-saves=strict"])
+        self.assertEqual(G.preset_args(["--dry-run"], "--preserve-saves"), ["--dry-run"])   # only where asked for
+
+    def test_has_saves(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(G, "game_dir", return_value=d):
+            self.assertFalse(G.has_saves())
+            os.makedirs(os.path.join(d, "Saves"))
+            self.assertFalse(G.has_saves())
+            open(os.path.join(d, "Saves", "quiksave.ess"), "wb").close()
+            self.assertTrue(G.has_saves())
 
     def test_is_preview(self):
         P = G.is_preview
@@ -231,9 +246,13 @@ class Macros(unittest.TestCase):
         for tool, switches in G.CHANGES.items():
             self.assertLessEqual(switches, by[tool], tool)
 
-    def test_launcher_maps_to_tool_script(self):
-        for _label, bat, _sw in G.COMMON:
-            self.assertTrue(os.path.isfile(os.path.join(G.TOOLS, G.tool_of(bat) + ".py")), bat)
+    def test_run_and_pause_waits_only_when_asked(self):
+        from unittest import mock
+        for always, rc, waits in ((True, 0, True), (False, 0, False), (False, 3, True)):
+            with mock.patch("subprocess.call", return_value=rc), mock.patch("builtins.input") as inp, \
+                    mock.patch("builtins.print"):
+                self.assertEqual(G.run_and_pause(["x.py"], always=always), rc)
+            self.assertEqual(inp.called, waits, (always, rc))
 
 
 class Results(unittest.TestCase):
@@ -251,7 +270,7 @@ class Results(unittest.TestCase):
         self.assertIn("Nothing was changed", text)
         self.assertIn("2 errors, 1 warning found", text)
         self.assertIn("Alpha.esp: 2 errors", text)
-        self.assertIn("Fix and Patch", text)
+        self.assertIn("Fix everything", text)
         self.assertEqual(level, "attention")
         self.assertNotIn("C:\\", text)
         self.assertNotIn("bad link", text)
@@ -266,7 +285,7 @@ class Results(unittest.TestCase):
         self.assertIn("Files to move: 12", text)
         self.assertIn("Lua scripts to patch: 3", text)
         self.assertNotIn("Assets to repair", text)               # zero rows are left out
-        self.assertIn("Apply Tidy Plan", text)
+        self.assertIn("Apply the tidy", text)
         self.assertNotIn("Morrowind", text)
         text, _l = self.joined("vortex_tidy", True, 0, "\nvortex_tidy summary (plan):\n  Files to move: 0\n")
         self.assertIn("Nothing to tidy", text)
@@ -344,9 +363,6 @@ class WindowBuilds(unittest.TestCase):
                     yield c
                     yield from walk(c)
             seen["text"] = [str(c.cget("text")) for c in walk(self) if "text" in c.keys()]
-            for c in walk(self):
-                if isinstance(c, tk.Menu):                       # the Make changes menu
-                    seen["text"] += [c.entrycget(i, "label") for i in range(c.index("end") + 1)]
             self.destroy()
         tk.Tk.mainloop = fake
         try:
@@ -354,11 +370,14 @@ class WindowBuilds(unittest.TestCase):
         finally:
             tk.Tk.mainloop = old
         text = seen["text"]
-        for label, _bat, _sw in G.COMMON:
-            self.assertTrue(label in text or label + "..." in text, label)
+        for section, label, _tool, _sw, does in G.PRESETS:
+            for want in (section, label, does):
+                self.assertIn(want, text)
+        for want, _value in G.SAVES_CHOICES:
+            self.assertIn(want, text)
         self.assertTrue(any(t.startswith("▶ Advanced (") for t in text))
         self.assertTrue(any(t.startswith("▶ Dev-only (") for t in text))
-        self.assertIn("Make changes", text)
+        self.assertIn("Advanced options", text)
         self.assertNotIn("--soundfix", " ".join(text))
 
 
@@ -393,20 +412,20 @@ class OneJobAtATime(unittest.TestCase):
                 for c in w.winfo_children():
                     yield c
                     yield from walk(c)
-            menu = next(c for c in walk(root) if isinstance(c, tk.Menu))
-            menu.invoke(0)                                       # a "Make changes" macro: a console run
-            go = next(c for c in walk(root) if "text" in c.keys() and str(c.cget("text")).startswith("Preview"))
-            go.invoke()                                          # then a preview
+            def button(text):
+                return next(c for c in walk(root) if "text" in c.keys() and str(c.cget("text")) == text)
+            button("Fix everything").invoke()                    # a changing preset: a console run
+            button("Check my game").invoke()                     # then a preview
             root.destroy()
-        saved = (tk.Tk.mainloop, G.run_launcher, G.Job, messagebox.askokcancel, messagebox.showinfo)
+        saved = (tk.Tk.mainloop, G.run_in_console, G.Job, messagebox.askokcancel, messagebox.showinfo)
         tk.Tk.mainloop = fake_loop
-        G.run_launcher, G.Job = launcher, FakeJob
+        G.run_in_console, G.Job = launcher, FakeJob
         messagebox.askokcancel = lambda *a, **k: True
         messagebox.showinfo = lambda *a, **k: seen.__setitem__("info", seen["info"] + 1)
         try:
             G.gui()
         finally:
-            tk.Tk.mainloop, G.run_launcher, G.Job, messagebox.askokcancel, messagebox.showinfo = saved
+            tk.Tk.mainloop, G.run_in_console, G.Job, messagebox.askokcancel, messagebox.showinfo = saved
         return seen
 
     def test_a_preview_waits_for_a_console_run(self):
@@ -415,18 +434,15 @@ class OneJobAtATime(unittest.TestCase):
 
             def poll(self):
                 return None
-        seen = self.drive(lambda bat, sw: Running())
+        seen = self.drive(lambda script, sw, pause="--run": Running())
         self.assertEqual((seen["info"], seen["jobs"]), (1, 0))
 
     def test_a_failed_launch_frees_the_slot(self):
-        def fail(bat, sw):
+        def fail(script, sw, pause="--run"):
             raise OSError("no console")
         seen = self.drive(fail)
         self.assertEqual((seen["info"], seen["jobs"]), (0, 1))
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class GuiErrorReport(unittest.TestCase):
@@ -453,3 +469,7 @@ class GuiErrorReport(unittest.TestCase):
     def test_the_handler_is_installed_on_the_root(self):
         src = inspect.getsource(G.gui)
         self.assertIn("root.report_callback_exception = report_gui_error", src)
+
+
+if __name__ == "__main__":
+    unittest.main()

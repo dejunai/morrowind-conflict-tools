@@ -38,7 +38,7 @@ GRADES = {
             "--no-doubled", "--no-follow-up", "--no-placeholders", "--no-reduce-splash", "--no-reduce-textures",
             "--no-redundant", "--no-scriptfix", "--no-sounds", "--no-voice-carry", "--no-vortex",
             "--preserve-saves",
-            "--redundant-undo", "--reenable", "--remove-generated", "--repair-sounds", "--restore",
+            "--redundant-undo", "--reenable", "--remove-unused-masters", "--remove-generated", "--repair-sounds", "--restore",
             "--restore-all", "--restore-textures", "--restore-unused", "--scriptfix-report", "--scriptfix-undo",
             "--update-saves", "--update-saves-undo", "--vortex-dir", "--vortex-downloads",
         ),

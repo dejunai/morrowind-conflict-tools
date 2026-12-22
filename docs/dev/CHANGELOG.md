@@ -24,6 +24,15 @@ this rule were tested after release and are marked post-release.
 
 ## [Unreleased] (after v0.100.7-beta)
 
+### Changed
+- GUI: a simple view of preset buttons in the Quick Start's order (look, tidy, fix everything, play, undo, bug report)
+  with a Saved games choice for `--preserve-saves`. The switch tabs moved behind Advanced options. Every run uses
+  the GUI's own Python; the `.bat` launchers are no longer started from the GUI.
+
+### Fixed
+- `INCLUDES["--full"]` and the GUI's grades and help now list `--remove-unused-masters`, which `--full` runs (three
+  GUI tests had failed since it was added). `gui/tests` is outside `tests/`, so the usual suite never ran them.
+
 ## [0.100.7-beta] - 2026-12-20
 
 ### Fixed

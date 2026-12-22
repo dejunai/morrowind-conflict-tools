@@ -1,7 +1,8 @@
-r"""conflict_tools_gui.py - a window of checkboxes for mwdialog_check, vortex_tidy and mwdialog_luafix.
+r"""conflict_tools_gui.py - a window for mwdialog_check, vortex_tidy and mwdialog_luafix.
 
-The toolbar's one-click jobs and the Run button build the command line from the tools' own parsers, so a new
-switch shows up here by itself. Only a switch's current name is shown (the tools' older names for it work on a
+The simple view is a few preset buttons in the Quick Start's order (look, tidy, fix everything, play, undo, bug
+report), with one "Saved games" choice that adds --preserve-saves to the fixes. Advanced options shows a tab of
+checkboxes per tool, built from the tools' own parsers, so a new switch shows up there by itself. Only a switch's current name is shown (the tools' older names for it work on a
 command line but are hidden here), and the switches of a tab are sorted easy to advanced (grades.py), with the
 advanced ones folded away. A layered switch (--all, --full) shows what it runs as ticked and locked, and only the
 layered switch is passed.
@@ -52,18 +53,49 @@ def tools():
             ("mwdialog_luafix", "mwdialog_luafix.py", mwdialog_luafix.luafix_parser(), {}, set())]
 
 
-# The toolbar's one-click jobs, also the Make changes menu: (label, launcher beside the tools, its switches). A job
-# that only previews runs at one click; one that changes anything asks first (see is_preview).
-COMMON = [
-    ("Check Game", "mwdialog_check.bat", ["--dry-run"]),
-    ("Plan Tidy", "vortex_tidy.bat", []),
-    ("Preview Fixes and Patches", "mwdialog_check.bat", ["--all", "--dry-run"]),
-    ("Preview Undo", "mwdialog_check.bat", ["--undo-all", "--dry-run"]),
-    ("Apply Tidy Plan", "vortex_tidy.bat", ["--apply"]),
-    ("Fix and Patch", "mwdialog_check.bat", ["--all"]),
-    ("Undo Last Tidy", "vortex_tidy.bat", ["--undo"]),
-    ("Undo All Fixes", "mwdialog_check.bat", ["--undo-all"]),
+SAVES = "{saves}"                  # in a preset's switches: the "Saved games" choice of the simple view
+SAVES_CHOICES = [("Starting a new game", ""),
+                 ("Mid-playthrough", "--preserve-saves"),
+                 ("Mid-playthrough, most careful", "--preserve-saves=strict")]
+
+# The simple view, in the Quick Start's order: (section, button, tool, switches, what it does). A preset that only
+# previews runs inside the window at one click; one that changes anything asks first and runs in a console.
+PRESETS = [
+    ("1. Look", "Check my game", "mwdialog_check", ["--dry-run"],
+     "Scans your plugins and lists their problems. Changes nothing."),
+    ("2. Tidy your mods (Vortex users only)", "Plan the tidy", "vortex_tidy", [],
+     "Makes a plan for tidying the mods in Vortex's staging folder. Changes nothing."),
+    ("2. Tidy your mods (Vortex users only)", "Apply the tidy", "vortex_tidy", ["--apply"],
+     "Does exactly what the plan says. Deploy in Vortex afterwards."),
+    ("3. Fix everything", "Preview the fixes", "mwdialog_check", ["--full", "--dry-run", SAVES],
+     "Shows what Fix everything would do. Changes nothing."),
+    ("3. Fix everything", "Fix everything", "mwdialog_check", ["--full", SAVES],
+     "Cleans, fixes, sorts, merges and patches your plugins, with backups first. It may ask you which mod "
+     "should win a conflict, and remembers your answers."),
+    ("4. Play", "Play Morrowind", "mwdialog_check", ["--play"],
+     "Checks the load order, then starts the game without the launcher."),
+    ("Undo", "Undo the tidy", "vortex_tidy", ["--undo"],
+     "Puts back everything the last tidy changed. Deploy in Vortex afterwards."),
+    ("Undo", "Undo all fixes", "mwdialog_check", ["--undo-all"],
+     "Puts every changed plugin back and turns back on the plugins that were turned off."),
+    ("Something went wrong?", "Make a bug report", "vortex_tidy", ["--pack-report"],
+     "Packs the report and logs into one zip, with your folder and Windows user names removed. Changes nothing."),
 ]
+NO_QUESTION = {"Play Morrowind"}    # writes only Morrowind.ini and the Lua tools, as every start of the game does
+NEXT = {"Make a bug report": "Next: open the reports folder and attach the new zip to an issue on the GitHub page."}
+
+
+def preset_args(switches, saves):
+    """A preset's switches with the Saved games choice filled in."""
+    return [saves if s == SAVES else s for s in switches if s != SAVES or saves]
+
+
+def has_saves():
+    """True when the game's Saves folder holds a saved game: the simple view then starts on Mid-playthrough."""
+    try:
+        return any(n.lower().endswith(".ess") for n in os.listdir(os.path.join(game_dir(), "Saves")))
+    except OSError:
+        return False
 
 # What changes the game when a tool runs. A tool run without these changes nothing (tidy and luafix only build a
 # plan), except mwdialog_check, which changes things unless --dry-run says otherwise (and these never preview).
@@ -83,11 +115,6 @@ def is_preview(tool, args):
     if tool == "mwdialog_luafix" and "--dry-run" in names:
         live.discard("--core-only")                        # --core-only --dry-run only checks
     return not names & live
-
-
-def tool_of(launcher):
-    """'mwdialog_check.bat' -> 'mwdialog_check'."""
-    return os.path.splitext(launcher)[0]
 
 
 def graded_rows(tool, groups):
@@ -261,30 +288,25 @@ class Job:
             pass
 
 
-def run_in_console(script, args):
-    """Start `python script args` in its own console window, which stays open at the end."""
+def run_in_console(script, args, pause="--run"):
+    """Start `python script args` in its own console window. It stays open at the end (pause "--run"), or only
+    when the tool failed ("--run-quiet", for Play)."""
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-    return subprocess.Popen([console_python(), os.path.abspath(__file__), "--run", os.path.join(TOOLS, script)] + args,
-                     cwd=game_dir(), creationflags=flags)
+    return subprocess.Popen([console_python(), os.path.abspath(__file__), pause, os.path.join(TOOLS, script)] + args,
+                            cwd=game_dir(), creationflags=flags)
 
 
-def run_launcher(bat, args):
-    """Start one of the tools' .bat launchers in its own console, as a double-click (with these switches) does."""
-    line = subprocess.list2cmdline([os.path.join(TOOLS, bat)] + args)
-    # cmd /c "<line>": the outer quotes keep a quoted launcher path (Program Files) intact
-    return subprocess.Popen(f'cmd /c "{line}"', cwd=TOOLS, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
-
-
-def run_and_pause(argv):
-    """--run SCRIPT ARGS: the console side of Run - run the tool, then wait for Enter."""
+def run_and_pause(argv, always=True):
+    """--run SCRIPT ARGS: the console side of a run - run the tool, then wait for Enter (always, or on a failure)."""
     script, args = argv[0], argv[1:]
     print(subprocess.list2cmdline([os.path.basename(script)] + args) + "\n")
     rc = subprocess.call([sys.executable, script] + args, cwd=game_dir())
     print(f"\nFinished (exit code {rc}).")
-    try:
-        input("Press Enter to close this window.")
-    except EOFError:
-        pass
+    if always or rc:
+        try:
+            input("Press Enter to close this window.")
+        except EOFError:
+            pass
     return rc
 
 
@@ -324,7 +346,8 @@ def gui():
     root = tk.Tk()
     root.report_callback_exception = report_gui_error    # Tk's default prints to stderr, unseen under pythonw
     root.title("Morrowind Conflict Tools")
-    root.geometry("980x800")
+    root.geometry("940x800")
+    root.minsize(720, 560)
     style = apply_theme(root)
     style.map("TEntry", fieldbackground=[("readonly", COLORS["surface"])])    # clam's readonly default is light
     # own tab bar, so the advanced luafix tab can sit apart on the right; the notebook's tabs are hidden
@@ -337,19 +360,34 @@ def gui():
                     arrowcolor=COLORS["gold"], padding=(12, 5))
     style.map("TMenubutton", background=[("active", COLORS["raised"])], foreground=[("active", COLORS["text_strong"])])
 
+    # ---- the frame: a header with the view switch, the simple or the advanced view, the result, a footer --------
+    header = ttk.Frame(root)
+    header.pack(side="top", fill="x", padx=10, pady=(8, 2))
+    ttk.Label(header, text="Morrowind Conflict Tools", font="TkHeadingFont").pack(side="left")
+    view_btn = ttk.Button(header, style="Toolbar.TButton")
+    view_btn.pack(side="right")
+    ttk.Label(root, text="Game folder: " + game_dir(), style="Muted.TLabel").pack(side="top", fill="x", padx=10)
+    footer = ttk.Frame(root)
+    footer.pack(side="bottom", fill="x", padx=6, pady=6)
+    body = ttk.Frame(root)
+    body.pack(side="top", fill="both", expand=True)
+    simple = ttk.Frame(body)
+    adv_view = ttk.Frame(body)
+
     # ---- the result of a run: a plain summary, with the tool's full output behind "Show details" ----------------
-    tabbar = ttk.Frame(root)
-    book = ttk.Notebook(root, style="Bare.TNotebook")
+    tabbar = ttk.Frame(adv_view)
+    book = ttk.Notebook(adv_view, style="Bare.TNotebook")
     results = ttk.LabelFrame(root, text="Result")
-    headline = ttk.Label(results, text="", wraplength=920, justify="left", font="TkHeadingFont")
-    summary = ttk.Label(results, text="", wraplength=920, justify="left")
+    headline = ttk.Label(results, text="", wraplength=880, justify="left", font="TkHeadingFont")
+    summary = ttk.Label(results, text="", wraplength=880, justify="left")
+    results.bind("<Configure>", lambda e: [w.configure(wraplength=max(300, e.width - 30)) for w in (headline, summary)])
     buttons = ttk.Frame(results)
     details_btn = ttk.Button(buttons, text="Show details")
     plan_btn = ttk.Button(buttons, text="Read the plan")
     stop_btn = ttk.Button(buttons, text="Stop")
     details = ttk.Frame(results)
     details_bar = ttk.Scrollbar(details, orient="vertical")
-    details_box = tk.Text(details, wrap="none", height=14, font="TkFixedFont", background=COLORS["field"],
+    details_box = tk.Text(details, wrap="none", height=12, font="TkFixedFont", background=COLORS["field"],
                           foreground=COLORS["text"], yscrollcommand=details_bar.set)
     details_bar.configure(command=details_box.yview)
     headline.pack(fill="x", padx=8, pady=(6, 0))
@@ -390,7 +428,7 @@ def gui():
         details_btn.configure(state="normal")
         if state["open"]:
             set_details(text)
-        results.pack(fill="x", padx=6, pady=(0, 4), before=bottom)
+        results.pack(side="bottom", fill="x", padx=6, pady=(0, 4), after=footer)
 
     def show_busy(text):
         state["text"] = ""
@@ -399,7 +437,7 @@ def gui():
         plan_btn.pack_forget()
         details_btn.configure(state="disabled")
         stop_btn.pack(side="left", padx=6)
-        results.pack(fill="x", padx=6, pady=(0, 4), before=bottom)
+        results.pack(side="bottom", fill="x", padx=6, pady=(0, 4), after=footer)
 
     def real_plans(before):
         """The plans written since `before` that hold something to read."""
@@ -442,7 +480,7 @@ def gui():
         state["console"], state["shown"] = proc, 0
         watch(proc, before, {}, tool)
 
-    def start_job(tool, script, args):
+    def start_job(tool, script, args, next_line=None):
         if busy():
             return
         before = plan_files()
@@ -454,12 +492,14 @@ def gui():
         state["job"], state["noted"], state["shown"] = job, time.time(), 0    # the pane shows this job's text
         stop_btn.configure(command=job.stop)
         show_busy(run_summary.PATIENT)
-        poll(job, tool, before)
+        poll(job, tool, before, next_line)
 
-    def poll(job, tool, before):
+    def poll(job, tool, before, next_line=None):
         if job.finished():
             text = job.text()
             head, lines, level = run_summary.summarize(tool, True, job.rc, text)
+            if next_line and level != "problem":            # the preset's own next step
+                lines = [next_line if ln.startswith("Next:") else ln for ln in lines]
             show_result(head, lines, level, subprocess.list2cmdline(job.argv[1:]) + "\n\n" + text, real_plans(before))
             state["job"] = None
             return
@@ -472,7 +512,7 @@ def gui():
         if state["open"] and len(job.text()) != state["shown"]:
             state["shown"] = len(job.text())
             set_details(job.text())
-        root.after(300, poll, job, tool, before)
+        root.after(300, poll, job, tool, before, next_line)
 
     def console_done(tool, rc):
         head, lines, level = run_summary.summarize(tool, False, rc, "")
@@ -480,39 +520,44 @@ def gui():
         show_result(head, lines + ["The full output was in the console window."], level,
                     "The full output was in the console window, which has closed.")
 
-    def confirm(what):
+    def confirm(what, does):
         return messagebox.askokcancel(
-            what, f"{what} will change your game files.\n\nThe tool shows what it is about to do and asks you "
-                  "again in a console window, and it keeps backups where it can.\n\nContinue?",
+            what, f"{what}: {does}\n\nThis changes your game files. It runs in a console window, where the tool "
+                  "may ask you more, and it keeps backups where it can.\n\nContinue?",
             icon="warning", default="cancel")
 
-    def run_macro(label, bat, switches):
-        tool = tool_of(bat)
-        if is_preview(tool, switches):
-            start_job(tool, tool + ".py", list(switches))
-        elif not busy() and confirm(label):
-            launch_console(lambda: run_launcher(bat, switches), tool)
+    saves = tk.StringVar(value=SAVES_CHOICES[1 if has_saves() else 0][1])
 
-    # ---- the toolbar: one-click jobs. Previews run at once; anything that changes the game asks first -----------
-    toolbar = ttk.Frame(root)
-    toolbar.pack(fill="x", padx=6, pady=(6, 0))
-    ttk.Label(toolbar, text="One click:").pack(side="left", padx=(0, 6))
-    changing = []
-    for label, bat, switches in COMMON:
-        if is_preview(tool_of(bat), switches):
-            ttk.Button(toolbar, text=label, style="Toolbar.TButton",
-                       command=lambda a=(label, bat, switches): run_macro(*a)).pack(side="left", padx=(0, 4))
-        else:
-            changing.append((label, bat, switches))
-    make = ttk.Menubutton(toolbar, text="Make changes")
-    make.pack(side="left", padx=(8, 0))
-    drop = tk.Menu(make, tearoff=False)
-    for label, bat, switches in changing:
-        drop.add_command(label=label + "...", command=lambda a=(label, bat, switches): run_macro(*a))
-    make["menu"] = drop
-    ttk.Label(root, text="The buttons check and preview only. Make changes always asks first. "
-                         "Or choose options below and press the button at the bottom.",
-              style="Muted.TLabel").pack(fill="x", padx=8, pady=(2, 0))
+    def run_preset(label, tool, switches, does):
+        a = preset_args(switches, saves.get())
+        if is_preview(tool, a):
+            start_job(tool, tool + ".py", a, NEXT.get(label))
+        elif label in NO_QUESTION:
+            launch_console(lambda: run_in_console(tool + ".py", a, "--run-quiet"), tool)
+        elif not busy() and confirm(label, does):
+            launch_console(lambda: run_in_console(tool + ".py", a), tool)
+
+    # ---- the simple view: the presets, in the Quick Start's order ---------------------------------------------------
+    sections = {}
+    for section, label, tool, switches, does in PRESETS:
+        if section not in sections:
+            sections[section] = ttk.LabelFrame(simple, text=section)
+            sections[section].pack(fill="x", padx=8, pady=4)
+            if section.startswith("3."):                     # the Saved games choice goes with the fixes
+                row = ttk.Frame(sections[section])
+                row.pack(fill="x", padx=6, pady=(4, 2))
+                ttk.Label(row, text="Saved games:").pack(side="left", padx=(0, 6))
+                for text, value in SAVES_CHOICES:
+                    ttk.Radiobutton(row, text=text, variable=saves, value=value).pack(side="left", padx=(0, 10))
+        row = ttk.Frame(sections[section])
+        row.pack(fill="x", padx=6, pady=3)
+        primary = label in ("Check my game", "Fix everything", "Play Morrowind")
+        ttk.Button(row, text=label, width=20, style="Primary.TButton" if primary else "TButton",
+                   command=lambda a=(label, tool, switches, does): run_preset(*a)).pack(side="left", anchor="n")
+        ttk.Label(row, text=does, style="Muted.TLabel", wraplength=620, justify="left").pack(
+            side="left", fill="x", padx=10)
+    ttk.Label(simple, text="Buttons that change your game ask first. For every switch of every tool, use "
+                           "Advanced options at the top right.", style="Muted.TLabel").pack(fill="x", padx=10, pady=4)
 
     tabbar.pack(fill="x", padx=6, pady=(6, 0))
     tab = tk.IntVar(value=0)
@@ -694,8 +739,8 @@ def gui():
         changed("")                                  # lock what the ticked-at-start switches include
     book.bind("<<NotebookTabChanged>>", preview)
 
-    bottom = ttk.Frame(root)
-    bottom.pack(fill="x", padx=6, pady=6)
+    bottom = ttk.Frame(adv_view)
+    bottom.pack(side="bottom", fill="x", padx=6, pady=6, before=tabbar)
     ttk.Label(bottom, text="Command:").pack(side="left")
     ttk.Entry(bottom, textvariable=cmd, state="readonly").pack(side="left", fill="x", expand=True, padx=4)
 
@@ -742,20 +787,38 @@ def gui():
         a = args()
         if is_preview(name, a):
             start_job(name, script, a)
-        elif not busy() and confirm("This run"):
+        elif not busy() and confirm("This run", cmd.get()):
             launch_console(lambda: run_in_console(script, a), name)
 
     ttk.Button(bottom, text="Copy", command=copy).pack(side="left")
     state["go"] = ttk.Button(bottom, text="Preview (changes nothing)", command=run, style="Primary.TButton")
     state["go"].pack(side="left", padx=4)
+    # ---- the view switch and the footer -------------------------------------------------------------------------
+    def show_view(advanced):
+        (simple if advanced else adv_view).pack_forget()
+        (adv_view if advanced else simple).pack(fill="both", expand=True)
+        view_btn.configure(text="Back to the simple view" if advanced else "Advanced options",
+                           command=lambda: show_view(not advanced))
+
+    def open_path(path):
+        os.makedirs(path, exist_ok=True)
+        os.startfile(path)                               # Explorer
+
+    import mwdialog_paths as MP
+    ttk.Button(footer, text="Open the reports folder",
+               command=lambda: open_path(os.path.join(MP.TOOL_DIR, "reports"))).pack(side="left")
+    guide = os.path.join(TOOLS, "docs", "QUICK_START.md")
+    if os.path.isfile(guide):
+        ttk.Button(footer, text="Quick Start guide", command=lambda: os.startfile(guide)).pack(side="left", padx=6)
+    show_view(False)
     preview()
     root.mainloop()
     return 0
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--run"]:
-        sys.exit(run_and_pause(sys.argv[2:]))
+    if sys.argv[1:2] in (["--run"], ["--run-quiet"]):
+        sys.exit(run_and_pause(sys.argv[2:], always=sys.argv[1] == "--run"))
     try:
         sys.exit(gui())
     except Exception:

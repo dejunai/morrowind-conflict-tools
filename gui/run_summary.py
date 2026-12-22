@@ -116,18 +116,18 @@ def summarize(tool, preview, rc, text):
         head = "Preview finished. Nothing was changed." if (rc in (0, None) or counts) else \
             "Preview finished with things that need attention. Nothing was changed."
         if tool == "mwdialog_check":
-            lines.append("Next: use Make changes > Fix and Patch to repair them. It shows the plan and asks first."
+            lines.append("Next: press Fix everything to repair them (Preview the fixes shows what it would do)."
                          if errors else "Nothing needs fixing.")
         elif tool == "vortex_tidy":
-            lines.append("Next: read the plan, then use Make changes > Apply Tidy Plan." if needs_work
+            lines.append("Next: read the plan, then press Apply the tidy." if needs_work
                          else "Nothing to tidy.")
         else:
-            lines.append("Next: if the plan looks right, tick Apply and run again.")
+            lines.append("Next: if the plan looks right, tick --apply and run again.")
     else:
         head = "Finished." if rc in (0, None) else "Finished, but some things need your attention."
         if tool == "vortex_tidy":
             lines.append("Next: Deploy in Vortex so the game sees the changes.")
         elif rc in (0, None):
-            lines.append("Next: start the game to try it. Undo is under Make changes if you want to go back.")
+            lines.append("Next: press Play Morrowind to try it. The Undo buttons put things back.")
     level = "attention" if (rc == 1 or errors) else "ok"
     return head, lines + [DETAILS_HINT], level

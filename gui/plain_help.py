@@ -131,6 +131,7 @@ PLAIN = {
                      "use Vortex's setting.",
         "--no-vortex": "Don't search the Vortex mod folders.",
         "--restore-textures": "Put back the full-size textures the asset check shrank to 2048 pixels.",
+        "--remove-unused-masters": "Remove masters a plugin lists but never uses (.esp only, backed up first). Fix everything does this.",
         "--remove-generated": "Delete the silent stand-in sound and music files Fix made for missing ones.",
         "--asset-check": "Also check that every mesh, texture, icon, sound and music file your mods use exists. "
                          "With Fix, missing ones are found in your mod folders or replaced by stand-ins. Adds "

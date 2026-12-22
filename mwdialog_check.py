@@ -10213,8 +10213,8 @@ def parse_check_argv(argv=None, parser=None):
 # conflict_tools_gui shows them as included when the layered switch is ticked.
 INCLUDES = {
     "--all": ("--clean", "--fix", "--multipatch", "--cross-cell-moves"),
-    "--full": ("--unmerge", "--redundant", "--cell-conflicts", "--sort", "--clean", "--fix", "--asset-check",
-               "--auto-merge", "--multipatch", "--cross-cell-moves"),
+    "--full": ("--unmerge", "--redundant", "--cell-conflicts", "--sort", "--remove-unused-masters", "--clean", "--fix",
+               "--asset-check", "--auto-merge", "--multipatch", "--cross-cell-moves"),
 }
 
 
