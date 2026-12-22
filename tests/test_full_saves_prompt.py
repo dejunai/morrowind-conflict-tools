@@ -94,3 +94,21 @@ def test_interactive_no_cancels(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda prompt="": "n")
     assert m.confirm_full_if_saves(_args(), str(tmp_path)) == 2
     assert "cancelled" in capsys.readouterr().out
+
+
+def test_gui_confirmation_answers_the_prompt_only_in_gui_mode(tmp_path, monkeypatch):
+    """The GUI's own confirmation named the saved games: --full does not ask the same again. The flag alone, outside
+    GUI mode, changes nothing."""
+    (tmp_path / "Saves").mkdir()
+    (tmp_path / "Saves" / "quicksave.ess").write_bytes(b"ESS")
+    monkeypatch.setattr(m, "preserve_saves", lambda a=None: "")
+    called = []
+    monkeypatch.setattr(m, "ask", lambda prompt="": called.append(prompt) or "n")
+    monkeypatch.setattr(m.MC, "stdin_interactive", lambda: True)
+    monkeypatch.setenv("CONFLICT_TOOLS_GUI_SAVES_CONFIRMED", "1")
+    monkeypatch.setenv("CONFLICT_TOOLS_GUI", "1")
+    assert m.confirm_full_if_saves(_args(), str(tmp_path)) == 0
+    assert called == []
+    monkeypatch.setenv("CONFLICT_TOOLS_GUI", "0")
+    assert m.confirm_full_if_saves(_args(), str(tmp_path)) == 2           # asked, answered n
+    assert len(called) == 1

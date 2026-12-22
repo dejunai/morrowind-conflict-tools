@@ -114,6 +114,20 @@ def parse_choices(question, context_lines=()):
     return []
 
 
+_LETTER_GROUP_RE = re.compile(r"\[\s*([A-Za-z](?:\s*/\s*[A-Za-z])+)\s*\]")
+
+
+def default_choice(question):
+    """The answer a plain Enter gives, by the console convention of one capital letter ([y/N] -> "n", [Y/n] -> "y",
+    [a/B/c] -> "b"); None when the question shows no single default ([y/n], [Y/N], numbered choices)."""
+    groups = _LETTER_GROUP_RE.findall(question or "")
+    if not groups:
+        return None
+    letters = [p.strip() for p in groups[-1].split("/")]
+    upper = [p for p in letters if p.isupper()]
+    return upper[0].lower() if len(upper) == 1 and len(letters) > 1 else None
+
+
 def extract_context(before_text, max_lines=2):
     """Up to max_lines of immediate, plain (non-noisy) lines right before a prompt."""
     if not before_text:

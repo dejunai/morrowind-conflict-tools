@@ -88,7 +88,7 @@ def test_tidy_apply_blanks_the_plan_and_keeps_audit_copies(tidy):
     assert tidy("--apply", "--yes") == 0
     assert (tidy.mod / "Docs" / "Foo-1-1-0 - readme.txt").exists()
     assert PF.state(vt.PLAN) == "applied"
-    assert open(vt.PLAN).read().startswith("# applied ") and "vortex_tidy.py --apply; nothing pending" in \
+    assert open(vt.PLAN).read().startswith("# applied ") and vt.MP.command_hint("tidy", "--apply") + "; nothing pending" in \
         open(vt.PLAN).read()
     (run,) = _runs(vt.JOURNAL)
     copy = run["plan_copy"]

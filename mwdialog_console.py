@@ -20,6 +20,9 @@ GUI_ENV = "CONFLICT_TOOLS_GUI"
 # run that cannot answer (stdin=DEVNULL). CONFLICT_TOOLS_GUI=1 stays set on both, so [[GUI_RESULT]] always emits.
 GUI_INTERACTIVE_ENV = "CONFLICT_TOOLS_GUI_INTERACTIVE"
 GUI_PROMPT_PREFIX = "[[GUI_PROMPT]] "
+# Set by the GUI on a --full run after its own confirmation named the saved games found and the user went ahead
+# (the GUI updates the saves afterwards, or the user chose a new game): --full then does not ask the same again.
+GUI_SAVES_CONFIRMED_ENV = "CONFLICT_TOOLS_GUI_SAVES_CONFIRMED"
 GUI_RESULT_PREFIX = "[[GUI_RESULT]] "
 GUI_RESULT_STATUSES = frozenset({
     "blocked",
@@ -36,6 +39,11 @@ _INPUT_HOOK_INSTALLED = False
 def is_gui_mode():
     """True when running under the Conflict Tools GUI in-window prompt bridge."""
     return os.environ.get(GUI_ENV) == "1"
+
+
+def gui_saves_confirmed():
+    """True when the GUI already asked about the saved games for this run (see GUI_SAVES_CONFIRMED_ENV)."""
+    return is_gui_mode() and os.environ.get(GUI_SAVES_CONFIRMED_ENV) == "1"
 
 
 def emit_gui_result(tool, operation, status, *, reason=None, changes_applied=None,

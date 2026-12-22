@@ -9975,7 +9975,7 @@ def confirm_full_if_saves(args, game_dir):
     explain = ("--full rewrites plugins and the load order. " + found_txt + ". "
                "If you are in the middle of a playthrough, use --preserve-saves=strict "
                "(or --full --dry-run first).")
-    if getattr(args, "yes", False):
+    if getattr(args, "yes", False) or MC.gui_saves_confirmed():
         return 0
     if not MC.stdin_interactive():
         print(explain + " There is no console to confirm. Re-run with --preserve-saves=strict, "
@@ -11521,6 +11521,8 @@ def main(argv=None):
     if MAIN_DEPTH == 0:
         TOP_ARGS = None
         _GUI_RESULT_STATE.clear()
+        MH.WROTE.clear()                # "written in this run": nothing left from a patch built outside main
+        LOAD_ORDER_WRITTEN.clear()
         _start_write_watch()
     MAIN_DEPTH += 1
     finished = False

@@ -376,10 +376,8 @@ def _append_findings_and_rows(lines, rows, counts, clean_text):
         errors = counts.get("ERROR", 0)
         lines.append(_plural(errors, "error") + ", " + _plural(counts.get("WARN", 0), "warning") + " found.")
         worst = plugin_errors(clean_text)
-        for name, n in worst[:5]:
+        for name, n in worst:          # all of them: the GUI shows the first lines and Show full report the rest
             lines.append(f"  {name}: {_plural(n, 'error')}")
-        if len(worst) > 5:
-            lines.append(f"  ...and {len(worst) - 5} more plugin(s) with errors.")
 
 
 def _next_step_for_completion(tool, preview, action, rows, counts, has_counts, clean_text,

@@ -226,3 +226,37 @@ def _plan_audit_in_tmp(tmp_path, monkeypatch):
     if lfm is not None:
         monkeypatch.setattr(lfm, "PLAN_FILE", str(tmp_path / "luafix_plan.txt"))
         monkeypatch.setattr(lfm, "KNOWN_BUG_REPORT", str(tmp_path / "luafix_known_bugs.txt"))
+
+
+class _EmptyTerminal:
+    """stdin for tests: a terminal with nothing typed. Prompts go through input() as they do for a player at the
+    console, so a test's patched input() answers them, and an unpatched one reads end of input (keep / no)."""
+    closed = False
+    encoding = "utf-8"
+
+    def isatty(self):
+        return True
+
+    def readline(self, *_a):
+        return ""
+
+    read = readline
+
+    def fileno(self):
+        raise OSError("no file descriptor")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_console(monkeypatch):
+    """Never wait on the real console: pytest's captured stdin is no terminal, so mwdialog_console.ask would read
+    CONIN$ and, with a console attached, hang the run. Tests that need another stdin set their own."""
+    import builtins
+    real_open = builtins.open
+
+    def guarded(file, *a, **k):
+        if isinstance(file, str) and file.upper() == "CONIN$":
+            raise OSError("no console in tests")
+        return real_open(file, *a, **k)
+
+    monkeypatch.setattr(builtins, "open", guarded)
+    monkeypatch.setattr(sys, "stdin", _EmptyTerminal())

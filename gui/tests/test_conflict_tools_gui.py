@@ -626,7 +626,7 @@ class OneJobAtATime(unittest.TestCase):
             self.skipTest(str(e))
         seen = {"info": 0, "jobs": 0, "interactive": []}
 
-        def make_job(script, args, interactive=False, cwd=None):
+        def make_job(script, args, interactive=False, cwd=None, **_kw):
             seen["jobs"] += 1
             seen["interactive"].append(interactive)
             return job_factory(script, args, interactive)
@@ -977,7 +977,7 @@ class AuditRegressions(unittest.TestCase):
 
         saved = (tk.Tk.mainloop, G.Job, G.ask_live_confirm, messagebox.askyesno)
         tk.Tk.mainloop = fake_loop
-        G.Job = lambda s, a, interactive=False, cwd=None: (created.append(RunningJob()) or created[-1])
+        G.Job = lambda s, a, interactive=False, cwd=None, **_kw: (created.append(RunningJob()) or created[-1])
         G.ask_live_confirm = lambda *a, **k: True
         messagebox.askyesno = lambda *a, **k: next(ask_results)
         try:
@@ -1391,7 +1391,7 @@ class UsabilityAudit(unittest.TestCase):
         self.assertIn("Find Morrowind", texts)
         self.assertNotIn("Change folder", texts)
         for label, st in states.items():
-            self.assertEqual(st, "normal" if label == "Create a support report" else "disabled", label)
+            self.assertEqual(st, "disabled", label)            # the support report needs a game folder too
         self.assertIn("Open reports folder", texts)
         self.assertEqual(out["errors"], [])
 
@@ -1461,11 +1461,14 @@ class UsabilityAudit(unittest.TestCase):
                 if show and str(show[0].cget("text")) == "Show technical details":
                     show[0].invoke()
                 root.update()
-                for name in ("Play Morrowind", "Undo Vortex changes", "Restore previous files...",
-                             "Create a support report", "Open reports folder"):
+                # the result's buttons and the footer always fit; the presets (Undo and Help too) scroll
+                for name in ("Hide technical details", "Open reports folder"):
                     w = widgets_with_text(root, name)[0]
                     top = w.winfo_rooty() - root.winfo_rooty()
                     res[geom, name] = w.winfo_ismapped() and top >= 0 and top + w.winfo_height() <= root.winfo_height()
+                canvas = [c for c in walk_widgets(root) if c.winfo_class() == "Canvas" and c.winfo_ismapped()][0]
+                res[geom, "scrolls to Undo"] = widgets_with_text(root, "Undo Vortex changes")[0].winfo_toplevel() is root \
+                    and float(canvas.yview()[1]) < 1.0
                 if geom == "940x800":
                     root.geometry("940x800")
             # details open before any result must not raise (results is not packed yet)
@@ -1474,7 +1477,7 @@ class UsabilityAudit(unittest.TestCase):
         out = self.build(check)
         self.assertTrue(out["value"]["canvas"])
         for key, ok in out["value"].items():
-            if isinstance(key, tuple) and key != ("720x560", "Play Morrowind"):   # Play scrolls with the presets
+            if isinstance(key, tuple):
                 self.assertTrue(ok, key)
         self.assertEqual(out["errors"], [])
 
@@ -1694,7 +1697,7 @@ class UsabilityAudit(unittest.TestCase):
             return list(started)
 
         with mock.patch.object(G, "PRESETS", renamed), \
-                mock.patch.object(G, "Job", lambda s, a, interactive=False, cwd=None: started.append(list(a)) or FakeJob()), \
+                mock.patch.object(G, "Job", lambda s, a, interactive=False, cwd=None, **_kw: started.append(list(a)) or FakeJob()), \
                 mock.patch.object(G, "ask_live_confirm", side_effect=AssertionError("Play must not ask")):
             out = self.build(check)
         self.assertEqual(out["value"], [["--play"], ["--pack-report"]])
@@ -1797,7 +1800,7 @@ class AuditH3M1(unittest.TestCase):
     def test_h3_start_job_passes_interactive_not_preview(self):
         with open(os.path.join(GUI, "conflict_tools_gui.py"), encoding="utf-8") as fh:
             src = fh.read()
-        self.assertIn("job = Job(script, args, interactive=not preview, cwd=cwd)", src)
+        self.assertIn("job = Job(script, args, interactive=not preview, cwd=cwd, saves_confirmed=saves_confirmed)", src)
 
     # ---- M1: stop kills the whole process tree on Windows ----
     TREE_TOOL = ("import subprocess, sys, time\n"
@@ -1981,7 +1984,7 @@ class Audit101Usability(unittest.TestCase):
                         return {"operation": "full", "status": "completed_ok", "reason": None,
                                 "changes_applied": True, "deployment_required": False}
 
-                def fake_job(script, args, interactive=False, cwd=None):
+                def fake_job(script, args, interactive=False, cwd=None, **_kw):
                     info["jobs"].append((list(args), cwd))
                     return FakeJob(args, cwd)
 
@@ -2534,7 +2537,7 @@ class UpdateSavesChoice(unittest.TestCase):
                 rc = 0
                 cancelled = False
 
-                def __init__(self, script, args, interactive=False, cwd=None):
+                def __init__(self, script, args, interactive=False, cwd=None, **_kw):
                     jobs.append(list(args))
 
                 def finished(self):
@@ -2630,6 +2633,204 @@ class UpdateSavesChoice(unittest.TestCase):
 
 
 
+class SavesFlowAndPrompts(unittest.TestCase):
+    """Blockers of the 2026-12-22 audit: the saved-games choice answers --full's own question and decides what happens
+    after; the gold answer is the tool's default; the result never grows without bound; reports open where the zip is."""
+
+    def setUp(self):
+        self.saved_dir = G.CHOSEN_GAME_DIR
+        self._tmp = tempfile.TemporaryDirectory()
+        self.game = os.path.join(self._tmp.name, "Morrowind")
+        os.makedirs(os.path.join(self.game, "Data Files"))
+        os.makedirs(os.path.join(self.game, "Saves"))
+        open(os.path.join(self.game, "Morrowind.ini"), "w").close()
+        open(os.path.join(self.game, "Saves", "quiksave.ess"), "wb").close()
+        self._prev_state_env = os.environ.get(G.STATE_DIR_ENV)
+        os.environ[G.STATE_DIR_ENV] = os.path.join(self._tmp.name, "state")
+        G.set_game_dir(self.game)
+
+    def tearDown(self):
+        G.set_game_dir(self.saved_dir)
+        if self._prev_state_env is None:
+            os.environ.pop(G.STATE_DIR_ENV, None)
+        else:
+            os.environ[G.STATE_DIR_ENV] = self._prev_state_env
+        self._tmp.cleanup()
+
+    display = UsabilityAudit.display
+    build = UsabilityAudit.build
+
+    def test_saves_helpers(self):
+        self.assertEqual(G.count_saves(self.game), 1)
+        self.assertEqual(G.count_saves(os.path.join(self._tmp.name, "nope")), 0)
+        self.assertTrue(G.asks_about_saves("mwdialog_check", ["--full"]))
+        for args in (["--full", "--dry-run"], ["--full", "--preserve-saves"], ["--fix"]):
+            self.assertFalse(G.asks_about_saves("mwdialog_check", args), args)
+        self.assertFalse(G.asks_about_saves("vortex_tidy", ["--full"]))
+        self.assertIn("updated to match", G.saves_warning(1, "update")[0])
+        self.assertIn("not updated", G.saves_warning(3, "")[0])
+        self.assertIn("asked afterwards", G.saves_warning(3, None)[0])
+
+    def run_repair(self, pick):
+        """Pick a Saved games answer, press Apply recommended repairs; [(args, saves_confirmed)] of every run."""
+        self.display()
+        runs, bodies = [], []
+
+        class DoneJob:
+            display_cmd, cancelled, rc = "x", False, 0
+
+            def __init__(self, args, cwd):
+                self.args, self.cwd = list(args), cwd
+
+            def finished(self):
+                return True
+
+            def text(self):
+                return ""
+
+            def close(self):
+                pass
+
+            def gui_result(self):
+                return {"status": "completed_ok", "changes_applied": True}
+
+        def fake_job(script, args, interactive=False, cwd=None, saves_confirmed=False, **_kw):
+            runs.append((list(args), saves_confirmed))
+            return DoneJob(args, cwd)
+
+        def check(root):
+            widgets_with_text(root, pick)[0].invoke()
+            root.update()
+            widgets_with_text(root, "Apply recommended repairs...")[0].invoke()
+            end = time.time() + 5
+            while time.time() < end and len(runs) < 2:
+                root.update()
+                time.sleep(0.05)
+            root.update()
+
+        def confirm(parent, title, body, *a, **k):
+            bodies.append(body)
+            return True
+
+        with mock.patch.object(G, "Job", side_effect=fake_job), \
+                mock.patch.object(G, "ask_live_confirm", side_effect=confirm), \
+                mock.patch("tkinter.messagebox.askyesno", side_effect=AssertionError("must not ask again")):
+            out = self.build(check)
+        self.assertEqual(out["errors"], [])
+        return runs, bodies
+
+    def test_update_choice_answers_full_and_updates_saves_without_asking(self):
+        runs, bodies = self.run_repair("Yes, update my saves after fixing (Recommended)")
+        self.assertEqual(runs[0], (["--full"], True))
+        self.assertIn("--update-saves", runs[1][0])
+        self.assertIn("1 saved game was found.", bodies[0])
+
+    def test_new_game_choice_answers_full_and_leaves_saves_alone(self):
+        runs, _bodies = self.run_repair("No, I'm starting a new game")
+        self.assertEqual(runs, [(["--full"], True)])
+
+    def test_protect_choice_needs_no_answer(self):
+        runs, bodies = self.run_repair("Yes, protect my saved games")
+        self.assertEqual(runs, [(["--full", "--preserve-saves"], False)])
+        self.assertNotIn("saved game was found", bodies[0])
+
+    def test_default_choice_is_the_capital_letter(self):
+        D = PB.default_choice
+        self.assertEqual(D("Continue with --full? [y/N] "), "n")
+        self.assertEqual(D("Apply 3 moves? [Y/n]"), "y")
+        self.assertEqual(D("Keep, skip or quit [k/S/q]?"), "s")
+        for q in ("Go on? [y/n]", "Sure? [Y/N]", "Which wins? [1] A.esp [2] B.esp", "Name:", ""):
+            self.assertIsNone(D(q), q)
+
+    def test_summary_is_capped_but_keeps_next_and_hint(self):
+        lines = [f"Plugin{i}.esp: 1 error" for i in range(20)] + ["Next: press X.", G.run_summary.DETAILS_HINT]
+        out = G.cap_summary(lines)
+        self.assertEqual(len(out), G.SUMMARY_MAX + 2)
+        self.assertIn("14 more lines: press Show full report.", out[G.SUMMARY_MAX - 1])
+        self.assertEqual(out[-2:], ["Next: press X.", G.run_summary.DETAILS_HINT])
+        self.assertEqual(G.cap_summary(["a", "Next: b"]), ["a", "Next: b"])
+
+    def test_full_report_button_only_for_a_cut_summary(self):
+        """Show full report appears only when the summary was cut, and opens every line."""
+        self.display()
+        many = "\n".join(f"Plugin{i}.esp: 1 error" for i in range(12))
+        outputs = iter(["Plugin0.esp: 1 error\n", many + "\n"])
+        opened = []
+
+        class DoneJob:
+            display_cmd, cancelled, rc, args = "x", False, 0, ["--dry-run"]
+
+            def __init__(self):
+                self.out = next(outputs)
+
+            def finished(self):
+                return True
+
+            def text(self):
+                return self.out
+
+            def close(self):
+                pass
+
+            def gui_result(self):
+                return None
+
+        def run_and_look(root):
+            widgets_with_text(root, "Check my game")[0].invoke()
+            for _ in range(20):
+                root.update()
+                time.sleep(0.05)
+            btn = widgets_with_text(root, "Show full report")
+            return bool(btn) and btn[0].winfo_ismapped()
+
+        def check(root):
+            short = run_and_look(root)
+            long_ = run_and_look(root)
+            widgets_with_text(root, "Show full report")[0].invoke()
+            return short, long_
+
+        with mock.patch.object(G, "Job", lambda *a, **k: DoneJob()), \
+                mock.patch.object(G.run_summary, "summarize", lambda tool, preview, rc, text, **k:
+                                  ("Done.", text.splitlines(), "ok")), \
+                mock.patch.object(G, "show_text", lambda parent, title, content, ico=None: opened.append(content)):
+            out = self.build(check)
+        self.assertEqual(out["errors"], [])
+        short, long_ = out["value"]
+        self.assertFalse(short)
+        self.assertTrue(long_)
+        self.assertIn("Plugin11.esp: 1 error", opened[0])
+
+    def test_reports_open_where_the_zip_was_saved(self):
+        reports = os.path.join(self.game, "conflict-tools", "reports")
+        os.makedirs(reports)
+        zip_path = os.path.join(reports, "report-1.zip")
+        open(zip_path, "wb").close()
+        self.assertEqual(G.report_zip_path("Packing...\n" + zip_path + "\n"), zip_path)
+        self.assertIsNone(G.report_zip_path("no zip here\n"))
+        self.assertEqual(G.reports_folder(self.game), reports)
+
+
+class UxPolish(unittest.TestCase):
+    """UX items of the 2026-12-22 audit that have a rule to check outside the window."""
+
+    def test_tidy_to_undo_reads_the_journal_without_vortex(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(G.tidy_to_undo(d))
+            self.assertFalse(G.tidy_to_undo(None))
+            os.makedirs(os.path.join(d, "conflict-tools", "generated"))
+            open(os.path.join(d, "conflict-tools", "generated", "vortex_tidy_journal.jsonl"), "w").close()
+            self.assertTrue(G.tidy_to_undo(d))
+
+    def test_command_bar_shows_the_tool_and_copy_adds_the_folder(self):
+        src = inspect.getsource(G.gui)
+        self.assertIn("cmd.set(display_command(script, a))", src)
+        self.assertIn('root.clipboard_append(state.get("copy_cmd") or cmd.get())', src)
+
+    def test_play_says_it_starts_at_once(self):
+        play = next(p for p in G.PRESETS if p[0] == "play")
+        self.assertIn("without asking", play[5])
+
+
 class AuditCapyFreebuffUX(unittest.TestCase):
     """Regression tests for Capy GUI walkthrough (F1-F13) and Freebuff GUI UX audit (U1-U15)."""
 
@@ -2639,25 +2840,22 @@ class AuditCapyFreebuffUX(unittest.TestCase):
     build = UsabilityAudit.build
 
     # ---- Group 1: Layout & visibility ----
-    def test_primary_actions_visible_and_separator_present(self):
+    def test_primary_actions_visible_at_the_default_size(self):
         self.display()
 
         def check(root):
             canvas = [c for c in walk_widgets(root) if c.winfo_class() == "Canvas" and c.winfo_ismapped()][0]
-            seps = [c for c in walk_widgets(root) if c.winfo_class() == "TSeparator" and c.winfo_ismapped()]
             vis = {}
             for name in ("Preview repairs", "Apply recommended repairs...", "Play Morrowind"):
                 w = widgets_with_text(root, name)[0]
                 vis[name] = (w.winfo_ismapped() and w.winfo_rooty() >= canvas.winfo_rooty()
                              and w.winfo_rooty() + w.winfo_height() <= canvas.winfo_rooty() + canvas.winfo_height())
-            return vis, len(seps)
+            return vis
 
         out = self.build(check, geometry="940x800")
         self.assertEqual(out["errors"], [])
-        vis, n_seps = out["value"]
-        for name, ok in vis.items():
+        for name, ok in out["value"].items():
             self.assertTrue(ok, f"{name} clipped at 940x800")
-        self.assertGreaterEqual(n_seps, 1)
 
     def test_details_order_version_top_command_last_and_stays_open_on_resize(self):
         txt = G.format_details_text("line 1\nline 2", 'cd /d "D:\\MW" && "py" "mwdialog_check.py"', ver="0.101-beta")
@@ -2705,7 +2903,7 @@ class AuditCapyFreebuffUX(unittest.TestCase):
         self.display()
 
         class FakeJob:
-            def __init__(self, script, args, interactive=False, cwd=None):
+            def __init__(self, script, args, interactive=False, cwd=None, **_kw):
                 self.script, self.args, self.cwd = script, list(args), cwd
                 self.display_cmd = G.display_command(script, args, cwd=cwd)
                 self.rc = 0

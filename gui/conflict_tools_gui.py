@@ -327,6 +327,22 @@ VORTEX_NOT_FOUND_NOTE = "Vortex was not found on this PC. Skip these buttons if 
 VORTEX_KEYS = frozenset({"vortex_preview", "vortex_apply", "vortex_undo"})
 
 
+def tidy_to_undo(gdir):
+    """True when an earlier Vortex tidy left a journal for this game, so Undo Vortex changes has something to put
+    back even when Vortex itself is no longer found (vortex_tidy's JOURNAL, by mwdialog_paths.state_path's rule,
+    read without moving anything)."""
+    if not gdir:
+        return False
+    name = "vortex_tidy_journal.jsonl"
+    try:
+        import mwdialog_paths as MP
+        places = [os.path.join(gdir, name), os.path.join(gdir, "conflict-tools", "generated", name),
+                  os.path.join(MP.GENERATED_DIR, name)]
+    except Exception:
+        places = [os.path.join(gdir, name)]
+    return any(os.path.isfile(p) for p in places)
+
+
 def detect_vortex_staging():
     """Return a usable Vortex Morrowind staging folder path if found, else None."""
     try:
@@ -348,7 +364,7 @@ PRESETS = [
      "Cleans, fixes, sorts, merges and patches your plugins, with backups first. It may ask you which mod "
      "should win a conflict, and remembers your answers."),
     ("play", SECTION_PLAY, "Play Morrowind", "mwdialog_check", ["--play"],
-     "Checks the load order, then starts the game without the launcher."),
+     "Checks the load order, then starts the game without the launcher. Starts at once, without asking."),
     ("vortex_undo", SECTION_UNDO, "Undo Vortex changes", "vortex_tidy", ["--undo"],
      "Puts back everything the last tidy changed. Deploy in Vortex afterwards."),
     ("restore_files", SECTION_UNDO, "Restore previous files...", "mwdialog_check", ["--undo-all"],
@@ -359,7 +375,7 @@ PRESETS = [
 PRESET_LABELS = {p[0]: p[2] for p in PRESETS}
 PRESET_BUTTON_WIDTH = max(28, max(len(p[2]) for p in PRESETS) + 2)   # characters; never clips a preset label
 NO_QUESTION = {"play"}              # writes only Morrowind.ini and the Lua tools, as every start of the game does
-NO_GAME_OK = {"support_report"}     # usable while no verified Morrowind folder is selected
+NO_GAME_OK = set()                  # every preset needs a verified Morrowind folder (--pack-report refuses without)
 PRIMARY = {"check", "repair_apply", "play"}
 NEXT = {"support_report": "Next: click Open reports folder and attach the new zip to an issue on the GitHub page."}
 
@@ -401,6 +417,33 @@ def saves_state(gdir=None):
     except OSError:
         return "unknown"
     return "unknown"
+
+
+def count_saves(gdir):
+    """How many .ess saved games the game's Saves folder holds (not its subfolders); 0 when unreadable."""
+    try:
+        return sum(1 for n in os.listdir(os.path.join(gdir, "Saves")) if n.lower().endswith(".ess"))
+    except (OSError, TypeError):
+        return 0
+
+
+def asks_about_saves(tool, args):
+    """True for a live mwdialog_check --full without --preserve-saves: the run whose own [y/N] about saved games
+    the GUI's confirmation answers (mwdialog_check.confirm_full_if_saves)."""
+    if tool != "mwdialog_check":
+        return False
+    flags = {flag for flag, _g in split_check_args(args) if flag}
+    return "--full" in flags and "--dry-run" not in flags and not saves_mode_of(tool, args)
+
+
+def saves_warning(n, saves_choice=None):
+    """The confirmation's lines about the n saved games a full repair could upset (n > 0)."""
+    found = f"{n} saved game was found." if n == 1 else f"{n:,} saved games were found."
+    then = {"update": "Your saved games are updated to match right after the repairs.",
+            "": "You chose a new game, so the saved games are not updated."}.get(
+        saves_choice, "You will be asked afterwards whether to update your saved games to match.")
+    return [found + " The repairs rewrite plugins and the load order, which can upset an existing character. "
+            + then]
 
 
 def default_saves_choice(state=None):
@@ -980,7 +1023,8 @@ def confirm_label_for(tool, args, preview=False):
     return CONFIRM_LABELS.get((tool, act), "Apply repairs" if tool == "mwdialog_check" else "Make changes")
 
 
-def build_confirmation_summary(what, does, tool, args, game_folder=None, label=None, target=None, saves_choice=None):
+def build_confirmation_summary(what, does, tool, args, game_folder=None, label=None, target=None, saves_choice=None,
+                               saves_found=0):
     """(title, body, confirm_label) for the confirmation shown before a run that changes the game: the verified
     Morrowind folder, the saved-game protection (mwdialog_check runs), and what the action will do."""
     title = "Confirm: " + what
@@ -996,6 +1040,8 @@ def build_confirmation_summary(what, does, tool, args, game_folder=None, label=N
                  and not (flags & {"--update-saves", "--update-saves-undo"}))
     if mode is not None and is_repair:
         lines.append("Saved games: " + saves_confirm_text(mode, saves_choice, repair=True))
+        if saves_found and asks_about_saves(tool, args):
+            lines += saves_warning(saves_found, saves_choice)
     lines.append("")
     lines.append(what + (": " + does if does else ""))
     lines.append("")
@@ -1011,6 +1057,43 @@ def build_confirmation_summary(what, does, tool, args, game_folder=None, label=N
         lines.append("This changes your game files and saves automatic backups in the conflict-tools backup folder. "
                      "If the tool has questions, they will appear right in this window.")
     return title, "\n".join(lines), label or confirm_label_for(tool, args)
+
+
+def report_zip_path(text):
+    """The support zip a --pack-report run saved: it prints exactly one line, the zip's full path. None when no
+    printed .zip exists."""
+    for line in reversed((text or "").replace("\r", "\n").splitlines()):
+        s = line.strip().strip('"')
+        if s.lower().endswith(".zip") and os.path.isfile(s):
+            return s
+    return None
+
+
+def reports_folder(gdir):
+    """The reports folder to open: the game's conflict-tools\reports (where --pack-report saves its zip,
+    mwdialog_report.tools_dir), else the tools' state reports folder (log captures), else the tools' own. The
+    first that exists; the state one when none does yet."""
+    import mwdialog_paths as MP
+    state = os.path.join(MP.STATE_ROOT, "reports")
+    found = [os.path.join(gdir, "conflict-tools", "reports")] if gdir else []
+    for cand in found + [state, os.path.join(MP.TOOL_DIR, "reports")]:
+        if os.path.isdir(cand):
+            return cand
+    return state
+
+
+SUMMARY_MAX = 7                     # result lines shown before "...more"; Next: and the details hint always stay
+
+
+def cap_summary(lines, limit=SUMMARY_MAX):
+    """The result's lines, at most limit of them before the closing Next: / details lines, so a long result never
+    pushes the buttons out of the window (Show full report opens them all)."""
+    lines = list(lines)
+    tail = [ln for ln in lines if ln.startswith("Next:") or ln == run_summary.DETAILS_HINT]
+    body = [ln for ln in lines if ln not in tail]
+    if len(body) > limit:
+        body = body[:limit - 1] + [f"...and {len(body) - limit + 1} more lines: press Show full report."]
+    return body + tail
 
 
 def ask_live_confirm(parent, title, body, confirm_label, ico=None):
@@ -1062,18 +1145,22 @@ def ask_live_confirm(parent, title, body, confirm_label, ico=None):
 
 def show_quick_start(parent, path, ico=None):
     """Open Quick Start guide in a built-in read-only Tk Toplevel window instead of launching a raw .md file."""
-    import tkinter as tk
-    from tkinter import ttk
-    from mwmanager_theme import COLORS
-
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
             content = fh.read()
     except OSError as e:
         content = f"Could not read Quick Start guide:\n{e}"
+    return show_text(parent, "Quick Start guide", content, ico)
+
+
+def show_text(parent, title, content, ico=None):
+    """A read-only text window in the GUI's colours (the Quick Start guide, a result's full report)."""
+    import tkinter as tk
+    from tkinter import ttk
+    from mwmanager_theme import COLORS
 
     win = tk.Toplevel(parent)
-    win.title("Quick Start guide")
+    win.title(title)
     win.configure(background=COLORS["surface"])
     win.geometry("780x580")
     win.minsize(520, 360)
@@ -1187,7 +1274,7 @@ class Job:
     """A tool run inside the GUI window (no console black box): stdout and stderr are captured together for the
     summary and "Show details", and interactive runs bridge prompts via stdin/stdout."""
 
-    def __init__(self, script, args, interactive=False, cwd=None):
+    def __init__(self, script, args, interactive=False, cwd=None, saves_confirmed=False):
         self.script = script
         self.args = list(args)
         self.interactive = bool(interactive)
@@ -1198,6 +1285,9 @@ class Job:
         env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1", CONFLICT_TOOLS_GUI="1")
         # H3: every GUI run gets [[GUI_RESULT]], but only interactive runs (stdin=PIPE) may prompt.
         env["CONFLICT_TOOLS_GUI_INTERACTIVE"] = "1" if self.interactive else "0"
+        env.pop("CONFLICT_TOOLS_GUI_SAVES_CONFIRMED", None)
+        if saves_confirmed:                      # the confirmation already named the saved games (mwdialog_console)
+            env["CONFLICT_TOOLS_GUI_SAVES_CONFIRMED"] = "1"
         stdin_mode = subprocess.PIPE if self.interactive else subprocess.DEVNULL
         self._stream = prompt_bridge.IncrementalOutputStream()
         self._lock = threading.Lock()
@@ -1593,6 +1683,10 @@ def gui():
     root.minsize(720, 560)
     style = apply_theme(root)
     style.map("TEntry", fieldbackground=[("readonly", COLORS["surface"])])    # clam's readonly default is light
+    # a disabled label keeps its own background (the theme maps none, so clam's light grey showed through)
+    for lbl_style in ("TLabel", "Muted.TLabel"):
+        style.map(lbl_style, background=[("disabled", style.lookup(lbl_style, "background") or COLORS["canvas"])],
+                  foreground=[("disabled", COLORS["faint"])])
     # own tab bar, so the advanced luafix tab can sit apart on the right; the notebook's tabs are hidden
     style.layout("Bare.TNotebook.Tab", [])
     style.configure("Tab.Toolbutton", background=COLORS["surface"], foreground=COLORS["muted"], padding=(14, 6))
@@ -1631,19 +1725,17 @@ def gui():
     simple_inner = ttk.Frame(simple_canvas)
     simple_win = simple_canvas.create_window((0, 0), window=simple_inner, anchor="nw")
     simple_inner.bind("<Configure>", lambda _e: simple_canvas.configure(scrollregion=simple_canvas.bbox("all")))
-    simple_wraps = []                                    # [(label, reserved_px)] updated on canvas resize
+    def autowrap(label):
+        """Wrap a label at the width it is given, so no text runs past the window edge or under the scrollbar
+        (a fixed wraplength guessed the space next to the buttons wrong). Pack it with fill="x"."""
+        label.bind("<Configure>", lambda e: label.configure(wraplength=max(120, e.width - 4)), add="+")
 
     def _on_simple_configure(e):
         simple_canvas.itemconfigure(simple_win, width=e.width)
-        for lbl, reserved in simple_wraps:
-            lbl.configure(wraplength=max(160, e.width - reserved))
 
     simple_canvas.bind("<Configure>", _on_simple_configure)
     simple_canvas.configure(yscrollcommand=simple_bar.set)
     simple_bar.pack(side="right", fill="y")
-    simple_pinned = ttk.Frame(simple)                    # Undo and support stay in view while the rest scrolls
-    simple_pinned.pack(side="bottom", fill="x")
-    ttk.Separator(simple, orient="horizontal").pack(side="bottom", fill="x", padx=8, pady=(1, 1))
     simple_canvas.pack(side="left", fill="both", expand=True)
     adv_view = ttk.Frame(body)
     cmd_error = ttk.Label(adv_view, text="", foreground=COLORS["red"], wraplength=880, justify="left")
@@ -1706,6 +1798,7 @@ def gui():
     buttons = ttk.Frame(results)
     details_btn = ttk.Button(buttons, text="Show technical details")
     plan_btn = ttk.Button(buttons, text="Read the plan")
+    full_btn = ttk.Button(buttons, text="Show full report")     # only when the summary was cut to SUMMARY_MAX
     next_btn = ttk.Button(buttons, style="Primary.TButton")
     stop_btn = ttk.Button(buttons, text="Stop")
     details = ttk.Frame(details_frame)
@@ -1818,6 +1911,14 @@ def gui():
     root.bind("<Configure>", lambda e: fit_details() if e.widget is root else None, add="+")
     level_color = {"ok": COLORS["teal"], "attention": COLORS["gold"], "problem": COLORS["red"]}
 
+    def set_summary(text):
+        """The result's summary lines; an empty summary takes no room (it left a gap above a question)."""
+        summary.configure(text=text)
+        if text:
+            summary.pack(fill="x", padx=8, pady=(2, 4), after=headline)
+        else:
+            summary.pack_forget()
+
     def set_details(text):
         details_box.configure(state="normal")
         details_box.delete("1.0", "end")
@@ -1835,7 +1936,7 @@ def gui():
 
     def result_title():
         label = state["action_label"]
-        return "Last result: " + label if label else "Result"
+        return "Last result: " + label.rstrip(". ") if label else "Result"
 
     def set_details_open(want):
         state["details_wanted"] = want
@@ -1900,15 +2001,19 @@ def gui():
         del choice_buttons[:]
         laying_out["done"] = None
         if info["choices"]:
-            for idx, (lbl, val) in enumerate(info["choices"]):
+            # gold marks the tool's own default (what Enter gives), never simply the first choice: a gold Yes on
+            # a [y/N] question, or a gold first mod, would push the riskier answer
+            default = prompt_bridge.default_choice(info["question"])
+            for lbl, val in info["choices"]:
+                is_def = default is not None and str(val).lower() == default
                 choice_buttons.append(tk.Button(          # tk.Button: ttk.Button cannot wrap a long label
                     choice_inner,
-                    text=lbl,
+                    text=lbl + (" (default)" if is_def else ""),
                     command=lambda v=val: answer_prompt(v),
-                    background=COLORS["gold"] if idx == 0 else COLORS["surface_alt"],
-                    foreground=COLORS["on_gold"] if idx == 0 else COLORS["text"],
-                    activebackground=COLORS["gold_hi"] if idx == 0 else COLORS["raised"],
-                    activeforeground=COLORS["on_gold"] if idx == 0 else COLORS["text_strong"],
+                    background=COLORS["gold"] if is_def else COLORS["surface_alt"],
+                    foreground=COLORS["on_gold"] if is_def else COLORS["text"],
+                    activebackground=COLORS["gold_hi"] if is_def else COLORS["raised"],
+                    activeforeground=COLORS["on_gold"] if is_def else COLORS["text_strong"],
                     relief="flat", borderwidth=1, padx=10, pady=3, cursor="hand2", justify="left",
                     highlightthickness=1, highlightbackground=COLORS["border"],
                 ))
@@ -1923,11 +2028,18 @@ def gui():
         prompt_entry.focus_set()
 
     def show_result(head, lines, level, text, plans=(), next_action=None):
+        full = [head, ""] + list(lines)
+        shown = cap_summary(lines)
+        full_btn.pack_forget()
+        if len(shown) < len(lines):
+            full_btn.configure(command=lambda: show_text(root, result_title(), "\n".join(full), ico))
+            full_btn.pack(side="left", padx=6)
+        lines = shown
         hide_prompt()
         state["text"], state["plans"] = text, list(plans)
         stop_btn.pack_forget()
         headline.configure(text=head, foreground=level_color[level])
-        summary.configure(text="\n".join(lines))
+        set_summary("\n".join(lines))
         plan_btn.pack_forget()
         next_btn.pack_forget()
         if state["plans"]:
@@ -1950,9 +2062,10 @@ def gui():
         hide_prompt()
         state["text"] = ""
         headline.configure(text=text, foreground=COLORS["gold"])
-        summary.configure(text="")
+        set_summary("")
         plan_btn.pack_forget()
         next_btn.pack_forget()
+        full_btn.pack_forget()
         details_btn.configure(state="normal")
         stop_btn.pack(side="left", padx=6)
         results.configure(text=result_title())
@@ -2007,7 +2120,10 @@ def gui():
 
     root.protocol("WM_DELETE_WINDOW", on_close)
 
-    def start_job(tool, script, args, next_line=None, preview=True, action=None, label=None, cwd=None):
+    def start_job(tool, script, args, next_line=None, preview=True, action=None, label=None, cwd=None,
+                  saves_confirmed=False, after_saves=None):
+        """after_saves: what to do when the run changed plugins without --preserve-saves - "update" (the user chose
+        to update saved games after fixing), "skip" (a new game), or None (ask)."""
         if busy():
             return
         state["action_label"] = label or action_label_for(tool, args, preview)
@@ -2016,7 +2132,7 @@ def gui():
             cwd = resolve_effective_target(tool, args, game["dir"] or run_cwd())["cwd"]
         state["job_target"] = cwd
         try:
-            job = Job(script, args, interactive=not preview, cwd=cwd)
+            job = Job(script, args, interactive=not preview, cwd=cwd, saves_confirmed=saves_confirmed)
         except OSError as e:
             show_result("This could not start.", [str(e)], "problem", str(e))
             return
@@ -2029,9 +2145,9 @@ def gui():
         if state["open"]:
             set_details(format_details_text("", None, ver))
         act = action or run_summary.infer_action(tool, args, preview)
-        poll(job, tool, before, preview, next_line, act)
+        poll(job, tool, before, preview, next_line, act, after_saves)
 
-    def poll(job, tool, before, preview, next_line=None, action=None):
+    def poll(job, tool, before, preview, next_line=None, action=None, after_saves=None):
         if job.finished():
             hide_prompt()
             if hasattr(job, "close"):
@@ -2057,18 +2173,23 @@ def gui():
             next_action = None
             if not cancelled:
                 if act_done == "pack_report" and level == "ok":
-                    next_action = ("Open reports folder", open_reports)
+                    zip_path = report_zip_path(text)
+                    next_action = ("Open reports folder",
+                                   (lambda z=zip_path: open_path(os.path.dirname(z))) if zip_path else open_reports)
                 elif preview and tool == "mwdialog_check" and level == "attention":
                     next_action = (PRESET_LABELS["repair_apply"], lambda: trigger_preset("repair_apply"))
                 elif preview and tool == "vortex_tidy" and vortex_found and (plans_found or level == "attention"):
                     next_action = (PRESET_LABELS["vortex_apply"], lambda: trigger_preset("vortex_apply"))
+                elif not preview and tool == "mwdialog_check" and level == "ok" and act_done in ("full", "fix"):
+                    next_action = (PRESET_LABELS["play"], lambda: trigger_preset("play"))
             details_txt = format_details_text(text, job.display_cmd, ver)
             show_result(head, lines, level, details_txt, plans_found, next_action=next_action)
             state["job"] = None
             target_dir = getattr(job, "cwd", None) or state.get("job_target") or active_game_dir()
-            if should_prompt_update_saves(tool, job_args, job.rc, saves_state(target_dir), gui_result=gui_res,
-                                          cancelled=cancelled, preview=preview, summary_level=level) \
-                    and messagebox.askyesno(UPDATE_SAVES_TITLE, UPDATE_SAVES_QUESTION):
+            if after_saves != "skip" and should_prompt_update_saves(
+                    tool, job_args, job.rc, saves_state(target_dir), gui_result=gui_res, cancelled=cancelled,
+                    preview=preview, summary_level=level) \
+                    and (after_saves == "update" or messagebox.askyesno(UPDATE_SAVES_TITLE, UPDATE_SAVES_QUESTION)):
                 start_job("mwdialog_check", "mwdialog_check.py", update_saves_args(job_args), preview=False,
                           label="Update saves", cwd=target_dir)
             return
@@ -2089,16 +2210,20 @@ def gui():
                     append_details(delta)
             else:
                 set_details(job.text())
-        root.after(100, poll, job, tool, before, preview, next_line, action)
+        root.after(100, poll, job, tool, before, preview, next_line, action, after_saves)
 
     def confirm(what, does, tool, args, label=None, saves_choice=None):
+        """True when the user goes ahead. A --full whose saved games the confirmation names is then not asked about
+        them again by the tool (start_job's saves_confirmed)."""
         target = resolve_effective_target(tool, args, game["dir"])
+        found = count_saves(target["game_dir"]) if asks_about_saves(tool, args) else 0
         title, body, go = build_confirmation_summary(what, does, tool, args, target["game_dir"], label,
-                                                     target=target, saves_choice=saves_choice)
+                                                     target=target, saves_choice=saves_choice, saves_found=found)
         return ask_live_confirm(root, title, body, go, ico)
 
     game = {"dir": startup_game_dir()}
-    vortex_found = bool(detect_vortex_staging())
+    vortex_staging = detect_vortex_staging()
+    vortex_found = bool(vortex_staging)
     init_saves_state = saves_state(game["dir"]) if game["dir"] else "unknown"
     saves = tk.StringVar(value=default_saves_choice(init_saves_state))
     max_prot = tk.BooleanVar(value=False)
@@ -2120,9 +2245,11 @@ def gui():
         elif key in NO_QUESTION:
             start_job(tool, tool + ".py", a, NEXT.get(key), preview=False, action=action, label=label)
         elif not busy():
-            if confirm(label.rstrip("."), does, tool, a,
-                       saves_choice=saves.get() if SAVES in switches else None):
-                start_job(tool, tool + ".py", a, NEXT.get(key), preview=False, action=action, label=label)
+            choice = saves.get() if SAVES in switches else None
+            if confirm(label.rstrip("."), does, tool, a, saves_choice=choice):
+                after = {"update": "update", "": "skip"}.get(choice) if choice is not None else None
+                start_job(tool, tool + ".py", a, NEXT.get(key), preview=False, action=action, label=label,
+                          saves_confirmed=asks_about_saves(tool, a), after_saves=after)
             else:
                 show_cancelled(label)
 
@@ -2138,50 +2265,40 @@ def gui():
     saves_radios = []
     max_widgets = []
     saves_note = None
-    pinned_wraps = []                                    # [(label, reserved_px)] for pinned section descriptions
     sync_saves_controls = lambda *_: None
     for key, section, label, tool, switches, does in PRESETS:
         if section not in sections:
-            # Undo and support stay in view under the scrolling part, so no section is ever cut in half
-            parent = simple_pinned if section in (SECTION_UNDO, SECTION_HELP) else simple_inner
-            sections[section] = ttk.LabelFrame(parent, text=section)
+            # every section scrolls: pinning Undo and Help hid Fix and Play once a result was shown
+            sections[section] = ttk.LabelFrame(simple_inner, text=section)
             sections[section].pack(fill="x", padx=8, pady=1)
             if section == SECTION_VORTEX:
                 v_note = ttk.Label(sections[section],
-                                   text=VORTEX_NOTE if vortex_found else VORTEX_NOT_FOUND_NOTE,
+                                   text=("Vortex staging folder: " + vortex_staging) if vortex_found
+                                   else VORTEX_NOT_FOUND_NOTE,
                                    style="Muted.TLabel", wraplength=860, justify="left")
                 v_note.pack(fill="x", padx=6, pady=(1, 0), anchor="w")
-                simple_wraps.append((v_note, 44))
+                autowrap(v_note)
             if section == SECTION_REPAIR:                # the saved-games choice goes with the repairs (USE-03)
                 ttk.Label(sections[section], text=SAVES_QUESTION, font="TkHeadingFont").pack(
                     fill="x", padx=6, pady=(2, 1), anchor="w")
+                # each answer, then its one-line note under it; Maximum protection sits under "protect" (UX 5, 8)
                 for text, value in SAVES_CHOICES:
                     choice = ttk.Frame(sections[section])
-                    choice.pack(fill="x", padx=6, pady=0)
-                    rb = ttk.Radiobutton(choice, text=text, variable=saves, value=value, width=40)
+                    choice.pack(fill="x", padx=6, anchor="w")
+                    rb = ttk.Radiobutton(choice, text=text, variable=saves, value=value)   # no fixed width: no clipping
                     rb.pack(side="left", anchor="n")
                     saves_radios.append(rb)
                     if value == "preserve":          # Maximum protection only applies when protecting saves
                         box = ttk.Checkbutton(choice, text=MAX_PROTECTION_LABEL, variable=max_prot)
-                        box.pack(side="left", anchor="n", padx=(4, 0))
-                        note = ttk.Label(choice, text=MAX_PROTECTION_NOTE, style="Muted.TLabel", wraplength=420,
-                                         justify="left")
-                        note.pack(side="left", fill="x", expand=True, padx=10)
+                        box.pack(side="left", anchor="n", padx=(16, 0))
+                        note = ttk.Label(choice, text=MAX_PROTECTION_NOTE, style="Muted.TLabel", justify="left")
+                        note.pack(side="left", fill="x", expand=True, padx=(8, 0))
+                        autowrap(note)
                         max_widgets += [box, note]
-                        simple_wraps.append((note, 420))
-                    else:
-                        tr_lbl = ttk.Label(choice, text=SAVES_TRADEOFFS[value], style="Muted.TLabel", wraplength=540,
-                                           justify="left")
-                        tr_lbl.pack(side="left", fill="x", expand=True, padx=10)
-                        simple_wraps.append((tr_lbl, 310))
-                    if value == "preserve":          # its own tradeoff goes on a compact line under the radio
-                        sub = ttk.Frame(sections[section])
-                        sub.pack(fill="x", padx=6, pady=0)
-                        ttk.Label(sub, text="", width=6).pack(side="left")
-                        sub_lbl = ttk.Label(sub, text=SAVES_TRADEOFFS[value], style="Muted.TLabel", wraplength=700,
-                                            justify="left")
-                        sub_lbl.pack(side="left", fill="x")
-                        simple_wraps.append((sub_lbl, 90))
+                    tr_lbl = ttk.Label(sections[section], text=SAVES_TRADEOFFS[value], style="Muted.TLabel",
+                                       justify="left")
+                    tr_lbl.pack(fill="x", padx=(30, 6), anchor="w")
+                    autowrap(tr_lbl)
 
                 def sync_max_protection(*_):
                     has_game = bool(game["dir"])
@@ -2197,7 +2314,7 @@ def gui():
                 saves_note = ttk.Label(sections[section], text=SAVES_NOTES[init_saves_state], style="Muted.TLabel",
                                        wraplength=860, justify="left")
                 saves_note.pack(fill="x", padx=6, pady=(1, 2))
-                simple_wraps.append((saves_note, 44))
+                autowrap(saves_note)
         row = ttk.Frame(sections[section])
         row.pack(fill="x", padx=6, pady=1)
         btn = ttk.Button(row, text=label, width=PRESET_BUTTON_WIDTH, style="Primary.TButton" if key in PRIMARY else "TButton",
@@ -2205,22 +2322,8 @@ def gui():
         btn.pack(side="left", anchor="n")
         preset_buttons.append((key, btn))
         desc_lbl = ttk.Label(row, text=does, style="Muted.TLabel", wraplength=580, justify="left")
-        desc_lbl.pack(side="left", fill="x", padx=10)
-        if section in (SECTION_UNDO, SECTION_HELP):
-            pinned_wraps.append((desc_lbl, 270))
-        else:
-            simple_wraps.append((desc_lbl, 270))
-    ttk.Frame(simple_inner, height=4).pack(fill="x")     # modest bottom scroll padding above the separator
-    pinned_note = ttk.Label(simple_pinned, text="Buttons that change your game ask first (Play Morrowind starts at once). "
-                                                "For every switch of every tool, use "
-                                                "Advanced options at the top right.",
-                            style="Muted.TLabel", wraplength=880, justify="left")
-    pinned_note.pack(fill="x", padx=10, pady=0)
-    pinned_wraps.append((pinned_note, 36))
-    simple_pinned.bind(
-        "<Configure>",
-        lambda e: [lbl.configure(wraplength=max(160, e.width - res)) for lbl, res in pinned_wraps],
-    )
+        desc_lbl.pack(side="left", fill="x", expand=True, padx=10)
+        autowrap(desc_lbl)
 
     tabbar.pack(fill="x", padx=6, pady=(6, 0))
     tab = tk.IntVar(value=0)
@@ -2420,7 +2523,8 @@ def gui():
                 return
             set_input_valid(None)
             cwd = resolve_effective_target(name, a, game["dir"] or run_cwd())["cwd"]
-            cmd.set(display_command(script, a, cwd=cwd))
+            cmd.set(display_command(script, a))          # the tool command itself, readable in the bar
+            state["copy_cmd"] = display_command(script, a, cwd=cwd)    # Copy adds the cd to the game folder
             if "go" in state:
                 state["go"].configure(text="Preview (changes nothing)" if is_preview(name, a) else "Make changes...")
 
@@ -2439,7 +2543,7 @@ def gui():
         if state.get("input_error"):
             return
         root.clipboard_clear()
-        root.clipboard_append(cmd.get())
+        root.clipboard_append(state.get("copy_cmd") or cmd.get())
 
     def show_plan(path):
         try:
@@ -2479,7 +2583,7 @@ def gui():
             messagebox.showinfo(FOLDER_DIALOG_TITLE, NO_GAME_TEXT)
         elif not busy():
             if confirm(TAB_TITLES.get(name, name), "", name, a):
-                start_job(name, script, a, preview=False)
+                start_job(name, script, a, preview=False, saves_confirmed=asks_about_saves(name, a))
             else:
                 show_cancelled(TAB_TITLES.get(name, name))
 
@@ -2496,13 +2600,14 @@ def gui():
                            command=lambda: show_view(not advanced))
 
     def open_path(path):
-        os.makedirs(path, exist_ok=True)
-        os.startfile(path)                               # Explorer
-
-    import mwdialog_paths as MP
+        try:
+            os.makedirs(path, exist_ok=True)
+            os.startfile(path)                           # Explorer
+        except OSError as e:                             # a read-only tools folder, say: say so, no error log
+            messagebox.showwarning("Open reports folder", f"Could not open {path}:\n{e.strerror or e}")
 
     def open_reports():
-        open_path(os.path.join(MP.TOOL_DIR, "reports"))
+        open_path(reports_folder(game["dir"]))
 
     ttk.Button(footer, text="Open reports folder", command=open_reports).pack(side="left")
     guide = os.path.join(TOOLS, "docs", "QUICK_START.md")
@@ -2519,6 +2624,7 @@ def gui():
         state["result_shown"] = False
         plan_btn.pack_forget()
         next_btn.pack_forget()
+        full_btn.pack_forget()
         set_details_open(False)
         results.pack_forget()
 
@@ -2527,7 +2633,9 @@ def gui():
         folder_label.configure(text=game_folder_text(gdir))
         folder_btn.configure(text="Change folder" if gdir else "Find Morrowind")
         for key, btn in preset_buttons:
-            if key in VORTEX_KEYS:
+            if key == "vortex_undo":                 # an earlier tidy can be undone without Vortex found
+                btn.configure(state="normal" if gdir and (vortex_found or tidy_to_undo(gdir)) else "disabled")
+            elif key in VORTEX_KEYS:
                 btn.configure(state="normal" if (gdir and vortex_found) else "disabled")
             else:
                 btn.configure(state="normal" if gdir or key in NO_GAME_OK else "disabled")
